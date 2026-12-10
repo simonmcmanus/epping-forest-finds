@@ -778,12 +778,11 @@ async function boot() {
     els.loadingOverlay.hidden = false;
   }
 
-  // The banner starts hidden in app.html and in the generated business pages; the generated Nearby
-  // pages show it pre-JS so a no-JS visitor sees the ask too. Only this boot decides whether it stays:
-  // hidden at once when the answer is known now, otherwise once the permission state has answered
-  // (a millisecond or two), so a returning visitor never sees it flash on and off.
-  // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
-  // landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // The banner starts hidden in app.html and in every generated page (bare /nearby included, #993),
+  // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
+  // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
+  // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
   // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
   // control is present. Category/business landings, selected locations, and secondary screens may
   // still show their own permission card, but must not suggest a control that is hidden there.

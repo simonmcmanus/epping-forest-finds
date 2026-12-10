@@ -389,6 +389,19 @@ test.describe("Nearby filter rail", () => {
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
   });
 
+  // The saved filter set is sanitised on load, so this empty state cannot come from storage or a pill tap
+  // (the rail never leaves zero categories). Seed the runtime state the way a stale in-memory key would.
+  test("snapshot: Nearby, only map layers selected", async ({ page }) => {
+    await showAll(page);
+    await page.evaluate(() => {
+      state.overviewFilters = ["layer-only-key"];
+      selectOverview(false);
+    });
+    await expect(page.locator("#inspectorBody .empty")).toHaveText("Choose a category above to list nearby items.");
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("nearby-only-map-layers-selected.png", { fullPage: false });
+  });
+
   test("snapshot: Pixel 5 filter rail and navigation alignment", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the alignment capture is mobile-only");
     // Keep these focused captures at the renderer's actual Pixel 5 viewport. The full-sheet

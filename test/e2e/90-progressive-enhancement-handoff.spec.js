@@ -4,7 +4,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const businessIndex = require("../../data/business-slugs.json");
-const { gotoAndWaitForMap, skipOnboarding } = require("./helpers");
+const { gotoAndWaitForMap, skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
 
 const EXAMPLE = businessIndex.entries.find((e) => e.key === "pubs" && e.slug);
 const FIND_PATH = `/find/${EXAMPLE.slug}/`;
@@ -30,6 +30,48 @@ test.describe("progressive enhancement handoff", () => {
       await expect(page.locator("#inspectorBody"), path).toBeVisible();
       await context.close();
     }
+  });
+
+  // First visit on bare /nearby: boot reveals the consent card and the Map setup button over the server-rendered list.
+  test("boot reveals the consent card and Map setup button on bare /nearby and leaves the server list alone", async ({ page }) => {
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.removeItem("forest-finds-onboarding-v1");
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const before = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+    expect(before.length).toBeGreaterThan(0);
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await expect(page.locator("#filterToggle")).toBeVisible();
+    await page.waitForFunction(() => routerBooting === false);
+    const after = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+    expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
+  });
+
+  // Phone: the card shortens the sheet (css/map-ui.css); the first reveal must not animate that as a jump.
+  test("the sheet does not animate its height when boot first reveals the consent card", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the sheet only shrinks for the card on a phone");
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.removeItem("forest-finds-onboarding-v1");
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+      window.__sheetHeights = [];
+      const record = () => {
+        const sheet = document.getElementById("inspector");
+        const banner = document.getElementById("consentBanner");
+        if (sheet && banner && !banner.hidden) window.__sheetHeights.push(Math.round(sheet.getBoundingClientRect().height));
+      };
+      const tick = () => { record(); if (window.__sheetHeights.length < 12) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await page.goto("/nearby");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await page.waitForFunction(() => window.__sheetHeights.length >= 12);
+    const heights = await page.evaluate(() => window.__sheetHeights);
+    expect(Math.max(...heights) - Math.min(...heights), `sheet heights while the card was up: ${heights}`).toBeLessThanOrEqual(1);
   });
 
   test("a /find/<slug>/ page declares no current nav tab, and boot does not change that", async ({ browser, baseURL, page }) => {
@@ -92,6 +134,18 @@ test.describe("progressive enhancement handoff", () => {
     await bootFailureHandled(page);
     await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE.name);
     await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+  });
+
+  test("snapshot: place landing page, map data failed", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    await failBootOnce(page);
+    await page.goto(FIND_PATH);
+    await bootFailureHandled(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE.name);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false });
   });
 
   test("a failed boot with no server-rendered content shows the error in the panel", async ({ page }) => {
