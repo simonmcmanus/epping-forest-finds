@@ -10821,6 +10821,24 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
+test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+  // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
+  // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
+  const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0000);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a route should exist");
+  assert.equal(route[0], from);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
+  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+});
+
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
   const road = routingFeature("residential", [[51.6500, -0.0010], [51.6500, 0.0040], [51.6600, 0.0200]]);
   const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);

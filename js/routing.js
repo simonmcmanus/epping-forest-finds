@@ -242,6 +242,25 @@ function nearestRoutingNode(graph, point, componentId, preferredDirection) {
     }
   }
   if (bestId === -1) return null;
+  // The directional bonus is only a tiebreaker between comparably close nodes. Left unchecked it lets a
+  // node several times further away win just for lying toward the destination, and the straight
+  // connector to it then cuts across buildings and open ground. Cap the pick at a small multiple of the
+  // truly nearest node's distance; beyond that, take the nearest node.
+  if (preferredDirection) {
+    let nearestId = -1;
+    let nearestSq = Infinity;
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (componentIds && componentIds[i] !== componentId) continue;
+      const dx = nodes[i].x - point.x;
+      const dy = nodes[i].y - point.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < nearestSq) { nearestSq = distSq; nearestId = i; }
+    }
+    const bdx = nodes[bestId].x - point.x;
+    const bdy = nodes[bestId].y - point.y;
+    const maxPickFactor = 2.5;
+    if (bdx * bdx + bdy * bdy > nearestSq * maxPickFactor * maxPickFactor) bestId = nearestId;
+  }
   return { nodeId: bestId, point: nodes[bestId] };
 }
 
