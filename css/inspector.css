@@ -329,12 +329,15 @@
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
      never move when it becomes available. */
   grid-template-columns: minmax(0, 0.5fr) repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px;
+  /* Radii nest: outer 18px less the 1px border less the 7px padding leaves 10px for the tabs and the
+     shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
+  --nav-tab-radius: 10px;
+  gap: 4px;
+  padding: 7px;
   background: var(--panel);
-  border: 1px solid var(--nav-edge);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border-accent);
+  border-radius: 18px;
+  box-shadow: var(--inspector-shadow);
   backdrop-filter: blur(12px);
   z-index: 4;
 }
@@ -349,9 +352,10 @@
   left: 0;
   width: var(--nav-highlight-width, 0px);
   height: var(--nav-highlight-height, 0px);
-  border-radius: 12px;
-  background: linear-gradient(145deg, var(--nav-active-hi), var(--nav-active-lo));
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
+  border-radius: var(--nav-tab-radius);
+  /* A quiet, flat tint with a hairline edge: the active label and icon carry the contrast. */
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--nav-highlight-x, 0px), var(--nav-highlight-y, 0px), 0);
@@ -557,7 +561,7 @@
 }
 
 .inspector-actions > .nav-back:hover:not(:disabled) {
-  background: var(--hover-tint);
+  background: var(--hover-surface);
 }
 
 .inspector-actions > .nav-back:disabled {
@@ -716,26 +720,30 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--nav-tab-radius);
   background: transparent;
   color: #263345;
   box-shadow: none;
+  transition: background 140ms ease, color 140ms ease;
   z-index: 1;
 }
 
 .inspector-actions > :is(button, a):hover {
-  background: #eef0f3;
+  background: var(--hover-surface);
 }
 
+/* Without the shared highlight (before js/app.js measures it) the tab carries the active surface itself. */
 .inspector-actions > :is(button, a).screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
+  color: var(--nav-active-ink);
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).screen-active {
   background: transparent;
+  box-shadow: none;
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing {
@@ -748,7 +756,7 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   transition: transform 140ms ease;
   transform-origin: center;
 }
@@ -791,7 +799,7 @@ button.settings-toggle.has-update::after {
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.1px;
   white-space: nowrap;
 }
 
@@ -799,7 +807,6 @@ button.settings-toggle.has-update::after {
    change when a detail screen enables Back, or the four tab tracks and shared highlight jump. */
 @media (max-width: 320px) {
   .inspector-actions {
-    gap: 1px;
     grid-template-columns: 22px repeat(4, minmax(0, 1fr));
   }
 
@@ -1892,36 +1899,6 @@ textarea.report-textarea {
   border-radius: 18px;
   background: var(--surface-soft);
   box-shadow: 0 22px 52px rgba(26, 58, 39, 0.17), 0 3px 12px rgba(26, 58, 39, 0.08);
-}
-
-.inspector-actions {
-  padding: 7px;
-  gap: 4px;
-  border: 1px solid rgba(36, 72, 52, 0.14);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
-  box-shadow: 0 18px 42px rgba(26, 58, 39, 0.15), 0 3px 10px rgba(26, 58, 39, 0.08);
-}
-
-.inspector-actions > :is(button, a) {
-  border-radius: 12px;
-  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.inspector-actions > :is(button, a):hover {
-  background: var(--hover-surface);
-  transform: translateY(-1px);
-}
-
-.inspector-actions > :is(button, a).screen-active {
-  background: var(--current-soft);
-  color: var(--nav-active-ink);
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
-}
-
-.inspector-actions.nav-has-highlight > :is(button, a).screen-active {
-  background: transparent;
-  box-shadow: none;
 }
 
 .inspector-title-section {
@@ -3256,8 +3233,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --inspector-shadow-small: 0 2px 8px rgba(20, 20, 20, 0.05);
 }
 
-.inspector,
-.inspector-actions {
+.inspector {
   background: var(--panel);
   border-color: var(--border-accent);
   box-shadow: var(--inspector-shadow);

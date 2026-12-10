@@ -46,7 +46,7 @@ test.describe("Map setup", () => {
     const count = page.locator("#filterCount");
     await expect(count).toBeVisible();
     const shown = (await count.textContent()).trim();
-    await expect(count).toHaveAttribute("title", `${shown} map group${shown === "1" ? "" : "s"} shown`);
+    await expect(count).toHaveAttribute("title", `${shown} categor${shown === "1" ? "y" : "ies"} shown`);
     await expect(page.locator("#filterToggle")).toHaveAccessibleName(new RegExp(`Map setup: ${shown} top-level filter`));
   });
 

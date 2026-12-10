@@ -2514,7 +2514,7 @@ function updateFilterUi() {
     if (els.filterCount) {
       els.filterCount.hidden = !hasActiveFilter;
       els.filterCount.textContent = String(activeGroupCount);
-      els.filterCount.title = `${activeGroupCount} map group${activeGroupCount === 1 ? "" : "s"} shown`;
+      els.filterCount.title = `${activeGroupCount} categor${activeGroupCount === 1 ? "y" : "ies"} shown`;
     }
   }
 }

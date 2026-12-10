@@ -1182,7 +1182,7 @@ function communityPayoutKind(target) {
 const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
 
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, adventure: null, newUser: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
+  return { enabled: null, local: null, adventure: null, newUser: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), confirmed: new WeakMap(), openConfirmed: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
@@ -1305,6 +1305,32 @@ function communitySelectedTreeHighValue(tree) {
     kinds.set(tree, kind);
   }
   return kind === "moved" ? "" : kind;
+}
+
+// The quiet opposite of the high-value cue: a register tree the community has confirmed (two or more agreeing
+// verifies: overlay entry `s: "confirmed"`). Pure of position and of this device's reports. Never without Community on
+// and a loaded overlay (absence of data says nothing), and never on the first-location adventure tree's unselected pin (`selected` lifts that, as for the gold cue).
+// A confirmed entry is neither moved nor questioned and never carries a gold cue (those need an unchecked or verified-once
+// entry), so `s === "confirmed"` alone keeps the two cues apart. Memoised by tree object like the kinds above (forgotten in communityHighValueChanged), so the draw loop reads no storage.
+function communityTreeConfirmed(tree, selected = false) {
+  if (!tree) return false;
+  const memo = communityHighValueMemo;
+  const cache = selected ? memo.openConfirmed : memo.confirmed;
+  let confirmed = cache.get(tree);
+  if (confirmed === undefined) {
+    const target = communityTreeTarget(tree);
+    const entry = communityOverlay.entries && target ? communityOverlay.entries[target] : undefined;
+    confirmed = false;
+    if (entry && entry.s === "confirmed" && communityOverlay.generatedAt > 0 && communityEnabled()) {
+      if (!selected && memo.adventure === null) {
+        const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
+        memo.adventure = active && active.target ? active.target : "";
+      }
+      confirmed = selected || memo.adventure !== target;
+    }
+    cache.set(tree, confirmed);
+  }
+  return confirmed;
 }
 
 // Something the answer depends on changed: forget what was worked out and repaint the map, so a glow
