@@ -118,8 +118,38 @@ test.describe("How to identify card", () => {
     await expect(guide.locator("details.tree-guide-credits")).toBeHidden();
     await expect(guide).toContainText("elephant-skin");
     await expect(guide.getByRole("link", { name: /Woodland Trust: Beech/ })).toBeVisible();
-    const noPageErrors = await page.evaluate(() => document.querySelectorAll(".tree-guide-photo-fig:not([hidden])").length);
-    expect(noPageErrors).toBe(0);
+    const visibleFigures = await page.evaluate(() => document.querySelectorAll(".tree-guide-photo-fig:not([hidden])").length);
+    expect(visibleFigures).toBe(0);
+  });
+
+  test("when only one photo fails its figure and credit line go and the other stays one tile wide", async ({ page }) => {
+    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const bark = guide.getByRole("img", { name: "Common Beech bark" });
+    await expect(bark).toBeVisible();
+    await expect(guide.getByRole("img", { name: "Common Beech leaf" })).toHaveCount(0);
+    await guide.locator("details.tree-guide-credits > summary").click();
+    await expect(guide.locator("details.tree-guide-credits")).toContainText("Old tree bark patterns");
+    await expect(guide.locator("details.tree-guide-credits li", { hasText: "Old tree bark patterns" })).toBeVisible();
+    await expect(guide.locator("details.tree-guide-credits li", { hasText: "Blad van beuk" })).toBeHidden();
+    const [photo, strip] = await Promise.all([bark.boundingBox(), guide.locator(".tree-guide-photos").boundingBox()]);
+    expect(photo?.width ?? 999).toBeLessThanOrEqual((strip?.width ?? 0) / 2 + 1);
+  });
+
+  test("keyboard focus inside the photo credits moves to the card summary when the photos fail", async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/*.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await guide.locator("details.tree-guide-credits > summary").click();
+    await guide.locator("details.tree-guide-credits a").first().focus();
+    release();
+    await expect(guide.locator("details.tree-guide-credits")).toBeHidden();
+    await expect(guide.locator("> summary")).toBeFocused();
   });
 
   test("the summary toggles from the keyboard", async ({ page }) => {
@@ -232,8 +262,12 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await expect(guide.locator(".tree-guide-photos")).toBeHidden();
-    await guide.scrollIntoViewIfNeeded();
+    // Scroll to the end of the card so the form note and the last outbound chip are in the baseline.
+    const lastChip = guide.getByRole("link", { name: /Epping Forest, City of London/ });
+    await lastChip.scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
+    await expect(guide.locator(".tree-guide-form")).toBeInViewport();
+    await expect(lastChip).toBeInViewport();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-photos-unavailable.png", { fullPage: false });
   });

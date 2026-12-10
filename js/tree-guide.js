@@ -136,7 +136,7 @@ const TREE_GUIDES = [
 // Bark and Leaf photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them).
 function treeGuidePhotoFigureHtml(guide, kind) {
   const label = kind === "bark" ? "Bark" : "Leaf";
-  return `<figure class="tree-guide-photo-fig"><img class="tree-guide-photo" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="${escapeHtml(guide.name)} ${kind}" loading="lazy" decoding="async"><figcaption class="tree-guide-photo-label">${label}</figcaption></figure>`;
+  return `<figure class="tree-guide-photo-fig" data-photo="${kind}"><img class="tree-guide-photo" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="${escapeHtml(guide.name)} ${kind}" loading="lazy" decoding="async"><figcaption class="tree-guide-photo-label" aria-hidden="true">${label}</figcaption></figure>`;
 }
 
 const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
@@ -147,7 +147,7 @@ function treeGuideCreditItemHtml(guide, kind) {
   const licence = c.licenseUrl
     ? `<a href="${escapeHtml(c.licenseUrl)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(c.license)} licence (opens in a new tab)">${escapeHtml(c.license)}</a>`
     : escapeHtml(c.license);
-  return `<li><strong>${kind === "bark" ? "Bark" : "Leaf"}:</strong> ${title} by ${escapeHtml(c.author)} (${licence}), from Wikimedia Commons, cropped and resized.</li>`;
+  return `<li data-photo="${kind}"><strong>${kind === "bark" ? "Bark" : "Leaf"}:</strong> ${title} by ${escapeHtml(c.author)} (${licence}), from Wikimedia Commons, cropped and resized.</li>`;
 }
 
 function treeGuideCreditsHtml(guide) {
@@ -155,19 +155,32 @@ function treeGuideCreditsHtml(guide) {
 }
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon: hide its
-// figure, and when both have failed hide the strip and its credits, leaving the text cues. "error" does not bubble,
-// so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
+// figure and its credit line, and when both have failed hide the strip and the whole credits disclosure, leaving the
+// text cues. If keyboard focus was inside something that gets hidden it moves to the card's summary instead of
+// being lost to the page. "error" does not bubble, so one capture-phase listener on the document covers photos
+// drawn later. No inline handler (CSP).
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("error", (event) => {
     const img = event.target;
     if (!img || !img.matches || !img.matches(".tree-guide-photo")) return;
+    const card = img.closest(".tree-guide");
     const figure = img.closest(".tree-guide-photo-fig");
-    if (figure) figure.hidden = true;
-    const strip = img.closest(".tree-guide-photos");
+    if (!card || !figure) return;
+    const active = document.activeElement;
+    const hidden = [figure];
+    figure.hidden = true;
+    const credit = card.querySelector(`.tree-guide-credits li[data-photo="${figure.dataset.photo}"]`);
+    if (credit) { credit.hidden = true; hidden.push(credit); }
+    const strip = figure.parentElement;
     if (strip && [...strip.children].every((child) => child.hidden)) {
       strip.hidden = true;
-      const credits = strip.parentElement && strip.parentElement.querySelector(".tree-guide-credits");
-      if (credits) credits.hidden = true;
+      hidden.push(strip);
+      const credits = card.querySelector(".tree-guide-credits");
+      if (credits) { credits.hidden = true; hidden.push(credits); }
+    }
+    if (active && hidden.some((node) => node.contains(active))) {
+      const summary = card.querySelector(".tree-guide-summary");
+      if (summary && summary.focus) summary.focus();
     }
   }, true);
 }

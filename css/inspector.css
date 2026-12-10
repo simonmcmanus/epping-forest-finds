@@ -3613,7 +3613,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 .tree-guide[open] .tree-guide-summary-hook { display: block; overflow: visible; }
 /* Same glyph and motion as details.technical-details. */
-.tree-guide-summary::after, .tree-guide-credits > summary::before { content: "\25B6"; font-size: 0.65rem; color: var(--muted); transition: transform 150ms ease; flex: 0 0 auto; }
+.tree-guide-summary::after, .tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); transition: transform 150ms ease; flex: 0 0 auto; }
 .tree-guide[open] > .tree-guide-summary::after, .tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .tree-guide-summary::after, .tree-guide-credits > summary::before { transition: none; } }
 .tree-guide-body { padding: 0 0 6px; }
@@ -3621,12 +3621,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 6px; }
 .tree-guide-photos { display: flex; gap: 8px; }
-.tree-guide-photos[hidden], .tree-guide-photo-fig[hidden], .tree-guide-credits[hidden] { display: none; }
-.tree-guide-photo-fig { position: relative; flex: 1 1 0; min-width: 0; margin: 0; }
+.tree-guide-photos[hidden], .tree-guide-photo-fig[hidden], .tree-guide-credits[hidden], .tree-guide-credits li[hidden] { display: none; }
+.tree-guide-photo-fig { position: relative; flex: 1 1 0; min-width: 0; max-width: calc(50% - 4px); margin: 0; }
 .tree-guide-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
 .tree-guide-photo-label { position: absolute; left: 6px; bottom: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); font-size: 0.72rem; font-weight: 600; line-height: 1.5; }
 .tree-guide-credits { margin: 2px 0 8px; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
-.tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
+.tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
 .tree-guide-credits > summary::-webkit-details-marker { display: none; }
 .tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
 .tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }

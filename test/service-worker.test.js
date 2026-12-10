@@ -538,6 +538,18 @@ test.describe("background data sync", () => {
     assert.equal(reply.requestId, "r1");
   });
 
+  test("missing species guide photos are fetched before any already-cached file is revalidated", async () => {
+    const { sw } = await seededWorker(() => new Response("x"));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const photoPositions = urls.map((u, i) => (u.includes("/data/trees/guide/") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(photoPositions.length, 14, "every missing photo was requested");
+    const events = urls.findIndex((u) => u.endsWith("/data/events.json"));
+    assert.ok(events > Math.max(...photoPositions), "the cached events file is revalidated after the photos");
+    const roads = urls.findIndex((u) => u.endsWith("/data/local-roads.geojson"));
+    assert.ok(roads > Math.max(...photoPositions), "the large map files follow the photos");
+  });
+
   test("a changed file replaces the cached copy and open pages are told", async () => {
     const { sw, cache } = await seededWorker((url) =>
       url.endsWith("/events.json") ? new Response("new events", { headers: { ETag: '"v2"' } }) : new Response("x", { status: 404 }));
@@ -727,7 +739,7 @@ test("the species identification photos are precached so the open card works off
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
-test("the species guide photos are first in the data sync order, ahead of the large map files", () => {
+test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
   const sw = loadServiceWorker();
   const all = Array.from(sw.constant("ALL_DATA_URLS"));
   const photos = all.filter((u) => u.includes("/trees/guide/"));

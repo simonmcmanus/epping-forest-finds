@@ -90,7 +90,7 @@ const DATA_SHELL = [
   "./data/local-environment-buildings.geojson",
 ];
 
-// Species guide photos (js/tree-guide.js), 14 small WebP files. Kept ahead of the large GeoJSON in every sync order.
+// Species guide photos (js/tree-guide.js), 14 small WebP files. Fetched ahead of everything else when missing (see syncData).
 const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/beech-bark.webp",
   "./data/trees/guide/beech-leaf.webp",
@@ -492,7 +492,10 @@ async function syncData({ force = false } = {}) {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
-    const requests = [...cachedRequests, ...missingUrls];
+    // Missing guide photos first (14 small files a walker needs offline), then revalidate what is cached, then
+    // fill in the other missing files, which include the large map data.
+    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
+    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
     let next = 0;
     let changed = 0;
     let failed = 0;
