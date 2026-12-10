@@ -140,7 +140,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Sign up to get access to the community features and weekly Ledger updates.");
+      await expect(page.locator(".hero .cta-note")).toHaveText("The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
     } finally { await context.close(); }
   });
 
@@ -202,10 +202,10 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
     const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
     await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest. Find ${trees} veteran trees, forest paths, pubs and grazing cattle.`);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, invite-only while we test it. Find ${trees} veteran trees, forest paths, pubs and grazing cattle.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(page.locator(".signup-intro")).toContainText("access to the community features");
+    await expect(page.locator(".signup-intro")).toContainText("you join the waitlist");
 
     await context.close();
   });
@@ -342,15 +342,33 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#find-trees > .tag-intro + .tag-story")).toHaveCount(1);
   });
 
-  test("offers community access and weekly ledger updates", async ({ page }) => {
+  test("hero offers invited people a way to open the map", async ({ page }) => {
+    await page.goto("/");
+    const invited = page.locator(".hero .cta-invited");
+    await expect(invited).toContainText("Already invited?");
+    const link = invited.getByRole("link", { name: "Open the map" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/nearby");
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(24);
+  });
+
+  test("snapshot: homepage hero with access links", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.locator(".hero .cta-invited")).toBeVisible();
+    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".hero")).toHaveScreenshot("homepage-hero-access-links.png");
+  });
+
+  test("explains the invite-only waitlist and weekly ledger updates", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Keep me in the loop", exact: true }).click();
-    await expect(page.locator(".cta-note")).toHaveText("Sign up to get access to the community features and weekly Ledger updates.");
-    await expect(page.locator(".signup-intro")).toContainText("access to the community features");
+    await expect(page.locator(".cta-note")).toHaveText("The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
+    await expect(page.locator(".signup-intro")).toContainText("you join the waitlist");
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates");
     await expect(page.getByRole("button", { name: "Email me updates" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toContainText("By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds");
+    await expect(page.locator("#signupConsent")).toContainText("By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds");
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
   });
 
@@ -590,7 +608,7 @@ test.describe("the marketing homepage", () => {
     expect(requests).toHaveLength(2);
   });
 
-  test("snapshot: homepage sign-up, \"You\u2019re on the list\" confirmation", async ({ page }) => {
+  test("snapshot: homepage sign-up, \"You\u2019re on the waitlist\" confirmation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
@@ -598,14 +616,14 @@ test.describe("the marketing homepage", () => {
     await page.getByRole("button", { name: "Email me updates" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
-    await expect(heading).toHaveText("You\u2019re on the list");
+    await expect(heading).toHaveText("You\u2019re on the waitlist");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re on the list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re on the waitlist" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -621,8 +639,8 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the list");
-      await expect(confirmation).toContainText("subscribed");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waitlist");
+      await expect(confirmation).toContainText("when there’s room for you on the map");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
