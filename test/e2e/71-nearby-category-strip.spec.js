@@ -52,7 +52,8 @@ async function holdIcon(page, key) {
 
 // A walker's GPS keeps sending fixes. The first one only starts the glide of the You marker (the list is drawn for
 // where the marker still is, so its distances are unchanged and it is left alone), so each poll sends the next fix
-// a metre or so further on and reads the list: it changes once the marker has moved.
+// a metre or so further on and reads the list: it changes once the marker has moved. (Main's own list behaves the same
+// way with a lone fix, checked on the commit before the merge, so this is the smoothing, not the rail.)
 let walkStep = 0;
 async function walkOn(page, context) {
   walkStep += 1;
