@@ -207,6 +207,8 @@ test.describe("version badge", () => {
     await page.goto("/nearby");
     await expect(page.locator("#loadingOverlay")).toBeVisible();
     await expect(page.getByRole("group", { name: "Loading map data" })).toBeVisible();
+    // Not a live region: each step's hidden "done" text would otherwise be read out as a stray fragment.
+    await expect(page.locator("#loadingOverlay")).not.toHaveAttribute("aria-live", /.*/);
     const bar = page.getByRole("progressbar", { name: "Loading progress" });
     await expect(bar).toHaveAttribute("aria-valuemin", "0");
     await expect(bar).toHaveAttribute("aria-valuemax", "100");

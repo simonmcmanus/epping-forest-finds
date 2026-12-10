@@ -70,5 +70,23 @@ test.describe("Touch targets and legend contrast", () => {
     const now = Number(await handle.getAttribute("aria-valuenow"));
     expect(Math.abs(now - real)).toBeLessThanOrEqual(1);
   });
+
+  test("the Map setup button takes taps over its whole box, including its top edge under the drag handle's grab area", async ({ page }) => {
+    await setup(page);
+    await waitForUiToSettle(page);
+    const toggle = page.locator("#filterToggle");
+    await expect(toggle).toBeVisible();
+    const box = await toggle.boundingBox();
+    const cx = box.x + box.width / 2;
+    for (const y of [box.y + 2, box.y + box.height / 2]) {
+      const hit = await page.evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return !!el && !!el.closest("#filterToggle");
+      }, { x: cx, y });
+      expect(hit, `the toggle receives a tap at y=${Math.round(y)}`).toBe(true);
+    }
+    await page.mouse.click(cx, box.y + 2);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+  });
   });
 });

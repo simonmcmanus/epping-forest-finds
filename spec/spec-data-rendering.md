@@ -1631,6 +1631,9 @@ already documented for Nearby/Search result rows under Overview Content and Seco
   focus to whatever triggered the dialog once the returned `deactivate()` runs. The onboarding
   overlay additionally moves focus to each step's `<h2>` (given `tabindex="-1"`) as the step's
   content is re-rendered, since replacing `innerHTML` would otherwise drop focus to `<body>`.
+- **Screen-change status.** The inspector is rewritten wholesale on every screen change and keystroke, so it is not a live region. `#inspectorStatus` (`role="status"`, visually hidden, `js/nav.js` `announceInspectorStatus`/`watchInspectorHeadingForStatus`) announces the new screen's title when the heading changes and, once typing pauses, the search result summary. Updates are debounced so a burst is announced once, and text equal to what is already there is not rewritten, so re-rendering a screen with the same title stays silent.
+- **Loading overlay.** `#loadingOverlay` is a named group ("Loading map data") and not a live region. Its progress bar is a `role="progressbar"` with `aria-valuemin`/`aria-valuemax`/`aria-valuenow` (0-100), and each step carries visually hidden "done"/"failed" text for screen readers reading through it.
+- **Drag handle grab area.** The sheet's 44px grab area stops short of the heading's top-right corner so Map setup (`#filterToggle`), Sign out and the compass arrow take taps over their whole box.
 - **Focus-visible styling.** `css/base.css` gives buttons, links, inputs, selects, textareas and
   `[tabindex]` elements a visible focus ring (`:focus-visible`), solid `var(--nav)` rather than a
   translucent tint — the original `rgba(60, 99, 130, 0.35)` (and the slider thumb's `0.6`, in

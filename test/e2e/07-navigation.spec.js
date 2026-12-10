@@ -271,4 +271,19 @@ test.describe("Main navigation screen-reader semantics", () => {
     await expect(page.locator("#inspectorStatus")).toHaveAttribute("role", "status");
     await expect(page.locator("#inspector [aria-live]")).toHaveCount(0);
   });
+  test("re-rendering Nearby with the same title does not rewrite the status for screen readers", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Nearby");
+    await page.evaluate(() => {
+      window.__statusWrites = 0;
+      new MutationObserver((records) => { window.__statusWrites += records.length; })
+        .observe(document.getElementById("inspectorStatus"), { childList: true, characterData: true, subtree: true });
+    });
+    await page.evaluate(() => selectOverview());
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.__statusWrites)).toBe(0);
+    await page.click("#searchToggle");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
+    expect(await page.evaluate(() => window.__statusWrites)).toBeGreaterThan(0);
+  });
 });
