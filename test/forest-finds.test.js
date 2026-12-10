@@ -867,6 +867,8 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   settingsAccountHtml,
   submitReportForm,
+  reportContentSignature,
+  getOrCreateReportRequestId,
   submitLocationIssueReport,
   submitNearbyMissingReport,
   nearbyMissingFormHtml,
@@ -9095,6 +9097,17 @@ test("an edited feedback resubmission goes out under a new request id; an identi
     assert.equal(sent[1].body.requestId, sent[0].body.requestId, "an identical retry dedupes on the same id");
     assert.notEqual(sent[2].body.requestId, sent[0].body.requestId, "edits must not be answered as a duplicate");
   });
+});
+
+test("the remembered feedback content is a short hash, never the photo itself", () => {
+  const photo = { dataUrl: `data:image/jpeg;base64,${"A".repeat(200000)}` };
+  const sig = app.reportContentSignature("Gate broken", photo);
+  const id = app.getOrCreateReportRequestId(sig);
+  const store = app.localStorage;
+  const contentKey = "forest-finds-report-request-id-v1-content";
+  assert.ok(store.getItem(contentKey) && store.getItem(contentKey).length < 32, "a short value is stored");
+  assert.equal(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", photo)), id, "identical content keeps the id");
+  assert.notEqual(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", null)), id, "different content gets a new id");
 });
 
 test("a submitted report's issue URL renders as a real clickable link, not plain text", () => {

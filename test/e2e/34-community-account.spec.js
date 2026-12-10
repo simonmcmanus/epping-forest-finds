@@ -1145,6 +1145,33 @@ test.describe("Community reports during an undecided account switch", () => {
     expect(await page.evaluate((id) => Object.keys(JSON.parse(localStorage.getItem(`ff-community-local-v1:${id}`) || "{}")).length, decided)).toBeGreaterThan(0);
   });
 
+  test("tapping Verify repeatedly while the device link is held files exactly one report", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+      window.__refresh = communityRefreshAccount();
+    }, FIXTURE_TREE.recordNumber);
+    await expect.poll(() => state.releases.length).toBe(1);
+    const verify = page.locator("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+    await expect(verify).toBeVisible();
+    await page.evaluate(() => {
+      const button = document.querySelector("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+      for (let i = 0; i < 3; i += 1) button.click();
+    });
+    await page.waitForTimeout(500);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBeGreaterThan(0);
+    await page.waitForTimeout(800);
+    expect(state.reports, "three taps file one report").toHaveLength(1);
+  });
+
   test("a feedback report sent while the device link is held carries the decided device id", async ({ page }) => {
     const state = await holdSwitch(page);
     await setup(page, "/nearby");

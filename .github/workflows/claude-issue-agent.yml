@@ -65,6 +65,12 @@ jobs:
         uses: anthropics/claude-code-action@v1
         env:
           CLAUDE_BRANCH: ${{ steps.preflight.outputs.branch }}
+          # Command-scope git config beats anything the repo or the agent wrote: no hooks or fsmonitor program run.
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+          GIT_CONFIG_KEY_1: core.fsmonitor
+          GIT_CONFIG_VALUE_1: "false"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: github-actions
@@ -74,6 +80,7 @@ jobs:
           claude_args: >-
             --model sonnet --max-turns 60 --setting-sources user
             --allowedTools "Read,Edit,Write,Glob,Grep,WebFetch,mcp__github__create_pull_request,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(rm implementation-input.json)"
+            --disallowedTools "Edit(.git/**),Write(.git/**),Edit(**/.git/**),Write(**/.git/**),Edit(.gitattributes),Write(.gitattributes),Edit(**/.gitattributes),Write(**/.gitattributes)"
           prompt: |
             Implement the single issue in implementation-input.json on the current
             isolated branch. The file is the validated current issue; read its

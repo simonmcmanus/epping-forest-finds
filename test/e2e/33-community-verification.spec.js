@@ -2880,25 +2880,21 @@ test.describe("Reward on Nearby after a tree check", () => {
     }, FIXTURE_TREE.recordNumber);
   }
 
-  test("a press held on the check card keeps it in place when the walker arrives, and releasing on Verify verifies", async ({ page }) => {
+  test("a press held on Verify keeps the card in place when the walker arrives, and releasing on Verify verifies", async ({ page }) => {
     await openTreeApproaching(page);
     const card = page.locator("#inspectorBody .community-check");
-    const heading = card.locator(".community-title");
     const verify = card.locator("[data-action='community-report'][data-status='VERIFIED']");
-    // Both the heading and Verify must be reachable on screen (the bottom nav covers the foot of the card).
-    await heading.scrollIntoViewIfNeeded();
+    await verify.scrollIntoViewIfNeeded();
     await page.evaluate(() => { const s = document.querySelector("#inspectorBody .community-check").closest(".inspector-scroll"); s.scrollTop += 120; });
     await waitForUiToSettle(page);
-    const hb = await heading.boundingBox();
-    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    const vb = await verify.boundingBox();
+    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
     await page.mouse.down();
     await arriveAtTree(page);
-    // Held past the usual 1.5 s quiet window: the card must still not have moved.
+    // Held past the usual 1.5 s quiet window: the card must still not have moved under the press.
     await page.waitForTimeout(2000);
     await arriveAtTree(page);
     await expect(card).toHaveAttribute("data-tier", "approaching");
-    const vb = await verify.boundingBox();
-    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2, { steps: 4 });
     await page.mouse.up();
     await expect(page.locator(ROW), "releasing on Verify should verify and return to Nearby").toBeVisible();
   });

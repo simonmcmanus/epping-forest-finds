@@ -113,7 +113,10 @@ The action uses Sonnet with 60 turns, disabled hooks and no nested team dispatch
 input file, implements one scoped item, writes the tests, updates the matching spec for behavior
 changes, and never updates baselines. It cannot execute code: the job holds write credentials,
 so `--allowedTools` never combines Edit/Write with a test, build or interpreter command, and
-dependencies and browsers are not installed there. The PR's own CI runs the unit, browser and
+dependencies and browsers are not installed there. `--disallowedTools` denies Edit and Write on
+`.git/**` and `.gitattributes` (root and nested), so the agent cannot plant hooks, config or filter
+drivers, and the step sets `GIT_CONFIG_*` to turn off `core.hooksPath` and `core.fsmonitor` for the
+agent's git commands. This narrows, and does not fully remove, the ways repo content could run code. The PR's own CI runs the unit, browser and
 visual suites with no write credentials, and the PR body says the tests were not run locally.
 `id-token: write` stays because the action exchanges an OIDC token for its scoped App credential. Pure data corrections use their source/generation/count rules; new sourced
 entries are verified again before writing. It must remove the temporary workflow input before

@@ -273,7 +273,16 @@ function generateRequestId() {
 // once) but an edited resubmission is a different report: the same id would be answered as a
 // duplicate and the edits dropped.
 function reportContentSignature(details, photo) {
-  return JSON.stringify([String(details || ""), photo || null]);
+  // A short FNV-1a hash (not the text or photo itself), so storing it never puts a base64 photo in localStorage.
+  const text = JSON.stringify([String(details || ""), photo || null]);
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = (Math.imul(h2, 33) ^ c) >>> 0;
+  }
+  return `${h1.toString(16)}${h2.toString(16)}${text.length.toString(16)}`;
 }
 
 function getOrCreateReportRequestId(signature) {

@@ -958,7 +958,12 @@ function communityUpdateMovedBlocks() {
   });
 }
 
-async function communityHandleMovedVerify(button, event) {
+function communityHandleMovedVerify(button, event) {
+  const wrap = button.closest("[data-moved-verify]");
+  return communityOnce(`moved:${wrap && wrap.dataset.target}`, () => communityHandleMovedVerifyNow(button, event));
+}
+
+async function communityHandleMovedVerifyNow(button, event) {
   const wrap = button.closest("[data-moved-verify]");
   const moved = wrap && communityMovedReports().find((m) => m.target === wrap.dataset.target);
   if (!moved) return;
@@ -2466,8 +2471,6 @@ if (typeof document !== "undefined" && document.addEventListener) {
     }
   }, true);
   // The release ends the hold and starts the quiet window afresh; a promotion that fell due meanwhile waits for it.
-  // A press that began on the card (its heading, say) and ends on one of its answer buttons clicks that button: the
-  // browser would send the click to the two elements' common ancestor, where nothing listens.
   const endPress = (event) => {
     const press = communityPress;
     if (!press) return;
@@ -2477,11 +2480,6 @@ if (typeof document !== "undefined" && document.addEventListener) {
     section.dataset.pressAt = String(Date.now());
     section.dataset.touchAt = section.dataset.pressAt;
     communitySchedulePresentation(COMMUNITY_CARD_PRESS_QUIET_MS + 50);
-    if (event.type !== "pointerup") return;
-    const to = event.target && event.target.closest && event.target.closest("[data-action='community-report']");
-    if (!to || !section.contains(to) || from.closest("[data-action='community-report']") === to || !section.contains(from)) return;
-    if (from.closest("button, a, input, textarea, select, summary")) return;
-    to.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, view: window }));
   };
   document.addEventListener("pointerup", endPress, true);
   document.addEventListener("pointercancel", endPress, true);
@@ -2646,7 +2644,22 @@ if (typeof document !== "undefined" && document.addEventListener) {
 }
 
 // `event` is the click itself: detail 0 is a keyboard or assistive-technology activation, 1 or more a pointer click.
-async function communityHandleChoice(button, event) {
+// One answer per target and action at a time: filing waits on the device id (up to seconds during an account
+// switch), and repeated taps meanwhile must not file duplicate reports.
+const communityInFlight = new Set();
+async function communityOnce(key, run) {
+  if (communityInFlight.has(key)) return;
+  communityInFlight.add(key);
+  try { return await run(); } finally { communityInFlight.delete(key); }
+}
+
+function communityHandleChoice(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`tree:${section.dataset.communityTarget}:${button.dataset.status}`, () => communityHandleChoiceNow(button, event));
+}
+
+async function communityHandleChoiceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const hadFocus = section.contains(document.activeElement);
@@ -3302,7 +3315,11 @@ function communityCancelAddPlace() {
   communitySetReportType("feedback");
 }
 
-async function communitySubmitNewPlace() {
+function communitySubmitNewPlace() {
+  return communityOnce("new-place", communitySubmitNewPlaceNow);
+}
+
+async function communitySubmitNewPlaceNow() {
   const statusEl = document.getElementById("communityAddPlaceStatus");
   const say = (text) => { if (statusEl) statusEl.textContent = text; };
   const name = ((document.getElementById("communityPlaceName") || {}).value || "").trim();
@@ -3539,7 +3556,13 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-async function communityHandlePlaceChoice(button, event) {
+function communityHandlePlaceChoice(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`place:${section.dataset.communityTarget}:${button.dataset.status}`, () => communityHandlePlaceChoiceNow(button, event));
+}
+
+async function communityHandlePlaceChoiceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const status = button.dataset.status;
@@ -3568,7 +3591,13 @@ async function communityHandlePlaceChoice(button, event) {
   if (input) input.focus();
 }
 
-async function communitySendPlace(button, event) {
+function communitySendPlace(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`place:${section.dataset.communityTarget}:${section.dataset.pending}`, () => communitySendPlaceNow(button, event));
+}
+
+async function communitySendPlaceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const choice = COMMUNITY_PLACE_CHOICES.find((c) => c.status === section.dataset.pending);
