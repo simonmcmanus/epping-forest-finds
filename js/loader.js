@@ -442,6 +442,13 @@ async function loadMapData() {
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
   const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  // The places step is about places only: it is done once they (and their folklore and events) have
+  // landed, not when the big roads, paths and environment files do. Search's "still loading" note reads
+  // this step, so waiting on those files kept it on screen long after trees and places were in.
+  placesPromise.then(() => {
+    setLoadStep("places", "done", state.landmarks.length);
+    notifyInteractiveDataChange();
+  });
   const backgroundPromise = Promise.all([
     treePromise,
     placesPromise,
@@ -450,7 +457,6 @@ async function loadMapData() {
     environmentPromise,
     ...layerPromises,
   ]).then(() => {
-    setLoadStep("places", "done", state.landmarks.length);
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();

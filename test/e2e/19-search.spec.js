@@ -507,6 +507,17 @@ test.describe("Searching while the tree data is still loading", () => {
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
     await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
   });
+
+  // The note is about trees and places only. A slow roads, paths or environment download (the
+  // biggest files, so the usual cause of a slow load) must not keep it on screen once both have landed.
+  test("Search drops its still-loading note once trees and places land, even while the big map layers are still downloading", async ({ page }) => {
+    await page.route(/data\/local-(roads|paths|environment)/, () => { /* never answered */ });
+    const releaseTrees = await openSearchWithTreesHeld(page);
+    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+    releaseTrees();
+    await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
+  });
 });
 
 test.describe("Search field visibility", () => {
