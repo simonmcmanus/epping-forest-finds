@@ -405,7 +405,7 @@ function locationIssueFormHtml() {
   // up over the question text sitting flush above it.
   return `<div class="report-form">
       <p class="report-issue-question">What's wrong with this location?</p>
-      <textarea class="report-textarea" placeholder="Describe the problem…"></textarea>
+      <textarea class="report-textarea" aria-label="Describe the problem" placeholder="Describe the problem…"></textarea>
       ${reportPhotoFieldHtml("locationIssuePhoto")}
       <p class="report-status" aria-live="polite"></p>
       <p class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>

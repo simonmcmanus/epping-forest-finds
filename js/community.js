@@ -2811,7 +2811,7 @@ function communityPlaceInnerHtml(section) {
   if (pending) {
     return `<div class="community-note">
         <p class="community-note-title">${communityIcon(pending.icon)}<span>${escapeHtml(pending.label)}</span></p>
-        <textarea class="report-textarea community-note-input" rows="3" maxlength="400" placeholder="${escapeHtml(pending.notePlaceholder || "")}"></textarea>
+        <textarea class="report-textarea community-note-input" rows="3" maxlength="400" aria-label="${escapeHtml(pending.label)}: add a note" placeholder="${escapeHtml(pending.notePlaceholder || "")}"></textarea>
         ${reportPhotoFieldHtml(`communityPlacePhoto-${section.dataset.communityTarget.replace(/[^a-z0-9]/gi, "")}`, "A photo helps us check. It is published with the review, like your note.")}
         ${communityPublicNoticeHtml()}
         <p class="report-note community-status" aria-live="polite"></p>

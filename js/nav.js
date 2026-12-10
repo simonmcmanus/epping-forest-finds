@@ -4032,3 +4032,21 @@ function activateModalFocus(container, { onEscape } = {}) {
   };
 }
 if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateModalFocus;
+
+// The inspector is rewritten wholesale on every screen change and keystroke, so it is not a live
+// region itself. This visually hidden status carries a short message instead (the new screen's
+// heading, a result count), debounced so a burst of changes is announced once.
+let _inspectorStatusTimer = null;
+function announceInspectorStatus(text, delay = 250) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_inspectorStatusTimer);
+  _inspectorStatusTimer = setTimeout(() => { el.textContent = text || ""; }, delay);
+}
+
+function watchInspectorHeadingForStatus() {
+  const title = document.getElementById("inspectorTitle");
+  if (!title || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
+    .observe(title, { childList: true, characterData: true, subtree: true });
+}

@@ -1073,6 +1073,12 @@ test.describe("Community place checks", () => {
     await expect(box.locator("[data-action='community-place-choose']")).toHaveCount(6);
   });
 
+  test("the note box for a place report has an accessible name", async ({ page }) => {
+    await openPlaceChoices(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await expect(page.getByRole("textbox", { name: /Closed.*note/i })).toBeVisible();
+  });
+
   test("reporting a closure is filed as an issue for manual review, with an optional note", async ({ page }) => {
     const issues = [];
     await page.route(ISSUE_URL, async (route) => {
