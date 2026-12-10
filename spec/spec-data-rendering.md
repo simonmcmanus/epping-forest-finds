@@ -1872,8 +1872,8 @@ gently; and `--border-accent` separates the inspector and navigation panels from
 other selected places share `.place-detail` for the same title rhythm, action controls, field cards,
 and related-content treatment.
 
-The nav bar's border (`--nav-edge`) and the two hover tints (`--hover-tint`, `--hover-surface`) are
-tokens too. The nav's active tab uses `--nav-active-fill` and `--nav-active-ring` (derived from `--nav-active-lo` and `--nav-active-edge`) and `--nav-active-ink`, which replace the text colour `--current-ink` on that
+The nav bar's border is `--border-accent`, its shadow `--inspector-shadow`, and `--hover-surface` is the
+hover tint for tabs and Back. The nav's active tab uses `--nav-active-fill` and `--nav-active-ring` (derived from `--nav-active-lo` and `--nav-active-edge`) and `--nav-active-ink`, which replace the text colour `--current-ink` on that
 tab; `--nav-active-hi` and `--nav-active-shadow` remain as palette knobs but the nav no longer reads them. The primary button gradient runs from `--cta-hi` to `--cta`, and no longer uses `--tree`.
 `--action-solid` is the solid action colour. The forest and accent tints are `rgba(var(--forest-rgb), α)`
 and `rgba(var(--accent-rgb), α)`, so a palette can retune a whole family from its R, G, B channels. Every
