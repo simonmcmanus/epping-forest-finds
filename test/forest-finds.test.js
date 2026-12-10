@@ -62,6 +62,7 @@ function createElementStub(id = "") {
         moveTo() {},
         lineTo() {},
         bezierCurveTo() {},
+        rect() {},
         arc() {},
         fill() {},
         stroke() {},
@@ -4677,6 +4678,16 @@ test("no out-of-radius label when every nearby row is inside the walking radius"
 
   assertShowsText(html, "Near tree");
   assertLacksText(html, "Outside the", "nothing is outside the radius, so nothing is labelled");
+});
+
+test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.userInMapArea = true;
+  // The harness requestAnimationFrame runs draw() from a timer, outside any test, so a canvas
+  // stub missing a method the ring uses crashes the whole run rather than failing one test.
+  assert.doesNotThrow(() => app.draw(), "the ring paints without needing a method the stub lacks");
 });
 
 test("walking radius marker still draws when nearest results use fallback", () => {
