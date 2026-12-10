@@ -353,7 +353,7 @@ function communityReadScore() {
 // include it. Reports made from too far away or refused never count.
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
 const COMMUNITY_POINTS = {
-  verify: 1, adventure: 10, verifyConfirmed: 1, newTree: 1, newTreeSecondFinder: 3,
+  verify: 1, adventure: 10, verifyConfirmed: 1, firstCheck: 1, newTree: 1, newTreeSecondFinder: 3,
   correction: 2, register: 10, fix: 1, placeConfirmed: 3, movedConfirm: 10,
 };
 
@@ -369,6 +369,8 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
+      // The overlay showed the tree unchecked when this was made (see communitySubmitReport): the first check bonus.
+      if (entry.first) pending.points += COMMUNITY_POINTS.firstCheck;
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
       pending.points += COMMUNITY_POINTS.newTree;
@@ -543,9 +545,11 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
     && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
+  // A verify of a tree the overlay shows with no entry at all is the first check, which pays the first-check star too.
+  const first = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0 && !priorEntry;
   // A confirmation at a reported spot whose paid places are taken is saved but promises no stars.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
-  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
+  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(first ? { first: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshStatusSlots();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
@@ -1164,7 +1168,8 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
 function communityPayoutKind(target) {
   if (!target || !(communityOverlay.generatedAt > 0)) return "";
   const entry = communityOverlay.entries && communityOverlay.entries[target];
-  return entry && (entry.s === "verified" || entry.s === "confirmed") ? "second" : "";
+  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check star
+  return entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
 }
 
 // The map asks this for up to 60 pins every frame and reading this device's reports parses storage, so the
@@ -1472,13 +1477,15 @@ function communityPointsPhrase(n) {
 
 // What a verify earns right away. A tree one other person has already verified pays the confirmation point at
 // once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
+// A tree nobody has checked ("first") pays the verify point plus the first-check star.
 function communityVerifyPoints(payout = "") {
-  return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
+  return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0) + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // The most a check on a high-value tree could earn: the verify point plus the confirmation point.
-function communityMaxVerifyPoints() {
-  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
+// A tree nobody has checked adds the first-check star.
+function communityMaxVerifyPoints(highValue = "") {
+  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed + (highValue === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // Small point counts in words for the card's plain sentences ("one point", "two points"); larger ones stay digits.
@@ -1498,8 +1505,8 @@ function communityHighValueNote(highValue, tier = "", html = false) {
 function communityHighValueNoteText(highValue) {
   // One short line for every tier: where the walker stands is said by the range line, so this only says what verifying is worth.
   if (highValue === "unchecked") {
-    const [more] = communityPointsWords(communityMaxVerifyPoints()).split(" ");
-    return `Earn ${communityPointsWords(COMMUNITY_POINTS.verify)}. ${more[0].toUpperCase()}${more.slice(1)} once another person confirms.`;
+    const [more] = communityPointsWords(COMMUNITY_POINTS.verifyConfirmed).split(" ");
+    return `Be the first to check this tree: earn ${communityPointsWords(communityVerifyPoints("first"))}. ${more[0].toUpperCase()}${more.slice(1)} more once another person confirms.`;
   }
   if (highValue === "second") return `Checked by one person. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
   if (highValue === "confirmed") return `Already verified. You can still earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
@@ -1742,7 +1749,7 @@ function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false
 // It leads the sub-row so it can float to the right of the first line of the distance reason (css/inspector.css).
 function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
-  const max = communityMaxVerifyPoints();
+  const max = communityMaxVerifyPoints(highValue);
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
   return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
 }

@@ -402,6 +402,12 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
+    // The first counted verify of a tree earns POINTS.firstCheck on top: earliest report (time, then id), once per
+    // tree, so a second report by the same person or a later person never earns it. An adventure report that is the
+    // first verifier earns it on top of the adventure reward.
+    const firstVerify = near
+      .filter((r) => r.kind === "tree" && statusClass(r.kind, r.status) === "confirm")
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))[0];
     for (const r of list) {
       const score = ensure(r.deviceId);
       score.reports += 1;
@@ -415,6 +421,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       } else if (cls === "confirm") {
         score.verified += 1;
         score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
+        if (firstVerify === r) score.points += POINTS.firstCheck;
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
           score.points += POINTS.verifyConfirmed;
