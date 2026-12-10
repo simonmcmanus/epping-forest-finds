@@ -24,6 +24,7 @@ let outboxFlushing = false;
 let outboxFlushAgain = false; // something was added (or a flush asked for) while one was already running
 let outboxRetryTimer = null;
 let outboxFailures = 0;
+let outboxRevisionCounter = 0;
 
 function outboxFallbackSave() {
   try {
@@ -75,6 +76,30 @@ async function outboxTx(mode, run) {
   });
 }
 
+// True when `stored` is the very entry that was sent. Every outboxAdd stamps a unique revision, so a
+// re-add of the same id during an in-flight send is told apart even within one millisecond; entries stored
+// before revisions existed fall back to createdAt.
+function outboxSameEntry(stored, sent) {
+  if (!stored || !sent) return false;
+  if (stored.revision || sent.revision) return stored.revision === sent.revision;
+  return stored.createdAt === sent.createdAt;
+}
+
+// Reads the stored entry and, in the same readwrite transaction, lets `act` change it only when it is still
+// the sent one. Resolves true when the entry was acted on, false when it is gone or was replaced, and null
+// when IndexedDB is unavailable.
+async function outboxIfUnchanged(sent, act) {
+  const outcome = { result: false };
+  const done = await outboxTx("readwrite", (store) => {
+    const req = store.get(sent.id);
+    req.onsuccess = () => {
+      if (outboxSameEntry(req.result, sent)) { act(store); outcome.result = true; }
+    };
+    return outcome;
+  });
+  return done === null ? null : outcome.result;
+}
+
 async function outboxList() {
   const stored = await outboxTx("readonly", (store) => store.getAll());
   return (Array.isArray(stored) ? stored : []).concat(outboxMemory).sort((a, b) => a.createdAt - b.createdAt);
@@ -87,7 +112,7 @@ async function outboxNotify() {
 
 // item: { id, url, payload }. Re-adding an id replaces it (a retried form stays one entry).
 async function outboxAdd(item) {
-  const entry = { id: item.id, url: item.url, payload: item.payload, createdAt: Date.now() };
+  const entry = { id: item.id, url: item.url, payload: item.payload, createdAt: Date.now(), revision: `${Date.now()}-${++outboxRevisionCounter}-${Math.random().toString(36).slice(2)}` };
   const ok = await outboxTx("readwrite", (store) => store.put(entry));
   if (!ok) {
     const at = outboxMemory.findIndex((m) => m.id === entry.id);
@@ -100,23 +125,35 @@ async function outboxAdd(item) {
   return entry;
 }
 
-async function outboxRemove(id) {
-  await outboxTx("readwrite", (store) => store.delete(id));
-  const at = outboxMemory.findIndex((m) => m.id === id);
-  if (at >= 0) {
+// Removes the entry only if it is still the one that was sent: an outboxAdd of the same id while the send
+// was in flight holds a newer payload that must stay queued. Returns whether the sent entry was removed.
+async function outboxRemove(sent) {
+  const removedStored = await outboxIfUnchanged(sent, (store) => store.delete(sent.id));
+  const at = outboxMemory.findIndex((m) => m.id === sent.id);
+  let removedMemory = false;
+  if (at >= 0 && outboxSameEntry(outboxMemory[at], sent)) {
     outboxMemory.splice(at, 1);
     outboxDurable = outboxFallbackSave();
+    removedMemory = true;
   }
+  return removedStored === true || removedMemory;
 }
 
 // Counts a refused attempt on the queued item (its attempt count, and when it was first refused) and
-// returns the updated entry. Network errors are not counted: they never reached the server.
+// returns the updated entry, or null when the item was replaced by a newer add meanwhile (the refusal
+// belongs to the old payload, so the newer entry is left untouched and uncounted).
+// Network errors are not counted: they never reached the server.
 async function outboxRecordRefusal(item) {
   const updated = { ...item, attempts: (item.attempts || 0) + 1, firstAttemptAt: item.firstAttemptAt || Date.now() };
-  await outboxTx("readwrite", (store) => store.put(updated));
+  const wroteStored = await outboxIfUnchanged(item, (store) => store.put(updated));
   const at = outboxMemory.findIndex((m) => m.id === item.id);
-  if (at >= 0) { outboxMemory[at] = updated; outboxDurable = outboxFallbackSave(); }
-  return updated;
+  let wroteMemory = false;
+  if (at >= 0 && outboxSameEntry(outboxMemory[at], item)) {
+    outboxMemory[at] = updated;
+    outboxDurable = outboxFallbackSave();
+    wroteMemory = true;
+  }
+  return wroteStored === true || wroteMemory ? updated : null;
 }
 
 function outboxScheduleRetry() {
@@ -132,28 +169,38 @@ async function outboxFlush() {
   try {
     for (const item of await outboxList()) {
       let response;
+      let body = {};
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const TIMED_OUT = {};
+      let expire;
+      const expired = new Promise((resolve) => { expire = resolve; });
+      // One timeout covers the request and its body, and the races abandon a call that ignores the abort.
+      const timeoutId = setTimeout(() => { if (controller) controller.abort(); expire(TIMED_OUT); }, OUTBOX_REQUEST_TIMEOUT_MS);
       try {
-        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), OUTBOX_REQUEST_TIMEOUT_MS) : null;
-        try {
-          response = await fetch(item.url, {
+        response = await Promise.race([
+          fetch(item.url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(item.payload),
             ...(controller ? { signal: controller.signal } : {}),
-          });
-        } finally {
-          if (timeoutId != null) clearTimeout(timeoutId);
-        }
+          }),
+          expired,
+        ]);
+        if (response === TIMED_OUT) throw new Error("timeout");
+        // A body that stalls is given up as empty: the server already answered, so the status stands.
+        body = await Promise.race([response.json().catch(() => ({})), expired.then(() => ({}))]);
       } catch {
         outboxFailures += 1;
         outboxScheduleRetry();
         break;
+      } finally {
+        clearTimeout(timeoutId);
       }
       // 5xx / 408 / 429 are worth retrying until the ceiling; any other 4xx will never succeed, so drop it.
       // A given-up item is dropped the same way a 4xx is: removed, and reported with ok:false.
       if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
         const refused = await outboxRecordRefusal(item);
+        if (!refused) { outboxFlushAgain = true; continue; } // replaced by a newer add: send that one next
         const giveUp = refused.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.firstAttemptAt >= OUTBOX_MAX_AGE_MS;
         if (!giveUp) {
           outboxFailures += 1;
@@ -162,8 +209,8 @@ async function outboxFlush() {
         }
       }
       outboxFailures = 0;
-      await outboxRemove(item.id);
-      const body = await response.json().catch(() => ({}));
+      // A replaced entry stays queued and is sent next; this answer belongs to the old payload, so it is not reported.
+      if (!(await outboxRemove(item))) { outboxFlushAgain = true; continue; }
       window.dispatchEvent(new CustomEvent("outbox:sent", { detail: { item, ok: response.ok, response: body } }));
     }
   } finally {

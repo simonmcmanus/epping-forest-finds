@@ -20731,10 +20731,16 @@ function loadOutboxForTests() {
             const tx = { oncomplete: null, onerror: null, onabort: null };
             tx.objectStore = () => ({
               getAll: () => ({ result: [...rows.values()].map((row) => structuredClone(row)) }),
+              get: (id) => {
+                const request = { result: undefined, onsuccess: null };
+                later(() => { request.result = rows.has(id) ? structuredClone(rows.get(id)) : undefined; if (request.onsuccess) request.onsuccess(); });
+                return request;
+              },
               put: (row) => { rows.set(row.id, structuredClone(row)); return { result: row.id }; },
               delete: (id) => { rows.delete(id); return { result: undefined }; },
             });
-            later(() => { if (tx.oncomplete) tx.oncomplete(); });
+            // Completes after the requests made inside the transaction have run, as IndexedDB does.
+            later(() => later(() => { if (tx.oncomplete) tx.oncomplete(); }));
             return tx;
           },
         };
@@ -20824,11 +20830,12 @@ function loadOutboxForTests() {
       window.dispatchEvent({ type: "online" });
       await settle();
     },
+    async queued() { return context.outboxList(); },
     async queuedIds() { return (await context.outboxList()).map((item) => item.id); },
     sentEvents() {
       return events
         .filter((event) => event.type === "outbox:sent")
-        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: event.detail.response }));
+        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: JSON.parse(JSON.stringify(event.detail.response)) }));
     },
     callsTo(url) { return fetchCalls.filter((call) => call.url === url).length; },
   };
@@ -20931,6 +20938,68 @@ test("Outbox drops a queued item the server refuses with a 4xx straight away", a
   assert.equal(outbox.callsTo("/api/report"), 1, "a 4xx is never retried");
   assert.deepEqual(await outbox.queuedIds(), []);
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-6", ok: false, response: { error: "Bad report" } }]);
+});
+
+test("Outbox still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-7", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-7", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual((await outbox.queued()).map((item) => item.payload), [{ v: 2 }], "the newer copy replaced the older while it was in flight");
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after the first send finishes");
+  assert.deepEqual(await outbox.queuedIds(), [], "and then nothing is left queued");
+});
+
+test("Outbox keeps a report re-added while its older copy was refused, without counting the refusal against it", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  let firstSent = false;
+  outbox.answerWith((url, body) => {
+    if (body.v !== 1 || firstSent) return outbox.reply(503);
+    firstSent = true;
+    return new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(503)); });
+  });
+  const first = outbox.queue("report-8", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-8", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is tried right after");
+  const [stored, ...rest] = await outbox.queued();
+  assert.equal(rest.length, 0);
+  assert.deepEqual(stored.payload, { v: 2 }, "the newer payload is what stays queued");
+  assert.equal(stored.attempts, 1, "only its own refusal is counted, not the older copy's");
+});
+
+test("Outbox carries on with the other queued reports when a response body never arrives", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url, body) => (body.n === "stalled"
+    ? { ok: true, status: 200, json: () => new Promise(() => {}) }
+    : outbox.reply(200, { ok: true })));
+  outbox.queue("report-9", "/api/report", { n: "stalled" });
+  await outbox.advance(0);
+  outbox.queue("report-10", "/api/report", { n: "next" });
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled"], "still waiting on the first body");
+  await outbox.advance(15000);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled", "next"], "the next report is sent once the wait times out");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  await outbox.queue("report-11", "/api/report", { n: "later" });
+  assert.deepEqual(outbox.sentEvents(), [
+    { id: "report-9", ok: true, response: {} },
+    { id: "report-10", ok: true, response: { ok: true } },
+    { id: "report-11", ok: true, response: { ok: true } },
+  ], "the accepted report is treated as sent, and a later flush still works");
 });
 
 // Picking a place out of an expanded group keeps the group's other members on the map, dimmed
