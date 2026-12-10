@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -559,4 +559,152 @@ test("snapshot: map setup category step with a chip turned off", async ({ page }
   await expect(chip).toHaveAttribute("aria-pressed", "false");
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
+});
+
+// Feedback screen after a submit: what the reader is told for each way a report can end. The tone and copy
+// come from js/report.js; the routes stand in for the report function at the network edge.
+const REPORT_ROUTE = "**/.netlify/functions/report-missing-data";
+
+test.describe("Feedback screen submit states", () => {
+  test.beforeEach(async ({ page }) => {
+    await setup(page, "/feedback");
+    await expect(page.locator("#reportForm")).toBeVisible();
+    await page.fill("#reportDetails", "The bench by the pond is missing");
+  });
+
+  test("snapshot: feedback screen, report sent", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("submitted successfully");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-sent.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, server refused the report", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "That report is too short to send." }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toHaveText("That report is too short to send.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-refused.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, report saved to send later after a server failure", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "Failed to reach GitHub API" }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-queued.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, offline note and report saved offline", async ({ page, context }) => {
+    await context.setOffline(true);
+    await expect(page.locator("#reportOfflineNote")).toBeVisible();
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-offline.png", { fullPage: false });
+  });
+});
+
+// The inline "Noticed a problem with this location?" form on a tree's detail screen.
+test.describe("Tree report-a-problem form states", () => {
+  const issueForm = (page) => page.locator(".report-issue");
+  const status = (page) => page.locator(".report-issue .report-status");
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("[data-action='report-issue']");
+    await expect(page.locator(".report-issue textarea")).toBeVisible();
+  });
+
+  async function shoot(page, name) {
+    await issueForm(page).scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot(name, { fullPage: false });
+  }
+
+  test("snapshot: tree report a problem, form open", async ({ page }) => {
+    await shoot(page, "tree-report-problem-open.png");
+  });
+
+  test("snapshot: tree report a problem, nothing described", async ({ page }) => {
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("describe the problem");
+    await shoot(page, "tree-report-problem-empty.png");
+  });
+
+  test("snapshot: tree report a problem, report sent", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("submitted successfully");
+    await shoot(page, "tree-report-problem-sent.png");
+  });
+
+  test("snapshot: tree report a problem, server refused the report", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "That report is too short to send." }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toHaveText("That report is too short to send.");
+    await shoot(page, "tree-report-problem-refused.png");
+  });
+
+  test("snapshot: tree report a problem, saved to send later after a server failure", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "GitHub is unavailable, try again later" }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("sent automatically");
+    await shoot(page, "tree-report-problem-queued.png");
+  });
+
+  test("snapshot: tree report a problem, offline note", async ({ page, context }) => {
+    // The note is decided when the form opens, so reopen it once the connection is gone.
+    await context.setOffline(true);
+    await page.click("[data-action='cancel-location-issue']");
+    await page.click("[data-action='report-issue']");
+    await expect(page.locator(".report-issue .report-offline-note")).toBeVisible();
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("sent automatically");
+    await shoot(page, "tree-report-problem-offline.png");
+  });
+});
+
+test.describe("Compass calibration banner", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("snapshot: map with the compass calibration banner asking for a figure-8", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-compass-permission-v1", "granted"));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby");
+    // A magnetometer that cannot settle: readings that disagree with each other for longer than the prompt delay.
+    await page.evaluate(() => {
+      let turn = 0;
+      const tick = () => {
+        window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha: turn++ % 2 ? 10 : 170, beta: 10, gamma: 0, absolute: true }));
+        if (document.getElementById("compassCalibrationBanner").hidden) setTimeout(tick, 60);
+      };
+      tick();
+    });
+    const banner = page.locator("#compassCalibrationBanner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("Move your phone in a figure-8");
+    await page.evaluate(() => { for (const id of ["locationGate", "locationInviteBanner", "consentBanner", "adventureBanner"]) { const el = document.getElementById(id); if (el && !el.hidden) el.hidden = true; } });
+    await settle(page);
+    await expect(page).toHaveScreenshot("compass-calibration-banner.png", { fullPage: false });
+  });
+});
+
+test("snapshot: settings with refresh buttons disabled while offline", async ({ page, context }) => {
+  await setup(page, "/settings");
+  await page.locator("#settingsTroubleshooting summary").click();
+  await context.setOffline(true);
+  await expect(page.locator("#refreshOfflineNote")).toBeVisible();
+  for (const id of ["#refreshDataButton", "#refreshAppButton", "#refreshAllButton"]) await expect(page.locator(id)).toBeDisabled();
+  await page.locator("#refreshOfflineNote").scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("settings-refresh-offline.png", { fullPage: false });
 });

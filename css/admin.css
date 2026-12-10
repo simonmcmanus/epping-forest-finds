@@ -923,7 +923,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Any touch screen (coarse pointer), whatever its width, gets 44px tap targets, and so does a phone-width window with a mouse; wide fine-pointer desktops keep --control-h. */
 @media (pointer: coarse), (max-width: 720px) {
-  .admin-btn, .admin-select, .admin-seg-btn, .admin-mode-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry, .admin-inview-place, .admin-key summary, .tl-mode-btn, .admin-inview-toggle { min-height: var(--tap); }
+  .admin-btn, .admin-select, .admin-seg-btn, .admin-mode-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry, .admin-moved-table button, .admin-moved-order, .admin-inview-place, .admin-key summary, .tl-mode-btn, .admin-inview-toggle { min-height: var(--tap); }
   .admin-nav-link { min-height: var(--tap); }
   .admin-map-control { min-width: var(--tap); }
   .admin-click-details-close { width: var(--tap); height: var(--tap); top: 4px; right: 4px; }
@@ -1266,7 +1266,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-reports-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; display: grid; gap: 4px; }
 .admin-reports-list button { width: 100%; min-height: 36px; text-align: left; padding: 4px 8px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-hi); font: inherit; cursor: pointer; }
 .admin-reports-list button:hover { background: var(--surface-raised-hover); }
-.admin-map-control.reports { padding: 0 10px; font-size: var(--fs-xs); }
+.admin-map-control.reports { padding: 0 10px; font-size: var(--fs-xs); white-space: normal; height: auto; min-height: 32px; line-height: 1.25; }
 .admin-map-control.reports[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .admin-map-control.reports[aria-pressed="true"]::before { content: "\2713" / ""; margin-right: 4px; }
 .admin-legend-report[hidden] { display: none; }
@@ -1275,6 +1275,30 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-legend-pin.pending { background: #8ec5ff; }
 .admin-legend-pin.conflicting { width: 10px; height: 9px; border: 0; background: #e58bff; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 
+/* Trees in the wrong place layer: legend swatches (hollow ring = register spot, solid dot = reported spot, solid or dashed line) and the table. */
+.admin-legend-moved[hidden] { display: none; }
+.admin-legend-moved-key { display: inline-block; width: 16px; height: 8px; margin: 0 7px 0 1px; vertical-align: middle; position: relative; }
+.admin-legend-moved-key::before, .admin-legend-moved-key::after { content: ""; position: absolute; top: 0; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
+.admin-legend-moved-key::before { left: -2px; border: 2px solid currentColor; background: transparent; }
+.admin-legend-moved-key::after { right: -2px; background: currentColor; border: 1px solid #fff; }
+.admin-legend-moved-key.listed { color: #fff; }
+.admin-legend-moved-key.listed::after { display: none; }
+.admin-legend-moved-key.confirmed { color: #2ec4b6; }
+.admin-legend-moved-key.unconfirmed { color: #ffd23f; }
+.admin-moved-order { width: 100%; margin: 4px 0; font-size: var(--fs-xs); text-align: left; }
+.admin-moved-scroll { max-height: 30vh; overflow: auto; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); }
+.admin-moved-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); white-space: nowrap; }
+.admin-moved-table th, .admin-moved-table td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--border-dark); }
+.admin-moved-table thead th { position: sticky; top: 0; background: var(--surface-raised); font-weight: 700; }
+.admin-moved-table tbody th { font-weight: 400; }
+.admin-moved-table button { min-height: 32px; padding: 2px 8px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-hi); font: inherit; cursor: pointer; }
+.admin-moved-table button:hover { background: var(--surface-raised-hover); }
+
+/* Same touch rule as the other map controls (the generic one above is outranked by these later, equally specific rules), while the long label can still wrap. */
+@media (pointer: coarse), (max-width: 720px) {
+  .admin-map-control.reports, .admin-reports-listbox summary, .admin-reports-list button, .admin-moved-table button { min-height: var(--tap); min-width: var(--tap); }
+}
+
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
   .admin-layer-note { top: 130px; left: var(--sp-2); }
@@ -1282,6 +1306,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-layer-note { max-width: calc(100% - 172px); min-width: 0; }
   /* The sheet stops below whatever the right column and a showing layer note measure (js/admin.js syncSheetClearance). */
   .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details,
+  .admin-map-area:has(#movedToggleBtn[aria-pressed="true"]) .admin-click-details,
   .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(96px, calc(100% - var(--admin-sheet-top, 260px) - 14px)); }
 }
 
