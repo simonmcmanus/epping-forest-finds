@@ -19948,6 +19948,19 @@ test("a check earns what the total rose by, never less than nothing", () => {
   assert.equal(app.pointsHudDelta(4, NaN), 0);
 });
 
+test("a two-star count-up steps through the middle number, only climbs, never overshoots and ends on the target", () => {
+  for (const [from, to] of [[0, 2], [6, 8], [8, 10]]) {
+    const count = app.pointsHudCountStart(from, to, 1000, 450);
+    const seen = [];
+    for (let ms = 0; ms <= 600; ms += 1) seen.push(app.pointsHudCountValue(count, 1000 + ms));
+    assert.equal(seen[0], from, `${from} to ${to} starts where it was`);
+    assert.equal(seen[seen.length - 1], to, `${from} to ${to} ends exactly on the target`);
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), `${from} to ${to} only climbs`);
+    assert.ok(seen.every((v) => v >= from && v <= to), `${from} to ${to} never overshoots`);
+    assert.deepEqual([...new Set(seen)], [from, from + 1, to], `${from} to ${to} passes through the middle number`);
+  }
+});
+
 test("the count-up only climbs, lands on its target, and a lower total arriving mid-count waits for the count to end", () => {
   const count = app.pointsHudCountStart(5, 15, 1000, 450);
   const values = [0, 50, 100, 200, 300, 400, 449, 450, 800].map((ms) => app.pointsHudCountValue(count, 1000 + ms));

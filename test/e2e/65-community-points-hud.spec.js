@@ -32,7 +32,8 @@ const json = (body, status = 200) => ({ status, contentType: "application/json",
 const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, ...extra });
 
 // An earn of two stars counts up one at a time, and the pill may be seen at the middle number or not, so the digits are
-// required to start and end where they should and only ever climb, not to show every step.
+// required to start and end where they should and only ever climb, not to show every step. That the model really
+// passes through the middle number (6, 7, 8) is proven by the unit test "a two-star count-up steps through the middle number".
 function expectCountsUp(numbers, from, to) {
   const climbed = numbers.map(Number);
   expect(climbed[0]).toBe(from);
