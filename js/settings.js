@@ -246,7 +246,11 @@ async function fillSettingsAccount() {
   const merge = takeMergeOutcome();
   let result = "failed";
   const features = typeof communityRefreshFeatures === "function" ? Promise.resolve().then(communityRefreshFeatures).catch(() => {}) : Promise.resolve();
-  try { result = await communityRefreshAccount(); } catch {}
+  let full = null;
+  try {
+    full = communityRefreshAccount();
+    result = await communityAccountAnswered;
+  } catch {}
   // Show who is signed in as soon as the account answers; the feature answer can take up to its timeout and only
   // corrects the sign-up copy afterwards.
   const render = () => {
@@ -262,6 +266,8 @@ async function fillSettingsAccount() {
   };
   if (!render()) return;
   features.then(render);
+  // The device link finishes after the name is shown; it only matters if the refresh ends up failing or changing the account.
+  if (full) full.then((final) => { result = final; render(); }, () => {});
   // Merged devices change the points: bring this device's score and log up to date.
   if (merge === "merged") { try { await Promise.all([communityRefreshScore(true), communityRefreshLog()]); } catch {} }
 }

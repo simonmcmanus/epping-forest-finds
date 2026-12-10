@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -12,31 +12,6 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiT
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-async function openNearby(page, { headingUp = false } = {}) {
-  await skipOnboarding(page);
-  await mockCowApi(page);
-  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
-  if (headingUp) {
-    await page.evaluate(() => {
-      state.compassHeading = 90;
-      state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
-      alignHeadingUpNavigationViewport({ force: true });
-    });
-    await waitForFrames(page, 3);
-  }
-  await waitForUiToSettle(page);
-  await page.evaluate(() => {
-    // The first-location prompts are not what these journeys are about, and can sit over the map.
-    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
-      const el = document.getElementById(id);
-      if (el && !el.hidden) el.hidden = true;
-    }
-  });
-  return page.locator("#mapCanvas").boundingBox();
-}
 
 const userOnScreen = (page) => page.evaluate(() => {
   const p = worldToScreen(state.userLocation.point);
