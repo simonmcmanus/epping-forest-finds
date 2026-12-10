@@ -179,6 +179,30 @@ test("the same report sent concurrently is stored once, counted once and logged 
   } finally { report.setStore(null); }
 });
 
+test("a retry after a crash between create and the mine update repairs the device's log once", async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  try {
+    const device = "crash-device-0123456789abcd";
+    const body = closed("crash-report-0001", device);
+    // Simulate the first attempt dying right after the atomic create.
+    await post(body);
+    const stored = store.data.get("reports/crash-report-0001");
+    store.data.delete(`mine/${device}`);
+    for (let i = 0; i < 2; i++) {
+      const res = await post(body);
+      assert.strictEqual(res.statusCode, 200);
+      assert.strictEqual(JSON.parse(res.body).duplicate, true);
+      const mine = store.data.get(`mine/${device}`);
+      assert.strictEqual(mine.length, 1);
+      assert.strictEqual(mine[0].id, "crash-report-0001");
+      assert.strictEqual(mine[0].ts, stored.ts);
+    }
+    const day = [...store.data.entries()].find(([k]) => k.startsWith(`devices/${device}-`));
+    assert.strictEqual(day[1].n, 1, "the retry does not count the report again");
+  } finally { report.setStore(null); }
+});
+
 test("different reports sent concurrently by one device are all counted and logged", async () => {
   const store = interleavingStore();
   report.setStore(store);
