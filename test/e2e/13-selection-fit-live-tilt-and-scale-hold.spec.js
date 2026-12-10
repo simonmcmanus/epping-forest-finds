@@ -1,11 +1,16 @@
 // @ts-check
-// Issue #772. Selecting a place from a tilted free pan fits it at the live pitch, and a heading-up selection's
-// zoom then holds instead of drifting.
-// Known gap: the scale drift reported in #772 (42695 falling to 22219 over several seconds) does not reproduce on
-// this base with a fixture place, a live wobbling compass and pitch; the hold test below pins the spec'd behaviour
-// but has not been seen to fail, so the cause on a real device is still open.
+// Issue #772. Covers, for a pitched phone with and without a live compass heading:
+//  - a place selected from a tilted free pan is framed on screen at the live pitch, and the same as when selected at rest;
+//  - the first camera destination for that selection equals the at-rest framing even though the pan held an older
+//    heading (fails if the held free-pan heading leaks into the selection fit);
+//  - the selection's zoom then holds (within 13%) after landing.
+// Known gap: the scale drift reported in #772 (42695 falling to 22219 over several seconds) did NOT reproduce on this
+// base with a fixture place (near or 600 m away), a live wobbling compass, pitch and GPS jitter, with the routing
+// graph ready or still building. The hold tests pin the spec'd behaviour but have not been seen to fail, so the
+// device cause is still open. The first-destination test is pan-specific only: it does not catch a fit solved at the
+// wrong pitch for both the panned and at-rest selections.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { setup, waitForUiToSettle, sampleEvery } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -126,21 +131,99 @@ test("with a live compass and pitch, the zoom holds after a place is selected", 
   await selectPlace(page);
   // The selection's own 600 ms move, then a settle; the zoom is sampled from here for four seconds.
   await page.waitForFunction(() => state.viewportAnimationTo == null && state.selectionTransition?.viewportPending !== true, null, { polling: "raf" });
-  await page.waitForTimeout(700);
-  const samples = await page.evaluate(() => new Promise((resolve) => {
-    const out = [];
-    // A held phone is never perfectly still: the compass and pitch sensors wobble a degree or so.
-    let n = 0;
-    window.__wobble = setInterval(() => {
-      n += 1;
-      state.compassHeadingTarget = 40 + Math.sin(n / 3) * 2;
-      state.tiltBetaTarget = 60 + Math.sin(n / 5) * 1.5;
-    }, 100);
-    const timer = setInterval(() => {
-      out.push(state.viewport.scale);
-      if (out.length >= 8) { clearInterval(timer); clearInterval(window.__wobble); resolve(out); }
-    }, 500);
-  }));
+  await waitForCameraStill(page);
+  // A held phone is never perfectly still: the compass and pitch sensors wobble a degree or so. Each frame
+  // sample nudges both before reading the zoom, so the wobble is paced by frames, not by a wall-clock timer.
+  const samples = await sampleEvery(
+    page,
+    () => { window.__wobbleN = 0; },
+    () => {
+      window.__wobbleN += 1;
+      state.compassHeadingTarget = 40 + Math.sin(window.__wobbleN / 3) * 2;
+      state.tiltBetaTarget = 60 + Math.sin(window.__wobbleN / 5) * 1.5;
+      return state.viewport.scale;
+    },
+    8,
+    500,
+  );
   const first = samples[0];
   for (const s of samples) expect(Math.abs(s - first) / first, `zoom holds (${samples.map((v) => Math.round(v)).join(", ")})`).toBeLessThan(0.05);
+});
+
+/**
+ * Selects `type`/`key` and returns the first destination the selection's camera move was asked for, before any
+ * later correction can move it. `panFirst` drags the tilted map away (a free pan) and turns the phone on the
+ * spot meanwhile, so the pan holds an older heading than the live one.
+ */
+async function firstSelectionDestination(page, { heading, panFirst }) {
+  await setup(page, "/nearby");
+  await pitch(page, { heading });
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  if (panFirst) {
+    await page.evaluate((h) => {
+      beginFreePan();
+      state.viewport.tx += 220;
+      state.viewport.ty += 160;
+      if (Number.isFinite(h)) {
+        // Turned 50 degrees since the pan began: the live heading the fit has to be solved at.
+        state.compassHeadingTarget = h + 50;
+        state.compassHeading = h + 50;
+        state.renderedNavigationHeading = h + 50;
+      }
+      requestDraw();
+    }, heading);
+    expect(await page.evaluate(() => state.freePan), "the map is free panned").toBe(true);
+  } else if (Number.isFinite(heading)) {
+    await page.evaluate((h) => {
+      state.compassHeadingTarget = h + 50;
+      state.compassHeading = h + 50;
+      state.renderedNavigationHeading = h + 50;
+    }, heading);
+  }
+  await page.evaluate(() => {
+    window.__firstDestination = null;
+    const original = moveCamera;
+    window.__restoreMoveCamera = () => { moveCamera = original; };
+    moveCamera = function recordingMoveCamera(target, ...rest) {
+      if (!window.__firstDestination) window.__firstDestination = { scale: target.scale, tx: target.tx, ty: target.ty };
+      return original.call(this, target, ...rest);
+    };
+  });
+  try {
+    await selectPlace(page);
+    await page.waitForFunction(() => window.__firstDestination != null);
+    return await page.evaluate(() => window.__firstDestination);
+  } finally {
+    await page.evaluate(() => window.__restoreMoveCamera()).catch(() => {});
+  }
+}
+
+for (const [label, heading] of [["pitch only", undefined], ["live compass", 40]]) {
+  test(`${label}: the first camera destination for a selection from a tilted free pan is the at-rest framing`, async ({ page }) => {
+    const panned = await firstSelectionDestination(page, { heading, panFirst: true });
+    const atRest = await firstSelectionDestination(page, { heading, panFirst: false });
+    expect(Math.abs(panned.scale - atRest.scale) / atRest.scale, "same zoom").toBeLessThan(0.02);
+    expect(Math.abs(panned.tx - atRest.tx), "same horizontal placement").toBeLessThan(6);
+    expect(Math.abs(panned.ty - atRest.ty), "same vertical placement").toBeLessThan(6);
+  });
+}
+
+test("with a live compass and pitch, a selection made from a tilted free pan lands and the zoom then stays put", async ({ page }) => {
+  await setup(page, "/nearby");
+  await pitch(page, { heading: 40 });
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    beginFreePan();
+    state.viewport.tx += 220;
+    state.viewport.ty += 160;
+    requestDraw();
+  });
+  await selectPlace(page);
+  await page.waitForFunction(() => state.viewportAnimationTo == null && state.selectionTransition?.viewportPending !== true, null, { polling: "raf" });
+  await waitForCameraStill(page);
+  const samples = await sampleEvery(page, () => {}, () => state.viewport.scale, 4, 500);
+  // The spec's hold: the fit may drift up to 13% (HEADING_UP_SCALE_HOLD_RATIO) before the camera moves at all.
+  for (const s of samples) expect(Math.abs(s - samples[0]) / samples[0], `zoom holds (${samples.map((v) => Math.round(v)).join(", ")})`).toBeLessThan(0.13);
 });
