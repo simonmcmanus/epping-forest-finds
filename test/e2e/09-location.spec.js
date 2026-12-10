@@ -438,7 +438,8 @@ test.describe("Location and GPS — happy path", () => {
           await new Promise((resolve) => setTimeout(resolve, 30));
         }
       });
-      await page.waitForTimeout(500);
+      // The heading really arrived, so the checks below prove it was ignored rather than never sent.
+      await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
       expect(await page.evaluate(() => headingUpActive())).toBe(false);
       expect(await page.evaluate(() => Math.round(currentNavigationMapRotationDegrees()))).toBe(0);
       // Focus on the place only: it is the one point framed, so High Beach is not pulled into view.
