@@ -1130,7 +1130,8 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(summary(page)).toHaveText("Nature, Food +2");
     await expect(summary(page).locator(".app-icon")).toHaveCount(0);
-    expect(await fold(page).locator(".rail-summary").innerText(), "names only").not.toMatch(/[0-9/]/);
+    const names = (await fold(page).locator(".rail-summary").innerText()).replace(/ \+\d+$/, "");
+    expect(names, "names only: no counts or fractions").not.toMatch(/[0-9/]/);
   });
 
   test("folding the rail leaves a summary bar in the same single row, and a tap anywhere on the bar unfolds it", async ({ page }) => {
@@ -1189,7 +1190,8 @@ test.describe("Nearby category rail fold", () => {
     await chip(page, "trees").click();
     await fold(page).click();
     await expect(summary(page)).toHaveText("Nature, Food");
-    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature 1/3, Food 1/4");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food");
+    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown");
     await fold(page).click();
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await fold(page).click();
@@ -1430,9 +1432,11 @@ test.describe("Nearby category rail fold motion", () => {
     expect(Math.max(...up.slice(1).map((top, index) => Math.abs(top - up[index]))), "no frame jumps by most of the move").toBeLessThan((startUp - endUp) * 0.6);
     for (const top of up) expect(top).toBeLessThanOrEqual(startUp + 0.5);
 
-    // With no card the bar and the strip are the same row: nothing moves.
+    // With no card, unfolding gives the strip back its extra height at once: the list steps down by about that much
+    // and never rises above where it started.
     const down = await sampleListTop(page, () => fold(page).click());
-    for (const top of down) expect(top).toBeCloseTo(down[0], 0);
+    for (const top of down) expect(top).toBeGreaterThanOrEqual(down[0] - 0.5);
+    expect(down[down.length - 1] - down[0], "the strip is taller than the folded bar").toBeGreaterThanOrEqual(12);
     await expect(fold(page)).toBeFocused();
   });
 
