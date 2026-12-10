@@ -1871,7 +1871,7 @@ textarea.report-textarea {
 .rail-peek-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 6px;
+  gap: 12px 6px;
 }
 
 .rail-chip {

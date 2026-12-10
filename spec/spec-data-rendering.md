@@ -1723,7 +1723,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     disc; a chip's icon is 14px, its text 0.8125rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
     least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 9px, so a group disc is always
     visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
-    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 8px between rows and 6px between chips. All sizes go through `--icon-scale` and the text
+    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet without overlapping) and 6px between chips. All sizes go through `--icon-scale` and the text
     uses rem, so 200% zoom stays usable (the row wraps).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
