@@ -520,7 +520,9 @@ function openSearchScreen() {
   exitClusterExpansion();
   state.filterScreenOpen = false;
   // Eases the camera origin and abandons a pending selection handoff (clearSelectionForNearby, js/nav.js).
-  clearSelectionForNearbyIfSelected();
+  // Only a real selection eases (and drops free pan etc.); with nothing selected the plain clear stays.
+  if (state.selected) clearSelectionForNearby();
+  else clearSelectionClusterRecord();
   // Building the index here rather than on the first keystroke keeps the hitch off the
   // moment the user is typing into the field.
   ensureSearchIndex();

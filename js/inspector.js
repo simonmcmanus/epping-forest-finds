@@ -49,15 +49,14 @@ function handleMapClick(event) {
     return;
   }
   if (cluster && !pinDrawnOverCluster(screen, cluster)) {
-    let selectionCaptured = false;
+    let capturedOrigin = null;
     if (state.selected) {
-      // Eases the camera origin first (the basis flips with the selection) -- see clearSelectionForNearby (js/nav.js).
-      // That capture owns the slide, so the cluster focus starts no second origin slide.
-      clearSelectionForNearby();
-      selectionCaptured = true;
+      // The origin is read as drawn before the selection clears (the basis flips with it); the cluster focus
+      // slides from there with its one Nearby slide -- see clearSelectionForNearbyIfSelected (js/nav.js).
+      capturedOrigin = clearSelectionForNearbyIfSelected();
       syncHashFromSelection();
     }
-    if (focusNearbyOnClusterGroup(cluster, { selectionCaptured })) {
+    if (focusNearbyOnClusterGroup(cluster, { capturedOrigin })) {
       requestDraw();
       return;
     }
