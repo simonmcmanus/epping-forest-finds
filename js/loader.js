@@ -415,7 +415,11 @@ async function loadMapData() {
       state.roads = [];
       const batchSize = 500;
       for (let i = 0; i < roadFeatures.length; i += batchSize) {
-        state.roads.push(...roadFeatures.slice(i, i + batchSize).map(toRoadFeature).filter(Boolean));
+        const end = Math.min(i + batchSize, roadFeatures.length);
+        for (let j = i; j < end; j++) {
+          const road = toRoadFeature(roadFeatures[j]);
+          if (road) state.roads.push(road);
+        }
         if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
       }
       setLoadStep("roads", "done", state.roads.length);

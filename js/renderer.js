@@ -328,15 +328,57 @@ function framePinFade() {
   return _frameFade == null ? mapPinFadeOpacity() : _frameFade;
 }
 
+// (pointer: coarse) is cached as a MediaQueryList (like _iconMotionPreference) so paints do not allocate
+// one per call; .matches is read live, so a convertible device switching pointer type still updates.
+let _coarsePointerQuery = null;
+function coarsePointerActive() {
+  if (!_coarsePointerQuery) {
+    if (typeof window.matchMedia !== "function") return false;
+    _coarsePointerQuery = window.matchMedia("(pointer: coarse)");
+  }
+  return Boolean(_coarsePointerQuery && _coarsePointerQuery.matches);
+}
+
+// Unpadded world bounds of the four stage corners. Within one draw() pass the camera cannot change, so
+// the result is shared by roads, paths and the environment layer; outside a pass (_frameViewScope off,
+// e.g. a drawer called directly) it is always recomputed, and the memo also keys on the stage size.
+let _frameViewScope = false;
+let _frameViewMemo = null;
+function viewWorldCorners(w, h) {
+  const memo = _frameViewMemo;
+  if (_frameViewScope && memo && memo.w === w && memo.h === h) return memo;
+  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, finite = true;
+  for (const c of corners) {
+    if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) finite = false;
+    if (c) {
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.y < minY) minY = c.y;
+      if (c.y > maxY) maxY = c.y;
+    }
+  }
+  // Math.min/max propagate NaN, so a NaN corner poisons the bounds exactly as before.
+  const poisoned = corners.some((c) => c && (Number.isNaN(c.x) || Number.isNaN(c.y)));
+  if (poisoned) { minX = maxX = minY = maxY = NaN; }
+  const result = { w, h, minX, maxX, minY, maxY, finite };
+  if (_frameViewScope) _frameViewMemo = result;
+  return result;
+}
+
 function draw() {
   // Reconcile first: a pause that ends this frame starts its reveal here, so this frame paints with
   // the fade it started, not the one from before it.
   if (typeof reconcileMarkerPauses === "function") reconcileMarkerPauses();
   _frameFade = mapPinFadeOpacity();
+  _frameViewScope = true;
+  _frameViewMemo = null;
   try {
     drawFrame();
   } finally {
     _frameFade = null;
+    _frameViewScope = false;
+    _frameViewMemo = null;
   }
 }
 
@@ -701,15 +743,12 @@ function drawPaths(ctx) {
 
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   const baseWidth = clamp(1.35 + zoomLevel * 0.18, 1.35, isCoarsePointer ? 2.5 : 2.2) * dpr;
   const namedLabels = [];
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  const minWorldX = Math.min(...corners.map(c => c.x));
-  const maxWorldX = Math.max(...corners.map(c => c.x));
-  const minWorldY = Math.min(...corners.map(c => c.y));
-  const maxWorldY = Math.max(...corners.map(c => c.y));
+  const raw = viewWorldCorners(w, h);
+  const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
 
   ctx.save();
@@ -794,11 +833,8 @@ function drawRoads(ctx) {
   if (zoomLevel < -0.5) return;
 
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  const minWorldX = Math.min(...corners.map(c => c.x));
-  const maxWorldX = Math.max(...corners.map(c => c.x));
-  const minWorldY = Math.min(...corners.map(c => c.y));
-  const maxWorldY = Math.max(...corners.map(c => c.y));
+  const raw = viewWorldCorners(w, h);
+  const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
 
   ctx.save();
@@ -1032,12 +1068,9 @@ function projectedEnvironmentGeometry(geometry) {
 // clamps to the far clip. Null when the corners do not unproject to finite points: then nothing is culled.
 function environmentViewWorldBounds() {
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  if (!corners.every((c) => c && Number.isFinite(c.x) && Number.isFinite(c.y))) return null;
-  const minX = Math.min(...corners.map((c) => c.x));
-  const maxX = Math.max(...corners.map((c) => c.x));
-  const minY = Math.min(...corners.map((c) => c.y));
-  const maxY = Math.max(...corners.map((c) => c.y));
+  const raw = viewWorldCorners(w, h);
+  if (!raw.finite) return null;
+  const { minX, maxX, minY, maxY } = raw;
   const marginX = (maxX - minX) * 0.05;
   const marginY = (maxY - minY) * 0.05;
   return { minX: minX - marginX, maxX: maxX + marginX, minY: minY - marginY, maxY: maxY + marginY };
@@ -1180,7 +1213,7 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
 // mirrors drawPaths' named-label gate: wait until zoomed in enough that a scattering of these
 // points would not overwhelm the whole-forest view, same font/halo treatment as path names.
 function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   if (zoomLevel < (isCoarsePointer ? 1.45 : 1.15)) return;
 
   ctx.save();
@@ -1207,7 +1240,7 @@ function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
 // Named water is both a visible map label and a searchable water record. Areas use the same
 // fit-to-footprint rule as green spaces; named streams use a zoom gate like localities.
 function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -4092,7 +4125,7 @@ function drawSelectedPathOverlay(ctx) {
   const path = state.selected.item;
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
 
   const baseWidth = clamp(1.35 + zoomLevel * 0.18, 1.35, isCoarsePointer ? 2.5 : 2.2) * dpr;
   const highlightWidth = baseWidth * 3.5 + 2 * dpr;
