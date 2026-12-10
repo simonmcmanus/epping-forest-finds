@@ -472,7 +472,7 @@ const state = {
   clusterZoomed: false,
   clusterExpanded: null,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
-  // selected so the camera move starts at once and the group's other members stay hidden (markerOpacityFor, js/inspector.js).
+  // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the
   // selection is replaced from outside the group or ends.
   selectionCluster: null,
@@ -5065,7 +5065,7 @@ function startCameraOriginTransition() {
   const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
     || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
-  // A pick from an expanded group hides its other members at once (markerOpacityFor), so there is no
+  // A pick from an expanded group hides its other members at once (shouldDrawMapIcon is false for every Nearby item under a selection, so activeIconLookup is empty), so there is no
   // outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving

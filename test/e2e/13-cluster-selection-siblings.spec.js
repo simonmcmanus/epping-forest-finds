@@ -139,7 +139,8 @@ test.describe("A place picked from an expanded group", () => {
       await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
       await startTrace(page);
       await page.evaluate(() => requestDraw());
-      await page.waitForTimeout(300);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await waitForUiToSettle(page);
       const shown = await page.evaluate(() => ({
         total: Object.values(clusterItemsByType(state.selectionCluster)).flat().length,
         pins: window.__pins.map((pin) => pin.id),
@@ -307,32 +308,33 @@ test.describe("The group record ends with the selection", () => {
     expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
   });
 
-  test("tapping a group badge while a group place is selected leaves no group record behind", async ({ page }) => {
+  test("zooming out while a group place is selected draws no group badge, and Back leaves no group record behind", async ({ page }) => {
     await setup(page);
-    await pickFromGroup(page, { largest: true });
-    // Zoom out so the siblings and the rest of the map regroup into a badge, then tap one like a reader would.
-    const badge = await page.evaluate(() => {
+    const count = await pickFromGroup(page, { largest: true });
+    expect(count, "the picked group has other members that would regroup into a badge").toBeGreaterThan(1);
+    const drawn = await page.evaluate(() => {
       stopViewportAnimation();
-      const dpr = pixelRatio();
+      const out = [];
       for (const factor of [1, 0.5, 0.25, 0.12]) {
         state.viewport.scale = state.viewport.scale * factor;
         requestDraw();
         draw();
-        for (const marker of buildActiveMapMarkers(worldToScreen)) {
-          if (marker.items.length < 2) continue;
-          const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
-          const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
-          const hit = findClusterHit(point);
-          if (hit && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
+        const markers = buildActiveMapMarkers(worldToScreen);
+        const dpr = pixelRatio();
+        let tappable = 0;
+        for (const marker of markers) {
+          const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, Math.max(marker.items.length, 2), dpr);
+          if (findClusterHit({ x: box.left + 8 * dpr, y: box.top + box.height / 2 })) tappable += 1;
         }
+        out.push({ markers: markers.length, tappable });
       }
-      return null;
+      return out;
     });
-    expect(badge, "a group badge is on screen once zoomed out").not.toBeNull();
-    await tapCanvasPoint(page, badge.point);
-    await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
+    expect(drawn, "no marker or group badge is drawn at any zoom level").toEqual(
+      [1, 2, 3, 4].map(() => ({ markers: 0, tappable: 0 })));
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await waitForUiToSettle(page);
-    expect(await page.evaluate(() => state.selected)).toBeNull();
     expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
   });
 
