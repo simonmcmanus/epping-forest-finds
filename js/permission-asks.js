@@ -107,6 +107,8 @@ function floatConsentPrompts() {
 // The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
 function betaWelcomeAfterFirstRun() {
   if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
+  // The card slot is free again, so the 3D offer that waited for it may take it (it guards its own preconditions).
+  showMotionPrompt();
 }
 
 // The sheet height the Nearby fit solves against: what it settles at, not what a running height
@@ -149,6 +151,9 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
       if (locationRequestPending) pendingSheetHeightWithCard = sheetHeightWithCard;
       else refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
     }
+    // Whichever card just left the map (first-run, location invite, an OK notice), the 3D offer that was
+    // waiting for the slot may now take it. It guards its own preconditions.
+    if (typeof showMotionPrompt === "function") showMotionPrompt();
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -331,11 +336,13 @@ function explainRefusedLocationRequest({ denied }) {
 // iPhone's motion access (needed for the 3D tilt and the compass) can only be requested from a tap.
 // A returning visitor whose location is already allowed never meets the first card's tap, so once a
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
+// The offer does not wait for a real location: a first visit on the High Beach fallback (location not
+// answered, declined or still pending) is offered 3D once the map is up and no other card holds the slot.
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
-  if (!hasRealLocation()) return;
+  if (compassRequestInFlight) return;
   try { if (localStorage.getItem(MOTION_CHOICE_KEY) === "declined") return; } catch {}
   if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return;
 
