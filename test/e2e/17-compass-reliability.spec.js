@@ -302,6 +302,37 @@ test.describe("compass reliability", () => {
     expect(result.rendered).toBeNull();
   });
 
+  test("losing the compass heading turns the map back to north instead of snapping", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      state.selected = null;
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      state.renderedNavigationHeading = 90;
+      state.headingUpEntryAnim = null;
+      // The walker has moved since the app was last foregrounded and the sensor has gone quiet.
+      const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
+      state.compassLastEventAt = staleAt;
+      state.orientationLastEventAt = staleAt;
+      state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+      recoverStalledCompass();
+    });
+    expect(await page.evaluate(() => state.compassHeading), "the heading is gone").toBeNull();
+    // The drawn heading is still part-way round on the next frames rather than already at north.
+    const seen = await page.evaluate(async () => {
+      const drawn = [];
+      for (let i = 0; i < 40; i += 1) {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        drawn.push(state.renderedNavigationHeading);
+      }
+      return drawn;
+    });
+    expect(seen[0], "the first frame is still near the heading it was drawn at").toBeGreaterThan(45);
+    expect(seen.some((value) => value > 0 && value < 90), "the map turns through the angles between").toBe(true);
+    await expect.poll(() => page.evaluate(() => state.renderedNavigationHeading), "it lands north-up").toBeNull();
+  });
+
   test("the first heading-up activation of a session turns in from north instead of jumping to the heading", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const result = await page.evaluate(async () => {

@@ -144,9 +144,10 @@ test.describe("Overview / Nearby screen", () => {
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
       // The WCAG 2.5.5 minimum touch target.
-      const box = await icon.boundingBox();
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
+      // lands on a detached icon (null box) is retried against the one now on screen.
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -286,6 +287,17 @@ test.describe("Overview / Nearby screen", () => {
       const walkChip = page.locator("#inspectorBody .nearest-item .walk-chip").first();
       await expect(walkChip).toBeVisible();
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
+    });
+
+    test("the walking-radius chip in the Nearby list switches between the walk time and All", async ({ page }) => {
+      await setup(page);
+      const chip = page.locator("#inspectorBody [data-action='toggle-radius']");
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(chip).not.toContainText("All");
+      await chip.click();
+      await expect(chip).toContainText("All");
+      await expect(chip).toHaveAttribute("aria-pressed", "false");
     });
 
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {

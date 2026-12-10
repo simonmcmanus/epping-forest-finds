@@ -317,8 +317,9 @@ a.nearest-item {
     background: var(--surface-soft);
   }
 
-  .inspector:has(.tree-detail)::before,
-  .inspector:has(.place-detail)::before {
+  /* Only the live screen counts: the slide-out ghost still holds the outgoing detail screen. */
+  .inspector:has(.inspector-screen:not(.inspector-screen-ghost) .tree-detail)::before,
+  .inspector:has(.inspector-screen:not(.inspector-screen-ghost) .place-detail)::before {
     background: transparent;
   }
 

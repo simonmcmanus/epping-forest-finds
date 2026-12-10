@@ -613,7 +613,7 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   starts on Place, is pre-filled with the query and needs no GPS for Place or Something else (see "Nearby list
   footer").
 - **It works with no location fix**: matches are still listed, without distances or walk times.
-- **Results while data is still arriving:** while the tree or place layer is still loading, the screen shows "Still loading trees, results may be incomplete" in place of "Nothing on the map matches", and the results re-run when that data lands while the screen is open.
+- **Results while data is still arriving:** while the tree or place layer is still loading, the screen shows "Still loading trees, results may be incomplete" in place of "Nothing on the map matches", and the results re-run when that data lands while the screen is open. The places step finishes when the places (with their folklore and events) have landed, not when the larger roads, paths and environment files do, so the note goes as soon as trees and places are in.
 - Typing only re-renders the results list, never the field, so focus and the caret survive; the
   results are re-rendered at most once per animation frame.
 - **Keyboard: <kbd>Enter</kbd> in the field opens the top result** (the one the list is already

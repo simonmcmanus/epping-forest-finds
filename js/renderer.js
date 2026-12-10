@@ -3312,7 +3312,7 @@ let _nearbyIconLookupCache = null;
 function panReachKey() {
   if (!panReachActive()) return "-";
   const reach = state.panReach;
-  return `${reach.latitude},${reach.longitude},${reach.metres}`;
+  return `${reach.latitude},${reach.longitude},${reach.metres},${reach.tilt || 0}`;
 }
 
 // The pins of a free-panned map reach past the ring only on the plain Nearby map: not with the

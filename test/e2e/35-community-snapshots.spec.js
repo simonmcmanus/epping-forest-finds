@@ -95,6 +95,18 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
   });
 
+  test("snapshot: account card, signed out, in frame", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await settle(page);
+    // The card is shown where the screen opens, with nothing scrolled past it.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out.png", { fullPage: false });
+  });
+
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
     const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
     await page.clock.setFixedTime(FROZEN_NOW);

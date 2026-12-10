@@ -103,8 +103,28 @@ async function loadJsonWithin(url, timeoutMs = 60000) {
   }
 }
 
-async function fetchMapData(url, options) {
-  const response = await fetch(url, options);
+// Abandoned after timeoutMs unless the caller brings its own signal (loadJsonWithin does). The timer
+// covers the body too: it stops once json() settles, so a place source that stalls resolves to its
+// error path instead of holding the Places step open forever.
+async function fetchMapData(url, options, timeoutMs = 60000) {
+  const own = typeof AbortController !== "undefined" && !(options && options.signal) ? new AbortController() : null;
+  const timeoutId = own ? setTimeout(() => own.abort(), timeoutMs) : null;
+  let response;
+  try {
+    response = await fetch(url, own ? { ...options, signal: own.signal } : options);
+  } catch (error) {
+    if (timeoutId != null) clearTimeout(timeoutId);
+    throw error;
+  }
+  if (timeoutId != null) {
+    if (!response.ok || typeof response.json !== "function") clearTimeout(timeoutId);
+    else {
+      const readJson = response.json.bind(response);
+      response.json = async () => {
+        try { return await readJson(); } finally { clearTimeout(timeoutId); }
+      };
+    }
+  }
   shareWithDataCache(url, response);
   return response;
 }
@@ -442,15 +462,19 @@ async function loadMapData() {
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
   const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  // The Places step finishes with the place sources alone, not with trees, paths or roads.
+  placesPromise.then(() => {
+    setLoadStep("places", "done", state.landmarks.length);
+    notifyInteractiveDataChange();
+  });
   const backgroundPromise = Promise.all([
-    treePromise,
     placesPromise,
+    treePromise,
     pathsPromise,
     roadsPromise,
     environmentPromise,
     ...layerPromises,
   ]).then(() => {
-    setLoadStep("places", "done", state.landmarks.length);
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();

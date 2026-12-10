@@ -823,7 +823,7 @@ let _nearbySkeletonTimer = null;
 function nearbySkeletonHtml() {
   const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
   const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -1580,9 +1580,14 @@ function markerOpacityFor(kind, item) {
   const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
-    return 0;
+    // Everything else stays faintly drawn (as the selected place's own group does), still
+    // dimmed further by the filters, rather than vanishing from the map.
+    return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
+  return filterMarkerOpacityFor(kind, item);
+}
 
+function filterMarkerOpacityFor(kind, item) {
   if (!state.overviewFilters.length) {
     return 1;
   }

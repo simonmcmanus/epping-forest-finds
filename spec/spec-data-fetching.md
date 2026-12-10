@@ -254,10 +254,16 @@ Source: `{ events: [{ id, name, description, lat, lon, startsAt, endsAt, sourceU
 
 The file is generated, not hand-edited: `scripts/generate-map-events.js` copies each dated entry of
 `data/forest-events.json` that has real coordinates, is not marked unlocated and is dated today (UK
-date) or later. `startsAt` is the entry's date and `startTime` in London time, or London midnight
-when there is no time; `endsAt` is one hour later, or the next London midnight for an all-day
-entry. Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. The app's own
-normalising and 7-day window below still apply at runtime.
+date) or later. An entry may carry an optional `endDate` (YYYY-MM-DD, the inclusive last day of a
+multi-day event); it is kept while `endDate` (or `date` when there is none) is today or later, so a
+multi-day event stays on the map after its first day. An `endDate` that is malformed or earlier than
+`date` is ignored (single-day). `startsAt` is the entry's date and `startTime` in London time, or London
+midnight when there is no time; `endsAt` is one hour later for a single-day timed entry, otherwise the
+London midnight after the last day (`endDate`, or `date` for an all-day entry). Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. A malformed or impossible
+`endDate` (for example `soon` or `2026-13-45`) is ignored everywhere (map generation, geocoding, the
+calendar feed and the weekly report) and the entry is single-day. The weekly report treats an
+in-progress multi-day event as this week. Unlocated entries stay off the map and appear in the list and
+calendar feed only. The app's own normalising and 7-day window below still apply at runtime.
 
 Each item is normalized via `normalizeEventLocations(data, nowMs)` (`js/normalize.js`) to:
 
@@ -294,11 +300,13 @@ to (for example Google Calendar, "From URL"). It is built by `netlify/functions/
 from the map's events (`data/events.json`) and does not use the map's visibility rules.
 
 - **Which entries:** only those with a `date` (YYYY-MM-DD) that is today or later by the UK calendar
-  date (Europe/London). Entries with no date (such as recurring ones) and past-dated entries are left
+  date (Europe/London), or whose optional `endDate` (inclusive last day, ignored when malformed or
+  before `date`) is today or later. Entries with no date (such as recurring ones) and past-dated entries are left
   out. There is no coordinate requirement and no look-ahead window.
 - **Times:** `startTime` (HH:MM) is UK local time, converted to UTC for both GMT and BST, and emitted as
   `DTSTART`/`DTEND` with `Z`. Entries have no end time, so a timed event lasts one hour. An entry with
-  no `startTime` is all-day: `DTSTART;VALUE=DATE` that day and `DTEND;VALUE=DATE` the next day.
+  no `startTime` is all-day: `DTSTART;VALUE=DATE` that day and `DTEND;VALUE=DATE` the day after its last
+  day. A multi-day timed entry ends at London midnight after its `endDate`.
 - **Each `VEVENT`:** `UID` (`<id>@eppingforestfinds.uk`), `DTSTAMP` (now, UTC), `SUMMARY` (title),
   `DESCRIPTION` (body, then each source's label and URL, one per line), `URL` (first source),
   `LOCATION` (place) and `GEO` (`lat;lon`) only when the entry has both.

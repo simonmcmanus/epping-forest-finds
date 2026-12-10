@@ -141,6 +141,15 @@ function goldAroundPins(page, keys) {
 const GLOW_GAIN = 100;
 const NO_GAIN = 20;
 
+// Waits until every tree's lone pin is on the active map, so a reading is of a drawn pin and not the -1 that
+// goldAroundPins gives for a pin the map has not (re)built yet (after a screen change or a camera reset).
+function waitForLonePins(page, keys) {
+  return page.waitForFunction((treeKeys) => {
+    const markers = buildActiveMapMarkers(worldToScreen);
+    return treeKeys.every((key) => markers.some((m) => m.items.length === 1 && m.itemType === "tree" && treeHashKey(m.items[0]) === key));
+  }, keys);
+}
+
 async function goldGain(page, keys, plain) {
   const now = await goldAroundPins(page, keys);
   return now.map((value, index) => value - plain[index]);
@@ -261,6 +270,7 @@ test.describe("High-value trees on the map", () => {
 
   test("the glow goes as soon as the walker verifies that tree, and the other trees keep theirs", async ({ page }) => {
     const { keys, plain } = await openScene(page, { entries: roles });
+    await waitForLonePins(page, keys);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
     const camera = await page.evaluate(() => ({ ...state.viewport }));
 
@@ -283,6 +293,7 @@ test.describe("High-value trees on the map", () => {
     await page.evaluate((vp) => { stopViewportAnimation(); Object.assign(state.viewport, vp); state.emojiScaleAnimated = zoomEmojiScaleTarget(); resetMarkerGroupMemory(); settleClusterJoinAnimations(); }, camera);
     await page.waitForFunction(() => !mapPinFadeInProgress());
     await waitForUiToSettle(page);
+    await waitForLonePins(page, keys.slice(1));
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
     // The pins fade back in after the walker's return, so the others are read once they have settled.

@@ -100,3 +100,47 @@ test("only web links are kept as an event's source link", () => {
   const good = generateMapEvents({ entries: [entry({ sources: [{ label: "x", url: "https://example.org/a" }] })] }, { nowMs });
   assert.strictEqual(good.events[0].sourceUrl, "https://example.org/a");
 });
+
+test("a multi-day all-day entry stays on the map after its first day until the end date has passed", () => {
+  const multi = entry({ date: "2026-12-05", endDate: "2026-12-07", startTime: undefined });
+  const during = generateMapEvents({ entries: [multi] }, { nowMs: Date.parse("2026-12-06T12:00:00Z") });
+  assert.strictEqual(during.events.length, 1);
+  assert.strictEqual(during.events[0].startsAt, "2026-12-05T00:00:00.000Z");
+  assert.strictEqual(during.events[0].endsAt, "2026-12-08T00:00:00.000Z");
+  const lastDayEvents = generateMapEvents({ entries: [multi] }, { nowMs: Date.parse("2026-12-07T23:30:00Z") });
+  assert.strictEqual(lastDayEvents.events.length, 1);
+  const after = generateMapEvents({ entries: [multi] }, { nowMs: Date.parse("2026-12-08T00:30:00Z") });
+  assert.deepStrictEqual(after.events, []);
+});
+
+test("a multi-day timed entry starts at its start time and ends at midnight after the end date", () => {
+  const { events } = generateMapEvents({ entries: [entry({ endDate: "2026-12-07" })] }, { nowMs });
+  assert.strictEqual(events[0].startsAt, "2026-12-05T18:30:00.000Z");
+  assert.strictEqual(events[0].endsAt, "2026-12-08T00:00:00.000Z");
+});
+
+test("an end date before the start date is ignored and the entry is single-day", () => {
+  const { events } = generateMapEvents({ entries: [entry({ endDate: "2026-12-01" })] }, { nowMs });
+  assert.strictEqual(events[0].endsAt, "2026-12-05T19:30:00.000Z");
+  const gone = generateMapEvents({ entries: [entry({ endDate: "2026-12-01" })] }, { nowMs: Date.parse("2026-12-06T12:00:00Z") });
+  assert.deepStrictEqual(gone.events, []);
+  const bad = generateMapEvents({ entries: [entry({ endDate: "soon" })] }, { nowMs });
+  assert.strictEqual(bad.events[0].endsAt, "2026-12-05T19:30:00.000Z");
+});
+
+test("an impossible end date such as 2026-13-45 or 2026-02-30 is ignored without crashing", () => {
+  for (const endDate of ["2026-13-45", "2026-02-30"]) {
+    const { events } = generateMapEvents({ entries: [entry({ endDate })] }, { nowMs });
+    assert.strictEqual(events[0].endsAt, "2026-12-05T19:30:00.000Z");
+  }
+});
+
+test("a multi-day entry with no coordinates or marked unlocated stays off the map", () => {
+  const at = Date.parse("2026-12-06T12:00:00Z");
+  const base = { date: "2026-12-05", endDate: "2026-12-07" };
+  const { events } = generateMapEvents({ entries: [
+    entry({ ...base, id: "a", lat: undefined, lon: undefined }),
+    entry({ ...base, id: "b", locationStatus: "unlocated" })
+  ] }, { nowMs: at });
+  assert.deepStrictEqual(events, []);
+});
