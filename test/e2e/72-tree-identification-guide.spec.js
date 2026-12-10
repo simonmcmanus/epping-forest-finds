@@ -152,6 +152,26 @@ test.describe("How to identify card", () => {
     await expect(guide.locator("> summary")).toBeFocused();
   });
 
+  test("focus in the leaf credit moves to the card summary when only the leaf photo fails", async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/beech-leaf.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const credits = guide.locator("details.tree-guide-credits");
+    await credits.locator("> summary").click();
+    const leafCredit = credits.locator("li", { hasText: "Blad van beuk" });
+    await leafCredit.getByRole("link").first().focus();
+    await expect(leafCredit.getByRole("link").first()).toBeFocused();
+    release();
+    await expect(leafCredit).toBeHidden();
+    await expect(guide.locator(".tree-guide-photo-fig", { has: page.locator("img[alt='Common Beech leaf']") })).toBeHidden();
+    await expect(guide.getByRole("img", { name: "Common Beech bark" })).toBeVisible();
+    await expect(credits.locator("li", { hasText: "Old tree bark patterns" })).toBeVisible();
+    await expect(guide.locator("> summary")).toBeFocused();
+  });
+
   test("the summary toggles from the keyboard", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");

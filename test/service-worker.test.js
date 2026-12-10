@@ -550,6 +550,21 @@ test.describe("background data sync", () => {
     assert.ok(roads > Math.max(...photoPositions), "the large map files follow the photos");
   });
 
+  test("a guide photo that is already cached is revalidated with the cached files, and cached files come before the other missing files", async () => {
+    const { sw, cache } = await seededWorker(() => new Response("x"));
+    await cache.put("./data/trees/guide/beech-bark.webp", new Response("cached photo", { headers: { ETag: '"p1"' } }));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const at = (suffix) => urls.findIndex((u) => u.endsWith(suffix));
+    const missingPhotos = urls.map((u, i) => (u.includes("/data/trees/guide/") && !u.endsWith("beech-bark.webp") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(missingPhotos.length, 13, "the 13 missing photos are fetched");
+    const cachedPhoto = at("/data/trees/guide/beech-bark.webp");
+    assert.ok(cachedPhoto > Math.max(...missingPhotos), "an already-cached photo is not pulled forward ahead of the missing ones");
+    assert.ok(at("/data/events.json") > Math.max(...missingPhotos), "cached files follow the missing photos");
+    assert.ok(Math.max(cachedPhoto, at("/data/events.json")) < at("/data/local-roads.geojson"), "cached files are revalidated before the other missing files");
+    assert.equal(sw.requested[cachedPhoto].init.headers.get("If-None-Match"), '"p1"', "it is revalidated, not downloaded again");
+  });
+
   test("a changed file replaces the cached copy and open pages are told", async () => {
     const { sw, cache } = await seededWorker((url) =>
       url.endsWith("/events.json") ? new Response("new events", { headers: { ETag: '"v2"' } }) : new Response("x", { status: 404 }));
