@@ -4059,7 +4059,8 @@ function announceInspectorStatus(text, delay = 250) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_inspectorStatusTimer);
-  _inspectorStatusTimer = setTimeout(() => { el.textContent = text || ""; }, delay);
+  // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
+  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
 }
 
 function watchInspectorHeadingForStatus() {

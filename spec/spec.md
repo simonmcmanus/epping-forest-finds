@@ -608,7 +608,7 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   list footer"), whenever the query is long enough to search: after the matches, after the "Nothing on the map
   matches" line, and while trees or places are still loading with no match yet. Not on the empty prompt or the
   "Keep typing" prompt. It lives in its own container (`#mapSearchMissing`) after `#mapSearchResults` inside
-  `.search-screen`, outside the polite live region, so it is not re-announced as results change. It is rebuilt only
+  `.search-screen`, outside the screen-reader status (`#inspectorStatus`, which announces only the result summary), so it is not re-announced as results change. It is rebuilt only
   when it appears or disappears, so the same button persists across keystrokes and keeps focus. The panel it opens
   starts on Place, is pre-filled with the query and needs no GPS for Place or Something else (see "Nearby list
   footer").

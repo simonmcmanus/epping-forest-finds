@@ -301,7 +301,7 @@ test.describe("Community screen snapshots", () => {
     const ring = await link.evaluate((a) => {
       const own = getComputedStyle(a);
       const tile = getComputedStyle(a.closest(".community-log-item"));
-      const shows = (s) => (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2) || (s.boxShadow !== "none" && s.boxShadow !== "");
+      const shows = (s) => s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
       return { own: shows(own), tile: shows(tile) };
     });
     expect(ring.own || ring.tile, "the focused link or its tile draws a ring").toBe(true);

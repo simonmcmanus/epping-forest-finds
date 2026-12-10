@@ -65,9 +65,10 @@ test.describe("the marketing homepage", () => {
         }
         return { r: 255, g: 255, b: 255, a: 1 };
       };
-      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button"];
+      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
       return targets.map((sel) => {
-        const el = document.querySelector(sel);
+        // The first one actually shown (the inventory summaries are hidden where the groups are always open).
+        const el = [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length);
         if (!el) return { sel, missing: true };
         el.focus({ focusVisible: true });
         const style = getComputedStyle(el);
@@ -83,6 +84,8 @@ test.describe("the marketing homepage", () => {
       expect(r.ratio, r.sel).toBeGreaterThanOrEqual(3);
     }
     expect(ratios.filter((x) => !x.missing).length).toBeGreaterThanOrEqual(3);
+    // Where the inventory summaries are shown (phones), they are checked too.
+    if (test.info().project.name === "mobile") expect(ratios.find((x) => x.sel === ".inventory-details summary")?.missing, "summary checked on phones").toBeFalsy();
   });
 
   test("explains tree-data limitations and the trial's feedback to the City of London", async ({ page }) => {

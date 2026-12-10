@@ -46,13 +46,15 @@
 }
 
 /* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
-   heading box (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar. */
+   heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar. */
 .inspector-drag-handle::after {
   content: "";
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
+  /* Stops short of the heading's top-right corner, where #filterToggle / #communitySignOut / the compass arrow
+     sit in the scroller's own stacking context (z-index cannot lift them over the handle). */
+  right: calc(max(44px * var(--icon-scale), 72px) + 12px);
   height: 44px;
 }
 
