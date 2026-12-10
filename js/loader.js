@@ -59,6 +59,8 @@ function setLoadStep(key, status, count) {
     bar.style.width = `${percent}%`;
     bar.parentElement?.setAttribute("aria-valuenow", String(percent));
   }
+  // Every dataset has arrived (or failed): what the nav screens are built from will not change again at load.
+  if (steps.length > 0 && complete === steps.length && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
 }
 
 // A visitor's first visit: the service worker has just been registered but does not control this

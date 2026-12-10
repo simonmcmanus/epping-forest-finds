@@ -161,6 +161,39 @@ function syncSettingsLocationRow() {
   }
 }
 
+// The slider's floor needs the nearest find to the reader, which is a scan of every dataset and by far the costliest
+// part of building the screen. It is remembered for exactly what it was worked out from (where the reader is, which
+// filters are on, and the datasets themselves), so the app can do it while idle and opening Settings only reads it.
+// Any change to those inputs works it out afresh, so the value shown is always the one a rebuild would give.
+let _settingsFloorMemo = null;
+
+function settingsFloorKey() {
+  const origin = state.userLocation;
+  return {
+    where: origin ? `${origin.latitude},${origin.longitude}` : "",
+    filters: pointFilterKeysForNearestFallback().join(","),
+    sources: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures],
+    lengths: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures].map((source) => source.length).join(","),
+  };
+}
+
+function settingsFloorMemoCurrent(key) {
+  const memo = _settingsFloorMemo;
+  return Boolean(memo)
+    && memo.key.where === key.where
+    && memo.key.filters === key.filters
+    && memo.key.lengths === key.lengths
+    && memo.key.sources.every((source, index) => source === key.sources[index]);
+}
+
+function settingsFloorMinutes() {
+  const key = settingsFloorKey();
+  if (!settingsFloorMemoCurrent(key)) {
+    _settingsFloorMemo = { key, value: ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation)) };
+  }
+  return _settingsFloorMemo.value;
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -170,7 +203,7 @@ function settingsFormHtml() {
   // Snapped up onto the value grid (ceilWalkingMinutes): a range input steps from its own
   // min, so a raw floor like 0.41 would put every reachable value off the grid the label and
   // the pinch gesture use.
-  const floorMinutes = ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation));
+  const floorMinutes = settingsFloorMinutes();
   // A floor below a minute means something is close enough to be worth the finer step.
   const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
