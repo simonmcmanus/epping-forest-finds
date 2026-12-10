@@ -478,6 +478,7 @@ function drawOverlay() {
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
+  drawMovedReports(ctx, toScreen);
   drawAdventureHighlight(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
@@ -515,6 +516,12 @@ function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
     ctx.moveTo(x - 4.2 * k, y + 0.4 * k);
     ctx.lineTo(x - 1.2 * k, y + 3.4 * k);
     ctx.lineTo(x + 4.4 * k, y - 3 * k);
+  } else if (kind === "moved") {
+    // A ring with a dot: "the spot", unlike the check, cross and plus.
+    ctx.moveTo(x + 4.6 * k, y);
+    ctx.arc(x, y, 4.6 * k, 0, Math.PI * 2);
+    ctx.moveTo(x + 0.9 * k, y);
+    ctx.arc(x, y, 0.9 * k, 0, Math.PI * 2);
   } else if (kind === "added") {
     ctx.moveTo(x - 4 * k, y);
     ctx.lineTo(x + 4 * k, y);
@@ -537,6 +544,73 @@ function drawCommunityMark(ctx, item, x, y, size) {
   if (!(unit > 0)) return false;
   drawCommunityDisc(ctx, item.kind, x, y, 10.5 * unit, true);
   return true;
+}
+
+// Where people say a moved tree is, on the ordinary map: a "Reported here" marker (the Community screen's gold ring-
+// and-dot disc, unlike a register pin) tied to the tree's own pin by a thin dashed line. The official pin is drawn by
+// the pin pass as always and never moves or hides; this only adds to it. The list is the precomputed
+// communityMovedReports() (rebuilt when the overlay is applied, not here), so a frame allocates nothing per tree. A
+// tree the walker could verify at that spot (communityTreeKind "moved") also wears the gold ring the high-value pins do.
+const MOVED_DASH_EMPTY = [];
+const MOVED_MAP_LABEL = COMMUNITY_MOVED_COPY.reportedHere;
+let _movedDash = null;
+let _movedDashDpr = 0;
+let _movedFont = "";
+function drawMovedReports(ctx, toScreen) {
+  if (typeof communityMovedReports !== "function") return;
+  // The cheap answers first: an empty list (almost always) and the Community screen end the pass before anything is
+  // read; the gate is a memo kept with the high-value answers, never a storage read in the draw path.
+  const list = communityMovedReports();
+  if (!list.length || communityScreenOpen() || !communityEnabledMemo()) return;
+  if (!toScreen) toScreen = worldToScreen;
+  const dpr = pixelRatio();
+  if (_movedDashDpr !== dpr) {
+    _movedDash = [5 * dpr, 4 * dpr];
+    _movedFont = `700 ${Math.round(11 * dpr)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    _movedDashDpr = dpr;
+  }
+  const w = state.canvasLogicalWidth;
+  const h = state.canvasLogicalHeight;
+  const margin = 40 * dpr;
+  for (let i = 0; i < list.length; i += 1) {
+    const moved = list[i];
+    const a = toScreen(moved.listedPoint);
+    const b = toScreen(moved.point);
+    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
+    if ((a.x < -margin && b.x < -margin) || (a.y < -margin && b.y < -margin) || (a.x > w + margin && b.x > w + margin) || (a.y > h + margin && b.y > h + margin)) continue;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.setLineDash(_movedDash);
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.strokeStyle = "rgba(122, 82, 8, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash(MOVED_DASH_EMPTY);
+    if (moved.tree && communityTreeKind(moved.tree) === "moved") {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 17 * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.stroke();
+    }
+    drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
+    // Words beside the disc once the map is zoomed in enough for the dashed line to be clearly longer than the disc
+    // (so the label never crowds a distant overview).
+    if (Math.hypot(a.x - b.x, a.y - b.y) >= 34 * dpr) {
+      ctx.font = _movedFont;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = "#fff";
+      ctx.strokeText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+      ctx.fillStyle = "#5c4600";
+      ctx.fillText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+    }
+    ctx.restore();
+  }
 }
 
 // While the first-location veteran tree notice is open, the tree it names is picked out on the map:
