@@ -9071,6 +9071,22 @@ test("report submission includes the app version", async () => {
   });
 });
 
+test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
+  resetData(app);
+  const details = app.documentStub.getElementById("reportDetails");
+  const refused = { ok: false, status: 400, json: async () => ({ error: "Try again" }) };
+  await withReportNetwork(app, refused, async (sent) => {
+    details.value = "The gate is broken";
+    await app.submitReportForm();
+    await app.submitReportForm();
+    details.value = "The gate is broken at the north end";
+    await app.submitReportForm();
+    assert.equal(sent.length, 3);
+    assert.equal(sent[1].body.requestId, sent[0].body.requestId, "an identical retry dedupes on the same id");
+    assert.notEqual(sent[2].body.requestId, sent[0].body.requestId, "edits must not be answered as a duplicate");
+  });
+});
+
 test("a submitted report's issue URL renders as a real clickable link, not plain text", () => {
   const status = app.documentStub.createElement("p");
   app.applyReportStatusContent(status, "Report submitted successfully.", "success", "https://github.com/o/r/issues/9");
