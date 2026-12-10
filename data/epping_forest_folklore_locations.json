@@ -6000,6 +6000,55 @@
         }
       ],
       "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-155",
+      "name": "Blue Plaque: Peter Abrahams",
+      "aliases": [
+        "Peter Abrahams",
+        "Peter Abrahams blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Loughton Town Council blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.65788,
+        "longitude": 0.08483,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "37 Jessel Drive, Loughton, Essex",
+      "location_description": "37 Jessel Drive, Loughton, Essex",
+      "story": "Author and journalist Peter Abrahams (1919-2017) lived here.",
+      "notable_people": [
+        {
+          "name": "Peter Abrahams",
+          "connection": "Lived at 37 Jessel Drive, Loughton; author and journalist (1919-2017)",
+          "privacy_level": "public plaque / historic association"
+        }
+      ],
+      "plaque": {
+        "scheme_or_authority": "Loughton Town Council blue plaques",
+        "subject": "Peter Abrahams",
+        "inscription_or_summary": "Peter Abrahams (1919-2017) author & journalist lived here",
+        "public_location": true
+      },
+      "notes": "Plaque erected 31 Oct 2020 per OpenPlaques (plaque 55730, current). GPS point from OpenPlaques.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
+      "sources": [
+        "https://openplaques.org/plaques/55730"
+      ],
+      "external_links": [
+        {
+          "title": "OpenPlaques: plaque 55730",
+          "url": "https://openplaques.org/plaques/55730",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
     }
   ],
   "version": "v14_external_links",
