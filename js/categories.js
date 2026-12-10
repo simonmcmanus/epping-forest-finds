@@ -507,10 +507,10 @@ function landmarkIconSlug(place) {
   return null;
 }
 
-// The tick drawn in front of a Nearby rail chip's label, so on and off differ by more than colour. The one
+// The checkbox-like circle drawn in front of a Nearby rail chip's label (hollow off, filled with a white tick on), so on and off differ by more than colour. The one
 // definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the
-// generator reads it through loadAppRules). It is a currentColor glyph, listed in spec/spec-icons.md.
-const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+// generator reads it through loadAppRules). It is styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
+const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-hidden="true"><circle class="rail-chip-ring" cx="8" cy="8" r="7.25"/><path class="rail-chip-tick" d="m4.6 8.3 2.3 2.3 4.5-4.9"/></svg>`;
 
 function appIconHtml(name, className = "app-icon") {
   const src = iconPath(name);

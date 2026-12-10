@@ -230,14 +230,22 @@ test.describe("Nearby category strip", () => {
     expect(m.inset, "the first disc clears the sheet edge").toBeGreaterThanOrEqual(8);
   });
 
-  test("Nature's three chips share one row at 390px, and a chip is as wide on as off", async ({ page }) => {
+  test("Nature's three chips wrap rather than clip at 390px, so the card never scrolls sideways and no chip is cut off", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await icon(page, "nature").click();
     await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
-    const tops = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (el) => el.getBoundingClientRect().top));
-    expect(tops).toHaveLength(3);
-    for (const top of tops) expect(top).toBeCloseTo(tops[0], 0);
+    const m = await page.evaluate(() => {
+      const peek = document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect();
+      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (el) => el.getBoundingClientRect());
+      return { peek: { left: peek.left, right: peek.right }, chips, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    expect(m.chips).toHaveLength(3);
+    expect(m.overflow, "no sideways scroll").toBeLessThanOrEqual(0);
+    for (const c of m.chips) {
+      expect(c.left).toBeGreaterThanOrEqual(m.peek.left);
+      expect(c.right).toBeLessThanOrEqual(m.peek.right);
+    }
   });
 
   test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
@@ -757,7 +765,7 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "nature")).toBeFocused();
   });
 
-  test("the card head is one compact row: icon, name and close, with the chip tick showing on chips that are on", async ({ page }) => {
+  test("the card head is one compact row: icon, name and close, with the chip circle ticked on chips that are on", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
     await icon(page, "nature").click();
@@ -773,8 +781,10 @@ test.describe("Nearby category strip", () => {
     expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
     expect(head.close.height, "the close circle fits inside the head row").toBeLessThanOrEqual(head.head.height);
     expect(head.close.width).toBeCloseTo(head.close.height, 0);
+    await expect(chip(page, "trees").locator(".rail-chip-tick")).toBeVisible();
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
-    await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
+    await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeVisible();
+    await expect(chip(page, "ponds_streams").locator(".rail-chip-tick")).toBeHidden();
     // The count sits outside the card, so the head stays one row whichever selection is showing. (The chips below can
     // wrap onto another row once their ticks show, depending on font metrics, so the whole card is not compared.)
     const headHeight = async () => (await card(page).locator(".rail-peek-head").boundingBox()).height;
@@ -1757,16 +1767,25 @@ test.describe("Nearby rail selected and unselected states", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
-  test("a selected chip is clearly different from an unselected one, and both keep readable text and full-colour icons", async ({ page }) => {
+  test("a selected and an unselected chip look alike apart from a hollow versus filled tick circle, and both keep readable text and full-colour icons", async ({ page }) => {
     await seedFilters(page, ["trees"]);
     await setup(page, "/nearby");
     await waitForUiToSettle(page);
     await icon(page, "nature").click();
     await waitForUiToSettle(page);
-    const read = (sub) => chip(page, sub).evaluate((el) => {
+    const read = (locator) => locator.evaluate((el) => {
       const cs = getComputedStyle(el);
       const img = getComputedStyle(el.querySelector(".app-icon"));
-      return { bg: cs.backgroundColor, fg: cs.color, filter: img.filter, opacity: img.opacity, width: el.getBoundingClientRect().width };
+      const ring = getComputedStyle(el.querySelector(".rail-chip-ring"));
+      const tick = getComputedStyle(el.querySelector(".rail-chip-tick"));
+      const circle = el.querySelector(".rail-chip-check").getBoundingClientRect();
+      return {
+        bg: cs.backgroundColor, fg: cs.color, border: cs.borderTopColor, weight: cs.fontWeight, fontSize: cs.fontSize,
+        filter: img.filter, opacity: img.opacity, iconWidth: img.width,
+        ringFill: ring.fill, ringStroke: ring.stroke, ringStrokeWidth: ring.strokeWidth, tickVisible: tick.visibility === "visible",
+        circleWidth: circle.width, circleVisible: circle.width > 0 && getComputedStyle(el.querySelector(".rail-chip-check")).display !== "none",
+        width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height,
+      };
     });
     const luminance = (css) => {
       const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((n) => {
@@ -1779,20 +1798,33 @@ test.describe("Nearby rail selected and unselected states", () => {
       const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
       return (hi + 0.05) / (lo + 0.05);
     };
-    const on = await read("trees");
-    const off = (await chip(page, "trees").count()) ? await page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first().evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const img = getComputedStyle(el.querySelector(".app-icon"));
-      return { bg: cs.backgroundColor, fg: cs.color, filter: img.filter, opacity: img.opacity, width: el.getBoundingClientRect().width };
-    }) : null;
-    expect(off, "the card has an unselected chip").not.toBeNull();
-    expect(on.bg, "selected and unselected fills differ").not.toBe(off.bg);
-    expect(contrast(on.fg, on.bg), "selected text contrast").toBeGreaterThanOrEqual(4.5);
-    expect(contrast(off.fg, off.bg), "unselected text contrast").toBeGreaterThanOrEqual(4.5);
+    const on = await read(chip(page, "trees"));
+    const off = await read(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
+    expect(on.bg, "no fill on a selected chip: both are white").toBe(off.bg);
+    expect(on.bg).toBe("rgb(255, 255, 255)");
+    expect(on.fg, "ink text on both").toBe(off.fg);
+    expect(on.weight, "never bold").toBe(off.weight);
+    expect(on.weight).toBe("400");
+    expect(on.fontSize).toBe("15px");
+    expect(on.iconWidth).toBe("16px");
     for (const state of [on, off]) {
+      expect(state.circleVisible, "the circle is there in both states").toBe(true);
+      expect(state.circleWidth).toBeCloseTo(16, 0);
+      expect(state.height).toBeGreaterThanOrEqual(34);
+      expect(state.height).toBeLessThanOrEqual(36.5);
+      expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(state.border, state.bg), "the outline is a 3:1 UI boundary").toBeGreaterThanOrEqual(3);
       expect(state.filter, "icons are never greyed").toBe("none");
       expect(state.opacity).toBe("1");
     }
+    expect(off.ringFill, "unselected: a hollow circle").toBe("none");
+    expect(off.tickVisible).toBe(false);
+    expect(contrast(off.ringStroke, off.bg), "the hollow circle's stroke against the chip").toBeGreaterThanOrEqual(3);
+    expect(off.ringStrokeWidth).toBe("1.5px");
+    expect(on.ringFill, "selected: a filled circle").toBe("rgb(47, 121, 83)");
+    expect(on.tickVisible).toBe(true);
+    expect(contrast(on.ringFill, on.bg), "the filled circle against the chip").toBeGreaterThanOrEqual(3);
+    expect(contrast("rgb(255, 255, 255)", on.ringFill), "the white tick against the fill").toBeGreaterThanOrEqual(3);
   });
 
   test("an unselected group glyph is full colour, and a selected one has a tint and ring", async ({ page }) => {

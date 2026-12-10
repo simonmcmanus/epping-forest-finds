@@ -1761,16 +1761,25 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `::after` anchored to the head's top-right, so it starts at the head's top edge and stays inside the card: it never reaches the strip above, so the fold and the seventh icon keep their full bottom edge), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges. **Overlap rule:** where a chip sits directly under the close button their hit areas overlap by a few pixels, and the close button wins (`z-index: 1`), so it keeps its full 44px; a chip directly beneath the close button gives up roughly its top 8px to the close button. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
     `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
     side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
-    `--forest`, `--tree`); off chip borders (`--muted` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
-    its `appIconHtml(subfilter.icon)` and label, and a tick before them while on (`.rail-chip-check`, defined once as
-    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
-    are 32px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
+    `--forest`, `--tree`); chip outlines (`#8a8e94` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
+    its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle before them (`.rail-chip-check`, defined once as
+    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
+    are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
-    disc; a chip's icon is 14px, its text 0.875rem, its padding `0 6px 0 5px`, its border 1px (`--muted` on white, at
-    least 3:1; on: solid `--verified-green` (#2f7953) fill and border with white text and a white tick, about 5.3:1; off: `--panel` fill with `--ink` text; both keep full-colour icons and are never bold; hover gives an off chip a green border and an on chip a darker green `#245d3e` fill) and its tick 9px, so a group disc is always
-    visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
-    tall with a 44px hit area, a 14px icon, a 9px tick, a 3px icon gap and `0 6px 0 5px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
-    uses rem, so 200% zoom stays usable (the row wraps).
+    disc; a chip's icon is 16px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
+    (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are tick-only (owner feedback).** Every
+    chip looks the same on or off: `--panel` fill, a 1px `#8a8e94` outline (3:1 against white as a UI boundary), `--ink` text at
+    0.9375rem (15px, never bold) and a full-colour icon. The state is a 16px checkbox-like circle at the chip's start, always
+    drawn so a chip is exactly as wide on as off: unselected is a hollow circle with a 1.5px `--muted` stroke; selected is
+    a filled `--verified-green` (#2f7953) circle with a white tick (about 5.3:1), and the outline of a selected chip is
+    `--verified-green` too (no fill change). Hover darkens the outline (`#5d6167`; `#245d3e` when on). Chips are about
+    36px tall with `0 11px 0 9px` padding and a 6px gap, and keep a 44px-tall hit area; the row gap is 12px (so
+    neighbouring rows' hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. Chips wrap
+    onto a second row when a group's chips do not fit one (Nature's three at 390); readable text wins over a single row.
+    All sizes go through `--icon-scale` and the text uses rem, so 200% zoom stays usable (the row wraps).
+  - **Group icon strip padding.** Each group cell pads its disc 8px above and below (the loading skeleton's and the
+    static rail's cells match), so the strip at rest is airy; the padding does not change when a card opens, so opening
+    never shifts the strip.
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
     `navigator.vibrate` exists. A result with no category selects Everything, never an empty set.
@@ -1834,7 +1843,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (`40-nearby-filter-rail.spec.js` compares the card, count, close, chevron and rail geometry, height and chip ticks at
     360px and 390px, and with JavaScript off asserts every placeholder is `aria-hidden`, `inert` and not tabbable). The
     no-JS page has no Everything link (accepted: on the static pages, and only there, plain `/nearby` is the Everything target, reached from the logo and the
-    Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). Its chips carry the tick glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
+    Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). Its chips carry the circle glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
   - **Focus after setup.** When Map setup or a held icon's category setup closes (Escape, Done, close, backdrop), focus
     returns to what opened it (the held icon) if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;

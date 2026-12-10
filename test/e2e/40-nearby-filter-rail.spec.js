@@ -121,8 +121,8 @@ test.describe("Nearby filter rail", () => {
       const geometry = (p) => p.evaluate(() => {
         const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
         const ticks = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (chipEl) => {
-          const check = chipEl.querySelector(".rail-chip-check");
-          return { on: chipEl.classList.contains("is-on"), tick: Boolean(check) && getComputedStyle(check).display !== "none" };
+          const tick = chipEl.querySelector(".rail-chip-tick");
+          return { on: chipEl.classList.contains("is-on"), tick: Boolean(tick) && getComputedStyle(tick).visibility === "visible" };
         });
         return {
           card: e("#inspectorBody .rail-peek"),

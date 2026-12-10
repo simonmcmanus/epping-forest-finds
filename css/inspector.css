@@ -115,7 +115,7 @@
   justify-content: center;
   box-sizing: border-box;
   min-width: max(38px, calc(38px * var(--icon-scale)));
-  padding: 4px 0;
+  padding: 8px 0;
 }
 .nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
@@ -1664,7 +1664,7 @@ textarea.report-textarea {
   min-width: max(38px, calc(38px * var(--icon-scale)));
   min-height: 48px;
   margin: 0;
-  padding: 4px 0;
+  padding: 8px 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -1673,7 +1673,7 @@ textarea.report-textarea {
   touch-action: manipulation;
 }
 
-/* The glyph is the hero: no ring. A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
+/* The glyph is the hero: no ring. The cell pads the disc 8px above and below (airy at rest; the same padding with a card open, so opening never shifts the strip). A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
    than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
 .rail-ico-disc {
   position: relative;
@@ -1695,8 +1695,8 @@ textarea.report-textarea {
 }
 
 .rail-chip .app-icon {
-  width: calc(14px * var(--icon-scale));
-  height: calc(14px * var(--icon-scale));
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
   object-fit: contain;
 }
 
@@ -1709,12 +1709,6 @@ textarea.report-textarea {
 
 .rail-ico.is-open .rail-ico-disc {
   background: var(--tile-press-bg);
-}
-
-/* Selected chip: solid green, white text and tick. Unselected: white, ink text, grey border. Both keep full-colour icons. */
-.rail-chip.is-on {
-  border-color: var(--verified-green);
-  background: var(--verified-green);
 }
 
 .rail-ico:active .rail-ico-disc {
@@ -1877,23 +1871,26 @@ textarea.report-textarea {
 }
 
 .rail-chip {
+  /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
+     UI boundary). Only the circle at the start says which are shown. */
+  --chip-outline: #8a8e94;
   display: inline-flex;
   align-items: center;
   position: relative;
-  gap: 3px;
+  gap: 6px;
   box-sizing: border-box;
-  min-height: 32px;
+  min-height: 36px;
   margin: 0;
-  padding: 0 6px 0 5px;
-  border: 1px solid var(--muted);
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--chip-outline);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition: border-color 160ms ease;
 }
 
 .rail-chip::before {
@@ -1904,22 +1901,42 @@ textarea.report-textarea {
   inset: -7px 0;
 }
 
+/* Selected: the same chip with a slightly stronger forest outline. No fill, no bold. */
 .rail-chip.is-on {
-  color: #fff;
+  border-color: var(--verified-green);
 }
 
-/* The tick that says a chip is on without relying on colour. Its space is reserved when off (visibility, never
-   display) and the weight never changes, so a chip's width is the same on or off and a toggle cannot reflow rows. */
+/* The checkbox-like circle that says a chip is on without relying on colour: always drawn, so a chip is the same
+   width on or off and a toggle cannot reflow rows. Off it is a hollow 1.5px muted ring; on it is a filled forest disc
+   with a white tick. */
 .rail-chip-check {
-  visibility: hidden;
   display: block;
   flex: none;
-  width: 9px;
-  height: 9px;
-  color: #fff;
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
 }
 
-.rail-chip.is-on .rail-chip-check {
+.rail-chip-ring {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.rail-chip-tick {
+  visibility: hidden;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-chip.is-on .rail-chip-ring {
+  fill: var(--verified-green);
+  stroke: var(--verified-green);
+}
+
+.rail-chip.is-on .rail-chip-tick {
   visibility: visible;
 }
 
@@ -2041,12 +2058,12 @@ textarea.report-textarea {
   }
 
   .rail-chip:hover {
-    border-color: var(--verified-green);
+    --chip-outline: #5d6167;
+    border-color: var(--chip-outline);
   }
 
   .rail-chip.is-on:hover {
     border-color: #245d3e;
-    background: #245d3e;
   }
 }
 
