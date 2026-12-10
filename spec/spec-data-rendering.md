@@ -1673,13 +1673,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
     Transport, History, Locations, Stories, Events), every one visible at once, and the fold chevron
     (`button.rail-fold`) as the eighth item of the same row. Every cell is at least 48px tall. **Geometry
-    (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side (the fold stays 44px). The fold is a fixed
-    `--rail-fold-w: 44px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
+    (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side (the fold is 36px with a 44px hit area). The fold is a fixed
+    `--rail-fold-w: 36px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
     cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
     each cell is about 42.3px wide (never below 40px); from about 352px up cells are 44px or more. Narrower than
-    7 x 40 + 44 = 324px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
-    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (76% of the disc,
-    `.rail-ico-disc` = `clamp(36px, 100% - 6px, 46px)`, so 36px at a 340px sheet, about 38px at 390 and 46px at 430, at least 4px apart at 390 and 2px at 340).
+    7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
+    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (84% of the disc, the same size on and off,
+    `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the glyph is grayscale at 0.85 opacity on a transparent disc. On: the full-colour glyph on an `--accent-soft`
     disc with a 2px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
     takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the forest inset ring. An icon is on when any of its

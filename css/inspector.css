@@ -102,7 +102,7 @@
   overflow: hidden;
 }
 .nearby-skel-strip {
-  --rail-fold-w: 44px;
+  --rail-fold-w: 36px;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -117,7 +117,7 @@
   min-width: max(38px, calc(38px * var(--icon-scale)));
   padding: 4px 0;
 }
-.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 6px), 46px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
@@ -1624,7 +1624,7 @@ textarea.report-textarea {
    the rest (about 42px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
    narrow sheet, 200% zoom, large text) the row wraps rather than clipping, the fold staying last. */
 .rail-strip {
-  --rail-fold-w: 44px;
+  --rail-fold-w: 36px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -1677,7 +1677,7 @@ textarea.report-textarea {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 6px), 46px);
+  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px);
   aspect-ratio: 1;
   border: 0;
   border-radius: 50%;
@@ -1686,8 +1686,8 @@ textarea.report-textarea {
 }
 
 .rail-ico .app-icon {
-  width: 76%;
-  height: 76%;
+  width: 84%;
+  height: 84%;
   object-fit: contain;
   opacity: 0.85;
   filter: grayscale(1);
@@ -1991,6 +1991,10 @@ textarea.report-textarea {
 .rail-fold::after {
   content: "";
   position: absolute;
+  inset: -4px -8px -4px -4px;
+}
+
+.filter-rail.is-collapsed .rail-fold::after {
   inset: -4px 0;
 }
 

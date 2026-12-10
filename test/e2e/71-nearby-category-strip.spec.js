@@ -166,7 +166,7 @@ test.describe("Nearby category strip", () => {
     // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
     // (about 42px at this width), the fold a fixed 44px, evenly shrunk, no overlap.
     for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(38);
-    expect(layout.fold.width).toBeCloseTo(44, 0);
+    expect(layout.fold.width).toBeCloseTo(36, 0);
     expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
     for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
     expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
@@ -202,7 +202,7 @@ test.describe("Nearby category strip", () => {
       expect(boxes).toHaveLength(8);
       for (const b of boxes) {
         expect(b.h).toBeGreaterThanOrEqual(48);
-        expect(b.w).toBeGreaterThanOrEqual(38);
+        expect(b.w).toBeGreaterThanOrEqual(36);
         expect(b.top, `one row at ${width}px`).toBeCloseTo(boxes[0].top, 0);
       }
     }
@@ -228,6 +228,17 @@ test.describe("Nearby category strip", () => {
     const tops = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (el) => el.getBoundingClientRect().top));
     expect(tops).toHaveLength(3);
     for (const top of tops) expect(top).toBeCloseTo(tops[0], 0);
+  });
+
+  test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await waitForUiToSettle(page);
+    const sizes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => {
+      const g = el.querySelector(".app-icon").getBoundingClientRect();
+      return { on: el.classList.contains("is-on"), glyph: g.width, disc: el.querySelector(".rail-ico-disc").getBoundingClientRect().width };
+    }));
+    expect(sizes.some((x) => x.on) && sizes.some((x) => !x.on), "both on and off groups exist").toBe(true);
+    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(40); }
   });
 
   test("every group cell, the fold, the chips and the close button have a hit area at least 44px tall", async ({ page }) => {
