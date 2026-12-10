@@ -269,14 +269,34 @@ function generateRequestId() {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function getOrCreateReportRequestId() {
+// What the person typed or attached. The id is kept for an identical retry (so the server files it
+// once) but an edited resubmission is a different report: the same id would be answered as a
+// duplicate and the edits dropped.
+function reportContentSignature(details, photo) {
+  return JSON.stringify([String(details || ""), photo || null]);
+}
+
+function getOrCreateReportRequestId(signature) {
+  const sigKey = `${REPORT_REQUEST_ID_KEY}-content`;
   try {
     const existing = localStorage.getItem(REPORT_REQUEST_ID_KEY);
-    if (existing) return existing;
+    if (existing && localStorage.getItem(sigKey) === signature) return existing;
   } catch {}
   const id = generateRequestId();
-  try { localStorage.setItem(REPORT_REQUEST_ID_KEY, id); } catch {}
+  try {
+    localStorage.setItem(REPORT_REQUEST_ID_KEY, id);
+    localStorage.setItem(sigKey, signature);
+  } catch {}
   return id;
+}
+
+// The same rule for the in-form reports, which keep their id on the form element.
+function reportRequestIdForWrapper(wrapper, signature) {
+  if (!wrapper.dataset.requestId || wrapper.dataset.requestSignature !== signature) {
+    wrapper.dataset.requestId = generateRequestId();
+    wrapper.dataset.requestSignature = signature;
+  }
+  return wrapper.dataset.requestId;
 }
 
 async function sendOrQueueReport(payload) {
@@ -359,7 +379,7 @@ async function submitReportForm() {
     pageUrl: window.location.href,
     // Stable per-report ID: stays the same across retries of this same
     // report so the server can recognise and skip a resubmission.
-    requestId: getOrCreateReportRequestId(),
+    requestId: getOrCreateReportRequestId(reportContentSignature(details, photo)),
     photo,
   };
 
@@ -383,6 +403,7 @@ async function submitReportForm() {
     try {
       localStorage.removeItem(REPORT_DRAFT_KEY);
       localStorage.removeItem(REPORT_REQUEST_ID_KEY);
+      localStorage.removeItem(`${REPORT_REQUEST_ID_KEY}-content`);
     } catch {}
   } catch (error) {
     setReportStatus("Could not submit report. Please try again.", "error");
@@ -531,6 +552,7 @@ function resetNearbyMissingState(wrapper) {
   delete wrapper.dataset.sent;
   delete wrapper.dataset.submitting;
   delete wrapper.dataset.requestId;
+  delete wrapper.dataset.requestSignature;
 }
 
 // The form is its own panel, appended to <body> beside the app rather than inside the Nearby list's
@@ -747,7 +769,6 @@ async function submitNearbyMissingReport(wrapper) {
     return;
   }
 
-  if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
   const query = String(wrapper.dataset.query || "");
   const payload = {
     reportType: "missing-from-nearby",
@@ -760,7 +781,7 @@ async function submitNearbyMissingReport(wrapper) {
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
     pageUrl: window.location.href,
-    requestId: wrapper.dataset.requestId,
+    requestId: "",
   };
 
   wrapper.dataset.submitting = "true";
@@ -774,6 +795,7 @@ async function submitNearbyMissingReport(wrapper) {
     return fail(prepared.error);
   }
   if (prepared.photo) payload.photo = prepared.photo;
+  payload.requestId = reportRequestIdForWrapper(wrapper, reportContentSignature(payload.details, prepared.photo));
   try {
     const { queued, response, data } = await sendOrQueueReport(payload);
     if (!queued && !response.ok) return fail(data && data.error ? data.error : `Request failed (${response.status})`);
@@ -783,6 +805,7 @@ async function submitNearbyMissingReport(wrapper) {
     textarea.value = "";
     nearbyMissingClearPhoto(wrapper);
     delete wrapper.dataset.requestId;
+    delete wrapper.dataset.requestSignature;
     // One walker, one report: Send stays off and the header Close is the way out, so a second tap cannot file it again.
     wrapper.dataset.sent = "true";
     // The header already offers Close, so the form's own Cancel steps aside rather than duplicating it.
@@ -822,8 +845,6 @@ async function submitLocationIssueReport(wrapper) {
     return;
   }
 
-  if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
-
   const payload = {
     reportType: "location-issue",
     details,
@@ -838,7 +859,7 @@ async function submitLocationIssueReport(wrapper) {
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
     pageUrl: window.location.href,
-    requestId: wrapper.dataset.requestId,
+    requestId: reportRequestIdForWrapper(wrapper, reportContentSignature(details, photo)),
     photo,
   };
 
@@ -863,6 +884,7 @@ async function submitLocationIssueReport(wrapper) {
     // The form stays open, so the next report in it is a new one: it needs its own id (the same id
     // would be answered as a duplicate of this one, or replace it in the outbox).
     delete wrapper.dataset.requestId;
+    delete wrapper.dataset.requestSignature;
   } catch (error) {
     statusEl.textContent = "Could not submit report. Please try again.";
     statusEl.className = "report-status error";
