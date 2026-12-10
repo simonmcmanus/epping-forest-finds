@@ -58,6 +58,13 @@
   height: 44px;
 }
 
+/* Opening a rail card scrolls Nearby's sticky category rail to the top of the scroller, directly under the 20px strip:
+   the 44px grab area would then cover the top of its icons, so while a card is open the grab area stays the strip
+   itself and a tap on an icon selects it. */
+.inspector:has(.rail-peek:not([hidden])) .inspector-drag-handle::after {
+  height: 20px;
+}
+
 .inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;

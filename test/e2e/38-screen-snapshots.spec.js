@@ -280,7 +280,7 @@ test("snapshot: map setup dense category step", async ({ page }) => {
 
 async function openCategoryStep(page, nextClicks, heading) {
   await setup(page);
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: heading })).toBeVisible();
