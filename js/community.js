@@ -1518,6 +1518,8 @@ function communityHighValueNoteText(highValue) {
 function communityCardNoteKind(target, adventure, local, highValue) {
   if (adventure || (local && local[target])) return "";
   if (highValue) return highValue;
+  // Whatever pays the first-check star says so, even beyond the walking radius or with the gold cue off.
+  if (communityPayoutKind(target) === "first") return "unchecked";
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
@@ -1526,15 +1528,15 @@ function communityCardNoteKind(target, adventure, local, highValue) {
 // except for a tree others have already confirmed (it pays two but carries no cue).
 function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
   if (rangeState !== "near") return `You'll get ${pointsCurrencyPhrase(0)} from this check`;
-  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure)} from this adventure`;
+  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))} from this adventure`;
   if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
-  return `You'll get up to ${communityPointsPhrase(2)} from this check`;
+  return `You'll get up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)} from this check`;
 }
 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
 function communityPointsChipFor(status, rangeState, highValue = "", payout = highValue) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(2, { upTo: true });
+  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
 }
 
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the

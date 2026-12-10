@@ -517,12 +517,15 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
     await expect(card.locator(".community-high-value-note")).toContainText("earn two stars");
     const pill = page.locator("#navPoints .nav-points-num");
-    const before = Number(((await pill.textContent()) || "0").replace(/\D/g, "")) || 0;
-    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
-    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(pill).toHaveText(/^\d+$/);
+    const before = Number((await pill.textContent()).trim());
+    // The walker is at the tree, so the card is open already: there is no folded row to unfold.
+    await expect(card).toHaveAttribute("data-tier", "near");
+    await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
-    await expect.poll(async () => Number(((await pill.textContent()) || "0").replace(/\D/g, "")) || 0).toBe(before + 2);
+    // The optimistic total is the verify star plus the first-check star.
+    await expect(pill).toHaveText(String(before + 2));
     // A tree someone has already checked carries no invitation.
     await openTreePage(page, rows[1].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toContainText("Be the first to check this tree");

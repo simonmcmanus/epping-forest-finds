@@ -947,6 +947,7 @@ globalThis.__forestFindsTest = {
   COMMUNITY_BADGES,
   communityRelativeDay,
   communityPointsChipFor,
+  communityCardNoteKind,
   communityNudgeDecision,
   communityNudgeShow,
   invalidateOverviewListKey,
@@ -16829,6 +16830,28 @@ test("only the first near verify of a tree earns the first-check star, once, and
   assert.equal(question.scores[B].points, P.verify + P.firstCheck);
 });
 
+test("the first-check star stays with the earliest verifier when they verify again or later change their mind", () => {
+  const A = "device-aaaa_padpadpadpadpadpadpadpad";
+  const C = "device-cccc_padpadpadpadpadpadpadpad";
+  const P = communityPointsConfig.POINTS;
+  // A verifies, C verifies, A verifies again: the star is still A's, not C's.
+  const again = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000 }),
+    communityReport({ deviceId: C, ts: 2000 }),
+    communityReport({ deviceId: A, ts: 3000 }),
+  ]);
+  assert.equal(again.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck, "a repeat verify keeps the star with the first checker");
+  assert.equal(again.scores[C].points, P.verify + P.verifyConfirmed, "a later verifier never takes it");
+  // A verifies, C verifies, then A flips to a problem report: A keeps the star, C does not gain it.
+  const flip = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000 }),
+    communityReport({ deviceId: C, ts: 2000 }),
+    communityReport({ deviceId: A, status: "NOT_HERE", ts: 3000 }),
+  ]);
+  assert.equal(flip.scores[A].points, P.firstCheck, "the star was earned by the first check and stays");
+  assert.equal(flip.scores[C].points, P.verify, "the later verifier is not promoted to first");
+});
+
 test("the first verified nearby-tree adventure earns a one-time 10-point bonus", () => {
   const adventureTargets = new Map([
     ["tree:1", { lat: 51.64, lon: 0.01 }],
@@ -17706,6 +17729,12 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
     assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "You'll get 0 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 stars from this adventure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 stars from this adventure", "an unchecked adventure tree also pays the first-check star");
+    // Whatever pays the first-check star says so, with no gold cue, but never on a tree this device reported or the adventure tree.
+    assert.equal(app.communityCardNoteKind("tree:930001", false, {}, ""), "unchecked");
+    assert.equal(app.communityCardNoteKind("tree:930001", true, {}, ""), "");
+    assert.equal(app.communityCardNoteKind("tree:930001", false, { "tree:930001": true }, ""), "");
+    assert.equal(app.communityCardNoteKind("tree:930002", false, {}, ""), "", "a tree one person verified has no first check to earn");
     assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "second")), "+2");
     assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "unchecked")), "+2");
     assertElementText(app.communityPointsChipFor("VERIFIED", "far", "second"), ".is-zero", "+0");
