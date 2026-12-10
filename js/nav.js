@@ -1761,9 +1761,11 @@ function syncSettingsWalkSlider({ userChange = false } = {}) {
 // *origin* rather than the camera (startNearbyOriginTransition, index.html), which keeps the
 // walking-radius circle still on screen and moves the map behind it -- so the camera itself is
 // re-derived per frame from the interpolated origin and must not also be animated here.
-function setNearbyAnchor(latitude, longitude, point, label = null) {
+// originSlide: false when the caller has just captured the slide itself (a cleared selection's camera-origin
+// capture, clearSelectionForNearby), so the same move is not eased a second time.
+function setNearbyAnchor(latitude, longitude, point, label = null, { originSlide = true } = {}) {
   endFreePan();
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  if (originSlide) startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point, label };
   // Same reasoning as applyWalkingRadiusChange: moving the browse point is the user choosing
   // what the camera should be looking at.
@@ -1807,9 +1809,9 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
 // reverse case.
 function applyNearbyAnchorFromRoute(anchor) {
   // Same ease as the equivalent tap: the origin slides from where it was drawn (clearSelectionForNearby).
-  clearSelectionForNearbyIfSelected();
+  const selectionCaptured = clearSelectionForNearbyIfSelected();
   springInspectorBack();
-  setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null);
+  setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null, { originSlide: !selectionCaptured });
 }
 
 // The counterpart to pushNearbyAnchorHistory (js/app.js), run on every popstate before the URL

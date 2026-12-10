@@ -4,7 +4,7 @@
 // position is sampled every frame; a flip lands the whole trip in the first frame. 45-camera-trace runs
 // flat, so it cannot see this. spec/spec-data-rendering.md "One camera origin".
 const { test, expect } = require("@playwright/test");
-const { setup, sampleEvery, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
@@ -33,38 +33,51 @@ async function openSelectedHeadingUp(page) {
   await waitForFrames(page, 30);
 }
 
+const SLIDE_MS = 520; // NEARBY_ORIGIN_TRANSITION_MS (js/app.js)
+const FRAME_MS = 16;
+const easeInOutCubic = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
 /**
- * Runs `trigger` in the page and samples the camera origin (the pivot the heading-up view turns about)
- * on every frame. Returns how far the origin had travelled on the first frame after the trigger, as a
- * share of its whole trip: a flip has landed all of it by then, the eased slide has barely left the start.
- * (Headless frames are slow, so only that first frame is read, not the shape of the rest of the slide.)
+ * Runs `run` in the page, then reads the camera origin (the pivot the heading-up view turns about) once per
+ * simulated 60 fps frame. The page clock is held during the read (performance.now steps FRAME_MS per read), so
+ * a starved headless page cannot skip the slide: every frame of it is sampled, whatever the real frame rate.
+ * Returns each frame's progress along the origin's whole trip (0 = where it was drawn, 1 = landed).
  */
-async function firstFrameShare(page, run) {
-  const src = `() => { window.__originBefore = { ...cameraOriginPoint() }; (${run.toString()})(); }`;
-  const points = await sampleEvery(
-    page,
-    { toString: () => src },
-    () => {
-      const p = cameraOriginPoint();
-      return { x: p.x, y: p.y, scale: state.viewport.scale, before: window.__originBefore };
-    },
-    60,
-    0,
-  );
-  const start = points[0].before;
-  const last = points[points.length - 1];
+async function sampleProgress(page, run) {
+  const points = await page.evaluate((runSrc) => {
+    const realNow = performance.now.bind(performance);
+    let virtual = realNow();
+    performance.now = () => virtual;
+    try {
+      const before = { ...cameraOriginPoint() };
+      (0, eval)(`(${runSrc})`)();
+      const out = [];
+      for (let i = 0; i <= Math.ceil(900 / 16); i += 1) {
+        // A new frame: the render origin is memoised per frame (nearbyRenderOriginPoint).
+        _nearbyRenderOriginCache = undefined;
+        const p = cameraOriginPoint();
+        out.push({ x: p.x, y: p.y, t: i * 16 });
+        virtual += 16;
+      }
+      return { before, out, scale: state.viewport.scale };
+    } finally {
+      performance.now = realNow;
+    }
+  }, run.toString());
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-  const trip = dist(start, last);
-  // On screen at the camera's own scale, so "somewhere to go" means a hop the reader could see.
-  return { tripPx: trip * points[0].scale, share: dist(start, points[1]) / trip };
+  const last = points.out[points.out.length - 1];
+  const trip = dist(points.before, last);
+  return {
+    tripPx: trip * points.scale,
+    frames: points.out.map((q) => ({ t: q.t, progress: dist(points.before, q) / trip, expected: easeInOutCubic(Math.min(1, q.t / SLIDE_MS)) })),
+  };
 }
 
-// maxShare: a headless first frame is slow (hundreds of ms), so the walk and near= slides, which are
-// eased from the reader's own position to a point tens of metres away, have legitimately covered most
-// of it by then; they only guard against an outright flip. The group tap is the sharp one: unfixed,
-// it lands the whole trip in that first frame.
+// The origin must follow the one eased slide frame by frame: no frame larger than the ease's own steepest
+// step (a flip or a faster nested ease lands more at once), never backwards (a restart from the destination),
+// and on the single ease's curve throughout (a second ease nested on top bends it).
 const TRIGGERS = {
-  "tapping a group badge while a place is selected": { maxShare: 0.5, run: () => {
+  "tapping a group badge while a place is selected": { run: () => {
     // A selected place shows only its own pin, so no group badge is drawn under the finger. The
     // hit-test is pointed at a real group of the Nearby set instead; everything after it (the
     // selection clear, the anchor move, the camera) is the real tap path.
@@ -75,22 +88,31 @@ const TRIGGERS = {
     window.findClusterHit = () => group;
     handleMapClick({ clientX: 10, clientY: 10 });
   } },
-  "the Everything within 15 min walk button": { maxShare: 0.95, run: () => {
+  "the Everything within 15 min walk button": { run: () => {
     const { latitude, longitude } = state.selected.item;
     focusNearbyWithinWalkMinutes(latitude, longitude, 15, null);
   } },
-  "opening a near= link from a selected place": { maxShare: 0.95, run: () => {
+  "opening a near= link from a selected place": { run: () => {
     applyNearbyAnchorFromRoute({ latitude: 51.6600, longitude: 0.0900, label: null });
   } },
 };
 
 test.describe("Leaving a selection eases the camera pivot (heading-up, tilted)", () => {
-  for (const [name, { run, maxShare }] of Object.entries(TRIGGERS)) {
-    test(`${name} moves the pivot smoothly, never in one frame`, async ({ page }) => {
+  for (const [name, { run }] of Object.entries(TRIGGERS)) {
+    test(`${name} moves the pivot in one ease, never in a flip, restart or double ease`, async ({ page }) => {
       await openSelectedHeadingUp(page);
-      const { tripPx, share } = await firstFrameShare(page, run);
+      const { tripPx, frames } = await sampleProgress(page, run);
       expect(tripPx, "the origin has somewhere to go").toBeGreaterThan(100);
-      expect(share, "share of the origin's trip taken in the first frame (1 = flipped, 0 = eased)").toBeLessThan(maxShare);
+      const trace = frames.slice(0, 40).map((f) => `${f.t}ms:${f.progress.toFixed(2)}/${f.expected.toFixed(2)}`).join(" ");
+      const steepestStep = (3 * FRAME_MS) / SLIDE_MS; // slope 3 at the ease's midpoint
+      for (let i = 1; i < frames.length; i += 1) {
+        const step = frames[i].progress - frames[i - 1].progress;
+        expect(step, `never moves backwards at ${frames[i].t}ms (${trace})`).toBeGreaterThanOrEqual(-0.01);
+        expect(step, `no frame jumps more than the ease allows at ${frames[i].t}ms (${trace})`).toBeLessThan(steepestStep + 0.04);
+      }
+      for (const f of frames) {
+        expect(Math.abs(f.progress - f.expected), `sits on the single ease at ${f.t}ms (${trace})`).toBeLessThan(0.06);
+      }
     });
   }
 });
