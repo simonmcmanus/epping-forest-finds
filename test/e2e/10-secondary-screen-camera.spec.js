@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openNearby, sampleEvery } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -552,50 +552,64 @@ test.describe("A radius pinch or wheel on Settings and Search zooms the map with
   });
 });
 
+async function dragNearbyMap(page, dx, dy) {
+  const box = await page.locator("#mapCanvas").boundingBox();
+  const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  await page.mouse.up();
+  // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
+  await wheelCanvas(page, -300, true);
+  await wheelCanvas(page, -300, true);
+}
+
+const userScreenPoint = (page) => page.evaluate(() => {
+  // worldToScreen is in canvas pixels (CSS pixels times the pixel ratio); the rect is CSS pixels.
+  const point = worldToScreen(state.userLocation.point);
+  const rect = els.canvas.getBoundingClientRect();
+  return { x: point.x / pixelRatio(), y: point.y / pixelRatio(), width: rect.width, height: rect.height };
+});
+
+async function expectFramedWithUser(page) {
+  await waitForUiToSettle(page);
+  await waitForCameraIdle(page);
+  const user = await userScreenPoint(page);
+  expect(user.x).toBeGreaterThan(0);
+  expect(user.x).toBeLessThan(user.width);
+  expect(user.y).toBeGreaterThan(0);
+  expect(user.y).toBeLessThan(user.height);
+  await expect(page.locator("#recentreMapButton")).toBeHidden();
+  expect(await page.evaluate(() => state.freePan)).toBe(false);
+  // The whole ring is on the map, not just the user.
+  const ring = await page.evaluate(() => {
+    const rect = els.canvas.getBoundingClientRect();
+    const ratio = pixelRatio();
+    return walkingRadiusCirclePoints(64).map((point) => worldToScreen(point))
+      .filter((p) => p.x < 0 || p.y < 0 || p.x / ratio > rect.width || p.y / ratio > rect.height).length;
+  });
+  expect(ring).toBe(0);
+}
+
+
+// The camera as two samples a few frames apart: a screen that has landed does not move again.
+async function expectNoSecondMove(page) {
+  await waitForCameraIdle(page);
+  const first = await readZoom(page);
+  await waitForFrames(page, 12);
+  await waitForCameraIdle(page);
+  const second = await readZoom(page);
+  // Sub-pixel and sub-0.1% drift is float noise; a second camera move is far bigger.
+  expect(Math.abs(second.scale / first.scale - 1)).toBeLessThan(0.001);
+  expect(Math.abs(second.tx - first.tx)).toBeLessThan(0.5);
+  expect(Math.abs(second.ty - first.ty)).toBeLessThan(0.5);
+}
+
 // Opening a ring screen from a camera the user has moved off the ring (a free pan on Nearby, or a zoom on
 // Community) refits to that screen's framing in one move: otherwise the map showed blank ground with the user,
 // the ring and the recentre button all off screen.
 test.describe("Opening a ring screen from a panned or zoomed camera refits to it", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-  async function dragNearbyMap(page, dx, dy) {
-    const box = await page.locator("#mapCanvas").boundingBox();
-    const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-    await page.mouse.up();
-    // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
-    await wheelCanvas(page, -300, true);
-    await wheelCanvas(page, -300, true);
-  }
-
-  const userScreenPoint = (page) => page.evaluate(() => {
-    // worldToScreen is in canvas pixels (CSS pixels times the pixel ratio); the rect is CSS pixels.
-    const point = worldToScreen(state.userLocation.point);
-    const rect = els.canvas.getBoundingClientRect();
-    return { x: point.x / pixelRatio(), y: point.y / pixelRatio(), width: rect.width, height: rect.height };
-  });
-
-  async function expectFramedWithUser(page) {
-    await waitForUiToSettle(page);
-    await waitForCameraIdle(page);
-    const user = await userScreenPoint(page);
-    expect(user.x).toBeGreaterThan(0);
-    expect(user.x).toBeLessThan(user.width);
-    expect(user.y).toBeGreaterThan(0);
-    expect(user.y).toBeLessThan(user.height);
-    await expect(page.locator("#recentreMapButton")).toBeHidden();
-    expect(await page.evaluate(() => state.freePan)).toBe(false);
-    // The whole ring is on the map, not just the user.
-    const ring = await page.evaluate(() => {
-      const rect = els.canvas.getBoundingClientRect();
-      const ratio = pixelRatio();
-      return walkingRadiusCirclePoints(64).map((point) => worldToScreen(point))
-        .filter((p) => p.x < 0 || p.y < 0 || p.x / ratio > rect.width || p.y / ratio > rect.height).length;
-    });
-    expect(ring).toBe(0);
-  }
 
   for (const [name, open, ready] of [
     ["Settings", "#settingsToggle", "#settingsWalkMins"],
@@ -628,19 +642,6 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
     await expectFramedWithUser(page);
   });
-  // The camera as two samples a few frames apart: a screen that has landed does not move again.
-  async function expectNoSecondMove(page) {
-    await waitForCameraIdle(page);
-    const first = await readZoom(page);
-    await waitForFrames(page, 12);
-    await waitForCameraIdle(page);
-    const second = await readZoom(page);
-    // Sub-pixel and sub-0.1% drift is float noise; a second camera move is far bigger.
-    expect(Math.abs(second.scale / first.scale - 1)).toBeLessThan(0.001);
-    expect(Math.abs(second.tx - first.tx)).toBeLessThan(0.5);
-    expect(Math.abs(second.ty - first.ty)).toBeLessThan(0.5);
-  }
-
   test("Report after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
@@ -1044,5 +1045,144 @@ test.describe("Opening a ring screen with no location fix", () => {
     await expect(page.locator("#recentreMapButton")).toBeHidden();
     expect(await page.evaluate(() => state.freePan)).toBe(false);
     expect(errors).toEqual([]);
+  });
+});
+
+// The refit from a panned map in heading-up or tilt is one move: the held-heading ease and the pivot release that
+// endFreePan starts run inside it. Sampled in the page on every animation frame, and read against the camera
+// animation's own eased progress (not the clock), so a slow runner cannot make a smooth move look like a jump.
+test.describe("The camera refit from a panned heading-up or tilted map is one smooth move", () => {
+  test.use({
+    geolocation: FOREST_LOCATION,
+    permissions: ["geolocation"],
+    contextOptions: { reducedMotion: "no-preference" },
+  });
+
+  // Per frame: the user's drawn position, the scale, and how far the camera animation is along its own ease.
+  const frameSample = () => {
+    const ratio = pixelRatio();
+    const user = worldToScreen(state.userLocation.point);
+    return {
+      scale: state.viewport.scale,
+      x: user.x / ratio,
+      y: user.y / ratio,
+      rotation: navigationMapRotationDegrees(),
+      eased: _viewportTweenEased,
+      moving: state.viewportAnimationTo != null,
+    };
+  };
+
+  /**
+   * How abruptly the camera moved between frames, as a multiple of what an even move would do. The scale and the
+   * user's drawn offset from where they land (in map units, so a zoom does not read as a slide) each change by at
+   * most about their whole range per unit of the animation's own progress; a one-frame jump is many times that.
+   * Frames where the animation barely advanced are given a floor of progress, so a jump with no progress still shows.
+   */
+  function abruptness(frames) {
+    const moving = frames.filter((f) => f.moving);
+    expect(moving.length, "the refit should be seen running").toBeGreaterThan(4);
+    const end = frames[frames.length - 1];
+    const offset = (f) => Math.hypot(f.x - end.x, f.y - end.y) / f.scale;
+    const first = moving[0];
+    const scaleRange = Math.abs(Math.log(end.scale / first.scale));
+    const offsetRange = Math.abs(offset(first));
+    expect(scaleRange, "the refit should change the zoom").toBeGreaterThan(0.1);
+    let scale = 0;
+    let pivot = 0;
+    for (let i = 1; i < moving.length; i += 1) {
+      const progress = Math.max(moving[i].eased - moving[i - 1].eased, 0.005);
+      scale = Math.max(scale, Math.abs(Math.log(moving[i].scale / moving[i - 1].scale)) / progress / scaleRange);
+      pivot = Math.max(pivot, Math.abs(offset(moving[i]) - offset(moving[i - 1])) / progress / offsetRange);
+    }
+    return { scale, pivot };
+  }
+
+  async function tiltMap(page) {
+    await page.evaluate(() => {
+      state.tiltBetaTarget = 55;
+      state.tiltBetaSmoothed = 55;
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+  }
+
+  // Opens `screen` from a map panned and zoomed away, in the page, and reads every frame of the refit.
+  async function refitFrom(page, open) {
+    await dragNearbyMap(page, -260, -200);
+    await expect(page.locator("#recentreMapButton")).toBeVisible();
+    // The phone has turned since the map was left: the heading it was held at eases to the live one inside the move.
+    await page.evaluate(() => {
+      state.compassHeading = 160;
+      state.compassHeadingTarget = 160;
+      state.compassLastEventAt = performance.now();
+    });
+    return sampleEvery(page, open, frameSample, 60, 0);
+  }
+
+  async function expectOneSmoothMove(page, frames, { readPivot = true } = {}) {
+    const { scale, pivot } = abruptness(frames);
+    // An even move reads about 1 for the zoom and 4 for the drawn offset; a one-frame jump reads many times that.
+    expect(scale, "the zoom changes evenly through the move").toBeLessThan(2);
+    // Under tilt the perspective makes the drawn offset too uneven a curve to bound per frame; the zoom and the
+    // heading still are.
+    if (readPivot) expect(pivot, "the user's drawn offset changes evenly through the move").toBeLessThan(8);
+    // The turn only ever goes the one way, to the live heading, and never overshoots it.
+    const gaps = frames.map((f) => Math.abs(f.rotation - frames[frames.length - 1].rotation));
+    expect(gaps[0], "the held heading had to ease to the live one").toBeGreaterThan(30);
+    for (let i = 1; i < gaps.length; i += 1) expect(gaps[i], `frame ${i}: the turn keeps going the same way`).toBeLessThanOrEqual(gaps[i - 1] + 0.5);
+    await expectFramedWithUser(page);
+    await expectNoSecondMove(page);
+  }
+
+  for (const [screen, open, ready] of [
+    ["Settings", () => document.getElementById("settingsToggle").click(), "#settingsWalkMins"],
+    ["Search", () => document.getElementById("searchToggle").click(), "#mapSearchInput"],
+    ["Report", () => openReportModal(), "#reportDetails"],
+  ]) {
+    test(`${screen} opened from a panned heading-up map refits in one smooth move that shows the user and the ring`, async ({ page }) => {
+      await openNearby(page, { headingUp: true });
+      const frames = await refitFrom(page, open);
+      await expect(page.locator(ready)).toBeVisible();
+      await expectOneSmoothMove(page, frames);
+    });
+  }
+
+  test("Settings opened from a panned, tilted map refits in one smooth move that shows the user and the ring", async ({ page }) => {
+    await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      state.tiltBetaTarget = 55;
+      state.tiltBetaSmoothed = 55;
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    const frames = await refitFrom(page, () => document.getElementById("settingsToggle").click());
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expectOneSmoothMove(page, frames, { readPivot: false });
+  });
+
+  test("resizing the walking radius from Settings on a heading-up map keeps the user and the whole ring on screen", async ({ page }) => {
+    await openNearby(page, { headingUp: true });
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const scales = [];
+    for (const minutes of [25, 3, 12]) {
+      await page.evaluate((value) => {
+        const range = document.getElementById("settingsWalkMins");
+        range.value = String(value);
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+        range.dispatchEvent(new Event("change", { bubbles: true }));
+      }, minutes);
+      await expectFramedWithUser(page);
+      await expectNoSecondMove(page);
+      scales.push((await readZoom(page)).scale);
+    }
+    // The ring is refitted for each radius: the wider the ring, the further out the map.
+    expect(scales[0]).toBeLessThan(scales[2]);
+    expect(scales[2]).toBeLessThan(scales[1]);
   });
 });
