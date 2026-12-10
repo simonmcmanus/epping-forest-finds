@@ -255,6 +255,36 @@ test("snapshot: map setup dense category step", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup-category-dense.png", { fullPage: false });
 });
 
+async function openCategoryStep(page, nextClicks, heading) {
+  await setup(page);
+  await page.locator("#filterToggle").click();
+  await page.getByRole("button", { name: "Review each category" }).click();
+  for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+}
+
+test("snapshot: map setup history category step", async ({ page }) => {
+  await openCategoryStep(page, 3, "History");
+  await expect(page.locator('.onboarding-chip[data-key="plaques"]')).toBeVisible();
+  await expect(page.locator('.onboarding-chip[data-key="ww2"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-history.png", { fullPage: false });
+});
+
+test("snapshot: map setup locations category step", async ({ page }) => {
+  await openCategoryStep(page, 4, "Locations");
+  await expect(page.locator('.onboarding-chip[data-key="churches"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-locations.png", { fullPage: false });
+});
+
+test("snapshot: map setup stories category step", async ({ page }) => {
+  await openCategoryStep(page, 5, "Stories");
+  await expect(page.locator('.onboarding-chip[data-key="legends"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-stories.png", { fullPage: false });
+});
+
 test("snapshot: usage analytics card on the map", async ({ page }) => {
   // A returning visitor who has never answered: asked once the map is up, in the inspector chrome.
   await page.addInitScript(() => {
@@ -707,4 +737,54 @@ test("snapshot: settings with refresh buttons disabled while offline", async ({ 
   await page.locator("#refreshOfflineNote").scrollIntoViewIfNeeded();
   await settle(page);
   await expect(page).toHaveScreenshot("settings-refresh-offline.png", { fullPage: false });
+});
+
+// A legend/folklore place carries the ghost artwork (data/icons/ghost.png) in its Nearby row, on
+// its map pin and in the inspector title. The fixture is the only landmark in the dataset, placed
+// a few metres from the frozen GPS fix, so the Nearby list and map hold no live place data.
+test.describe("Legend place snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const LEGEND_FIXTURE = {
+    id: "folklore-legend-snapshot",
+    name: "The Snapshot Legend Oak",
+    type: "Legend",
+    category: ["legend", "folklore"],
+    coordinates: { latitude: 51.6652, longitude: 0.0452 },
+    story: "A fixture legend used to cover the ghost artwork.",
+    confidence: "high",
+  };
+
+  async function openLegendFixture(page) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [LEGEND_FIXTURE] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-legend-snapshot"));
+    // The pin resolves to the ghost artwork, not the retired trophy.
+    const pin = await page.evaluate(() => {
+      const place = state.landmarks.find((p) => p.id === "folklore-legend-snapshot");
+      return { slug: placeIconSlug(place), path: iconPath(placeIconSlug(place)) };
+    });
+    expect(pin.slug).toBe("ghost");
+    expect(pin.path).toMatch(/ghost\.png$/);
+  }
+
+  test("snapshot: nearby row and map pin for a legend place", async ({ page }) => {
+    await openLegendFixture(page);
+    const row = page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" });
+    await expect(row).toBeVisible();
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", /ghost\.png/);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-legend-place.png", { fullPage: false });
+  });
+
+  test("snapshot: inspector title icon and map pin for a selected legend place", async ({ page }) => {
+    await openLegendFixture(page);
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Legend Oak");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ghost\.png$/);
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-legend-selected.png", { fullPage: false });
+  });
 });

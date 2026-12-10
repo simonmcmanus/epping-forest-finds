@@ -789,6 +789,7 @@ globalThis.__forestFindsTest = {
   shareLocationHtml,
 
   filterKindIconSlug,
+  filterKindEmoji,
   PLACE_FILTER_KEYS,
   PLACE_FILTER_PRIORITY,
   PLACE_FILTER_FALLBACK_PRIORITY,
@@ -4969,6 +4970,26 @@ test("the subfilter keys FILTER_GROUPS offers all classify something", () => {
       `no place can ever match the ${key} filter`
     );
   }
+});
+
+test("filter chips show the icon that matches what they mean", () => {
+  const chipHtml = (groupKey, subKey) => {
+    const group = app.FILTER_GROUPS.find((g) => g.key === groupKey);
+    assert.ok(group, `${groupKey} group exists`);
+    const item = subKey ? group.subfilters.find((s) => s.key === subKey) : group;
+    assert.ok(item, `${subKey} chip exists`);
+    return app.appIconHtml(item.icon);
+  };
+
+  assertShowsImage(chipHtml("history", "plaques"), "blue-plaques.png", "Plaques chip shows the blue roundel");
+  assertShowsImage(chipHtml("history", "ww2"), "wwII.png", "WWII chip shows the helmet");
+  assertShowsImage(chipHtml("locations"), "pin.png", "Locations group shows the location pin");
+  assertShowsImage(chipHtml("stories"), "stories.png", "Stories group shows the open book");
+  assertShowsImage(chipHtml("stories", "legends"), "ghost.png", "Legends chip shows the ghost");
+
+  assertShowsImage(app.filterKindEmoji("plaques"), "blue-plaques.png");
+  assertShowsImage(app.filterKindEmoji("legends"), "ghost.png");
+  assert.equal(app.filterKindIconSlug("legends"), "ghost", "legend places draw the same icon as the chip");
 });
 
 test("a broad history bucket never takes a pin from a place with artwork of its own", () => {
@@ -22734,6 +22755,32 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
         app.navigator.onLine = wasOnline;
       }
     });
+  }
+});
+
+test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+  const root = path.join(__dirname, "..");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const shown = (selector) => {
+    const [img] = queryHtmlAll(html, selector);
+    assert.ok(img, `the marketing inventory has ${selector}`);
+    return img.attrs.get("src");
+  };
+  const rows = [
+    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
+    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
+    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
+    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
+  ];
+  for (const [label, selector, appArt] of rows) {
+    const src = shown(selector);
+    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
+    const file = path.join(root, src);
+    assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    assert.ok(
+      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      `${label} image matches the app art data/icons/${appArt}`
+    );
   }
 });
 

@@ -49,12 +49,14 @@ function handleMapClick(event) {
     return;
   }
   if (cluster && !pinDrawnOverCluster(screen, cluster)) {
+    let capturedOrigin = null;
     if (state.selected) {
-      state.selected = null;
-      clearSelectionClusterRecord();
+      // The origin is read as drawn before the selection clears (the basis flips with it); the cluster focus
+      // slides from there with its one Nearby slide -- see clearSelectionForNearbyIfSelected (js/nav.js).
+      capturedOrigin = clearSelectionForNearbyIfSelected();
       syncHashFromSelection();
     }
-    if (focusNearbyOnClusterGroup(cluster)) {
+    if (focusNearbyOnClusterGroup(cluster, { capturedOrigin })) {
       requestDraw();
       return;
     }
