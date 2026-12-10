@@ -20705,7 +20705,7 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests() {
+function loadOutboxForTests({ noIndexedDB = false } = {}) {
   const clock = { now: 1800000000000 };
   const timers = [];
   let lastTimerId = 0;
@@ -20717,6 +20717,7 @@ function loadOutboxForTests() {
   const navigatorStub = { onLine: true };
   const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   let responder = () => reply(200, {});
+  const faults = { failReadwrite: false, noIndexedDB };
 
   // Requests complete on the next microtask, so one macrotask turn lets a whole flush run to its end.
   const later = (fn) => Promise.resolve().then(fn);
@@ -20724,9 +20725,10 @@ function loadOutboxForTests() {
     open() {
       const request = { result: null, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null };
       later(() => {
+        if (faults.noIndexedDB) { if (request.onerror) request.onerror(); return; }
         request.result = {
           createObjectStore(name) { idbStores.set(name, new Map()); },
-          transaction(name) {
+          transaction(name, mode) {
             const rows = idbStores.get(name);
             const tx = { oncomplete: null, onerror: null, onabort: null };
             tx.objectStore = () => ({
@@ -20736,11 +20738,13 @@ function loadOutboxForTests() {
                 later(() => { request.result = rows.has(id) ? structuredClone(rows.get(id)) : undefined; if (request.onsuccess) request.onsuccess(); });
                 return request;
               },
-              put: (row) => { rows.set(row.id, structuredClone(row)); return { result: row.id }; },
-              delete: (id) => { rows.delete(id); return { result: undefined }; },
+              put: (row) => { if (!failing) rows.set(row.id, structuredClone(row)); return { result: row.id }; },
+              delete: (id) => { if (!failing) rows.delete(id); return { result: undefined }; },
             });
+            // A readwrite transaction can fail (quota, storage pressure): nothing it wrote is kept.
+            const failing = mode === "readwrite" && faults.failReadwrite;
             // Completes after the requests made inside the transaction have run, as IndexedDB does.
-            later(() => later(() => { if (tx.oncomplete) tx.oncomplete(); }));
+            later(() => later(() => { if (failing) { if (tx.onerror) tx.onerror(); } else if (tx.oncomplete) tx.oncomplete(); }));
             return tx;
           },
         };
@@ -20831,13 +20835,20 @@ function loadOutboxForTests() {
       await settle();
     },
     async queued() { return context.outboxList(); },
-    async queuedIds() { return (await context.outboxList()).map((item) => item.id); },
+    async queuedIds() { return Array.from(await context.outboxList(), (item) => item.id); },
     sentEvents() {
       return events
         .filter((event) => event.type === "outbox:sent")
         .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: JSON.parse(JSON.stringify(event.detail.response)) }));
     },
     callsTo(url) { return fetchCalls.filter((call) => call.url === url).length; },
+    faults,
+    // Writes a row straight into the fake store (opening it first), as an older version of the app or another tab would.
+    async seedStore(row) { await context.outboxList(); idbStores.get("items").set(row.id, structuredClone(row)); },
+    removeFromStore(id) { idbStores.get("items").delete(id); },
+    seedLocalStorage(rows) { storage.set("ff-outbox-fallback-v1", JSON.stringify(rows)); },
+    settle,
+    eventsOfType(type) { return events.filter((event) => event.type === type).length; },
   };
 }
 
@@ -20979,6 +20990,88 @@ test("Outbox keeps a report re-added while its older copy was refused, without c
   assert.equal(rest.length, 0);
   assert.deepEqual(stored.payload, { v: 2 }, "the newer payload is what stays queued");
   assert.equal(stored.attempts, 1, "only its own refusal is counted, not the older copy's");
+});
+
+test("Outbox does not resend in a tight loop when the device cannot record that a report was accepted", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(200, { ok: true }));
+  outbox.navigator.onLine = false;
+  await outbox.queue("report-12", "/api/report", { v: 1 });
+  outbox.navigator.onLine = true;
+  outbox.faults.failReadwrite = true;
+  await outbox.fireOnline();
+  await outbox.advance(1000);
+  assert.equal(outbox.callsTo("/api/report"), 1, "sent once, then it waits for the retry timer instead of looping");
+  assert.deepEqual(outbox.sentEvents(), [], "it is still stored, so it is not reported as delivered yet");
+  assert.deepEqual(await outbox.queuedIds(), ["report-12"]);
+  outbox.faults.failReadwrite = false;
+  await outbox.advance(10000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "the retry sends it again once the backoff passes (the server de-duplicates)");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-12", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox still reports a report as sent when another tab removed it while it was being sent", async () => {
+  const outbox = loadOutboxForTests();
+  let release;
+  outbox.answerWith(() => new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); }));
+  const sending = outbox.queue("report-13", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  outbox.removeFromStore("report-13");
+  release();
+  await sending;
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1, "no extra send");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-13", ok: true, response: { ok: true } }], "the server's answer is still reported once");
+});
+
+test("Outbox without IndexedDB still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests({ noIndexedDB: true });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-14", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-14", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual(Array.from(await outbox.queued(), (item) => item.payload.v), [2]);
+  release();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["report-14"], "only the newer payload's answer is reported");
+});
+
+test("Outbox removes and reports an older queued report that has no revision stamp", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-1", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  outbox.seedLocalStorage([]);
+  await outbox.fireOnline();
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-1", ok: true, response: {} }]);
+});
+
+test("Outbox keeps a newer report and reports nothing for the older one when the older is refused with a 4xx meanwhile", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-2", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(400, { error: "Bad" })); })
+    : outbox.reply(200, { ok: true })));
+  outbox.fireOnline();
+  await outbox.advance(0);
+  await outbox.queue("legacy-2", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  release();
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }]);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-2", ok: true, response: { ok: true } }], "only the newer payload's answer is reported");
+  assert.deepEqual(await outbox.queuedIds(), []);
 });
 
 test("Outbox carries on with the other queued reports when a response body never arrives", async () => {

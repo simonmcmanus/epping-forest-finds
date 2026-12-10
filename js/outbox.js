@@ -86,18 +86,35 @@ function outboxSameEntry(stored, sent) {
 }
 
 // Reads the stored entry and, in the same readwrite transaction, lets `act` change it only when it is still
-// the sent one. Resolves true when the entry was acted on, false when it is gone or was replaced, and null
-// when IndexedDB is unavailable.
+// the sent one. Resolves "done" when the entry was acted on, "replaced" when the id holds a different entry,
+// "gone" when no entry has that id, and null when the transaction did not complete (or IndexedDB is unavailable).
 async function outboxIfUnchanged(sent, act) {
-  const outcome = { result: false };
+  const outcome = { result: "gone" };
   const done = await outboxTx("readwrite", (store) => {
     const req = store.get(sent.id);
     req.onsuccess = () => {
-      if (outboxSameEntry(req.result, sent)) { act(store); outcome.result = true; }
+      if (!req.result) return;
+      if (outboxSameEntry(req.result, sent)) { act(store); outcome.result = "done"; } else outcome.result = "replaced";
     };
     return outcome;
   });
   return done === null ? null : outcome.result;
+}
+
+// Acts on the sent item in IndexedDB and in the memory fallback, and says what became of it:
+// "done" (acted on), "replaced" (a newer same-id entry is queued), "gone" (nothing is queued under that id any
+// more, e.g. another tab sent it) or "failed" (the write did not complete, so the entry is still stored).
+async function outboxResolve(sent, act, actMemory) {
+  const stored = await outboxIfUnchanged(sent, act);
+  const at = outboxMemory.findIndex((m) => m.id === sent.id);
+  let memory = "gone";
+  if (at >= 0) {
+    if (outboxSameEntry(outboxMemory[at], sent)) { actMemory(at); outboxDurable = outboxFallbackSave(); memory = "done"; } else memory = "replaced";
+  }
+  if (stored === "done" || memory === "done") return "done";
+  if (stored === "replaced" || memory === "replaced") return "replaced";
+  if (stored === null && (await outboxOpen())) return "failed";
+  return "gone";
 }
 
 async function outboxList() {
@@ -126,34 +143,19 @@ async function outboxAdd(item) {
 }
 
 // Removes the entry only if it is still the one that was sent: an outboxAdd of the same id while the send
-// was in flight holds a newer payload that must stay queued. Returns whether the sent entry was removed.
-async function outboxRemove(sent) {
-  const removedStored = await outboxIfUnchanged(sent, (store) => store.delete(sent.id));
-  const at = outboxMemory.findIndex((m) => m.id === sent.id);
-  let removedMemory = false;
-  if (at >= 0 && outboxSameEntry(outboxMemory[at], sent)) {
-    outboxMemory.splice(at, 1);
-    outboxDurable = outboxFallbackSave();
-    removedMemory = true;
-  }
-  return removedStored === true || removedMemory;
+// was in flight holds a newer payload that must stay queued. Returns "done", "replaced", "gone" or "failed".
+function outboxRemove(sent) {
+  return outboxResolve(sent, (store) => store.delete(sent.id), (at) => outboxMemory.splice(at, 1));
 }
 
-// Counts a refused attempt on the queued item (its attempt count, and when it was first refused) and
-// returns the updated entry, or null when the item was replaced by a newer add meanwhile (the refusal
-// belongs to the old payload, so the newer entry is left untouched and uncounted).
+// Counts a refused attempt on the queued item (its attempt count, and when it was first refused). Returns
+// { state, updated }: state is as for outboxRemove, and a newer same-id add is left untouched and uncounted
+// (the refusal belongs to the old payload).
 // Network errors are not counted: they never reached the server.
 async function outboxRecordRefusal(item) {
   const updated = { ...item, attempts: (item.attempts || 0) + 1, firstAttemptAt: item.firstAttemptAt || Date.now() };
-  const wroteStored = await outboxIfUnchanged(item, (store) => store.put(updated));
-  const at = outboxMemory.findIndex((m) => m.id === item.id);
-  let wroteMemory = false;
-  if (at >= 0 && outboxSameEntry(outboxMemory[at], item)) {
-    outboxMemory[at] = updated;
-    outboxDurable = outboxFallbackSave();
-    wroteMemory = true;
-  }
-  return wroteStored === true || wroteMemory ? updated : null;
+  const state = await outboxResolve(item, (store) => store.put(updated), (at) => { outboxMemory[at] = updated; });
+  return { state, updated };
 }
 
 function outboxScheduleRetry() {
@@ -200,17 +202,24 @@ async function outboxFlush() {
       // A given-up item is dropped the same way a 4xx is: removed, and reported with ok:false.
       if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
         const refused = await outboxRecordRefusal(item);
-        if (!refused) { outboxFlushAgain = true; continue; } // replaced by a newer add: send that one next
-        const giveUp = refused.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.firstAttemptAt >= OUTBOX_MAX_AGE_MS;
+        if (refused.state === "replaced") { outboxFlushAgain = true; continue; } // a newer add: send that one next
+        if (refused.state === "gone") continue; // already dealt with elsewhere (another tab): nothing to keep
+        const giveUp = refused.state === "done" && (refused.updated.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.updated.firstAttemptAt >= OUTBOX_MAX_AGE_MS);
         if (!giveUp) {
           outboxFailures += 1;
           outboxScheduleRetry();
           break;
         }
       }
-      outboxFailures = 0;
       // A replaced entry stays queued and is sent next; this answer belongs to the old payload, so it is not reported.
-      if (!(await outboxRemove(item))) { outboxFlushAgain = true; continue; }
+      const removed = await outboxRemove(item);
+      if (removed === "replaced") { outboxFlushAgain = true; continue; }
+      if (removed === "failed") { // still stored: retry with backoff (the server de-duplicates the resend)
+        outboxFailures += 1;
+        outboxScheduleRetry();
+        break;
+      }
+      outboxFailures = 0;
       window.dispatchEvent(new CustomEvent("outbox:sent", { detail: { item, ok: response.ok, response: body } }));
     }
   } finally {
