@@ -349,6 +349,7 @@ test.describe("High-value trees on the map", () => {
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
   });
 
+  // The third framed tree is community-confirmed (see `roles`), so this scene also carries the green confirmed rim.
   test("snapshot: map, high-value tree glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
@@ -396,16 +397,6 @@ test.describe("High-value trees on the map", () => {
     await settleMapIconsAndDraw(page);
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await greenGain(page, keys, before)) expect(gain).toBeLessThan(GREEN_GAIN);
-  });
-
-  test("snapshot: map, community-confirmed tree green rim", async ({ page }) => {
-    await page.clock.setFixedTime(FROZEN_NOW);
-    const { picks, keys, plain } = await openScene(page, { entries: roles });
-    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("map-confirmed-green-rim.png", { fullPage: false });
   });
 
   test("snapshot: map, no glow before the community overlay loads", async ({ page }) => {

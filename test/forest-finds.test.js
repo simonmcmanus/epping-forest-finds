@@ -17569,6 +17569,39 @@ test("only a tree the community has confirmed is picked out as confirmed, and on
   assert.equal(app.communityTreeConfirmed(null), false);
 });
 
+test("the confirmed cue skips the adventure tree's unselected pin, never meets a gold cue, and follows the Community switch", () => {
+  const [plain, adventure] = ["910041", "910042"].map((recordNumber) => hvTree(recordNumber));
+  const savedActive = app.localStorage.getItem("ff-tree-adventure-active-v1");
+  const savedFeatures = app.localStorage.getItem("ff-features-v1");
+  const restore = (key, value) => (value === null ? app.localStorage.removeItem(key) : app.localStorage.setItem(key, value));
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, {
+      "tree:910041": { s: "confirmed", n: 2, t: 1 },
+      "tree:910042": { s: "confirmed", n: 2, t: 1 },
+    });
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:910042", status: "active" }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeConfirmed(plain), true);
+    assert.equal(app.communityTreeConfirmed(adventure), false, "the first-location tree's unselected pin stays plain");
+    assert.equal(app.communityTreeConfirmed(adventure, true), true, "its selected pin may carry the rim");
+    for (const tree of [plain, adventure]) {
+      assert.equal(Boolean(app.communityTreeHighValue(tree)) && app.communityTreeConfirmed(tree), false, "no pin carries both cues");
+      assert.equal(Boolean(app.communitySelectedTreeHighValue(tree)) && app.communityTreeConfirmed(tree, true), false, "nor a selected pin");
+    }
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeConfirmed(plain), false, "with Community off nothing is picked out");
+    assert.equal(app.communityTreeConfirmed(plain, true), false);
+  } finally {
+    restore("ff-tree-adventure-active-v1", savedActive);
+    restore("ff-features-v1", savedFeatures);
+    app.communityHighValueChanged();
+    setCommunityOverlay(0, {});
+  }
+});
+
 test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
   const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
   const savedLocation = app.state.userLocation;

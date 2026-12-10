@@ -1304,9 +1304,9 @@ function communitySelectedTreeHighValue(tree) {
 
 // The quiet opposite of the high-value cue: a register tree the community has confirmed (two or more agreeing
 // verifies: overlay entry `s: "confirmed"`). Pure of position and of this device's reports. Never without Community on
-// and a loaded overlay (absence of data says nothing), never on a moved or questioned entry, never alongside a gold cue,
-// and never on the first-location adventure tree's unselected pin (`selected` lifts that, as for the gold cue).
-// Memoised by tree object like the kinds above (forgotten in communityHighValueChanged), so the draw loop reads no storage.
+// and a loaded overlay (absence of data says nothing), and never on the first-location adventure tree's unselected pin (`selected` lifts that, as for the gold cue).
+// A confirmed entry is neither moved nor questioned and never carries a gold cue (those need an unchecked or verified-once
+// entry), so `s === "confirmed"` alone keeps the two cues apart. Memoised by tree object like the kinds above (forgotten in communityHighValueChanged), so the draw loop reads no storage.
 function communityTreeConfirmed(tree, selected = false) {
   if (!tree) return false;
   const memo = communityHighValueMemo;
@@ -1316,7 +1316,7 @@ function communityTreeConfirmed(tree, selected = false) {
     const target = communityTreeTarget(tree);
     const entry = communityOverlay.entries && target ? communityOverlay.entries[target] : undefined;
     confirmed = false;
-    if (entry && entry.s === "confirmed" && communityOverlay.generatedAt > 0 && communityEnabled() && !communityIsMovedEntry(entry)) {
+    if (entry && entry.s === "confirmed" && communityOverlay.generatedAt > 0 && communityEnabled()) {
       if (!selected && memo.adventure === null) {
         const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
         memo.adventure = active && active.target ? active.target : "";
@@ -1325,8 +1325,7 @@ function communityTreeConfirmed(tree, selected = false) {
     }
     cache.set(tree, confirmed);
   }
-  if (!confirmed) return false;
-  return !(selected ? communitySelectedTreeHighValue(tree) : communityTreeHighValue(tree));
+  return confirmed;
 }
 
 // Something the answer depends on changed: forget what was worked out and repaint the map, so a glow
