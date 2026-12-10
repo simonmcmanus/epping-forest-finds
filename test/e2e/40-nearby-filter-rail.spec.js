@@ -60,7 +60,7 @@ test.describe("Nearby filter rail", () => {
         title: rect(".inspector-title-section").height,
         rail: railBox.height,
         icon: rect("#inspectorBody .rail-ico").height,
-        gap: rect("#inspectorBody .nearest-item, #inspectorBody .nearest-list").top - railBox.bottom,
+        gap: document.querySelector("#inspectorBody .filter-rail").nextElementSibling.getBoundingClientRect().top - railBox.bottom,
       };
     });
     const mobile = testInfo.project.name === "mobile";
