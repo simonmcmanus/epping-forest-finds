@@ -264,7 +264,7 @@ test.describe("Nearby category strip", () => {
     }
   });
 
-  test("with the card open the close button's hit area stays inside the card: the fold and every icon cell win their own taps, at 340px and at 200% text", async ({ page }) => {
+  test("with the card open the close button's hit area stays inside the card: the fold and every icon cell win their own taps, at a 360px viewport (a 340px sheet) and at 200% text", async ({ page }) => {
     for (const bigText of [false, true]) {
       await page.setViewportSize({ width: 360, height: 800 });
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -290,6 +290,40 @@ test.describe("Nearby category strip", () => {
       expect(misses.count).toBe(8);
       expect(misses.bad, bigText ? "200% text" : "default text").toEqual([]);
     }
+  });
+
+  test("a chip directly beneath the close button is still hit across its centre, bottom and side edges, losing only its top few pixels", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    // No group's chips wrap under the close button at 360px (the first row ends well left of it), so stretch Food's
+    // first chip across the row to put one there: the worst case the overlap rule has to survive.
+    await page.addStyleTag({ content: "#inspectorBody .rail-peek:not([hidden]) .rail-chip:first-child { flex: 1 1 100%; }" });
+    await waitForUiToSettle(page);
+    const probe = await page.evaluate(() => {
+      const x = document.querySelector("#inspectorBody .rail-peek-x").getBoundingClientRect();
+      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-peek:not([hidden]) .rail-chip"));
+      const under = chips.filter((c) => { const r = c.getBoundingClientRect(); return r.top >= x.top && r.top < x.bottom + 12 && r.left < x.right && r.right > x.left; });
+      if (!under.length) return { found: false };
+      const el = under[0];
+      const r = el.getBoundingClientRect();
+      const owns = (px, py) => { const hit = document.elementFromPoint(px, py); return !!hit && (el === hit || el.contains(hit)); };
+      const lostAt = (px) => { let n = 0; while (n < r.height && !owns(px, r.top + n + 0.5)) n++; return n; };
+      return {
+        found: true,
+        height: r.height,
+        centre: owns(r.left + r.width / 2, r.top + r.height / 2),
+        bottom: owns(r.left + r.width / 2, r.bottom - 1),
+        left: owns(r.left + 2, r.top + r.height / 2),
+        right: owns(r.right - 2, r.top + r.height / 2),
+        lostTop: lostAt(x.left + x.width / 2),
+      };
+    });
+    expect(probe.found, "a chip sits under the close button at this width").toBe(true);
+    expect(probe.centre && probe.bottom && probe.left && probe.right, JSON.stringify(probe)).toBe(true);
+    expect(probe.lostTop).toBeLessThanOrEqual(9);
+    expect(probe.lostTop).toBeLessThan(probe.height / 2);
   });
 
   test("a tap just outside a disc, a chip or the fold's edge lands on the intended neighbour, never the wrong control", async ({ page }) => {
