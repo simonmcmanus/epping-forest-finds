@@ -1875,7 +1875,10 @@ The full routing model — the URL for each screen, history entries, back/forwar
     rebuilt, so an open card and the focus on a chip, switch or icon survive a save and every GPS, heading or
     location refresh (`transitionInspectorBody`'s preserve-scroll path patches the rail too, with reduced motion
     as well). Rows are merged by place (`mergeNearestList`): kept rows slide to their new position, new rows step
-    in one after another, leaving rows fade out. The body is only rebuilt when it has no live rail (first render
+    in one after another, leaving rows fade out. A kept row's node is reused and morphed to its new markup
+    (`morphNode`), so its icon `<img>` is never re-created and cannot repaint blank; this holds with reduced motion too
+    (rows swap without animating but kept ones keep their nodes). The heading icon (`#inspectorTitleEmoji`) is
+    likewise morphed, not re-set, when a filter change re-renders Nearby. The body is only rebuilt when it has no live rail (first render
     over the skeleton).
   - **Motion.** Opening a card grows it out of its icon (opacity and scale from the icon's centre x) with the chips
     staggered in about 25ms each; closing reverses. Switching groups while open slides the chips (and title)

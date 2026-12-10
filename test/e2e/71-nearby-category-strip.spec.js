@@ -559,6 +559,47 @@ test.describe("Nearby category strip", () => {
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
   });
 
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    test(`toggling a chip leaves the heading icon and the icons of rows that stay in the list as the same nodes, on and off (${reducedMotion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await showAll(page);
+      await icon(page, "nature").click();
+      await chip(page, "trees").click();
+      await expect(cardCount(page)).toHaveText("1 of 3 shown");
+      await waitForUiToSettle(page);
+      const tag = () => page.evaluate(() => {
+        const imgs = [document.querySelector("#inspectorTitleEmoji img"), ...document.querySelectorAll("#inspectorBody .nearest-list img")];
+        imgs.forEach((img) => { img.keptNode = true; });
+        window.taggedIcons = imgs;
+        return imgs.length;
+      });
+      const untouched = () => page.evaluate(() => ({
+        heading: document.querySelector("#inspectorTitleEmoji img")?.keptNode === true,
+        listIcons: Array.from(document.querySelectorAll("#inspectorBody .nearest-list img")).filter((img) => img.keptNode === true).length,
+      }));
+      const before = await tag();
+      expect(before).toBeGreaterThan(2);
+      // On: ponds join the trees, so the tree rows stay and only pond rows arrive.
+      await chip(page, "ponds_streams").click();
+      await expect(cardCount(page)).toHaveText("2 of 3 shown");
+      await waitForUiToSettle(page);
+      let after = await untouched();
+      expect(after.heading, "the heading icon is not rebuilt").toBe(true);
+      expect(after.listIcons, "every row that stays keeps its icon node").toBe(before - 1);
+      // Off: ponds leave again, the tree rows still stay.
+      await page.evaluate(() => window.taggedIcons.forEach((n) => { delete n.keptNode; }));
+      const mid = await tag();
+      await chip(page, "ponds_streams").click();
+      await expect(cardCount(page)).toHaveText("1 of 3 shown");
+      await waitForUiToSettle(page);
+      after = await untouched();
+      expect(after.heading, "the heading icon is not rebuilt").toBe(true);
+      expect(after.listIcons, "the surviving rows keep their icon nodes").toBeGreaterThan(0);
+      expect(mid).toBeGreaterThan(after.listIcons);
+
+    });
+  }
+
   test("the card has no whole-group switch, only chips, the count and the close button", async ({ page }) => {
     await icon(page, "nature").click();
     await expect(card(page).locator("[role=switch], .rail-switch")).toHaveCount(0);

@@ -1081,12 +1081,11 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const scrollTop = scroll ? scroll.scrollTop : 0;
   const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
-  if (listMotion) {
-    body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
-      const key = keyOf(li);
-      if (key) oldItems.set(key, { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth });
-    });
-  }
+  // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
+  body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
+    const key = keyOf(li);
+    if (key) oldItems.set(key, listMotion ? { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth } : { el: li });
+  });
 
   patchRail(oldRail, newRail, { animate: motion });
 
@@ -1100,6 +1099,8 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const running = _railMotion.get(oldRail);
   if (running) running.rehome();
   if (!listMotion) {
+    const plain = body.querySelector(".nearest-list");
+    if (plain) mergeNearestList(plain, oldItems, keyOf, { animate: false });
     if (scroll) scroll.scrollTop = scrollTop;
     return true;
   }
@@ -1617,9 +1618,40 @@ function syncRailFold(nav, fresh, { animate }) {
   Promise.all(anims.map((anim) => anim.finished)).then(() => record.finish(), () => {});
 }
 
-function mergeNearestList(list, oldItems, keyOf) {
+// Brings `node` to what `next` describes in place, so unchanged children (the row's icon <img>) keep their
+// element and never repaint blank while they re-decode.
+function morphNode(node, next) {
+  if (node.nodeType !== 1 || next.nodeType !== 1) return;
+  Array.from(node.attributes).forEach((a) => { if (!next.hasAttribute(a.name)) node.removeAttribute(a.name); });
+  Array.from(next.attributes).forEach((a) => { if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
+  morphChildren(node, next);
+}
+
+function morphChildren(node, next) {
+  const olds = Array.from(node.childNodes);
+  const news = Array.from(next.childNodes);
+  news.forEach((child, i) => {
+    const old = olds[i];
+    if (!old) node.appendChild(child);
+    else if (old.nodeType === 3 && child.nodeType === 3) { if (old.nodeValue !== child.nodeValue) old.nodeValue = child.nodeValue; }
+    else if (old.nodeType === 1 && child.nodeType === 1 && old.tagName === child.tagName) morphNode(old, child);
+    else old.replaceWith(child);
+  });
+  olds.slice(news.length).forEach((old) => old.remove());
+}
+
+function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
   const rows = Array.from(list.children);
   const nextKeys = new Set(rows.map(keyOf));
+  if (!animate) {
+    rows.forEach((li) => {
+      const kept = oldItems.get(keyOf(li));
+      if (!kept) return;
+      morphNode(kept.el, li);
+      li.replaceWith(kept.el);
+    });
+    return;
+  }
   list.style.position = "relative";
   const listTop = list.getBoundingClientRect().top;
 
@@ -1639,7 +1671,7 @@ function mergeNearestList(list, oldItems, keyOf) {
   const settled = rows.map((li) => {
     const kept = oldItems.get(keyOf(li));
     if (kept) {
-      kept.el.innerHTML = li.innerHTML;
+      morphNode(kept.el, li);
       li.replaceWith(kept.el);
       return { el: kept.el, was: kept.top };
     }
@@ -2028,9 +2060,13 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspectorTitleEmoji.hidden = !emoji;
   els.inspectorTitleEmoji.setAttribute("aria-hidden", titleLink ? "false" : "true");
   if (emoji && emoji.includes("<")) {
-    els.inspectorTitleEmoji.innerHTML = titleLink
+    const html = titleLink
       ? `<a class="inspector-title-link" href="${escapeHtml(titleLink)}" aria-label="Nearby">${emoji}</a>`
       : emoji;
+    // The same icon again (a filter change re-renders Nearby) keeps its node, so the image does not repaint blank.
+    const next = document.createElement("div");
+    next.innerHTML = html;
+    morphChildren(els.inspectorTitleEmoji, next);
   } else {
     els.inspectorTitleEmoji.textContent = emoji || "";
   }
