@@ -105,7 +105,7 @@ test.describe("Touch targets and legend contrast", () => {
       const el = document.elementFromPoint(x, y);
       return !!el && !!el.closest("#communitySignOut");
     }, { x: cx, y: box.y + 2 });
-    expect(hit, "sign-out receives a tap 2px inside its top edge").toBe(true);
+    expect(hit, "sign-out receives a tap just inside its top edge").toBe(true);
   });
   });
 });
