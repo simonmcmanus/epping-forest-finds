@@ -182,6 +182,15 @@ test.describe("installing", () => {
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
   });
 
+  test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.ok(await dataCache.match("./data/local-environment-buildings.geojson"), "buildings are cached for offline use");
+  });
+
   test("a reinstall fetches only the shell files that are not already cached", async () => {
     const sw = loadServiceWorker({ update: true });
     const appShell = sw.constant("APP_SHELL");

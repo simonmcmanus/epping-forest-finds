@@ -3159,6 +3159,8 @@ function settlePan() {
   // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
   state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
   _panReachTiltBeta = state.tiltBetaSmoothed;
+  // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
+  if (panReachActive()) panReachScanEntries(state.panReach);
   endMarkerPause("pan");
   requestDraw();
 }
