@@ -1116,10 +1116,10 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 }
 
 // ---- Nearby rail motion --------------------------------------------------------------------------------
-// The card slides in from just above its rest (no scale) and the rows below glide with it. Layout is never animated: the card's
-// space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while the
-// everything after the rail rides a translateY by the same amount, with the same duration and
-// easing, so the whole sheet moves as one piece. Only transform, opacity and clip-path run per frame.
+// The card slides in from just above its rest (no scale) and the rows below glide with it. Layout is never animated: the
+// card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
+// after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
+// piece. Only transform, opacity and clip-path run per frame.
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
 // Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one

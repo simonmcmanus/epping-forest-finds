@@ -1275,6 +1275,8 @@ test.describe("Nearby category strip motion", () => {
   /** The room a card claims: how far the list sits lower with it open. Leaves the card closed and settled. */
   async function cardRoom(page) {
     const top = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
+    // A category chip's own height is the least a move can be and still be seen.
+    cardRoom.floor = (await icon(page, "food").boundingBox()).height;
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     const open = await top();
@@ -1286,8 +1288,8 @@ test.describe("Nearby category strip motion", () => {
   function expectInterruptionContinuous(frames, room) {
     const span = (key) => { const v = frames.map((f) => f[key]).filter((x) => x !== null); return Math.max(...v) - Math.min(...v); };
     expect(frames.some((f) => f.interruptedHere), "the move was interrupted while it ran").toBe(true);
-    expect(room, "the card claims room").toBeGreaterThan(30);
-    expect(span("top"), "the list moved").toBeGreaterThan(30);
+    expect(room, "the card claims room").toBeGreaterThan(cardRoom.floor);
+    expect(span("top"), "the list moved").toBeGreaterThan(cardRoom.floor);
     expectNoFrameStep(frames, "top", room, "the list");
     expectNoFrameStep(frames, "opacity", Math.max(span("opacity"), 1), "the card's opacity");
     expectNoFrameStep(frames, "lift", Math.max(span("lift"), 0.001), "the card's slide");
