@@ -11,7 +11,7 @@ const root = path.join(__dirname, "..");
 const ORIGIN = "http://localhost:8080";
 const absolute = (key) => new URL(typeof key === "string" ? key : key.url, `${ORIGIN}/`).href;
 
-function makeCacheStorage() {
+function makeCacheStorage(failPuts = []) {
   const stores = new Map();
   const open = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -24,6 +24,7 @@ function makeCacheStorage() {
         return saved ? rebuild(saved) : undefined;
       },
       async put(key, response) {
+        if (failPuts.some((part) => name.includes(part))) throw new Error("QuotaExceededError");
         entries.set(absolute(key), {
           status: response.status,
           headers: [...response.headers.entries()],
@@ -61,9 +62,9 @@ function makeCacheStorage() {
 // network: (url, init) => Response | throws. Defaults to 200 with the URL as the body.
 // update: an older worker is already active in this registration (an app or data release), as
 // opposed to a visitor's very first install.
-function loadServiceWorker({ dev = false, network, update = false, fastTimers = false } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, fastTimers = false, failPuts = [] } = {}) {
   const handlers = {};
-  const cacheStorage = makeCacheStorage();
+  const cacheStorage = makeCacheStorage(failPuts);
   const requested = [];
   const posted = [];
   let skipWaitingCalls = 0;
@@ -448,9 +449,10 @@ test.describe("serving requests", () => {
 test.describe("community overlay resilience", () => {
   test("with no cached overlay, a failing cache write still hands the page the network response", async () => {
     const overlay = { reports: [1] };
-    const sw = loadServiceWorker({ network: () => new Response(JSON.stringify(overlay), { headers: { "Content-Type": "application/json" } }) });
-    const cache = await sw.cacheStorage.open(sw.constant("COMMUNITY_CACHE_NAME"));
-    cache.put = async () => { throw new Error("QuotaExceededError"); };
+    const sw = loadServiceWorker({
+      failPuts: ["community"],
+      network: () => new Response(JSON.stringify(overlay), { headers: { "Content-Type": "application/json" } }),
+    });
 
     const { response } = await sw.request("/api/community/overlay");
     assert.deepEqual(await response.json(), overlay);
