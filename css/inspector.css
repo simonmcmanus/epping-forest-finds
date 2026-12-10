@@ -94,7 +94,7 @@
 }
 /* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  margin: -14px 0 6px;
+  margin: -14px -16px 6px;
   padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
@@ -1565,7 +1565,7 @@ textarea.report-textarea {
   position: sticky;
   top: 0;
   z-index: 2;
-  margin: -14px 0 6px;
+  margin: -14px -16px 6px;
   padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);

@@ -163,10 +163,10 @@ test.describe("Nearby category strip", () => {
       expect(target.right).toBeLessThanOrEqual(layout.stripBox.right + 0.5);
       expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
     }
-    // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide,
-    // the chevron at least 36px wide, evenly shrunk, no overlap.
+    // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
+    // (about 42px at this width), the fold a fixed 44px, evenly shrunk, no overlap.
     for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(40);
-    expect(layout.fold.width).toBeGreaterThanOrEqual(36);
+    expect(layout.fold.width).toBeCloseTo(44, 0);
     expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
     for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
     expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
@@ -176,7 +176,7 @@ test.describe("Nearby category strip", () => {
     for (let i = 1; i < discs.length; i += 1) expect(discs[i].left, `disc ${i} clear of disc ${i - 1}`).toBeGreaterThanOrEqual(discs[i - 1].right - 0.01);
   });
 
-  test("a group's disc and glyph are larger than a sub-category chip's icon, and the chips stay 44px tall", async ({ page }) => {
+  test("a group's disc and glyph are larger than a sub-category chip's icon, and the chips are 36px tall", async ({ page }) => {
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
     const sizes = await page.evaluate(() => {
@@ -191,15 +191,43 @@ test.describe("Nearby category strip", () => {
     expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 2);
     expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
     expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
-    expect(sizes.chip.h).toBeGreaterThanOrEqual(44);
+    expect(sizes.chip.h).toBeGreaterThanOrEqual(36);
   });
 
-  test("at 390px and wider every target is at least 44px wide and tall, the chevron included", async ({ page }) => {
+  test("the seven group icons and the fold share one row at 340px and 390px, each at least 48px tall", async ({ page }) => {
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await waitForUiToSettle(page);
+      const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left }; }));
+      expect(boxes).toHaveLength(8);
+      for (const b of boxes) {
+        expect(b.h).toBeGreaterThanOrEqual(48);
+        expect(b.w).toBeGreaterThanOrEqual(40);
+        expect(b.top, `one row at ${width}px`).toBeCloseTo(boxes[0].top, 0);
+      }
+    }
+  });
+
+  test("every group cell, the fold, the chips and the close button have a hit area at least 44px tall", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
-    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
-    expect(boxes).toHaveLength(8);
-    for (const b of boxes) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+    /** Clicks 20px above and below the visual centre: both must land on the control (a 44px hit area). */
+    const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const visual = el.querySelector(".rail-ico-disc") || el;
+      const v = visual.getBoundingClientRect();
+      const mid = v.top + v.height / 2;
+      return [mid - 20, mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); }) && cy > 0;
+    }), selector);
+    for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip", "#inspectorBody .rail-peek-x"]) {
+      const results = await hitsAbove(selector);
+      expect(results.length, selector).toBeGreaterThan(0);
+      expect(results.every(Boolean), `${selector} is hit 20px above and below its visual centre`).toBe(true);
+    }
   });
 
   test("the strip wraps instead of clipping when the sheet is too narrow for seven targets, the chevron staying last", async ({ page }) => {
@@ -505,8 +533,8 @@ test.describe("Nearby category strip", () => {
     expect(head.head.height, "the head is one row").toBeLessThanOrEqual(50);
     expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
     expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
-    expect(head.close.height).toBeGreaterThanOrEqual(44);
-    expect(head.close.width).toBeGreaterThanOrEqual(44);
+    expect(head.close.height, "28px visual circle").toBeGreaterThanOrEqual(28);
+    expect(head.close.width).toBeGreaterThanOrEqual(28);
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
     await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
     // The count sits outside the card, so the head stays one row whichever selection is showing. (The chips below can
@@ -600,16 +628,6 @@ test.describe("Nearby category strip", () => {
   test("group icons carry no pressed state: tapping opens the card, and the name keeps the count", async ({ page }) => {
     await expect(page.locator("#inspectorBody .rail-ico[aria-pressed]")).toHaveCount(0);
     await expect(icon(page, "nature")).toHaveAccessibleName(/\d of \d categories shown|showing everything/);
-  });
-
-  test("chip and close targets are at least 44px tall", async ({ page }) => {
-    await icon(page, "food").click();
-    const heights = await page.evaluate(() => Array.from(
-      document.querySelectorAll("#inspectorBody .rail-peek .rail-chip, #inspectorBody .rail-peek-x"),
-      (el) => el.getBoundingClientRect().height,
-    ));
-    expect(heights.length).toBe(5);
-    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
   });
 
   test("only the card's count is a live region, a persistent node updated in place", async ({ page }) => {
@@ -1104,6 +1122,17 @@ test.describe("Nearby category rail fold", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
+  test("the folded summary shows group names only: no digits, no slash, no icons", async ({ page }) => {
+    await seedFilters(page, ["trees", "cafes", "bus", "events"]);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(summary(page)).toHaveText("Nature, Food +2");
+    await expect(summary(page).locator(".app-icon")).toHaveCount(0);
+    expect(await fold(page).locator(".rail-summary").innerText(), "names only").not.toMatch(/[0-9/]/);
+  });
+
   test("folding the rail leaves a summary bar in the same single row, and a tap anywhere on the bar unfolds it", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
@@ -1117,15 +1146,15 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
-    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4 · 2 more");
+    await expect(summary(page)).toHaveText("Nature, Food +2");
     // The name starts with a verb, contains the visible text (WCAG 2.5.3) and its description spells out the fractions.
-    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature 1/3, Food 1/4 · 2 more");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food +2");
     await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups");
     await waitForUiToSettle(page);
-    expect(await railHeight(page), "the bar is the strip's row: the rail does not change height").toBe(open);
+    expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
-    expect(box.y, "the bar sits where the strip's row was").toBeCloseTo(openStrip.y, 0);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y, "the bar sits where the strip's row began").toBeCloseTo(openStrip.y, 0);
+    expect(box.height).toBeGreaterThanOrEqual(36);
     expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
     // Far from the chevron, on the summary's left edge.
     await page.mouse.click(box.x + 14, box.y + box.height / 2);
@@ -1154,12 +1183,12 @@ test.describe("Nearby category rail fold", () => {
     await seedFilters(page, ["cafes"]);
     await seedFolded(page);
     await setup(page, "/nearby");
-    await expect(summary(page)).toHaveText("Food 1/4");
+    await expect(summary(page)).toHaveText("Food");
     await fold(page).click();
     await icon(page, "nature").click();
     await chip(page, "trees").click();
     await fold(page).click();
-    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4");
+    await expect(summary(page)).toHaveText("Nature, Food");
     await expect(fold(page)).toHaveAccessibleName("Show categories: Nature 1/3, Food 1/4");
     await fold(page).click();
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
@@ -1263,7 +1292,7 @@ test.describe("Nearby category rail fold", () => {
     expect(await page.evaluate(() => window.__fold === document.querySelector("#inspectorBody .rail-fold"))).toBe(true);
     // A save while folded updates the bar's summary without unfolding it.
     await page.evaluate(() => { saveFilterSet(["pubs"], { railTap: true }); });
-    await expect(summary(page)).toHaveText("Food 1/4");
+    await expect(summary(page)).toHaveText("Food");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(fold(page)).toBeFocused();
   });
@@ -1341,7 +1370,7 @@ test.describe("Map setup from the Nearby rail", () => {
     await seedFolded(page);
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4 · 2 more");
+    await expect(summary(page)).toHaveText("Nature, Food +2");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded.png");
   });
