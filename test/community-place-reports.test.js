@@ -33,10 +33,10 @@ const closed = (id, deviceId, extra = {}) => ({ id, deviceId, kind: "place", sta
 test("a closed-place report is accepted into the ledger and a repeat of the same request is a duplicate", async () => {
   const store = memoryStore();
   report.setStore(store);
-  const first = await post(closed("place-report-0001", "device-aaaa01"));
+  const first = await post(closed("place-report-0001", "device-aaaa01_padpadpadpadpadpadpadpad"));
   assert.strictEqual(first.statusCode, 200);
   assert.strictEqual(store.data.get("reports/place-report-0001").target, "place:id:node/42");
-  const again = await post(closed("place-report-0001", "device-aaaa01"));
+  const again = await post(closed("place-report-0001", "device-aaaa01_padpadpadpadpadpadpadpad"));
   assert.deepStrictEqual(JSON.parse(again.body), { ok: true, duplicate: true });
   assert.strictEqual([...store.data.keys()].filter((k) => k.startsWith("reports/")).length, 1);
 });
@@ -44,11 +44,11 @@ test("a closed-place report is accepted into the ledger and a repeat of the same
 test("a missing-place report needs the reporter's position, and a move needs its new position", async () => {
   const store = memoryStore();
   report.setStore(store);
-  const noFix = await post({ id: "place-report-0002", deviceId: "device-aaaa01", kind: "place", status: "NEW_PLACE" });
+  const noFix = await post({ id: "place-report-0002", deviceId: "device-aaaa01_padpadpadpadpadpadpadpad", kind: "place", status: "NEW_PLACE" });
   assert.strictEqual(noFix.statusCode, 400);
-  const withFix = await post({ id: "place-report-0003", deviceId: "device-aaaa01", kind: "place", status: "NEW_PLACE", lat: 51.665, lon: 0.045 });
+  const withFix = await post({ id: "place-report-0003", deviceId: "device-aaaa01_padpadpadpadpadpadpadpad", kind: "place", status: "NEW_PLACE", lat: 51.665, lon: 0.045 });
   assert.strictEqual(withFix.statusCode, 200);
-  const moved = await post(closed("place-report-0004", "device-aaaa01", { status: "MOVED" }));
+  const moved = await post(closed("place-report-0004", "device-aaaa01_padpadpadpadpadpadpadpad", { status: "MOVED" }));
   assert.strictEqual(moved.statusCode, 400);
 });
 
@@ -56,7 +56,7 @@ test("place reports never appear in the public overlay, while tree reports still
   const store = memoryStore();
   report.setStore(store);
   overlay.setStore(store);
-  for (const [n, device] of [["a", "device-aaaa01"], ["b", "device-bbbb01"]]) {
+  for (const [n, device] of [["a", "device-aaaa01_padpadpadpadpadpadpadpad"], ["b", "device-bbbb01_padpadpadpadpadpadpadpad"]]) {
     assert.strictEqual((await post(closed(`place-closed-000${n}`, device))).statusCode, 200);
     assert.strictEqual((await post({ id: `new-place-0000${n}`, deviceId: device, kind: "place", status: "NEW_PLACE", lat: 51.67, lon: 0.05 })).statusCode, 200);
     assert.strictEqual((await post({ id: `tree-report-000${n}`, deviceId: device, kind: "tree", target: "tree:7", status: "NOT_HERE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 })).statusCode, 200);
@@ -75,9 +75,9 @@ test("a reporter still gets the outcome of their own place report in their log",
   const store = memoryStore();
   report.setStore(store);
   overlay.setStore(store);
-  await post(closed("place-closed-0001", "device-aaaa01"));
-  await post(closed("place-closed-0002", "device-bbbb01"));
-  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: "device-aaaa01", list: "1" } });
+  await post(closed("place-closed-0001", "device-aaaa01_padpadpadpadpadpadpadpad"));
+  await post(closed("place-closed-0002", "device-bbbb01_padpadpadpadpadpadpadpad"));
+  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: "device-aaaa01_padpadpadpadpadpadpadpad", list: "1" } });
   const [mine] = JSON.parse(response.body).reports;
   assert.strictEqual(mine.target, "place:id:node/42");
   assert.strictEqual(mine.outcome, "confirmed");
@@ -86,18 +86,18 @@ test("a reporter still gets the outcome of their own place report in their log",
 test("place reports count from the place's own 40 m zone, and earn no consensus points", () => {
   const at = (deviceId, lat) => ({ id: `rep-${deviceId}-${String(lat).replace(/\./g, "")}`, deviceId, kind: "place", status: "CLOSED", ...PLACE, lat, lon: PLACE.targetLon, ts: 1 });
   // ~22 m north of the place: outside a tree's 10 m, inside a place's 40 m.
-  const state = consensus.computeCommunityState([at("device-aaaa01", 51.66020), at("device-bbbb01", 51.66020)]);
+  const state = consensus.computeCommunityState([at("device-aaaa01_padpadpadpadpadpadpadpad", 51.66020), at("device-bbbb01_padpadpadpadpadpadpadpad", 51.66020)]);
   assert.strictEqual(state.overlay["place:id:node/42"].s, "questioned");
-  assert.strictEqual(state.scores["device-aaaa01"].points, 0);
-  assert.strictEqual(state.scores["device-aaaa01"].reports, 1);
+  assert.strictEqual(state.scores["device-aaaa01_padpadpadpadpadpadpadpad"].points, 0);
+  assert.strictEqual(state.scores["device-aaaa01_padpadpadpadpadpadpadpad"].reports, 1);
   // ~110 m away is too far to count.
-  const far = consensus.computeCommunityState([at("device-aaaa01", 51.6611), at("device-bbbb01", 51.6611)]);
+  const far = consensus.computeCommunityState([at("device-aaaa01_padpadpadpadpadpadpadpad", 51.6611), at("device-bbbb01_padpadpadpadpadpadpadpad", 51.6611)]);
   assert.strictEqual(far.overlay["place:id:node/42"], undefined);
 });
 
 test("a conflict about a place is not filed as a tree issue or put in the City of London tree report", async () => {
   const confirm = (deviceId) => ({ id: `rep-${deviceId}`, deviceId, kind: "place", status: "OPEN_CONFIRMED", ...PLACE, lat: 51.66, lon: 0.04, ts: 1 });
-  const state = consensus.computeCommunityState([confirm("device-aaaa01"), closed("rep-device-bbbb01", "device-bbbb01", { ts: 2 })]);
+  const state = consensus.computeCommunityState([confirm("device-aaaa01_padpadpadpadpadpadpadpad"), closed("rep-device-bbbb01_padpadpadpadpadpadpadpad", "device-bbbb01_padpadpadpadpadpadpadpad", { ts: 2 })]);
   assert.deepStrictEqual(state.conflicts, ["place:id:node/42"]);
   const snapshot = { generatedAt: 1, overlay: state.overlay, conflicts: state.conflicts, conflictDetails: state.conflictDetails };
   const filed = [];
@@ -109,8 +109,8 @@ test("a conflict about a place is not filed as a tree issue or put in the City o
 
 test("the admin figures count trees only, not place reports", () => {
   const reports = [
-    closed("report-001", "device-aaaa01"), closed("report-002", "device-bbbb01"),
-    { id: "report-003", deviceId: "device-aaaa01", kind: "place", status: "NEW_PLACE", lat: 51.67, lon: 0.05, ts: 1 },
+    closed("report-001", "device-aaaa01_padpadpadpadpadpadpadpad"), closed("report-002", "device-bbbb01_padpadpadpadpadpadpadpad"),
+    { id: "report-003", deviceId: "device-aaaa01_padpadpadpadpadpadpadpad", kind: "place", status: "NEW_PLACE", lat: 51.67, lon: 0.05, ts: 1 },
   ];
   const state = consensus.computeCommunityState(reports);
   const stats = consensus.communityAdminStats(reports, state, 10);
@@ -120,8 +120,8 @@ test("the admin figures count trees only, not place reports", () => {
 
 test("a missing place's position does not depend on the order its reports were read, and a tie goes to the earliest", () => {
   const found = (id, deviceId, lat, ts) => ({ id, deviceId, kind: "place", status: "NEW_PLACE", lat, lon: 0.045, ts });
-  const a = found("new-place-0001", "device-aaaa01", 51.66501, 10);
-  const b = found("new-place-0002", "device-bbbb01", 51.66502, 20); // same ~11 m grid cell
+  const a = found("new-place-0001", "device-aaaa01_padpadpadpadpadpadpadpad", 51.66501, 10);
+  const b = found("new-place-0002", "device-bbbb01_padpadpadpadpadpadpadpad", 51.66502, 20); // same ~11 m grid cell
   const pinsOf = (reports) => consensus.computeCommunityState(reports).adminPlaces;
   const forward = pinsOf([a, b]);
   const reversed = pinsOf([b, a]);
@@ -139,8 +139,8 @@ test("an empty accuracy on a new tree is refused like a missing one, never read 
   const store = memoryStore();
   report.setStore(store);
   const tree = { kind: "tree", status: "NEW_TREE", tagNumber: "7001", lat: 51.65, lon: 0.02 };
-  const empty = await post({ ...tree, id: "new-tree-0001", deviceId: "device-aaaa01", accuracy: "" });
-  const absent = await post({ ...tree, id: "new-tree-0002", deviceId: "device-aaaa01" });
+  const empty = await post({ ...tree, id: "new-tree-0001", deviceId: "device-aaaa01_padpadpadpadpadpadpadpad", accuracy: "" });
+  const absent = await post({ ...tree, id: "new-tree-0002", deviceId: "device-aaaa01_padpadpadpadpadpadpadpad" });
   assert.strictEqual(empty.statusCode, 400);
   assert.strictEqual(absent.statusCode, 400);
   assert.strictEqual(JSON.parse(empty.body).error, JSON.parse(absent.body).error);
@@ -189,4 +189,25 @@ test("different reports sent concurrently by one device are all counted and logg
     assert.strictEqual(day[1].n, 4);
     assert.strictEqual(store.data.get(`mine/${device}`).length, 4);
   } finally { report.setStore(null); }
+});
+
+test("a device id under 24 characters is refused everywhere and a 24-character one is accepted", async () => {
+  const short = "a".repeat(23);
+  const ok = "a".repeat(24);
+  const store = memoryStore();
+  report.setStore(store);
+  overlay.setStore(store);
+  try {
+    const refused = await post(closed("short-device-0001", short));
+    assert.strictEqual(refused.statusCode, 400);
+    assert.deepStrictEqual(Object.keys(Object.fromEntries(store.data)).filter((k) => k.startsWith("reports/")), []);
+    assert.strictEqual((await post(closed("short-device-0002", ok))).statusCode, 200);
+    for (const query of [{ me: short }, { me: short, list: "1" }]) {
+      const res = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: query });
+      assert.strictEqual(res.statusCode, 400, JSON.stringify(query));
+    }
+    const mine = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: ok, list: "1" } });
+    assert.strictEqual(mine.statusCode, 200);
+    assert.strictEqual(JSON.parse(mine.body).reports.length, 1);
+  } finally { report.setStore(null); overlay.setStore(null); }
 });

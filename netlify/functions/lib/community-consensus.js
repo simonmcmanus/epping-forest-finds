@@ -29,6 +29,7 @@ const STATUSES = {
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
 const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX } = require("./community-points");
+const { isDeviceId } = require("./device-id");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -57,7 +58,7 @@ function distanceMetres(lat1, lon1, lat2, lon2) {
 function validateReport(r) {
   if (!r || typeof r !== "object") return "report must be an object";
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(r.id || "")) || RESERVED_KEYS.has(r.id)) return "bad id";
-  if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(r.deviceId || "")) || RESERVED_KEYS.has(r.deviceId)) return "bad deviceId";
+  if (!isDeviceId(r.deviceId) || RESERVED_KEYS.has(r.deviceId)) return "bad deviceId";
   const cls = statusClass(r.kind, r.status);
   if (!cls) return "unknown kind/status";
   // Accuracy is optional, but when sent it is a finite, non-negative number (never a boolean).

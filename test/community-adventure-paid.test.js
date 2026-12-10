@@ -25,9 +25,9 @@ test("the list a walker reads marks the adventure report the server paid, and no
   const store = memoryStore();
   overlay.setStore(store);
   const report = (id, target, ts) => ({ id, kind: "tree", target, status: "VERIFIED", adventure: true, lat: 51.65, lon: 0.04, ts });
-  await store.put("mine/device-aaaa01", [report("paid-1", "tree:1", 2), report("unpaid-1", "tree:2", 1)]);
+  await store.put("mine/device-aaaa01_padpadpadpadpadpadpadpad", [report("paid-1", "tree:1", 2), report("unpaid-1", "tree:2", 1)]);
   await store.put("computed", { generatedAt: Date.now(), overlay: {}, conflicts: [], adventureReports: ["paid-1"], movedUncounted: [], movedAgreed: [] });
-  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: "device-aaaa01", list: "1" } });
+  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: "device-aaaa01_padpadpadpadpadpadpadpad", list: "1" } });
   const reports = Object.fromEntries(JSON.parse(response.body).reports.map((r) => [r.id, r]));
   assert.equal(reports["paid-1"].adventurePaid, true);
   assert.notEqual(reports["unpaid-1"].adventurePaid, true);
