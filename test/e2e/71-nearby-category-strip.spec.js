@@ -1199,14 +1199,15 @@ test.describe("Nearby category strip motion", () => {
     // The hairline rides the same move as the list.
     const startTop = all[0].top;
     frames.forEach((sample, i) => expect(Math.abs(sample.rule - (sample.top - startTop)), `frame ${i}: the rule is on the list`).toBeLessThanOrEqual(distance / 200));
-    // No acceleration spike: the list's speed (px per ms, from the frame clock so a slow frame does not read as a jump)
-    // never changes faster than a small multiple of distance / span^2, which a front-loaded snap exceeds.
-    const span = frames[frames.length - 1].at - frames[0].at;
+    // No acceleration spike. Time is the move's own clock (not the frame clock, so a dropped frame is not read as a jump):
+    // the list's second difference stays within a small multiple of the distance per (share of the move)^2. The soft
+    // deceleration peaks near 10; a front-loaded snap such as cubic-bezier(0.32, 0.72, 0, 1) reaches about 37.
+    const clocked = frames.filter((sample) => sample.progress > 0);
     const speeds = [];
-    for (let i = 1; i < frames.length; i++) speeds.push((frames[i - 1].top - frames[i].top) / (frames[i].at - frames[i - 1].at));
+    for (let i = 1; i < clocked.length; i++) speeds.push({ at: (clocked[i].progress + clocked[i - 1].progress) / 2, v: (clocked[i - 1].top - clocked[i].top) / (clocked[i].progress - clocked[i - 1].progress) });
     for (let i = 1; i < speeds.length; i++) {
-      const accel = Math.abs(speeds[i] - speeds[i - 1]) / (frames[i + 1].at - frames[i].at);
-      expect(accel, `frame ${i + 1}: the list's speed does not spike`).toBeLessThanOrEqual(18 * distance / (span * span));
+      const accel = Math.abs(speeds[i].v - speeds[i - 1].v) / (speeds[i].at - speeds[i - 1].at);
+      expect(accel, `frame ${i + 1}: the list's speed does not spike`).toBeLessThanOrEqual(16 * distance);
     }
   });
 
