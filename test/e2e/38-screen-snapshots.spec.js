@@ -287,6 +287,41 @@ test("snapshot: location invite card on the map", async ({ page }) => {
   await expect(page).toHaveScreenshot("location-invite-card.png", { fullPage: false });
 });
 
+test("snapshot: location invite card, location blocked", async ({ page }) => {
+  // Location blocked in the browser: the card can only explain, so it has no request button.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    offerLocationInvite({ blocked: true });
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await expect(page.locator("#locationInviteTitle")).toHaveText("Location is off");
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card-blocked.png", { fullPage: false });
+});
+
+test("snapshot: location invite card, browser without location", async ({ page }) => {
+  // A browser with no geolocation at all: the card says so and offers no request button.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+    Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    offerLocationInvite();
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await expect(page.locator("#locationInviteTitle")).toHaveText("Location isn't available");
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card-unsupported.png", { fullPage: false });
+});
+
 test.describe("Event snapshots", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

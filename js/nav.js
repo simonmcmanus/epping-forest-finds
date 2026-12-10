@@ -3696,9 +3696,27 @@ function updateMapHoverState(screen) {
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
 }
 
+// The sheet's real height as a percentage of the map area it sits in, so the handle's aria-valuenow is
+// true before anyone drags it (the default footprint is set in CSS, not by setInspectorHeight).
+function syncInspectorDragHandleValue() {
+  const handle = els.inspectorDragHandle;
+  const parent = els.inspector && els.inspector.offsetParent;
+  if (!handle || !parent) return;
+  const sheetHeight = els.inspector.getBoundingClientRect().height;
+  const areaHeight = parent.getBoundingClientRect().height;
+  if (!sheetHeight || !areaHeight) return;
+  const percent = Math.max(20, Math.min(85, Math.round((sheetHeight / areaHeight) * 100)));
+  handle.setAttribute("aria-valuenow", String(percent));
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
+  syncInspectorDragHandleValue();
+  // The default height eases in (and out again after a spring-back), so read it once it has settled.
+  els.inspector.addEventListener("transitionend", (event) => {
+    if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
+  });
   function isBottomSheetLayout() {
     return window.innerWidth <= 760
       || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
@@ -3785,8 +3803,8 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
-      dragHandle.setAttribute("aria-valuenow", "50");
     }
+    syncInspectorDragHandleValue();
   });
 }
 
@@ -3797,7 +3815,7 @@ function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
-  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+  syncInspectorDragHandleValue();
 }
 
 // A screen change or a place selection returns the sheet to its expanded default: not minimised, and
@@ -4048,3 +4066,22 @@ function activateModalFocus(container, { onEscape } = {}) {
   };
 }
 if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateModalFocus;
+
+// The inspector is rewritten wholesale on every screen change and keystroke, so it is not a live
+// region itself. This visually hidden status carries a short message instead (the new screen's
+// heading, a result count), debounced so a burst of changes is announced once.
+let _inspectorStatusTimer = null;
+function announceInspectorStatus(text, delay = 250) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_inspectorStatusTimer);
+  // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
+  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
+}
+
+function watchInspectorHeadingForStatus() {
+  const title = document.getElementById("inspectorTitle");
+  if (!title || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
+    .observe(title, { childList: true, characterData: true, subtree: true });
+}

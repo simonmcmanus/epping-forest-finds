@@ -798,3 +798,132 @@ test.describe("Nearby framing when the first-run card closes", () => {
     await expectFramedForTheSheet(page);
   });
 });
+
+test.describe("permission card copy and the way back from a decline", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockCowApi(page);
+  });
+
+  test("the first-run card's remembered decline stays 'Not now' and points to Settings", async ({ page }) => {
+    await stubLocation(page);
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
+    await expect(card).toContainText("You can change this in Settings.");
+    await expect(card.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  });
+
+  test("the location-only card's decline stays 'Not now' and points to Settings", async ({ page }) => {
+    await stubLocation(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card.getByRole("button", { name: "Enable location" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
+    await expect(card).toContainText("You can change this in Settings.");
+  });
+
+  test("the invite for blocked location is titled 'Location is off'", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
+    await stubLocation(page, { permission: "denied" });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    const card = page.locator("#consentBanner, #locationInviteBanner").filter({ hasText: "Location is off" });
+    await expect(card.first()).toBeVisible();
+    await expect(page.getByText("Get a more custom experience")).toBeHidden();
+  });
+
+  test("the invite for a browser without location is titled 'Location isn't available'", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    const invite = page.locator("#locationInviteBanner");
+    await expect(invite).toBeVisible();
+    await expect(invite).toContainText("Location isn't available");
+    await expect(invite).toContainText("does not support location");
+  });
+
+  test("on iPhone, someone who declined the 3D card can turn 3D on from Settings", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined" });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
+    });
+    await stubLocation(page, { permission: "granted", answer: "grant" });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsMotionRow")).toContainText("Tilt your phone up to see the forest in 3D.");
+    await page.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    expect(await stored(page, "ff-motion-v1")).toBeNull();
+    await expect(page.getByRole("status").filter({ hasText: "3D view is on. Tilt your phone up to see it." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
+    // Focus stays in the row rather than falling to the page.
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("settingsMotionStatus");
+  });
+
+  test("on iPhone, a double tap on Turn on 3D view asks once and keeps focus", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined" });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return new Promise((resolve) => setTimeout(() => resolve("granted"), 400));
+      };
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Turn on 3D view" }).dblclick();
+    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  });
+
+  test("on iPhone with motion access refused, Settings says to reopen the browser and asks again on a tap", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "forest-finds-compass-permission-v1": "denied" });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+    await expect(page.getByText("Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.")).toBeVisible();
+    await page.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+  });
+
+  test("where motion access cannot be asked for, Settings has no 3D view row", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined" });
+    await page.addInitScript(() => {
+      if (window.DeviceOrientationEvent) delete window.DeviceOrientationEvent.requestPermission;
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expect(page.locator("#settingsMotionRow")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toHaveCount(0);
+  });
+
+});

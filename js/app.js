@@ -740,6 +740,7 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
@@ -2574,7 +2575,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
     el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
-    else el.setAttribute("aria-current", "false");
+    else el.removeAttribute("aria-current");
   });
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
@@ -2686,7 +2687,6 @@ function applyFeatureGates() {
   const on = communityEnabled();
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
-  tab.setAttribute("aria-label", label);
   const icon = tab.querySelector("svg");
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");

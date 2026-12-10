@@ -40,6 +40,10 @@ function setLoadStep(key, status, count) {
   el.classList.remove("pending", "loading", "done", "error");
   el.classList.add(status);
 
+  // Done and failed are otherwise only drawn by CSS, so say them in text too.
+  const statusEl = el.querySelector("[data-step-status]");
+  if (statusEl) statusEl.textContent = status === "done" ? ", done" : status === "error" ? ", failed" : "";
+
   if (count != null) {
     const countEl = document.querySelector(`[data-step-count="${key}"]`);
     if (countEl) {
@@ -51,7 +55,9 @@ function setLoadStep(key, status, count) {
   const complete = document.querySelectorAll("[data-load-step].done, [data-load-step].error").length;
   const bar = document.getElementById("loadingProgressBar");
   if (bar && steps.length > 0) {
-    bar.style.width = `${Math.round((complete / steps.length) * 100)}%`;
+    const percent = Math.round((complete / steps.length) * 100);
+    bar.style.width = `${percent}%`;
+    bar.parentElement?.setAttribute("aria-valuenow", String(percent));
   }
 }
 
