@@ -505,6 +505,9 @@ async function syncData({ force = false } = {}) {
           if (fresh.status === 304) return "unchanged";
           if (!fresh.ok) return "failed";
           if (cached && !responseChanged(cached, fresh)) return "unchanged";
+          // The deadline aborted this file and counted it failed; a fetch that ignored the abort
+          // must not replace the cached copy afterwards.
+          if (controller.signal.aborted) return "failed";
           await cache.put(request, fresh.clone());
           // Only a replaced copy is new to the person. A file the cache never held (a tree chunk
           // they have not walked near yet, say) was never on their map, so filling it in is not

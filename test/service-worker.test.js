@@ -645,6 +645,24 @@ test.describe("background data sync", () => {
     assert.deepEqual(sw.posted, [], "an abandoned file that finishes late announces nothing");
   });
 
+  test("a file whose fetch ignores the abort and answers late cannot replace the cached copy afterwards", async () => {
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => (url.endsWith("/data/events.json")
+        ? new Promise((resolve) => setTimeout(() => resolve(new Response("late events", { headers: { ETag: '"v2"' } })), 700))
+        : new Response(null, { status: 304 })),
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(reply.ok, false);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await sw.settle();
+    assert.equal(await body(await cache.match("./data/events.json")), "old events", "an abandoned file must not write late");
+    assert.deepEqual(sw.posted, []);
+  });
+
   test("a fully successful sync records the check and clears the stale flag", async () => {
     const { sw, cache } = await seededWorker(() => new Response(null, { status: 304 }));
     await cache.put("./__data-sync-state", new Response(JSON.stringify({ staleSince: 123 })));
