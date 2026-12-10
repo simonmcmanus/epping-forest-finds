@@ -858,10 +858,12 @@ async function boot() {
       Native.geolocation.getCurrentPosition(
         (pos) => {
           setLocationRequestPending(false);
+          clearPendingSheetHeightWithCard();
           resolve({ ok: true, position: pos });
         },
         (error) => {
           setLocationRequestPending(false);
+          clearPendingSheetHeightWithCard();
           resolve({ ok: false, code: error && error.code });
         },
         // maximumAge 0: a position the browser cached before this page opened can be tens of metres
@@ -1275,6 +1277,7 @@ function locateUser({ initial, preserveSelection = false }) {
   Native.geolocation.getCurrentPosition(
     (position) => {
       setLocationRequestPending(false);
+      clearPendingSheetHeightWithCard();
       const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
@@ -1338,6 +1341,7 @@ function locateUser({ initial, preserveSelection = false }) {
           : "Location was not available yet.")
         : error.message || "Location access was not available.");
       if (!initial) explainRefusedLocationRequest({ denied });
+      clearPendingSheetHeightWithCard();
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
   );
