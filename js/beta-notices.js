@@ -144,14 +144,14 @@ function showBetaWelcome({ community }) {
   primary.focus();
 }
 
-// The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.
-// Called from betaWelcomeAfterFirstRun() in permission-asks.js; clears the in-memory hold.
 // True while the beta welcome is on screen or still due on this boot, so a floating card holds back.
 function betaWelcomeBlocksCards() {
   if (document.getElementById("betaWelcomeOverlay")) return true;
   return betaMapReady !== null && betaWelcomeState() === "pending";
 }
 
+// The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.
+// Called from betaWelcomeAfterFirstRun() in permission-asks.js; clears the in-memory hold.
 function betaWelcomeAfterOnboarding() {
   betaOnboardingPending = false;
   return betaWelcomeMaybeShow();
