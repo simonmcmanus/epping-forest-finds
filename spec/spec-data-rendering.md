@@ -1678,13 +1678,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
     cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
     each cell is about 42.3px wide (never below 40px); from about 352px up cells are 44px or more. Narrower than
     7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
-    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (84% of the disc, the same size on and off,
+    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (80% of the disc, the same size on and off,
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the glyph is grayscale at 0.85 opacity on a transparent disc. On: the full-colour glyph on an `--accent-soft`
-    disc with a 2px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
-    takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the forest inset ring. An icon is on when any of its
+    disc with a 1.5px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
+    takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the same 1.5px forest inset ring. An icon is on when any of its
     subcategories is shown and the reader has narrowed (see Everything); on and off differ by a green border and
-    sage fill with a forest ring. A count badge (`.rail-ico-n`, 16px, ringed in the band's colour)
+    sage fill with a forest ring. A count badge (`.rail-ico-n`, at least 16px, ringed in the band's colour; it grows with the text size, so the digit never clips at 200% text)
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
@@ -1711,19 +1711,19 @@ The full routing model — the URL for each screen, history entries, back/forwar
     shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
     hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
     are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
-    only, and the close button ("Close Nature categories"): a 28px `--accent-soft` circle with a 44x44 hit area (an
-    `::after` reaching 8px past it). The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
+    only, and the close button ("Close Nature categories"): a `--accent-soft` circle (`max(28px, 1.75rem)`, so it grows with the text) with a 44px hit area (an
+    `::after` reaching 8px past it), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges; the chips start 10px below the head so a chip under it never takes its hit area. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
     `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
-    side margins (its content then shares the list cards' 16px left edge) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
-    `--forest`, `--tree`); off chip borders (`--muted` on white) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
+    side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
+    `--forest`, `--tree`); off chip borders (`--muted` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
     its `appIconHtml(subfilter.icon)` and label, and a tick before them while on (`.rail-chip-check`, defined once as
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
-    are 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
+    are 32px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 14px, its text 0.8125rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
     least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 9px, so a group disc is always
     visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
-    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet without overlapping) and 6px between chips. All sizes go through `--icon-scale` and the text
+    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
     uses rem, so 200% zoom stays usable (the row wraps).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
@@ -1751,8 +1751,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     row (the summary and the chevron), so a tap anywhere on it unfolds. **Names only (owner design review):** the
     summary (`railSummary()`) shows no icons and no counts: the first two groups in play, then `+N` for the rest
     ("Nature", "Nature, Food", "Nature, Food +2"), or "Everything" when every category is shown; it wraps rather than
-    truncating and follows saves (`patchRail`). The bar is 36px tall (0.875rem, weight 600, padding `0 14px 0 16px`,
-    the 20px `--tree` chevron 14px in from the right edge, pointing down) with a 44px hit area, so it is clearly
+    truncating and follows saves (`patchRail`). The bar is 36px tall (0.875rem, weight 600, padding `0 16px`,
+    the 20px `--tree` chevron 16px in from the right edge, pointing down, at the same x as the expanded chevron in the 36px cell) with a 44px hit area, so it is clearly
     slimmer than the expanded strip (about 38px against 54px at 390). Expanded, the 20px chevron points up in the fold's
     44px cell, centred on the disc row. The folded name is "Show categories: " plus that visible text (a verb, and it contains the visible
     text, WCAG 2.5.3); its accessible description (`#railFoldHint`, a visually hidden node) says what the fractions

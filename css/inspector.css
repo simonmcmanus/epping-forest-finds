@@ -121,7 +121,7 @@
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
-.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 14px 0 16px; }
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 16px; }
 .nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
 .nearby-skel-summary { width: 110px; height: 0.8em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -1685,8 +1685,8 @@ textarea.report-textarea {
 }
 
 .rail-ico .app-icon {
-  width: 84%;
-  height: 84%;
+  width: 80%;
+  height: 80%;
   object-fit: contain;
   opacity: 0.85;
   filter: grayscale(1);
@@ -1704,7 +1704,7 @@ textarea.report-textarea {
 
 .rail-ico.is-on .rail-ico-disc {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 2px var(--forest);
+  box-shadow: inset 0 0 0 1.5px var(--forest);
 }
 
 .rail-ico.is-open .rail-ico-disc {
@@ -1735,9 +1735,11 @@ textarea.report-textarea {
   display: grid;
   box-sizing: border-box;
   min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  min-height: 16px;
+  padding: 2px 4px;
   place-items: center;
+  /* Grows with the text (min-height, not height), so the digit never clips; the hidden overflow only clips the
+     digit's slide while it changes. */
   overflow: hidden;
   border-radius: 999px;
   background: var(--tree);
@@ -1780,7 +1782,7 @@ textarea.report-textarea {
 /* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
 .rail-peek {
   margin: 0 8px 6px;
-  padding: 0 8px 8px;
+  padding: 0 7px 8px;
   border: 1px solid var(--border-soft);
   border-radius: var(--tile-radius);
   background: var(--surface-soft);
@@ -1842,14 +1844,14 @@ textarea.report-textarea {
   pointer-events: none;
 }
 
-/* A 28px visual circle with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
+/* A 28px visual circle (1.75rem, so it grows with the text size) with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
 .rail-peek-x,
 .rail-peek-x.rail-ph {
   position: relative;
   flex: none;
-  width: 28px;
-  height: 28px;
-  margin: 0 2px 0 0;
+  width: max(28px, 1.75rem);
+  height: max(28px, 1.75rem);
+  margin: 0 -4px 0 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1871,6 +1873,9 @@ textarea.report-textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 6px;
+  /* The first row's chips reach 6px up and the close button's hit area 8px down past its circle: this keeps the two
+     from overlapping where a chip sits under the close button. */
+  padding-top: 10px;
 }
 
 .rail-chip {
@@ -1884,7 +1889,7 @@ textarea.report-textarea {
   padding: 0 8px 0 6px;
   border: 1px solid var(--muted);
   border-radius: 999px;
-  background: #fff;
+  background: var(--panel);
   color: var(--muted);
   font: inherit;
   font-size: 0.8125rem;
@@ -1896,7 +1901,9 @@ textarea.report-textarea {
 .rail-chip::before {
   content: "";
   position: absolute;
-  inset: -6px 0;
+  /* 6px reaches the middle of the 12px row gap; 7px overlaps the next row's by a pixel so the exact midpoint (which
+     lands on a fraction of a pixel) is never a dead spot. */
+  inset: -7px 0;
 }
 
 .rail-chip.is-on {
@@ -1978,7 +1985,7 @@ textarea.report-textarea {
   justify-content: space-between;
   width: auto;
   min-height: 36px;
-  padding: 0 14px 0 16px;
+  padding: 0 16px;
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 600;
@@ -1990,7 +1997,7 @@ textarea.report-textarea {
 .rail-fold::after {
   content: "";
   position: absolute;
-  inset: -4px -8px -4px -4px;
+  inset: -4px -8px -4px 0;
 }
 
 .filter-rail.is-collapsed .rail-fold::after {
@@ -2017,7 +2024,7 @@ textarea.report-textarea {
 
 @media (hover: hover) {
   .rail-ico:hover .rail-ico-disc {
-    box-shadow: inset 0 0 0 2px var(--forest);
+    box-shadow: inset 0 0 0 1.5px var(--forest);
   }
 
   .rail-chip:hover {

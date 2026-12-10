@@ -164,7 +164,7 @@ test.describe("Nearby category strip", () => {
       expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
     }
     // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
-    // (about 42px at this width), the fold a fixed 44px, evenly shrunk, no overlap.
+    // (about 42px at this width), the fold a fixed 36px, evenly shrunk, no overlap.
     for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(38);
     expect(layout.fold.width).toBeCloseTo(36, 0);
     expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
@@ -194,7 +194,7 @@ test.describe("Nearby category strip", () => {
     expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
   });
 
-  test("the seven group icons and the fold share one row at 340px and 390px, each at least 48px tall", async ({ page }) => {
+  test("the seven group icons and the fold share one row on 340px and 370px sheets (360px and 390px phones), each at least 48px tall", async ({ page }) => {
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 800 });
       await waitForUiToSettle(page);
@@ -250,17 +250,128 @@ test.describe("Nearby category strip", () => {
     const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
       const r = el.getBoundingClientRect();
       const x = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
       const visual = el.querySelector(".rail-ico-disc") || el;
       const v = visual.getBoundingClientRect();
       const mid = v.top + v.height / 2;
-      return [mid - 20, mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); }) && cy > 0;
+      return [mid - 20, mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); });
     }), selector);
     for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip", "#inspectorBody .rail-peek-x"]) {
       const results = await hitsAbove(selector);
       expect(results.length, selector).toBeGreaterThan(0);
       expect(results.every(Boolean), `${selector} is hit above and below its visual centre`).toBe(true);
     }
+  });
+
+  test("a tap just outside a disc, a chip or the fold's edge lands on the intended neighbour, never the wrong control", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const hit = await page.evaluate(() => {
+      const at = (x, y) => { const e = document.elementFromPoint(x, y); const c = e && e.closest(".rail-ico, .rail-chip, .rail-fold, .rail-peek-x"); return c; };
+      const icons = Array.from(document.querySelectorAll("#inspectorBody .rail-ico"));
+      const fold = document.querySelector("#inspectorBody .rail-fold");
+      const out = { discs: [], chipRows: [], lastIconRight: null, foldLeft: null };
+      icons.forEach((ico, i) => {
+        const d = ico.querySelector(".rail-ico-disc").getBoundingClientRect();
+        const cy = d.top + d.height / 2;
+        // 1px outside the disc's own edge, on each side: the cell's own control.
+        out.discs.push({ i, left: at(d.left - 1, cy) === ico, right: at(d.right + 1, cy) === ico });
+      });
+      const last = icons[6].getBoundingClientRect();
+      out.lastIconRight = at(last.right - 2, last.top + last.height / 2) === icons[6];
+      const f = fold.getBoundingClientRect();
+      out.foldLeft = at(f.left + 2, f.top + f.height / 2) === fold;
+      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"));
+      chips.forEach((chip, i) => {
+        const r = chip.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        out.chipRows.push({ i, inside: at(r.left + 2, cy) === chip, outsideLeft: at(r.left - 1, cy) === chip || at(r.left - 1, cy) === null });
+      });
+      // Wrapped chip rows: the point midway between two rows is a chip, not the card's blank.
+      const rows = [];
+      chips.forEach((chip) => { const r = chip.getBoundingClientRect(); const row = rows.find((q) => Math.abs(q.top - r.top) < 2); if (row) row.items.push(chip); else rows.push({ top: r.top, bottom: r.bottom, items: [chip] }); });
+      out.rows = rows.length;
+      out.gaps = rows.slice(1).map((row, i) => {
+        const prev = rows[i];
+        const y = (prev.bottom + row.top) / 2;
+        const cs = [...prev.items, ...row.items];
+        return cs.some((chip) => { const r = chip.getBoundingClientRect(); return at(r.left + r.width / 2, y) === chip; });
+      });
+      return out;
+    });
+    for (const d of hit.discs) {
+      expect(d.right || d.i === 6, `disc ${d.i}: a point just right of its edge is its own cell`).toBe(true);
+      expect(d.left || d.i === 0, `disc ${d.i}: a point just left of its edge is its own cell`).toBe(true);
+    }
+    expect(hit.lastIconRight, "the last group icon's right edge is still that icon, not the fold").toBe(true);
+    expect(hit.foldLeft, "the fold's own left edge is the fold").toBe(true);
+    for (const c of hit.chipRows) expect(c.inside, `chip ${c.i} inside its left edge`).toBe(true);
+    for (const c of hit.chipRows) expect(c.outsideLeft, `chip ${c.i}: just outside its left edge is itself or the card's blank, never another control`).toBe(true);
+    expect(hit.rows, "a card with wrapped chip rows").toBeGreaterThan(0);
+    for (const gap of hit.gaps) expect(gap, "the point midway between two chip rows resolves to a chip").toBe(true);
+  });
+
+  test("the chevron sits at the same x folded and unfolded, and the card's title and chips line up with the list cards", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await waitForUiToSettle(page);
+    const chevronX = () => page.evaluate(() => { const r = document.querySelector("#inspectorBody .rail-chevron").getBoundingClientRect(); return r.left + r.width / 2; });
+    const open = await chevronX();
+    await page.locator("#inspectorBody .rail-fold").click();
+    await expect(page.locator("#inspectorBody .rail-fold")).toHaveAttribute("aria-expanded", "false");
+    await waitForUiToSettle(page);
+    expect(await chevronX(), "the chevron does not jump sideways on fold").toBeCloseTo(open, 1);
+    await page.locator("#inspectorBody .rail-fold").click();
+    await expect(page.locator("#inspectorBody .rail-fold")).toHaveAttribute("aria-expanded", "true");
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const edges = await page.evaluate(() => {
+      const left = (sel) => document.querySelector(sel).getBoundingClientRect().left;
+      return { item: left("#inspectorBody .nearest-list .nearest-item"), title: left("#inspectorBody .rail-peek-title .app-icon"), chip: left("#inspectorBody .rail-chip") };
+    });
+    expect(edges.title, "the card's title starts where the list cards do").toBeCloseTo(edges.item, 0);
+    expect(edges.chip, "the first chip starts where the list cards do").toBeCloseTo(edges.item, 0);
+  });
+
+  test("the close button sits about evenly from the card's top and right edges, and keeps a 44px hit area", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const m = await page.evaluate(() => {
+      const c = document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect();
+      const x = document.querySelector("#inspectorBody .rail-peek-x").getBoundingClientRect();
+      const probe = (dx, dy) => { const e = document.elementFromPoint(x.left + x.width / 2 + dx, x.top + x.height / 2 + dy); return Boolean(e && e.closest(".rail-peek-x")); };
+      return { top: x.top - c.top, right: c.right - x.right, hit: probe(0, 21) && probe(0, -21) && probe(21, 0) && probe(-21, 0) };
+    });
+    expect(Math.abs(m.top - m.right), "even from the top and the right").toBeLessThanOrEqual(3);
+    expect(m.hit, "a point just beyond the circle in every direction still hits the button").toBe(true);
+  });
+
+  test("the count badge and the close button's cross grow with the text instead of clipping", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await icon(page, "food").click();
+    await page.locator("#inspectorBody .rail-chip").first().click();
+    await waitForUiToSettle(page);
+    const measure = () => page.evaluate(() => {
+      const n = document.querySelector("#inspectorBody .rail-ico-n");
+      const x = document.querySelector("#inspectorBody .rail-peek-x");
+      const nb = n.getBoundingClientRect();
+      const xb = x.getBoundingClientRect();
+      const digit = n.querySelector(".rail-n-val").getBoundingClientRect();
+      return { nW: nb.width, nH: nb.height, clipped: n.scrollHeight > n.clientHeight + 0.5 || n.scrollWidth > n.clientWidth + 0.5 || digit.height > nb.height + 0.5, xW: xb.width, xH: xb.height };
+    });
+    const normal = await measure();
+    expect(normal.clipped).toBe(false);
+    expect(Math.abs(normal.nW - normal.nH), "a pill or circle at default size").toBeLessThan(8);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    const big = await measure();
+    expect(big.clipped, "the digit is not cut off at 200% text").toBe(false);
+    expect(big.nH, "the badge grows with the text").toBeGreaterThan(normal.nH * 1.5);
+    expect(big.xW, "the close circle grows with the text").toBeGreaterThan(normal.xW * 1.5);
+    expect(big.xW).toBeGreaterThanOrEqual(28);
   });
 
   test("the strip wraps instead of clipping when the sheet is too narrow for seven targets, the chevron staying last", async ({ page }) => {
@@ -1230,6 +1341,57 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await expect(summary(page)).toHaveText("Everything");
     await expect(fold(page)).toHaveAccessibleName("Show categories: Everything");
+  });
+
+  test("a long folded summary stays on one line at a 340px sheet so the skeleton's bar is the same height, and wraps rather than clips at 200% text", async ({ page }) => {
+    await seedFilters(page, ["bus", "plaques", "churches", "legends", "events"]);
+    await seedFolded(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await setup(page, "/nearby");
+    await expect(summary(page)).toHaveText("Transport, History +3");
+    await waitForUiToSettle(page);
+    const lines = () => page.evaluate(() => {
+      const text = document.querySelector("#inspectorBody .rail-summary-text");
+      const line = parseFloat(getComputedStyle(text).lineHeight);
+      return { lines: Math.round(text.getBoundingClientRect().height / line), clipped: text.scrollWidth > text.clientWidth + 0.5, sheet: Math.round(document.getElementById("inspector").getBoundingClientRect().width) };
+    });
+    const normal = await lines();
+    expect(normal.sheet).toBeLessThanOrEqual(340);
+    expect(normal.lines, "one line at the default text size").toBe(1);
+    expect(normal.clipped, "this summary fits the sheet whole").toBe(false);
+    const skeleton = await page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      const real = body.innerHTML;
+      const realRail = document.querySelector(".filter-rail").getBoundingClientRect().height;
+      body.innerHTML = nearbySkeletonHtml();
+      const skel = document.querySelector(".nearby-skel-rail").getBoundingClientRect().height;
+      body.innerHTML = real;
+      return { realRail, skel };
+    });
+    expect(skeleton.skel, "the swap from skeleton to rail does not move the list").toBeCloseTo(skeleton.realRail, 0);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    const big = await lines();
+    expect(big.lines, "wraps at 200% text").toBeGreaterThan(1);
+    expect(big.clipped, "nothing is cut off at 200% text").toBe(false);
+  });
+
+  test("the folded chevron sits at the same x as the skeleton's", async ({ page }) => {
+    await seedFolded(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const xs = await page.evaluate(() => {
+      const mid = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+      const real = mid(document.querySelector("#inspectorBody .rail-chevron"));
+      const body = document.getElementById("inspectorBody");
+      const html = body.innerHTML;
+      body.innerHTML = nearbySkeletonHtml();
+      const skel = mid(document.querySelector(".nearby-skel-chevron"));
+      body.innerHTML = html;
+      return { real, skel };
+    });
+    expect(xs.skel).toBeCloseTo(xs.real, 0);
   });
 
   test("the folded state is remembered across a reload and the rail paints folded", async ({ page }) => {
