@@ -104,7 +104,7 @@ test.describe("Community screen snapshots", () => {
     await settle(page);
     // The card is shown where the screen opens, with nothing scrolled past it.
     await expect(card).toBeInViewport({ ratio: 1 });
-    await expect(page).toHaveScreenshot("community-account-card-signed-out.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
   });
 
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
