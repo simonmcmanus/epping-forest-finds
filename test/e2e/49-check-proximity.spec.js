@@ -417,8 +417,15 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(page.locator(USUAL_CARD)).toHaveCount(1);
     await expect(page.locator(PLACEHOLDER)).toBeHidden();
     await expect(page.locator(POINTER)).toBeVisible();
+  });
 
-    // Approaching holds until 180 m, then the card goes quiet and only wakes again inside 150 m.
+  // Its own test, not a tail on the one above: each step waits for the You marker to glide to the new
+  // fix, and the two halves together outran the 60 s test timeout on a starved runner.
+  test("approaching holds until 180 m, then the card goes quiet and only wakes again inside 150 m", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await walkTo(page, context, 25);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
     await walkTo(page, context, 170);
     await waitForFrames(page, 10);
     await expect(card).toHaveAttribute("data-tier", "approaching");
