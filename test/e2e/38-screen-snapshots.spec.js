@@ -201,6 +201,23 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await expect(page).toHaveScreenshot("onboarding-analytics.png", { fullPage: false });
 });
 
+test("snapshot: map setup invite after allowing location", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await page.locator("#consentBannerAccept").click();
+  await expect(page.locator("#consentBanner.onboarding-invite")).toBeVisible();
+  await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+  await expect(page.locator(".filter-rail")).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-invite.png", { fullPage: false });
+});
+
 test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
