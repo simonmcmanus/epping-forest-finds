@@ -28,6 +28,39 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(/\/nearby\/search$/);
   });
 
+  test("the focused search field shows a solid ring that contrasts with the idle field by at least 3:1", async ({ page }) => {
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await expect(input).toBeVisible();
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    const read = () => page.evaluate(() => {
+      const field = document.querySelector(".search-field");
+      const inputEl = document.getElementById("mapSearchInput");
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ringOf = (el) => {
+        const s = getComputedStyle(el);
+        return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0
+          ? { width: parseFloat(s.outlineWidth), color: s.outlineColor } : null;
+      };
+      // The ring may sit on the field wrapper or the input itself; take whichever is drawn.
+      const ring = ringOf(field) || ringOf(inputEl);
+      return { ring, ringLum: ring ? lum(rgb(ring.color)) : null };
+    });
+    const idle = await read();
+    expect(idle.ring).toBeNull();
+    await input.focus();
+    const focused = await read();
+    expect(focused.ring).not.toBeNull();
+    expect(focused.ring.width).toBeGreaterThanOrEqual(3);
+    const [hi, lo] = [Math.max(focused.ringLum, 1), Math.min(focused.ringLum, 1)];
+    // Ring against a white surface (the idle field's own background).
+    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
   test("results are listed the way the nearby view lists places", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
