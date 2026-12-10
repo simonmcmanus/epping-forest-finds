@@ -17550,7 +17550,7 @@ test("a never-checked tree glows only within the walker's walking radius, so the
     assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "the open tree's pin keeps the cue its gold card carries, wherever it is");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960002", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communitySelectedTreeHighValue(far), "", "except the adventure tree, whose card is plain");
+    assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "including the adventure tree: its open card is gold, so its selected pin keeps the ring");
     app.localStorage.removeItem("ff-tree-adventure-active-v1");
     app.communityRefreshStatusSlots();
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far] } }), false);
@@ -17596,7 +17596,7 @@ test("the cue follows the walker as they move, without re-reading storage for ev
   app.localStorage.getItem = original;
 });
 
-test("the first-location adventure tree carries no cue on its map pin or Nearby row, matching its plain check card", () => {
+test("the first-location adventure tree keeps its gold ring on the open card and selected pin, but its Nearby row, sentence and chips stay plain", () => {
   withWalker(() => {
     setCommunityOverlay(5, {});
     const adventure = hvTree("960010", 30);
@@ -17604,12 +17604,18 @@ test("the first-location adventure tree carries no cue on its map pin or Nearby 
     assert.equal(app.communityTreeHighValue(adventure), "unchecked", "before the adventure is offered it is an ordinary unchecked tree");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960010", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the adventure tree");
+    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the unselected adventure tree");
+    assert.equal(app.communitySelectedTreeHighValue(adventure), "unchecked", "the selected adventure tree's pin keeps the gold ring");
     assert.equal(app.communityNearestRowStateClass("tree", adventure), "", "no gold row");
     assert.ok(!app.communityNearestClueSlotHtml("tree", adventure).includes("Not checked yet"), "and no wording");
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [adventure] } }), false);
     assert.equal(app.communityTreeHighValue(ordinary), "unchecked", "other trees are unaffected");
-    assert.ok(!app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE }).includes("community-check-high-value"), "the card is plain, as before");
+    const card = app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE });
+    assert.ok(card.includes("community-check-high-value") && card.includes('data-hv="unchecked"'), "the open card has the gold ring");
+    assert.ok(card.includes('data-note=""'), "with no sentence kind");
+    assert.ok(!card.includes("community-high-value-note") && !card.includes("not been verified yet"), "no sentence");
+    assert.ok(!card.includes("community-high-value-lead"), "no stars lead on the folded row");
+    assert.ok(card.includes("from this adventure"), "it keeps its adventure points line");
   });
 });
 
