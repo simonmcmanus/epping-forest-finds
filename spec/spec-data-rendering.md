@@ -1029,7 +1029,13 @@ moving the real GPS fix:
     starts the slide. It is called, before `state.selected` changes, from `handleMapClick` and
     `focusOverviewItem` (js/inspector.js), `openSearchResult` (entering a selection) and
     `goToInitialView` (js/nav.js, leaving one back to Nearby) — the same place in each flow
-    `startNearbyOriginTransition` is called before `state.nearbyAnchor` changes. The selection
+    `startNearbyOriginTransition` is called before `state.nearbyAnchor` changes. Every other way of
+    leaving a selection for the Nearby view goes through `clearSelectionForNearby` (js/nav.js),
+    which makes that call first and also abandons a pending selection handoff: a tap on a group
+    badge while a place is selected, the place's "Everything within 15 min walk" button, a `near=`
+    link or Back onto one (`applyNearbyAnchorFromRoute`), opening Search, and a group tap that
+    closes Settings, Feedback or Community. A `near=` link therefore looks the same as the
+    equivalent tap. The selection
     handoff keeps this camera continuity independent from marker visibility: Nearby hit targets
     and the browse ring switch away immediately, the outgoing pins leave in a short staggered
     fade, and the selected destination marker is revealed after that handoff.

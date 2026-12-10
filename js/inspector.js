@@ -50,8 +50,8 @@ function handleMapClick(event) {
   }
   if (cluster && !pinDrawnOverCluster(screen, cluster)) {
     if (state.selected) {
-      state.selected = null;
-      clearSelectionClusterRecord();
+      // Eases the camera origin first (the basis flips with the selection) -- see clearSelectionForNearby (js/nav.js).
+      clearSelectionForNearby();
       syncHashFromSelection();
     }
     if (focusNearbyOnClusterGroup(cluster)) {

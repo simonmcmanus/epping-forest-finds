@@ -1776,8 +1776,8 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 // focusNearbyOnClusterGroup folds an anchor move and a radius change together for a cluster tap,
 // rather than calling each of those two functions in turn and refreshing twice.
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
-  state.selected = null;
-  clearSelectionClusterRecord();
+  // Before the selection clears: the camera origin eases from where it was drawn (clearSelectionForNearby).
+  clearSelectionForNearby();
   springInspectorBack();
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
@@ -1804,8 +1804,8 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
 // Clears any real selection first, same as showRoutedSelection clears the anchor for the
 // reverse case.
 function applyNearbyAnchorFromRoute(anchor) {
-  state.selected = null;
-  clearSelectionClusterRecord();
+  // Same ease as the equivalent tap: the origin slides from where it was drawn (clearSelectionForNearby).
+  clearSelectionForNearby();
   springInspectorBack();
   setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null);
 }
@@ -2005,8 +2005,7 @@ function focusNearbyOnClusterGroup(cluster) {
   state.filterScreenOpen = false;
   state.searchScreenOpen = false;
   if (state.selected && ["settings", "report", "community"].includes(state.selected.type)) {
-    state.selected = null;
-    clearSelectionClusterRecord();
+    clearSelectionForNearby();
   }
   // Same slide restoreNearbyAnchorFromHistory/setNearbyAnchor use for any other anchor move --
   // started from wherever the ring is currently drawn so it continues smoothly even if this
