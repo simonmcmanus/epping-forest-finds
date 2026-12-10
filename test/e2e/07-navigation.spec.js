@@ -275,15 +275,23 @@ test.describe("Main navigation screen-reader semantics", () => {
     await setup(page);
     await expect(page.locator("#inspectorStatus")).toHaveText("Nearby");
     await page.evaluate(() => {
-      window.__statusWrites = 0;
-      new MutationObserver((records) => { window.__statusWrites += records.length; })
+      window.__statusLog = [];
+      new MutationObserver(() => { window.__statusLog.push(document.getElementById("inspectorStatus").textContent); })
         .observe(document.getElementById("inspectorStatus"), { childList: true, characterData: true, subtree: true });
+      // Resolve once the debounced announcement for the re-render has run, so nothing is waited on by time.
+      const realSetTimeout = window.setTimeout;
+      window.__announceRan = new Promise((resolve) => {
+        window.setTimeout = function (fn, delay, ...rest) {
+          if (delay !== 250) return realSetTimeout.call(window, fn, delay, ...rest);
+          window.setTimeout = realSetTimeout;
+          return realSetTimeout.call(window, (...args) => { fn(...args); resolve(); }, delay, ...rest);
+        };
+      });
+      selectOverview();
     });
-    await page.evaluate(() => selectOverview());
-    await page.waitForTimeout(600);
-    expect(await page.evaluate(() => window.__statusWrites)).toBe(0);
+    await page.evaluate(() => window.__announceRan);
     await page.click("#searchToggle");
     await expect(page.locator("#inspectorStatus")).toHaveText("Search");
-    expect(await page.evaluate(() => window.__statusWrites)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.__statusLog)).toEqual(["Search"]);
   });
 });

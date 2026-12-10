@@ -88,5 +88,24 @@ test.describe("Touch targets and legend contrast", () => {
     await page.mouse.click(cx, box.y + 2);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
   });
+
+  test("the Community sign-out button takes taps over its whole box, including its top edge under the drag handle's grab area", async ({ page }) => {
+    await page.route("**/api/community/overlay**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) }));
+    await page.route("**/api/auth/link", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await setup(page, "/community");
+    await waitForUiToSettle(page);
+    const signOut = page.locator("#communitySignOut");
+    await expect(signOut).toBeVisible();
+    const box = await signOut.boundingBox();
+    const cx = box.x + box.width / 2;
+    const hit = await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return !!el && !!el.closest("#communitySignOut");
+    }, { x: cx, y: box.y + 2 });
+    expect(hit, "sign-out receives a tap 2px inside its top edge").toBe(true);
+  });
   });
 });
