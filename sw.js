@@ -297,6 +297,8 @@ function isDataPath(pathname) {
 const DATA_SYNC_STATE_URL = "./__data-sync-state";
 const DATA_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DATA_SYNC_CONCURRENCY = 6;
+// One stalled request must not wedge the whole pass (and every later SYNC_DATA joining it).
+const DATA_SYNC_REQUEST_TIMEOUT_MS = 30000;
 
 function isDataSyncStateRequest(request) {
   const url = typeof request === "string" ? request : request && request.url;
@@ -472,27 +474,47 @@ async function syncData({ force = false } = {}) {
       while (next < requests.length) {
         const request = requests[next];
         next += 1;
-        try {
+        const controller = new AbortController();
+        let timer;
+        const deadline = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error("data sync request timed out"));
+          }, DATA_SYNC_REQUEST_TIMEOUT_MS);
+        });
+        const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
-          const fresh = await fetch(requestUrl, { cache: "no-store", headers: conditionalHeaders(cached) });
-          if (fresh.status === 304) continue;
+          const fresh = await fetch(requestUrl, {
+            cache: "no-store",
+            headers: conditionalHeaders(cached),
+            signal: controller.signal,
+          });
+          if (fresh.status === 304) return;
           if (!fresh.ok) {
             failed += 1;
-            continue;
+            return;
           }
-          if (cached && !responseChanged(cached, fresh)) continue;
+          if (cached && !responseChanged(cached, fresh)) return;
           await cache.put(request, fresh.clone());
           // Only a replaced copy is new to the person. A file the cache never held (a tree chunk
           // they have not walked near yet, say) was never on their map, so filling it in is not
           // "new map data" and must not raise the restart banner -- it used to, on every partial
           // pass, which brought the banner back after each restart until the cache was complete.
           if (cached) changed += 1;
+        };
+        const work = syncOne();
+        work.catch(() => {});
+        try {
+          // The race also covers the body read inside cache.put, which the abort alone may not.
+          await Promise.race([work, deadline]);
         } catch (error) {
           failed += 1;
-          // Offline, or one file the server no longer serves -- keep the cached copy either way.
+          // Offline, timed out, or one file the server no longer serves -- keep the cached copy either way.
+        } finally {
+          clearTimeout(timer);
         }
       }
     };
@@ -600,10 +622,16 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(event.request);
         const fromNetwork = fetch(event.request).then(async (response) => {
           if (!response.ok) return response;
-          const changed = !cached || await communityResponseChanged(cached, response);
-          const data = await response.clone().json().catch(() => null);
-          await cache.put(event.request, response.clone());
-          if (changed && data) await notifyCommunityUpdated(data);
+          // A good network response must reach the page even if bookkeeping fails (cache quota
+          // exceeded, notify error), so none of these steps may reject the returned promise.
+          try {
+            const changed = !cached || await communityResponseChanged(cached, response);
+            const data = await response.clone().json().catch(() => null);
+            await cache.put(event.request, response.clone());
+            if (changed && data) await notifyCommunityUpdated(data);
+          } catch (error) {
+            // Serve the network copy regardless.
+          }
           return response;
         });
         if (cached) {

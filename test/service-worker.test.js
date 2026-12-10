@@ -61,7 +61,7 @@ function makeCacheStorage() {
 // network: (url, init) => Response | throws. Defaults to 200 with the URL as the body.
 // update: an older worker is already active in this registration (an app or data release), as
 // opposed to a visitor's very first install.
-function loadServiceWorker({ dev = false, network, update = false } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, fastTimers = false } = {}) {
   const handlers = {};
   const cacheStorage = makeCacheStorage();
   const requested = [];
@@ -93,7 +93,10 @@ function loadServiceWorker({ dev = false, network, update = false } = {}) {
     },
     caches: cacheStorage,
     fetch: fetchImpl,
-    Response, Headers, URL, console, Date, Promise,
+    Response, Headers, URL, console, Date, Promise, AbortController,
+    // fastTimers collapses long waits (the 30s request timeout) so a test need not sit through them.
+    setTimeout: (fn, ms, ...args) => setTimeout(fn, fastTimers && ms >= 1000 ? 20 : ms, ...args),
+    clearTimeout,
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, "sw.js"), "utf8"), context, { filename: "sw.js" });
@@ -442,6 +445,18 @@ test.describe("serving requests", () => {
   });
 });
 
+test.describe("community overlay resilience", () => {
+  test("with no cached overlay, a failing cache write still hands the page the network response", async () => {
+    const overlay = { reports: [1] };
+    const sw = loadServiceWorker({ network: () => new Response(JSON.stringify(overlay), { headers: { "Content-Type": "application/json" } }) });
+    const cache = await sw.cacheStorage.open(sw.constant("COMMUNITY_CACHE_NAME"));
+    cache.put = async () => { throw new Error("QuotaExceededError"); };
+
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+});
+
 test.describe("background data sync", () => {
   async function seededWorker(network, { fresh = false } = {}) {
     const sw = loadServiceWorker({ network });
@@ -517,6 +532,21 @@ test.describe("background data sync", () => {
     const state = await (await cache.match("./__data-sync-state")).json();
     assert.equal(state.staleSince, 123, "a wholly failed sweep must not clear the stale flag");
     assert.equal(state.lastSyncAt, undefined, "and must not count as a successful check");
+  });
+
+  test("a hung data request times out as a failed file and a later sync runs a fresh pass", async () => {
+    const sw = loadServiceWorker({ fastTimers: true, network: () => new Promise(() => {}) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const [first] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(first.ok, false, "every file hung, so the pass reports failure instead of never finishing");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    const before = sw.requested.length;
+    assert.ok(before > 0);
+
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.ok(sw.requested.length > before, "the later request starts a fresh pass that fetches again");
   });
 
   test("a fully successful sync records the check and clears the stale flag", async () => {
