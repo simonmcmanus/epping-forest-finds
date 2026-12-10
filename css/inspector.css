@@ -1283,7 +1283,8 @@ a.settings-btn-link { display: inline-block; text-decoration: none; text-align: 
 .report-textarea {
   width: 100%;
   border-radius: 8px;
-  border: 1px solid rgba(36, 56, 47, 0.22);
+  /* Resting field border: #85888e is 3.5:1 on white (WCAG 1.4.11). */
+  border: 1px solid #85888e;
   background: #fff;
   color: var(--ink);
   font: inherit;
@@ -1633,7 +1634,7 @@ textarea.report-textarea {
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
-.inspector:has(.filter-rail) .inspector-title-section {
+.inspector-screen:has(.filter-rail) .inspector-title-section {
   border-bottom-color: transparent;
 }
 
@@ -1917,7 +1918,6 @@ textarea.report-textarea {
 .search-field .search-number,
 .report-input,
 .report-textarea {
-  border-color: rgba(50, 91, 67, 0.2);
   border-radius: 12px;
   background: #fbfdfb;
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
@@ -2258,8 +2258,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
-.community-progress { height: 12px; border-radius: 999px; background: #e3eae1; overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
-.community-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tree), #6fae83); transition: width 300ms ease; }
+.community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
+.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
 .community-streak { margin: 0; font-size: 0.85rem; color: var(--muted, #555); }
 .community-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -2283,7 +2283,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-item.is-earned .community-badge-medal { color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-name { font-size: 0.74rem; font-weight: 800; line-height: 1.15; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-name { color: var(--ink); }
-.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: #e3eae1; overflow: hidden; }
+.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; }
 .community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
@@ -3042,7 +3042,7 @@ dd {
 .community-hero.is-loading [data-hero="points-label"], .community-hero.is-loading [data-hero="verified"], .community-hero.is-loading [data-hero="confirmed"],
 .community-hero.is-loading [data-hero="reports"], .community-skel-text, .community-skel-rows span {
   display: block; border-radius: 6px; color: transparent;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-neutral) 30%, var(--surface-tint) 50%, var(--surface-neutral) 70%) 120% 0 / 240% 100%;
   animation: community-shimmer 1.3s linear infinite;
 }
 .community-hero.is-loading [data-hero="rank"] { width: 96px; height: 1.2em; }
@@ -3507,8 +3507,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* Tree record: compact cards and clear text hierarchy. */
-.inspector:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
-.inspector:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
+.inspector-screen:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
+.inspector-screen:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
 .tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
@@ -3593,7 +3593,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --place-ink: var(--accent-ink);
 }
 
-.inspector:has(.place-detail) .inspector-title-section {
+.inspector-screen:has(.place-detail) .inspector-title-section {
   padding-top: 16px;
   padding-bottom: 12px;
   background: transparent;
@@ -3601,7 +3601,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 12px;
 }
 
-.inspector:has(.place-detail) .type {
+.inspector-screen:has(.place-detail) .type {
   margin-top: 5px;
   font-size: 0.72rem;
   font-weight: 600;
@@ -3812,9 +3812,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One motion vocabulary for the whole block: 280 ms on the app's usual curve (COMMUNITY_CARD_MOTION_MS in js/community.js). */
 .community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-ease: cubic-bezier(0.22, 0.8, 0.24, 1); }
 .community-check { transition: padding 280ms var(--community-ease), border-color 280ms var(--community-ease), background-color 280ms var(--community-ease), box-shadow 280ms var(--community-ease); }
-.community-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s; }
-/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. */
-.community-fold-inner { min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px; }
+/* Fold motion. Opening is the base state: the height eases out softly over 400 ms, the content fades in behind the
+   moving edge (delayed) and settles up from 6 px. Closing (the folded rule below) is quicker and ease-in-out, with the
+   content gone before the edge reaches it. The section's own padding never changes at fold time. */
+.community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-fold-open: cubic-bezier(0.3, 0.55, 0.25, 1); --community-fold-close: cubic-bezier(0.4, 0, 0.2, 1); }
+.community-fold {
+  display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows 400ms var(--community-fold-open), opacity 240ms ease-out 120ms, visibility 0s;
+}
+/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. The clip's bottom
+   edge follows the revealed height (no room below it at 0fr, the full 12px once open), so no content shows past the edge. */
+.community-fold-inner {
+  min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px;
+  clip-path: inset(0 0 0 0); transition: clip-path 400ms var(--community-fold-open);
+}
+.community-body { transform: none; transition: transform 400ms var(--community-fold-open); }
 .community-slot-top:empty { display: none; }
 .tree-detail .community-slot-top > .community-check { margin: 2px 0 14px; }
 .place-detail .community-slot > .community-check { margin: 0; }
@@ -3832,7 +3844,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
-.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 280ms var(--community-ease); }
+.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 400ms var(--community-fold-open); }
+.community-quiet-toggle[aria-expanded="false"] .community-quiet-chevron { transition-duration: 260ms; transition-timing-function: var(--community-fold-close); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
 .community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
@@ -3841,8 +3854,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-check[data-tier="far"] .community-body { padding-top: 8px; }
 .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold {
   grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
+  transition: grid-template-rows 260ms var(--community-fold-close), opacity 110ms ease-in, visibility 0s linear 260ms;
 }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold-inner { clip-path: inset(0 0 12px 0); transition: clip-path 260ms var(--community-fold-close); }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-body { transform: translateY(-6px); transition: transform 260ms var(--community-fold-close); }
 
 /* The title keeps at least a readable line; when the cue would squeeze it, the cue drops to its own line. */
 .community-check .community-head { flex-wrap: wrap; row-gap: 6px; }
@@ -3864,6 +3879,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-range-distance, .community-distance-line { display: none; margin: 2px 0 0; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 .community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="near"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
 .community-distance-line:empty { display: none !important; }
+/* A distance reads as unbroken block lines: "229 m away", then "Walk within 10 m to verify" with the locate icon. */
+.community-sub-line { display: block; white-space: nowrap; }
+.community-check .community-sub-line.community-sub-walk svg { display: inline-block; flex: none; width: 13px; height: 13px; margin: 0 4px 0 0; vertical-align: -2px; }
+/* The high-value far note holds only that walking line, which the quiet row already shows while the card is far. */
+.community-check[data-tier="far"] .community-range-walk { display: none; }
 
 /* The chip in the top row that leads down to the card. The slot's negative margin cancels the row's gap
    while it is folded away, so nothing beside it moves. 36px tall like the map and share buttons, with the
@@ -3935,14 +3955,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
-.community-instant .community-check, .community-instant .community-fold, .community-instant .community-pointer-slot,
+.community-instant .community-check, .community-instant .community-fold, .community-instant .community-fold-inner, .community-instant .community-body, .community-instant .community-pointer-slot,
 .community-instant .community-placeholder, .community-instant .community-here-cue { transition: none !important; }
 
 .community-announce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   /* !important: the far row's own rule is more specific than any plain selector here, and none may animate. */
-  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold,
+  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold, .community-check .community-fold-inner, .community-check[data-tier] .community-fold-inner, .community-check .community-body,
   .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold, .community-check .community-here-cue,
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }

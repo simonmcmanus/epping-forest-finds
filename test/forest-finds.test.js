@@ -911,6 +911,10 @@ globalThis.__forestFindsTest = {
   reattachCompassListeners,
   compassSensorStalled,
   recoverStalledCompass,
+  dropCompassHeading,
+  consumePendingHeadingUpEntryFit,
+  advanceSelectedBasis,
+  selectedBasisWeight,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -953,6 +957,7 @@ globalThis.__forestFindsTest = {
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
   communityPointsChipHtml,
+  communityIcon,
   pointsHudFormat,
   pointsHudLabel,
   pointsHudAnnouncement,
@@ -1118,6 +1123,8 @@ function resetData(app) {
   app.state.waterFeatures = [];
   app.state.environmentFeatures = [];
   app.state.selected = null;
+  app.state.selectedBasisPhase = null;
+  app.state.selectedBasisAt = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
   app.state.nearbyOriginTransition = null;
@@ -5380,6 +5387,194 @@ test("the heading ease keeps turning the same way when the live heading crosses 
   app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
   assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
+});
+
+test("losing the heading eases the drawn heading to north the short way and lands on a north-up map", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 300;
+  app.state.renderedNavigationHeading = 300;
+  app.dropCompassHeading();
+
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim && anim.exit, "the map eases back rather than snapping");
+  assert.equal(anim.duration, app.headingUpEntryDurationMs(60), "same duration rule as the entry ease");
+  assert.equal(app.navigationMapRotationDegrees(), -300, "drawn at the heading it had");
+  anim.startTime = app.performance.now() - anim.duration / 2;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 300 && midway < 360, `turns on towards north the short way (${midway})`);
+  assert.ok(Math.abs(app.navigationMapRotationDegrees() + midway) < 1e-9, "the projection follows the drawn heading");
+  assert.ok(app.tiltInfluence() >= 0, "tilt reads the drawn heading while it eases");
+  anim.startTime -= anim.duration;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.equal(app.navigationMapRotationDegrees(), 0, "north-up once landed");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases back to north-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.dropCompassHeading();
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "north is still behind on the map as drawn, facing south");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead once the map is north-up");
+});
+
+test("a heading returning mid-ease continues from the drawn heading to the new one without a step", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = 120;
+  app.dropCompassHeading();
+  app.state.headingUpEntryAnim.startTime = app.performance.now() - app.state.headingUpEntryAnim.duration / 2;
+  app.prepareCanvasForDraw();
+  const drawn = app.state.renderedNavigationHeading;
+  assert.ok(drawn < 120 && drawn > 0);
+  app.state.compassHeading = 200;
+  app.prepareCanvasForDraw();
+  assert.ok(Math.abs(app.state.renderedNavigationHeading - drawn) < 0.1, "no step as the heading returns");
+  assert.ok(app.state.headingUpEntryAnim && !app.state.headingUpEntryAnim.exit, "now an entry ease to the live heading");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("the selected camera basis eases toward its target and a reversal part-way carries on from the current weight", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  assert.equal(app.selectedBasisWeight(), 0, "no heading: the Nearby basis");
+  app.state.compassHeading = 90; // the first heading arrives
+  const draws = [];
+  const original = app.swapGlobalFunction("requestDraw", () => { draws.push(1); });
+  try {
+    app.advanceSelectedBasis(); // the frame the target changes: it starts from the current weight
+    app.state.selectedBasisAt = app.performance.now() - 40;
+    app.advanceSelectedBasis();
+    const rising = app.selectedBasisWeight();
+    assert.ok(rising > 0 && rising < 1, `eases in rather than stepping (${rising})`);
+    assert.equal(app.selectedBasisWeight(true), 1, "the fit's destination is the target");
+    app.state.compassHeading = null; // lost part-way
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    const after = app.selectedBasisWeight();
+    assert.ok(Math.abs(after - rising) < 0.1, `a reversal continues from where it was (${rising} -> ${after})`);
+    for (let i = 0; i < 80 && app.selectedBasisWeight() > 0; i += 1) {
+      app.state.selectedBasisAt = app.performance.now() - 50;
+      app.advanceSelectedBasis();
+    }
+    assert.equal(app.selectedBasisWeight(), 0, "settles on the target");
+    const settledDraws = draws.length;
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    assert.equal(draws.length, settledDraws, "nothing is requested once it has settled");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("after an idle gap the first heading starts the selected camera basis from the current weight instead of jumping to the target", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  app.state.selectedBasisAt = app.performance.now() - 5000; // the map sat still for seconds: no frame ran
+  app.state.compassHeading = 90;
+  const original = app.swapGlobalFunction("requestDraw", () => {});
+  try {
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `eases in from 0 (${app.selectedBasisWeight()})`);
+    app.state.selectedBasisAt = app.performance.now() - 5000; // and one very late frame still only advances a few frames' worth
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `a late frame cannot skip the ease (${app.selectedBasisWeight()})`);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("on a flat map the selected camera basis snaps instead of asking for redraws", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.state.compassHeading = 90;
+    app.advanceSelectedBasis();
+    assert.equal(app.selectedBasisWeight(), 1, "nothing draws the basis while flat, so it is already there");
+    assert.equal(draws, 0);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("a pending first-heading fit does not outlive the selection it was waiting to fit", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = null;
+  app.state.headingUpEntryFitPending = true;
+  app.consumePendingHeadingUpEntryFit();
+  assert.equal(app.state.headingUpEntryFitPending, false, "cleared when nothing is selected, so the next selection fits normally");
+});
+
+test("a pending first-heading fit stops asking for a redraw every frame when the camera move never lands", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.headingUpEntryFitPending = true;
+  app.state.compassAnimationFrame = null;
+  app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "asks for the next frame while the move is in flight");
+    app.state.headingUpEntryFitWaitSince -= 10000;
+    for (let i = 0; i < 100; i += 1) app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "no more redraws once the wait has run out");
+    assert.equal(app.state.headingUpEntryFitPending, true, "still pending, for the next draw after the move");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selectionTransition.viewportPending = false;
+    app.state.selected = null;
+    app.state.headingUpEntryFitPending = false;
+  }
+});
+
+test("losing the heading with nothing drawn at it leaves nothing to ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = null;
+  app.dropCompassHeading();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
 });
 
 test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
@@ -13017,7 +13212,9 @@ test("recoverStalledCompass drops a stale heading and sends the next readings ba
 
   assert.equal(app.state.compassHeading, null, "a heading we can no longer trust must not keep rotating the map");
   assert.equal(app.state.compassHeadingTarget, null);
-  assert.equal(app.state.renderedNavigationHeading, null);
+  // The map is on screen at that heading, so it eases back to north-up (prepareCanvasForDraw) rather than snapping.
+  assert.equal(app.state.renderedNavigationHeading, 90, "still drawn at the heading it eases back from");
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "an ease back to north-up has begun");
   assert.equal(app.state.compassCalibrationStartedAt, null, "calibration should be reset so new readings are re-gated");
   assert.equal(app.state.compassCalibrationSamples.length, 0);
 });
@@ -13163,7 +13360,7 @@ test("recoverStalledCompass still drops the heading once the walker has actually
   app.recoverStalledCompass(now);
 
   assert.equal(app.state.compassHeading, null, "a real relocation makes the old heading untrustworthy");
-  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "the map eases back to north-up rather than snapping");
 });
 
 test("a beta-only orientation event restarts the smoothing loop so 3D keeps responding", () => {
@@ -13542,6 +13739,15 @@ test("focusNearbyWithinWalkMinutes drops any open selection and browses that exa
   assert.equal(app.state.walkingDistanceMinutes, app.DEFAULT_WALKING_DISTANCE_MINUTES, "the radius is the reader's own walking radius, not a fixed 15");
   assert.ok(app.state.overviewFilters.includes("pubs") && app.state.overviewFilters.includes("national_rail"), "Everything shows every category, not the saved filters");
   assert.equal(app.state.userLocation.latitude, 51.65, "the real GPS fix is never moved");
+});
+
+test("the recentre control crosshair is drawn from the shared icon registry, decorative, with no stroke on its centre dot", () => {
+  const html = app.communityIcon("recentre", "recentre-map-icon");
+  assertHasElement(html, 'svg.recentre-map-icon[aria-hidden="true"]', "a decorative glyph");
+  assertHasElement(html, 'svg[viewBox="0 0 24 24"]', "on the shared 24px grid");
+  assertHasElement(html, 'circle[fill="currentColor"][stroke="none"]', "the centre dot is solid, not outlined");
+  assertHasElement(html, 'circle[r="7.2"]', "the ring");
+  assertHasElement(html, "path", "the four ticks");
 });
 
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
@@ -17176,35 +17382,35 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Earn one star. Two once another person confirms."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."));
+    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."));
     assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
-    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two stars."), "a confirmed tree says it is verified and what a further verify pays");
-    assert.equal(app.communityHighValueNote("confirmed", "near"), "This tree has been verified. You can still verify it now to earn two stars.");
+    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn two stars."), "a confirmed tree says it is verified and what a further verify pays");
+    assert.equal(app.communityHighValueNote("confirmed", "near"), "Already verified. You can still earn two stars.");
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
     assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
-    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You're more than 10 m away", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location to earn stars");
+    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "This tree has not been verified yet. Verify it now to earn one star. Once another user verifies the same thing you will get two stars.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars.");
-    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it now to earn two stars.");
-    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars.");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Earn one star. Two once another person confirms.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Earn one star. Two once another person confirms.");
+    assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
+    assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
     assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
     assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
-    assert.ok(!/<small[^>]*>[^<]*not been verified yet/.test(never), "no sentence in the folded row");
+    assert.ok(!/<small[^>]*>[^<]*once another person confirms/.test(never), "no sentence in the folded row");
     // The sentence sits under the Verify action, before the folded disclosure; the star marks every points figure.
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two stars<\/span>/.test(never), "the star sits beside the points in the sentence");
+    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>one star<\/span>/.test(never), "the star sits beside the points in the sentence");
     assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 star from this check");
@@ -17226,7 +17432,7 @@ test("the first-location adventure card carries no high-value sentence, so its +
     app.communityWriteLocal({});
     setCommunityOverlay(5, {});
     const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
-    assert.ok(!html.includes("community-high-value-note") && !html.includes("not been verified yet"), "no sentence on the adventure tree");
+    assert.ok(!html.includes("community-high-value-note") && !html.includes("once another person confirms"), "no sentence on the adventure tree");
     assert.equal((html.match(/\d+ stars?/g) || []).length <= 1, true, "at most one stars figure");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 stars from this adventure");
     const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
@@ -17421,11 +17627,11 @@ test("a tree others have verified, even twice, promises 2 stars on its check car
     });
     const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
     const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
-    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."), "verified once");
+    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."), "verified once");
     assert.ok(note(960021).includes("You'll get 2 stars from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
     assert.ok(!note(960022).includes("You'll get 2 stars"), "an unchecked tree is not promised two");
-    assert.ok(card("960022").includes("has not been verified yet"), "its sentence says 1 star plus 1 once confirmed");
+    assert.ok(card("960022").includes("once another person confirms"), "its sentence says 1 star plus 1 once confirmed");
     // Before the overlay arrives nothing is known, so the ordinary one star stands.
     setCommunityOverlay(0, {});
     assert.ok(note(960021).includes("You'll get 1 star from this check"));
@@ -17493,7 +17699,7 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away. Walk within 10 m to verify.");
+  assert.equal(tree(240), "240 m away\nWalk within 10 m to verify", "the distance and the walking rule are separate lines");
   assert.equal(tree(4), "Within 10 m. You can verify it now.");
   assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");

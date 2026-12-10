@@ -3,7 +3,9 @@ const path = require('node:path');
 const escape = (value) => String(value).replace(/[\r\n|<>`\[\]]/g, ' ').replace(/@/g, '＠');
 
 const html = (value) => escape(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const row = (name, before, after) => `<tr><th colspan="2" align="left">${html(name)}</th></tr>\n<tr><td valign="top" width="50%">${before}</td><td valign="top" width="50%">${after}</td></tr>`;
+const cell = (content) => `<td valign="top" width="33%">${content}</td>`;
+const heading = (name) => `<tr><th colspan="3" align="left">${html(name)}</th></tr>`;
+const share = (ratio) => (typeof ratio === 'number' ? `${(ratio * 100).toFixed(2)}% of pixels changed` : 'size of change not recorded');
 
 function render(candidates, destination, { repository, sha, runUrl }) {
   fs.mkdirSync(destination, { recursive: true });
@@ -24,7 +26,9 @@ function render(candidates, destination, { repository, sha, runUrl }) {
       && manifest.tests.every((test) => test && typeof test === 'object' && !Array.isArray(test)
         && typeof test.name === 'string'
         && ['passed', 'failed', 'skipped'].includes(test.status)
-        && Array.isArray(test.images) && test.images.every(validImage))
+        && Array.isArray(test.images) && test.images.every(validImage)
+        && (test.diffRatio === undefined || typeof test.diffRatio === 'number')
+        && (test.error === undefined || typeof test.error === 'string'))
       && manifest.added.every(validImage)
       && (manifest.errors === undefined || (Array.isArray(manifest.errors) && manifest.errors.every((error) => typeof error === 'string')));
     if (!valid) {
@@ -39,36 +43,54 @@ function render(candidates, destination, { repository, sha, runUrl }) {
     };
     const thumbnail = (item, label) => {
       const url = html(image(item));
-      return `<a href="${url}"><img src="${url}" alt="${label}" width="360"></a>`;
+      return `<a href="${url}"><img src="${url}" alt="${label}" width="280"></a>`;
     };
     const counts = { passed: 0, changed: 0, flaky: 0, failed: (manifest.errors || []).length, skipped: 0 };
-    const rows = (manifest.errors || []).map((error) => row('Capture setup', `<strong>Failed:</strong> ${html(error)}`, '—'));
+    const captureRows = (manifest.errors || []).map((error) => `<tr><td colspan="3">${html(error)}</td></tr>`);
+    const changes = [];
+    const failures = [];
     for (const test of manifest.tests) {
       if (test.status === 'passed') { counts[test.flaky ? 'flaky' : 'passed']++; continue; }
       if (test.status === 'skipped') { counts.skipped++; continue; }
       const actuals = test.images.filter((item) => item.name.endsWith('-actual.png'));
       if (!actuals.length) {
         counts.failed++;
-        rows.push(row(test.name, '<strong>Capture failed</strong> — see CI report', '—'));
+        failures.push({ name: test.name, reason: test.error || 'no reason recorded; see the CI report' });
         continue;
       }
-      const changes = actuals.filter((item) => !manifest.added.some((added) =>
+      const comparisons = actuals.filter((item) => !manifest.added.some((added) =>
         added.name === `${item.name.slice(0, -'-actual.png'.length)}-${project}-linux.png`));
-      if (changes.length) counts.changed++;
-      for (const actual of changes) {
+      for (const actual of comparisons) {
         const stem = actual.name.slice(0, -'-actual.png'.length);
         const expected = test.images.find((item) => item.name === `${stem}-expected.png`);
         const diff = test.images.find((item) => item.name === `${stem}-diff.png`);
-        rows.push(row(stem, expected ? thumbnail(expected, 'Before') : '<em>Baseline unavailable</em>', thumbnail(actual, 'After')));
-        if (diff) details.push(`**${escape(stem)} (${project})**\n\n![Pixel diff](${image(diff)})`);
+        changes.push({ stem, ratio: test.diffRatio, expected, actual, diff });
       }
+      if (comparisons.length) counts.changed++;
     }
-    for (const added of manifest.added) rows.push(row(added.name, '<em>Added</em>', thumbnail(added, 'After')));
-    lines.push(`**${project}:** ${counts.passed} passed · ${counts.changed} changed · ${manifest.added.length} added screenshots · ${counts.flaky} flaky · ${counts.failed} failed captures · ${counts.skipped} skipped. Run status: **${escape(manifest.status)}**.`, '');
-    if (rows.length) lines.push('<table>', '<thead><tr><th width="50%">Before</th><th width="50%">After</th></tr></thead>', '<tbody>', ...rows, '</tbody>', '</table>', '');
+    // Largest share of changed pixels first; a change of unknown size goes last.
+    changes.sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1));
+    lines.push(`**${project}:** ${counts.changed} changed · ${counts.passed} unchanged · ${counts.flaky} flaky · ${counts.failed} could not be compared · ${manifest.added.length} new · ${counts.skipped} skipped. Run status: **${escape(manifest.status)}**.`, '');
+    if (changes.length) {
+      const rows = changes.flatMap((change) => [
+        heading(`${change.stem} — ${share(change.ratio)}`),
+        `<tr>${cell(change.expected ? thumbnail(change.expected, 'Before') : '<em>Baseline unavailable</em>')}${cell(thumbnail(change.actual, 'After'))}${cell(change.diff ? thumbnail(change.diff, 'Diff') : '—')}</tr>`,
+      ]);
+      lines.push('<table>', '<thead><tr><th width="33%">Before</th><th width="33%">After</th><th width="33%">Diff</th></tr></thead>', '<tbody>', ...rows, '</tbody>', '</table>', '');
+    }
+    if (failures.length) {
+      lines.push(`**${project}: could not be compared.** These screens did not reach a comparison, so they say nothing about whether the screen changed.`, '');
+      const rows = failures.map((failure) => `${heading(failure.name)}<tr><td colspan="3">${html(failure.reason)}</td></tr>`);
+      lines.push('<table>', '<tbody>', ...rows, ...captureRows.map((row) => row), '</tbody>', '</table>', '');
+    } else if (captureRows.length) {
+      lines.push('<table>', '<tbody>', ...captureRows, '</tbody>', '</table>', '');
+    }
+    if (manifest.added.length) {
+      const rows = manifest.added.flatMap((added) => [heading(`${added.name} — new screen`), `<tr>${cell('<em>Added</em>')}${cell(thumbnail(added, 'After'))}${cell('—')}</tr>`]);
+      lines.push('<table>', '<thead><tr><th width="33%">Before</th><th width="33%">After</th><th width="33%">Diff</th></tr></thead>', '<tbody>', ...rows, '</tbody>', '</table>', '');
+    }
   }
-  if (details.length) lines.push('<details>', '<summary>Pixel diffs</summary>', '', ...details.flatMap((detail) => [detail, '']), '</details>', '');
-  lines.push('<details>', '<summary>Full reports and interpretation</summary>', '', `[Download the separate mobile and desktop Playwright reports from this CI run](${runUrl}).`, '', 'Changed counts are tests with comparison images. Added counts are newly generated screenshots. Flaky means an earlier attempt failed but the final attempt passed; its failed images are omitted. Failed captures and unavailable evidence do not establish that screenshots match.', '', '</details>');
+  lines.push('<details>', '<summary>Full reports and interpretation</summary>', '', `[Download the separate mobile and desktop Playwright reports from this CI run](${runUrl}).`, '', 'Changed means a screenshot differs from its committed baseline; the percentage is the share of its pixels that differ, so the top rows are the largest visible changes. Flaky means an earlier attempt failed but the final attempt passed; its failed images are omitted. Could-not-be-compared screens did not reach a screenshot comparison, and new screens have no baseline yet. Neither establishes that a screen matches.', '', '</details>');
   return lines.join('\n');
 }
 module.exports = { render };
