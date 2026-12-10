@@ -94,6 +94,13 @@ test.describe("progressive enhancement handoff", () => {
   // from boot() throws, once (keyed on the caller so other early callers cannot trigger it).
   async function failBootOnce(page) {
     await page.addInitScript(() => {
+      // Record the moment the boot catch writes its error into the panel, so tests assert the
+      // contract when it happens rather than whatever screen a slow runner shows later.
+      // Observe the whole document from the start: boot can fail before DOMContentLoaded.
+      new MutationObserver(() => {
+        const body = document.getElementById("inspectorBody");
+        if (body && (body.textContent || "").includes("Could not fully load map data")) window.__bootErrorShown = true;
+      }).observe(document, { childList: true, subtree: true, characterData: true });
       const RealParams = window.URLSearchParams;
       let thrown = false;
       window.URLSearchParams = function (...args) {
@@ -119,7 +126,7 @@ test.describe("progressive enhancement handoff", () => {
     await page.goto("/nearby/pubs/");
     await bootFailureHandled(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    expect(await page.evaluate(() => window.__bootErrorShown === true)).toBe(false);
   });
 
   test("a failed boot on /find/<slug>/ keeps the server-rendered place content", async ({ page }) => {
@@ -128,7 +135,7 @@ test.describe("progressive enhancement handoff", () => {
     await page.goto(FIND_PATH);
     await bootFailureHandled(page);
     await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE.name);
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    expect(await page.evaluate(() => window.__bootErrorShown === true)).toBe(false);
   });
 
   test("snapshot: place landing page, map data failed", async ({ page }) => {
@@ -149,6 +156,6 @@ test.describe("progressive enhancement handoff", () => {
     await failBootOnce(page);
     await page.goto("/settings");
     await bootFailureHandled(page);
-    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await page.waitForFunction(() => window.__bootErrorShown === true);
   });
 });
