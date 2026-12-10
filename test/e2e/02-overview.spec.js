@@ -144,9 +144,10 @@ test.describe("Overview / Nearby screen", () => {
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
       // The WCAG 2.5.5 minimum touch target.
-      const box = await icon.boundingBox();
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
+      // lands on a detached icon (null box) is retried against the one now on screen.
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 

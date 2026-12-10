@@ -4,14 +4,9 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const path = require("node:path");
-const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
-// The /find/<slug>/ pages are gitignored build output (see 30-find-pages), so generate them, and keep
-// one worker so none is read while another rewrites it.
-test.describe.configure({ mode: "default" });
-test.beforeAll(() => generateBusinessPages(path.join(__dirname, "..", "..")));
+// The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
 const PLACE_NAME = "The Foresters Arms";
 const FIND_PATH = /^\/find\/the-foresters-arms\/?$/;
