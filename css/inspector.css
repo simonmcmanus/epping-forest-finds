@@ -89,7 +89,7 @@
 .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
 /* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
@@ -105,6 +105,8 @@
   overflow: hidden;
 }
 .nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
+.nearby-skel-chip { visibility: hidden; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -306,7 +308,8 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  width: min(390px, calc(100vw - 28px));
+  /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
+  width: min(max(390px, 24.375rem), calc(100vw - 28px));
   --nav-slide-duration: 280ms;
   display: grid;
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
@@ -1821,11 +1824,23 @@ textarea.report-textarea {
   border-color: #245d3e;
 }
 
+.nearby-category-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
+}
+
+.nearby-category-results .nearby-category-heading-row h3 {
+  margin: 0;
 }
 
 .verified-note {

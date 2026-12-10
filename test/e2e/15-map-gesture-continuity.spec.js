@@ -114,6 +114,35 @@ test.describe("Map gesture continuity", () => {
     expect(end.pointers).toBe(0);
   });
 
+  // The safety net that ends zoom gestures (a screen change under the fingers) clears the ring pinch while both
+  // fingers are still down; the finger left after one lifts must still get the dead zone.
+  test("a ring pinch cancelled early does not turn the leftover finger's drift into a free pan", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3501, -60, 0],
+      ["pointerdown", 3502, 60, 0],
+      ["pointermove", 3501, -90, 0],
+      ["pointermove", 3502, 90, 0],
+    ]);
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the ring pinch is running").toBe(true);
+    await page.evaluate(() => endAllZoomGestures());
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the safety net ended it").toBe(false);
+    await fireCanvasPointers(page, [
+      ["pointerup", 3502, 90, 0],
+      ["pointermove", 3501, -85, 5],
+      ["pointermove", 3501, -75, 10],
+    ]);
+    const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
+    expect(drift.freePan, "small drift is not a free pan").toBe(false);
+    expect(drift.dragging).toBe(false);
+    await fireCanvasPointers(page, [["pointerup", 3501, -75, 10]]);
+    expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
+  });
+
   test("after a ring pinch, the leftover finger still pans once it moves well beyond the dead zone", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
