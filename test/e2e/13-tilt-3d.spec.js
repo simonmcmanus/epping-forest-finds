@@ -973,3 +973,152 @@ test.describe("3D tilt marker during moves between two places (phone geometry)",
     }
   });
 });
+
+test.describe("3D tilt pins when the compass heading is lost", () => {
+  test.use({
+    geolocation: FOREST_LOCATION,
+    permissions: ["geolocation"],
+    contextOptions: { reducedMotion: "no-preference" },
+    viewport: { width: 393, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("pins behind the user grow back in step with the map easing north-up, with no jump at landing", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      // The camera pivot sits on the ahead/behind boundary at every heading, so its scale depends only on the
+      // influence and not on the heading turning underneath it.
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const easing = state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit === true;
+      const scales = [];
+      const started = performance.now();
+      while ((state.headingUpEntryAnim != null || scales.length < 3) && performance.now() - started < 5000) {
+        scales.push(tiltPinScale(point()));
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      }
+      scales.push(tiltPinScale(point()));
+      return { held, easing, scales };
+    });
+    expect(result.easing, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    expect(result.scales.length, "sampled while easing, then once more after landing").toBeGreaterThan(3);
+    const scales = result.scales;
+    const landed = scales[scales.length - 1];
+    const lastEasing = scales[scales.length - 2];
+    expect(landed, "pins are full size once the map has landed").toBeCloseTo(1, 5);
+    // The frame before landing is at the very end of the ease; a per-frame step that is not tied to how many
+    // frames a loaded machine managed would be flaky, so the landing step is what must stay small.
+    expect(landed - lastEasing, `pin scale on the last eased frame ${lastEasing.toFixed(3)} against ${landed.toFixed(3)} after landing`).toBeLessThan(0.08);
+    // Growing back, never collapsing further, and never overshooting full size.
+    for (let i = 1; i < scales.length; i += 1) {
+      expect(scales[i], `frame ${i} does not shrink the pins again`).toBeGreaterThanOrEqual(scales[i - 1] - 1e-6);
+      expect(scales[i]).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  });
+
+  test("pins behind the user do not collapse in one frame when the heading returns mid-way through the exit ease", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const anim = state.headingUpEntryAnim;
+      const exiting = anim != null && anim.exit === true;
+      // Stretch the exit so a frame is a small slice of it and any step at the return stands out.
+      if (anim != null) anim.duration = 6000;
+      const scales = [];
+      // Each sample also keeps the wall-clock window it was taken in: tiltPinScale reads the clock somewhere inside
+      // [before, after], so the time since the previous sample is at most after - previousBefore.
+      const times = [];
+      const sample = () => {
+        const before = performance.now();
+        scales.push(tiltPinScale(point()));
+        times.push({ before, after: performance.now() });
+      };
+      // Ease until the exit is about half way, then bring the heading back.
+      const started = performance.now();
+      while (state.headingUpEntryAnim === anim && (performance.now() - anim.startTime) / anim.duration < 0.5 && performance.now() - started < 5000) {
+        sample();
+        await nextFrame();
+      }
+      const midExit = state.headingUpEntryAnim === anim;
+      const beforeReturn = tiltPinScale(point());
+      // Sampled straight before the heading returns, so the step across the return is timed from the return itself
+      // rather than from the previous frame (the blend cannot have started any earlier).
+      sample();
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      sample();
+      const settleStart = performance.now();
+      while (scales.length < 400 && performance.now() - settleStart < 3000 && (state.headingUpEntryAnim != null || performance.now() - settleStart < 500)) {
+        await nextFrame();
+        sample();
+      }
+      return { held, exiting, midExit, beforeReturn, scales, times };
+    });
+    expect(result.exiting, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.midExit, "the heading returned while the exit ease was still running").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    // The return blends over TILT_INFLUENCE_RETURN_MS (js/tilt.js) along a smootherstep, whose steepest slope is
+    // 1.875 of the whole distance per unit of blend. Pin scale is linear in that blend, so the average rate of
+    // change between any two samples can never exceed gap * 1.875 / 400 per millisecond, however coarse the
+    // frames are. Judging the rate against the real elapsed time (not a fixed share of the gap per frame) keeps
+    // a slow frame on a loaded machine from reading as a snap, while a one-frame collapse (the whole gap in the
+    // few milliseconds around the return) is far above it. Nothing is skipped: a stalled frame has a large
+    // elapsed time and so a large allowance, and the synchronous sample straight after the return has almost none.
+    const RETURN_MS = 400;
+    const MAX_BLEND_SLOPE = 1.875;
+    const gap = result.beforeReturn - result.held;
+    expect(gap, "the exit had relaxed the pins part of the way when the heading returned").toBeGreaterThan(0.05);
+    const allowedPerMs = (gap * MAX_BLEND_SLOPE) / RETURN_MS;
+    let worstRatio = 0;
+    for (let i = 1; i < result.scales.length; i += 1) {
+      const step = Math.abs(result.scales[i] - result.scales[i - 1]);
+      const elapsed = Math.max(result.times[i].after - result.times[i - 1].before, 0);
+      // 1.25x for the clock window and float noise, plus a rounding-sized floor so identical samples never fail.
+      worstRatio = Math.max(worstRatio, (step - 1e-4) / Math.max(allowedPerMs * elapsed * 1.25, 1e-9));
+    }
+    expect(worstRatio, `pin scale moved ${worstRatio.toFixed(2)}x faster than the return blend allows (a gap of ${gap.toFixed(3)})`).toBeLessThanOrEqual(1);
+  });
+});

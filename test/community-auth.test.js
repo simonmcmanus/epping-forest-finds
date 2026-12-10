@@ -76,8 +76,10 @@ test("a session is read from the cookie header only when the config is set", () 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
   assert.strictEqual(auth.displayName({ name: "Sam Walker", nickname: "sam" }), "Sam Walker");
-  assert.strictEqual(auth.displayName({ nickname: "sam" }), "Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker", "the nickname Auth0 derives from the email is the address's local part");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "Sam" }), "Walker", "whatever the case");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "sammy_w" }), "sammy_w", "a nickname the person chose is kept");
+  assert.strictEqual(auth.displayName({ email: "sam@example.com", nickname: "sam" }), "Walker");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
 });
@@ -458,9 +460,9 @@ test("an email-like name is still never used when a picture is present", async (
   assert.strictEqual(me.picture, "https://img.example.test/a.png");
 });
 
-test("sign-in shows only the provider name, never a nickname or an email-derived name", async () => {
+test("sign-in shows a chosen nickname but never an email-derived name", async () => {
   assert.strictEqual((await signInWith({ name: "Sam Walker", nickname: "sam" })).name, "Sam Walker");
-  assert.strictEqual((await signInWith({ name: undefined, nickname: "sam" })).name, "Walker");
+  assert.strictEqual((await signInWith({ name: undefined, nickname: "sammy_w" })).name, "sammy_w");
   assert.strictEqual((await signInWith({ name: "sam@example.com", nickname: "sam" })).name, "Walker");
 });
 

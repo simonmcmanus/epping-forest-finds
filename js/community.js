@@ -254,6 +254,7 @@ async function communityFetchFeatures() {
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    communityAddCheckToOpenTreeDetail();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
     // the location invitation now that the gate is known instead of relying on a timing-sensitive
@@ -1341,6 +1342,24 @@ function communityUsualSlotHtml(item, kind = "tree") {
   const parts = communityCardParts(kind, item);
   if (!parts) return "";
   return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
+}
+
+// A tree detail drawn before the feature gate answered has no check block (the slots render as nothing while community
+// is off). When the gate turns on under it, the block is added in place rather than waiting for the next visit.
+function communityAddCheckToOpenTreeDetail() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const selected = typeof state !== "undefined" ? state.selected : null;
+  if (!selected || selected.type !== "tree" || !selected.item) return;
+  const article = communityLive("#inspectorBody .tree-detail");
+  if (!article || article.querySelector(".community-slot")) return;
+  const usual = communitySectionHtml(selected.item);
+  if (!usual) return;
+  const top = communityTopSlotHtml(selected.item);
+  const row = article.querySelector(".detail-top-row");
+  if (top && row) row.insertAdjacentHTML("afterend", top);
+  const nearby = article.querySelector("[data-live-nearby]");
+  if (nearby) nearby.insertAdjacentHTML("beforebegin", usual);
+  else article.insertAdjacentHTML("beforeend", usual);
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -3448,6 +3467,10 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
+  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+    // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
+    // device cannot tell which, so no number is shown until it answers.
+    unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);

@@ -4,7 +4,7 @@
 // Nearby are one move each, minimising the inspector does not move the camera, and expanding it
 // recentres once with the place clear of the panel. Reduced motion settles at once.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -124,6 +124,7 @@ async function selectPlace(page) {
   await page.waitForFunction(() => Boolean(state.selected));
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
+  await waitForCameraStill(page);
 }
 
 test("settling after selecting a place waits for the camera move that has not started yet", async ({ page }) => {

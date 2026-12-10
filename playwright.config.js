@@ -28,6 +28,8 @@ const launchOptions = chromiumExecutablePath
 
 module.exports = defineConfig({
   testDir: "./test/e2e",
+  // Generates the gitignored /nearby/<category>/ build output once, before any worker starts.
+  globalSetup: "./test/e2e/global-setup.js",
   timeout: 60_000,
   // One worker per available core. GitHub-hosted runners have 2 vCPUs, and the CI job runs one
   // Playwright project per runner (see the `project` matrix in .github/workflows/ci.yml), so 2

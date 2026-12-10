@@ -8,15 +8,7 @@
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 
-// beforeAll rewrites generated pages on disk; keep this file in one worker so no other worker
-// reads a page mid-rewrite (the config is otherwise fullyParallel).
-test.describe.configure({ mode: "default" });
-const { generate: generateReportsIndex } = require("../../scripts/generate-reports-index.js");
-const { generate: generateCategoryPages } = require("../../scripts/generate-find-pages.js");
 const { setup, settleMapIconsAndDraw } = require("./helpers");
-
-const REPO_ROOT = path.join(__dirname, "..", "..");
-const REPORTS_DIR = path.join(REPO_ROOT, "reports");
 
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
 const LEDGER_FIXTURE_DATE = "10 January 2026";
@@ -55,12 +47,6 @@ const CATEGORY_SNAPSHOTS = [
   { name: "nearby-food", path: "/nearby/food/" },
   { name: "nearby-pubs", path: "/nearby/pubs/" },
 ];
-
-test.beforeAll(() => {
-  // These are build output, so CI's e2e job does not have them unless the generator runs here.
-  generateReportsIndex(REPORTS_DIR);
-  generateCategoryPages(REPO_ROOT);
-});
 
 async function settlePublicPage(page) {
   await page.evaluate(async () => {

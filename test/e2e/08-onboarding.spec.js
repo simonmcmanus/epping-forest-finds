@@ -345,3 +345,29 @@ test.describe("Onboarding", () => {
     });
   });
 });
+
+test.describe("Onboarding on a touch laptop-sized screen", () => {
+  test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("opening Map setup and moving between its steps does not scroll the app shell", async ({ page }) => {
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.locator("#consentBannerDecline").click();
+    // Open a place from Search and come back, so the sheet has been on a detail screen first.
+    await page.locator("#searchToggle").click();
+    await page.locator("#mapSearchInput").fill("oak");
+    await page.locator("#mapSearchResults button, #mapSearchResults a").first().click();
+    await page.locator("#inspectorBack").click();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#filterToggle").click();
+    const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Review each category" }).click();
+    await expect(dialog.locator(".onboarding-chip").first()).toBeVisible();
+    // Nothing outside the dialog's own scroller (the page, body, app shell, map stage, sheet) has moved.
+    const scrolled = await page.evaluate(() => [...document.querySelectorAll("html, body, body *")]
+      .filter((el) => !el.closest("#onboardingOverlay") && (el.scrollTop > 0 || el.scrollLeft > 0))
+      .map((el) => el.id || el.className || el.tagName));
+    expect(scrolled).toEqual([]);
+  });
+});

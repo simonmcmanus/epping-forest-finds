@@ -301,7 +301,7 @@ test('a review without body notes keeps its fingerprint when the body text chang
 });
 test('collector surfaces findings carried in a REST review body without copying their text', () => {
   const { run, calls } = fakeGitHub({ reviews: [
-    { id: 41, user: { login: 'github-actions[bot]', type: 'Bot' }, state: 'CHANGES_REQUESTED', commit_id: 'head1', submitted_at: '2026-11-07T07:00:00Z', body: reviewBody(...notes) },
+    { id: 41, user: { login: 'github-actions[bot]', type: 'Bot' }, state: 'CHANGES_REQUESTED', commit_id: 'head1', submitted_at: '2026-11-07T07:00:00Z', body: reviewBody(...notes).replace(':head:', ':head1:') },
   ] });
   const status = changedStatus(collect({ number: 5, repository: 'example/repo', run }));
   for (const call of calls) assert.ok(!call.args.some(arg => /^(-X|--method|-f|-F|--field|--raw-field)$/.test(arg)), `write flag in ${call.path}`);
@@ -318,4 +318,10 @@ test('bot conversation chatter does not change the status fingerprint', () => {
   const before = changedStatus(data);
   pr(data).comments = { nodes: [{ id: 'bot1', updatedAt: '2026-11-07T08:00:00Z', author: { login: 'actions[bot]', __typename: 'Bot' } }] };
   assert.equal(changedStatus(data, before).changed, false);
+});
+
+test('a bot approval whose final-review marker names an older head is not current, even if its commit is the head', () => {
+  const data = response();
+  pr(data).reviews.nodes.push(botReview('APPROVED', '<!-- CLAUDE_FINAL_REVIEW:oldsha:base -->'));
+  assert.equal(reviewOf(data).currentHead, false);
 });
