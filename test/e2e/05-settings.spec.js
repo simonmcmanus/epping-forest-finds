@@ -610,8 +610,9 @@ test.describe("Settings Your access", () => {
 
   // Opens Settings with no cached feature answer and a features request that never answers (or, with featuresFail, fails).
   // The shared setup() seeds the answer unless the key is already present; a stored null reads as "no answer yet".
-  // With `hold` the page-load account check is answered signed out at once, and the next one (the one opening Settings
-  // makes) is withheld until release() is called. Holding the page-load one would let its own 6 second timeout end
+  // With `hold` the page-load account check is refused (aborted) at once, and the helper waits until that refusal has
+  // happened and the app has no account request in flight; the next check (the one opening Settings makes) is then
+  // withheld until release() is called. Holding the page-load one would let its own 6 second timeout end
   // it on a slow machine before Settings was even opened.
   // Returns { accountAnswered, release }: a promise for the account answer being served and the function that lets it through.
   async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings", featuresFail = false } = {}) {
