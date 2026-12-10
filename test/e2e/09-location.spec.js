@@ -465,6 +465,11 @@ test.describe("Location and GPS — happy path", () => {
     // helpers.js) answers the request with PERMISSION_DENIED straight away.
 
     test.beforeEach(async ({ page }) => {
+      // Chromium exposes requestPermission itself; these flows are about location alone, so run them as a
+      // browser that has no motion ask (the 3D offer would otherwise follow the invite's "Not now").
+      await page.addInitScript(() => {
+        if (window.DeviceOrientationEvent) delete window.DeviceOrientationEvent.requestPermission;
+      });
       await skipOnboarding(page);
       await mockCowApi(page);
     });
