@@ -1743,3 +1743,65 @@ test.describe("Nearby category rail fold motion", () => {
     await expect(icon(page, "nature")).toBeVisible();
   });
 });
+
+test.describe("Nearby rail selected and unselected states", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+  });
+
+  test("a selected chip is clearly different from an unselected one, and both keep readable text and full-colour icons", async ({ page }) => {
+    await seedFilters(page, ["trees"]);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await icon(page, "nature").click();
+    await waitForUiToSettle(page);
+    const read = (sub) => chip(page, sub).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const img = getComputedStyle(el.querySelector(".app-icon"));
+      return { bg: cs.backgroundColor, fg: cs.color, filter: img.filter, opacity: img.opacity, width: el.getBoundingClientRect().width };
+    });
+    const luminance = (css) => {
+      const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((n) => {
+        const c = Number(n) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const on = await read("trees");
+    const off = (await chip(page, "trees").count()) ? await page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const img = getComputedStyle(el.querySelector(".app-icon"));
+      return { bg: cs.backgroundColor, fg: cs.color, filter: img.filter, opacity: img.opacity, width: el.getBoundingClientRect().width };
+    }) : null;
+    expect(off, "the card has an unselected chip").not.toBeNull();
+    expect(on.bg, "selected and unselected fills differ").not.toBe(off.bg);
+    expect(contrast(on.fg, on.bg), "selected text contrast").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(off.fg, off.bg), "unselected text contrast").toBeGreaterThanOrEqual(4.5);
+    for (const state of [on, off]) {
+      expect(state.filter, "icons are never greyed").toBe("none");
+      expect(state.opacity).toBe("1");
+    }
+  });
+
+  test("an unselected group glyph is full colour, and a selected one has a tint and ring", async ({ page }) => {
+    await seedFilters(page, ["trees"]);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const glyph = (key) => icon(page, key).evaluate((el) => {
+      const img = getComputedStyle(el.querySelector(".app-icon"));
+      const disc = getComputedStyle(el.querySelector(".rail-ico-disc"));
+      return { filter: img.filter, opacity: img.opacity, bg: disc.backgroundColor, ring: disc.boxShadow };
+    });
+    const off = await glyph("food");
+    const on = await glyph("nature");
+    expect(off.filter).toBe("none");
+    expect(off.opacity).toBe("1");
+    expect(off.ring).toBe("none");
+    expect(on.bg).not.toBe(off.bg);
+    expect(on.ring).not.toBe("none");
+  });
+});

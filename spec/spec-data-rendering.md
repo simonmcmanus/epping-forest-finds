@@ -1680,9 +1680,9 @@ The full routing model — the URL for each screen, history entries, back/forwar
     7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
     sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (80% of the disc, the same size on and off,
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
-    Off: the glyph is grayscale at 0.85 opacity on a transparent disc. On: the full-colour glyph on an `--accent-soft`
-    disc with a 1.5px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
-    takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the same 1.5px forest inset ring. An icon is on when any of its
+    Off: the full-colour glyph (no grayscale, full opacity) on a transparent disc, so it reads as available. On: the
+    same glyph on a `--tile-press-bg` tint with a 2px `--verified-green` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
+    takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the same 2px green inset ring. An icon is on when any of its
     subcategories is shown and the reader has narrowed (see Everything); on and off differ by a green border and
     sage fill with a forest ring. A count badge (`.rail-ico-n`, at least 16px, ringed in the band's colour; it grows with the text size, so the digit never clips at 200% text)
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
@@ -1721,7 +1721,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     are 32px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 14px, its text 0.875rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
-    least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 9px, so a group disc is always
+    least 3:1; on: solid `--verified-green` (#2f7953) fill and border with white text and a white tick, about 5.3:1; off: `--panel` fill with `--ink` text; both keep full-colour icons and are never bold; hover gives an off chip a green border and an on chip a darker green `#245d3e` fill) and its tick 9px, so a group disc is always
     visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
     tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
     uses rem, so 200% zoom stays usable (the row wraps).
