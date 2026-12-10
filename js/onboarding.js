@@ -124,7 +124,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
     let hasRenderedStep = false;
     let cardResizeFrame = null;
     let cardResizeEnd = null;
-    // Map setup and a held pill edit the saved set, never a landing's or other view's own set on screen.
+    // Map setup edits the saved set, never a landing's or other view's own set on screen.
     const startingFilters = filterSetupMode ? loadStoredOverviewFilters() : DEFAULT_OVERVIEW_FILTER_KEYS;
     const selected = new Set(sanitizeOverviewFilters(startingFilters));
     let finished = false;

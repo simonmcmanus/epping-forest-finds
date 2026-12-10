@@ -797,10 +797,8 @@ async function boot() {
   // (a millisecond or two), so a returning visitor never sees it flash on and off.
   // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
   // landing-page path here too. First visits use the same card and offer onboarding from its slot.
-  // The inline setup hint belongs to the plain Nearby screen, where the reader is choosing what to see.
   // Category/business landings, selected locations, and secondary screens may still show their own
-  // permission card, but must not point at Map setup: a place or secondary screen has no rail, and a
-  // landing's reader arrived with a category of their own.
+  // permission card.
   const locationChoice = storedLocationChoice();
   // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
   // but never saw the card (the flag is written when it renders) must not get it at a random moment.
@@ -858,8 +856,7 @@ async function boot() {
   const analyticsUnasked = analyticsChoice() === "undecided";
   if (locationUnasked || analyticsUnasked || onboardsFirst) {
     // Every unanswered question is asked in the one non-blocking card, which floats over the map so the map is
-    // usable immediately. A first visit moves from the permission card to the guided setup in
-    // this same slot; the dialog opens only after the reader explicitly chooses it.
+    // usable immediately. A first visit answers the permission card and nothing follows it.
     showConsentBanner({
       askLocation: locationUnasked,
       askAnalytics: analyticsUnasked,
@@ -1066,6 +1063,7 @@ async function boot() {
         // and not followed by an in-app card asking the same thing again.
         setLoadStep("location", "error");
         rememberLocationChoice("declined");
+        refitNearbyOwedAfterLocationRequest();
       } else {
         // Timed out or no fix. The fallback reveal already happened, so only mark the step and
         // offer the non-blocking invite as a retry.
@@ -1073,6 +1071,7 @@ async function boot() {
         // Permission was not refused, so a slow cold fix (canopy, first GPS lock) must not leave the
         // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
         ensureLocationWatch();
+        refitNearbyOwedAfterLocationRequest();
         if (!locationAlreadyAsked) offerLocationInvite();
       }
     } else {
@@ -3622,7 +3621,7 @@ function filterKeysEqual(first, second) {
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-// Applies the set Map setup or a held pill's dialog ends with. The dialog starts from the saved set, so
+// Applies the set Map setup ends with. The dialog starts from the saved set, so
 // a set that matches it changed nothing: nothing is saved, and the screen (a landing's list, or any
 // other view) and the URL stay as they are. Only a real change saves, and a save moves a view to plain
 // /nearby.

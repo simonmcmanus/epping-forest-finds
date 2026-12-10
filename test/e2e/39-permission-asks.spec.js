@@ -22,6 +22,7 @@ async function stubLocation(page, { permission = "prompt", answer = "deny" } = {
     navigator.geolocation.getCurrentPosition = (success, error) => {
       window.__locationRequests += 1;
       if (answer === "grant") setTimeout(() => success({ ...fix, timestamp: Date.now() }), 0);
+      else if (answer === "hold") window.__heldLocation = { success: () => success({ ...fix, timestamp: Date.now() }), error };
       else if (answer === "deny") setTimeout(() => error({ code: 1, PERMISSION_DENIED: 1, message: "User denied Geolocation" }), 0);
     };
     navigator.geolocation.watchPosition = () => 1;
@@ -31,6 +32,22 @@ async function stubLocation(page, { permission = "prompt", answer = "deny" } = {
       ? Promise.resolve({ state: permission })
       : query(descriptor));
   }, { permission, answer, fix: FOREST_FIX });
+}
+
+// Answers a request the stub was told to hold ("hold"), at the moment the test chooses.
+const answerHeldLocation = (page, kind) => page.evaluate((k) => {
+  const held = window.__heldLocation;
+  if (k === "grant") held.success();
+  else if (k === "timeout") held.error({ code: 3, TIMEOUT: 3, message: "Timeout expired" });
+  else held.error({ code: 2, POSITION_UNAVAILABLE: 2, message: "Position unavailable" });
+}, kind);
+
+// Fails the test on any uncaught script error the page raises (a thrown handler is invisible to the
+// reader until a card sticks or a camera move never happens).
+function collectPageErrors(page) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
 }
 
 const locationRequests = (page) => page.evaluate(() => window.__locationRequests);
@@ -732,7 +749,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
   });
 
   async function expectFramedForTheSheet(page) {
-    // The sheet grows once nothing but the small map-setup hint (or no card) is up.
+    // The sheet grows once no card is up.
     await expect.poll(async () => (await camera(page)).sheetHeight, { message: "the sheet is back at its full height" }).toBeGreaterThan(330);
     await waitForUiToSettle(page);
     const shown = await camera(page);
@@ -787,6 +804,34 @@ test.describe("Nearby framing when the first-run card closes", () => {
     expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
   });
 
+  // A returning visitor whose location is already allowed has boot's own request in flight when the
+  // analytics-only card is answered. However that request ends, the map ends framed for the grown sheet.
+  for (const outcome of ["grant", "timeout", "error"]) {
+    test(`'No thanks' while the boot location request is out, then ${outcome}, frames the rings for the taller sheet in at most one camera move`, async ({ page }) => {
+      await stubLocation(page, { permission: "granted", answer: "hold" });
+      await page.goto("/nearby");
+      const card = page.locator("#consentBanner");
+      await expect(card).toContainText("Help improve the map?");
+      await waitForUiToSettle(page);
+      expect((await camera(page)).sheetHeight, "the card keeps the sheet short").toBeLessThan(330);
+      await page.evaluate(() => {
+        window.__cameraMoves = 0;
+        const original = window.moveCamera;
+        window.moveCamera = function (...args) {
+          const result = original.apply(this, args);
+          if (result !== "ignored") window.__cameraMoves += 1;
+          return result;
+        };
+      });
+      await card.getByRole("button", { name: "No thanks" }).click();
+      await expect(card).toBeHidden();
+      await expect.poll(async () => (await camera(page)).sheetHeight).toBeGreaterThan(330);
+      await answerHeldLocation(page, outcome);
+      await expectFramedForTheSheet(page);
+      expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in at most one move").toBeLessThanOrEqual(1);
+    });
+  }
+
   test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
     await stubLocation(page, { permission: "denied" });
     await page.goto("/nearby");
@@ -795,6 +840,48 @@ test.describe("Nearby framing when the first-run card closes", () => {
     await waitForUiToSettle(page);
     await card.getByRole("button", { name: "No thanks" }).click();
     await expectFramedForTheSheet(page);
+  });
+});
+
+test.describe("answering the first-run card raises no script error", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+  });
+
+  test("accepting the combined action hides the card cleanly", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    await stubLocation(page, { answer: "grant" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(card).toBeHidden();
+    expect(errors, "accepting hides the card without a script error").toEqual([]);
+  });
+
+  test("declining then OK on the location-off notice hides each card cleanly", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    await stubLocation(page, { answer: "deny" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    await expect(card).toBeHidden();
+    expect(errors, "declining and dismissing the notice raise no script error").toEqual([]);
+  });
+
+  test("'No thanks' on the usage-data card hides it cleanly", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    await stubLocation(page, { permission: "denied" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await card.getByRole("button", { name: "No thanks" }).click();
+    await expect(card).toBeHidden();
+    expect(errors, "answering the usage-data card raises no script error").toEqual([]);
   });
 });
 

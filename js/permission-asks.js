@@ -126,12 +126,26 @@ function refitNearbyIfSheetHeightChanged(heightBefore) {
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
 }
 
+// The sheet height the map was last framed for, when the first-run card was answered while a position request was
+// out and so did not refit at hide. Boot's reveal frames a fix that arrives; when that request ends without one
+// (an error or a timeout), boot hands the refit back through refitNearbyOwedAfterLocationRequest().
+let nearbyRefitOwedFromHeight = null;
+
+function refitNearbyOwedAfterLocationRequest() {
+  const heightBefore = nearbyRefitOwedFromHeight;
+  nearbyRefitOwedFromHeight = null;
+  if (heightBefore !== null) refitNearbyIfSheetHeightChanged(heightBefore);
+}
+
 function hideNoticeCard(banner) {
   let finished = false;
   // Only the floating first-run card shortens the sheet.
   // A location request out when the card is answered frames the map for the grown sheet when it lands (a refusal
-  // raises the OK notice, whose own dismissal refits), so a granted fix is one eased move, not two.
-  const sheetHeightWithCard = banner === els.consentBanner && !locationRequestPending ? settledNearbySheetHeight() : null;
+  // raises the OK notice, whose own dismissal refits), so a granted fix is one eased move, not two. If it ends
+  // without a fix, the refit owed here is made then.
+  const sheetHeightWithCard = banner === els.consentBanner ? settledNearbySheetHeight() : null;
+  const refitAtHide = sheetHeightWithCard !== null && !locationRequestPending;
+  if (banner === els.consentBanner) nearbyRefitOwedFromHeight = locationRequestPending ? sheetHeightWithCard : null;
   let hideTimer = null;
   const finish = () => {
     if (finished) return;
@@ -140,12 +154,11 @@ function hideNoticeCard(banner) {
     banner.removeEventListener("transitionend", onTransitionEnd);
     banner.hidden = true;
     banner.classList.remove("fading-out");
-    if (sheetHeightWithCard !== null) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+    if (refitAtHide) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
-    if (collapse && event.propertyName !== "max-height") return;
-    if (!collapse && event.propertyName !== "opacity") return;
+    if (event.propertyName !== "opacity") return;
     finish();
   };
   banner.addEventListener("transitionend", onTransitionEnd);
@@ -338,8 +351,7 @@ function showMotionPrompt() {
 // The first ask for anyone onboarding did not reach -- a first visit, a landing-page arrival, or a
 // returning visitor with a question still unanswered. One non-blocking card in the inspector
 // chrome (#consentBanner, app.html, css/loading.css) leaves the map fully usable underneath. On a
-// first visit its single explicit action covers location and usage analytics, then offers the
-// optional guided map setup in the same slot. Landing-page arrivals use the same combined action
+// first visit its single explicit action covers location and usage analytics, and the card then closes. Landing-page arrivals use the same combined action
 // whenever both choices are still unanswered. On iOS the compass is asked from the same location
 // tap (locateUser), because only a user gesture can ask for it.
 function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false, locationBlocked = false } = {}) {
@@ -433,8 +445,8 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     // A position request still out frames the map when it lands, so the card goes at once (no fade) and the fix is
     // framed for the sheet at its grown height, in one move.
     if (locationRequestPending) banner.cancelPendingHide();
-    // A first visit has now met its one-time nudge, so a reload does not show it again (Map setup stays in
-    // Settings and on a held category icon), and a welcome held back for the first run may show.
+    // A first visit has now met its one-time nudge, so a reload does not show it again (Map setup is reached
+    // from Settings), and a welcome held back for the first run may show.
     if (offerOnboarding) {
       try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
       betaWelcomeAfterFirstRun();
@@ -462,8 +474,8 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     } else if (stage === "location") rememberLocationChoice("declined");
     else if (stage === "analytics") setAnalyticsConsent(false);
     // Refusing location is explained in place rather than passed over: the map carries on around
-    // High Beach, and the notice clears itself after a minute. Guided setup is not offered after
-    // it, so the one question is not followed by another card; Map setup stays in Settings and on a held category icon.
+    // High Beach, and the notice clears itself after a minute. No further card follows it, so the one
+    // question is not followed by another; Map setup is reached from Settings.
     if (stage === "permissions" || stage === "location") {
       cleanup();
       if (offerOnboarding) {
