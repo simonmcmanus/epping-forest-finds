@@ -49,6 +49,7 @@ test.describe("Community feature gate", () => {
   test("Settings shows a short Tester ID to give to the admin, not the device id", async ({ page }) => {
     await page.route(FEATURES_URL, answer(true));
     await setup(page, "/settings");
+    await page.locator("#settingsTroubleshooting summary").click();
     const shown = (await page.locator("#testerIdDisplay").innerText()).trim();
     expect(shown).toMatch(/^[a-f0-9]{10}$/);
     const deviceId = await page.evaluate(() => communityPrimaryDeviceId());

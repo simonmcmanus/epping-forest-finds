@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 test.describe("Feedback / Report screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -265,6 +265,14 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await page.click(".community-feedback-link");
     await expect(page.locator("#reportDetails")).toBeVisible();
 
+    // The sheet's height eases (css/map-ui.css, `transition: height 420ms`) from its desktop footprint
+    // to the portrait one after the viewport resize. Let the sheet itself land before measuring the
+    // textarea, raising the keyboard or focusing it. Two boxes read 50ms apart can match on a loaded
+    // machine because no frame ran between them (the ease has not moved, or has not started), and a
+    // focus that scrolls the textarea into view against the not-yet-final sheet leaves it clipped to a
+    // sliver once the sheet lands. waitForUiToSettle waits on the transition itself (no running
+    // animation for several frames), not on two matching readings.
+    await waitForUiToSettle(page);
     const beforeBox = await waitForStableBoundingBox(page.locator("#reportDetails"));
     const insetPx = 260;
     await simulateKeyboardInset(page, insetPx);
@@ -563,6 +571,10 @@ test.describe("Feedback sends without making the user wait", () => {
   test("tapping Submit answers at once, and a send that gets no reply is kept for later", async ({ page }) => {
     // A request that never answers, as on a half-connected network.
     await page.route("**/.netlify/functions/report-missing-data", () => {});
+    // The bounded wait is 8s of real time, longer than the default assertion timeout locally, so a
+    // test that merely waits for it races its own timeout. Hand the page a clock and move it on
+    // once the in-flight state has been seen: the wait then ends on observable state, not on elapsed time.
+    await page.clock.install();
 
     await page.fill("#reportDetails", "Sent over a weak signal");
     await page.click("#reportSubmit");
@@ -570,6 +582,7 @@ test.describe("Feedback sends without making the user wait", () => {
     await expect(page.locator("#reportSubmit")).toBeDisabled();
 
     // After the send's bounded wait the report is parked in the outbox and the user is told so.
+    await page.clock.fastForward(8500);
     await expect(page.locator("#reportStatus")).toContainText("sent automatically");
     await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
     await expect(page.locator("#reportSubmit")).toBeEnabled();
