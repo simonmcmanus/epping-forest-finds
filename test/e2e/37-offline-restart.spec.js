@@ -52,6 +52,8 @@ test("a warmed app restarts from its cached shell and map data without a network
   // data cache before the offline restart below.
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+  // The guide photos are precached in the background; wait until they are in the cache before going offline.
+  await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/trees/guide/beech-bark.webp"))), { timeout: 30_000 }).toBe(true);
 
   await context.setOffline(true);
   await page.reload();
@@ -64,4 +66,9 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));
   await expect(page.locator("#inspectorBody .tree-guide > summary")).toBeVisible();
   await expect(page.locator("#inspectorBody .tree-guide > summary")).toContainText("How to identify");
+  // Opened offline, the card's photos come from the cache.
+  await page.locator("#inspectorBody .tree-guide > summary").click();
+  const barkPhoto = page.locator("#inspectorBody .tree-guide img[alt='Common Beech bark']");
+  await expect(barkPhoto).toBeVisible();
+  await expect.poll(() => barkPhoto.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
 });

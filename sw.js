@@ -95,6 +95,22 @@ const DATA_CACHE_OPPORTUNISTIC = [
   // Large GeoJSON data
   "./data/local-roads.geojson",
 
+  // Species guide photos (js/tree-guide.js)
+  "./data/trees/guide/beech-bark.webp",
+  "./data/trees/guide/beech-leaf.webp",
+  "./data/trees/guide/oak-bark.webp",
+  "./data/trees/guide/oak-leaf.webp",
+  "./data/trees/guide/hornbeam-bark.webp",
+  "./data/trees/guide/hornbeam-leaf.webp",
+  "./data/trees/guide/holly-bark.webp",
+  "./data/trees/guide/holly-leaf.webp",
+  "./data/trees/guide/wild-service-bark.webp",
+  "./data/trees/guide/wild-service-leaf.webp",
+  "./data/trees/guide/field-maple-bark.webp",
+  "./data/trees/guide/field-maple-leaf.webp",
+  "./data/trees/guide/ash-bark.webp",
+  "./data/trees/guide/ash-leaf.webp",
+
   // Tree data chunks
   "./data/trees/chunk-lat0_lon0.json",
   "./data/trees/chunk-lat5158_lon0.json",

@@ -846,6 +846,7 @@ globalThis.__forestFindsTest = {
   treeGuideFor,
   treeGuideHtml,
   TREE_GUIDES,
+  TREE_GUIDE_PHOTO_CREDITS,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -2751,6 +2752,37 @@ test("every identification guide links to its verified Woodland Trust page, with
     for (const link of guide.links) assert.ok(!link.url.endsWith("/"), `${guide.key}: ${link.url} must not end in a slash`);
   }
   assert.ok(app.TREE_GUIDES.every((g) => g.links.some((l) => l.url === "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest")));
+});
+
+test("every identification guide has a bark and a leaf photo on disk, with a photographer credit and licence", () => {
+  for (const guide of app.TREE_GUIDES) {
+    for (const kind of ["bark", "leaf"]) {
+      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
+      assert.ok(credit?.author && credit.license, `${guide.key} ${kind} credit`);
+      assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
+      const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
+      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
+    }
+  }
+});
+
+test("the open identification card shows a described photo for bark and leaf, and credits the photographers", () => {
+  const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
+  const imgs = queryHtmlAll(html, "img");
+  assert.equal(imgs.length, 2, "bark and leaf photos only");
+  assert.deepEqual(imgs.map((i) => i.attrs.get("alt")), ["Oak bark at High Beach", "English Oak leaf"]);
+  for (const img of imgs) assert.match(img.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/);
+  const credit = htmlNodeText(queryHtmlAll(html, ".tree-guide-credit")[0]);
+  assert.match(credit, /Acabashi \(CC BY-SA 4\.0\)/);
+  assert.match(credit, /Mannivu/);
+  assert.match(credit, /Cropped and resized/);
+  const links = queryHtmlAll(html, ".tree-guide-credit a");
+  assert.equal(links.length, 2);
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel"), /noopener/);
+    assert.match(a.attrs.get("aria-label"), /photo credit \(opens in a new tab\)$/);
+  }
 });
 
 test("the identification guide opens its links in a new tab and says so to screen readers", () => {

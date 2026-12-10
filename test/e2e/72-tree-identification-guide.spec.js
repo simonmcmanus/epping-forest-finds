@@ -66,6 +66,25 @@ test.describe("How to identify card", () => {
     await expect(guide.getByText("elephant-skin")).toBeHidden();
   });
 
+  test("the open card shows loaded bark and leaf photos and credits the photographers", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("img")).toHaveCount(2);
+    await expandGuide(guide);
+    for (const alt of ["Common Beech bark", "Common Beech leaf"]) {
+      const photo = guide.getByRole("img", { name: alt });
+      await photo.scrollIntoViewIfNeeded();
+      await expect(photo).toBeVisible();
+      await expect.poll(() => photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
+    }
+    const credit = guide.locator(".tree-guide-credit");
+    await expect(credit).toContainText("Cropped and resized");
+    const rosser = credit.getByRole("link", { name: "Rosser1954, photo credit (opens in a new tab)" });
+    await expect(rosser).toHaveAttribute("href", /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    await expect(rosser).toHaveAttribute("target", "_blank");
+    await expect(rosser).toHaveAttribute("rel", /noopener/);
+  });
+
   test("the summary toggles from the keyboard", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");

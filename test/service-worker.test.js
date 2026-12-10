@@ -719,6 +719,14 @@ test("the app shell includes every script app.html loads, so the app still boots
   assert.deepEqual(jsRefs.filter((file) => !shell.includes(file)), [], "every app.html script must be in the shell");
 });
 
+test("the species identification photos are precached so the open card works offline", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "trees", "guide")).filter((f) => f.endsWith(".webp"));
+  assert.equal(onDisk.length, 14, "a bark and a leaf photo for each of the seven species");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
+});
+
 test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
   const shell = loadServiceWorker().constant("APP_SHELL");
   assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");
