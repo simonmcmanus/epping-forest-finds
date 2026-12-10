@@ -6449,22 +6449,36 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
-  const bottomFrame = !selectedNavigationHeadingUpActive()
-    && !tiltActive()
+  const plainNearby = !selectedNavigationHeadingUpActive()
     && !state.clusterExpanded
-    && !secondaryScreenActive()
-    ? bottomEdgeRadiusFrame(focusRect)
-    : null;
+    && !secondaryScreenActive();
+  // How much of that frame is still held as the phone rises past the tilt threshold: 1 level, easing to 0
+  // over TILT_FLAT_FRAME_BLEND_DEG of pitch, so neither the zoom nor the "You" marker steps where tilt engages.
+  const flatFrameWeight = plainNearby ? flatNearbyFrameWeight() : 0;
+  const bottomFrame = flatFrameWeight > 0 ? bottomEdgeRadiusFrame(focusRect) : null;
+  const blendedWithTilt = bottomFrame != null && flatFrameWeight < 1;
+  const tiltFocus = !bottomFrame || blendedWithTilt ? nearbyNavigationFocusPoint(focusRect, useFinalBrowseState) : null;
   const focus = bottomFrame
-    ? { x: bottomFrame.centreX, y: bottomFrame.centreY }
+    ? (blendedWithTilt
+      ? {
+        x: tiltFocus.x + (bottomFrame.centreX - tiltFocus.x) * flatFrameWeight,
+        y: tiltFocus.y + (bottomFrame.centreY - tiltFocus.y) * flatFrameWeight,
+      }
+      : { x: bottomFrame.centreX, y: bottomFrame.centreY })
     : selectedNavigationHeadingUpActive()
       ? navigationFocusPoint(focusRect)
-      : nearbyNavigationFocusPoint(focusRect, useFinalBrowseState);
-  let maxScale = bottomFrame
-    ? bottomFrame.scale
-    : selectedNavigationHeadingUpActive()
-      ? maxHeadingUpNavigationScale(focus, focusRect)
-      : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+      : tiltFocus;
+  let maxScale;
+  if (blendedWithTilt) {
+    const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, useFinalBrowseState);
+    maxScale = tiltScale > 0 ? tiltScale + (bottomFrame.scale - tiltScale) * flatFrameWeight : bottomFrame.scale;
+  } else {
+    maxScale = bottomFrame
+      ? bottomFrame.scale
+      : selectedNavigationHeadingUpActive()
+        ? maxHeadingUpNavigationScale(focus, focusRect)
+        : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+  }
   // An expanded group is pivoted on its own centre (state.nearbyAnchor), so zooming past the
   // bounding-box fit keeps it centred. Raised before resolveHeadingUpTargetScale applies its
   // buffer, so the landed scale is still at least the split scale. Tilt projects members
@@ -7347,6 +7361,21 @@ function maxScaleForRadiusVisible(focusRect) {
 // lets the boot reveal start a little wider or tighter than the final frame.
 const RADIUS_FRAME_EDGE_INSET_PX = 6;
 const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
+
+// Pitch (degrees past TILT_BETA_THRESHOLD) over which the level frame above hands over to the tilted fit. The
+// two solve the same circle differently (a 6px bottom inset against the heading-up margin and a centred
+// anchor), so switching at the threshold stepped the zoom a few percent and the "You" marker about 50px in one
+// frame. Level (beta at or under the threshold) is unchanged, and so is any pitch past the band.
+const TILT_FLAT_FRAME_BLEND_DEG = 6;
+
+// 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
+function flatNearbyFrameWeight() {
+  if (!tiltActive()) return 1;
+  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / TILT_FLAT_FRAME_BLEND_DEG;
+  if (!(t < 1)) return 0;
+  const eased = t * t * (3 - 2 * t);
+  return 1 - Math.max(0, eased);
+}
 
 function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1) {
   const worldRadius = walkingRadiusWorldUnits();
