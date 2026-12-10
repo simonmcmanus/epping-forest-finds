@@ -1176,7 +1176,7 @@ function resetData(app) {
   app.state.selected = null;
   app.state.bounds = null;
   app.state.userInMapArea = false;
-  app.state.guidingSeen = false;
+  app.state.guidingSeen = null;
   app.state.selectedBasisPhase = null;
   app.state.selectedBasisAt = null;
   app.state.roads = [];
@@ -21523,6 +21523,59 @@ test("a real fix inside walking reach of the forest keeps Nearby on the visitor 
   assert.equal(app.isFarFromForest(), false);
   assert.equal(app.canGuideToPlaces(), true);
   assert.equal(app.nearbyOrigin(), app.state.userLocation);
+});
+
+// A map whose east edge (with the app's own padding) sits at longitude 0.0516, to judge fixes against its edge.
+function useEdgeMap(app) {
+  const sw = app.projectLonLat(0.03, 51.6);
+  const ne = app.projectLonLat(0.05, 51.74);
+  app.state.bounds = { minX: Math.min(sw.x, ne.x), maxX: Math.max(sw.x, ne.x), minY: Math.min(sw.y, ne.y), maxY: Math.max(sw.y, ne.y) };
+  app.state.guidingSeen = null;
+}
+const EAST_EDGE_LONGITUDE = 0.0516;
+const DEGREES_LONGITUDE_PER_METRE = 1 / (111320 * Math.cos(51.67 * Math.PI / 180));
+
+test("a fix hovering just past the map's edge keeps directions on once it was on the map, and loses them beyond 60 m", () => {
+  resetData(app);
+  useSmallForest(app);
+  useEdgeMap(app);
+  const at = (metresPastEdge) => EAST_EDGE_LONGITUDE + metresPastEdge * DEGREES_LONGITUDE_PER_METRE;
+  withRealFix(app, 51.667, at(-50));
+  assert.equal(app.canGuideToPlaces(), true, "on the map");
+  withRealFix(app, 51.667, at(30));
+  assert.equal(app.canGuideToPlaces(), true, "30 m past the edge is GPS wander, not leaving");
+  withRealFix(app, 51.667, at(-5));
+  assert.equal(app.canGuideToPlaces(), true, "back on the map");
+  withRealFix(app, 51.667, at(90));
+  assert.equal(app.canGuideToPlaces(), false, "90 m past the edge has left the map");
+  assert.equal(app.state.userInMapArea, false, "and the renderer's flag agrees");
+  withRealFix(app, 51.667, at(30));
+  assert.equal(app.canGuideToPlaces(), false, "once off the map, 30 m past the edge does not bring directions back");
+  withRealFix(app, 51.667, at(-5));
+  assert.equal(app.canGuideToPlaces(), true, "coming back inside the edge does");
+});
+
+test("a visitor walking onto the map is guided as soon as the fix lands, not partway through the glide to it", () => {
+  resetData(app);
+  useSmallForest(app);
+  useEdgeMap(app);
+  resetLocationSmoothing(app);
+  const lon = (metres) => EAST_EDGE_LONGITUDE + metres * DEGREES_LONGITUDE_PER_METRE;
+  // Off the map (25 m past the edge), then a fix 10 m inside it, eased to as walking wander.
+  app.state.userLocation = { ...app.ingestLocationFix(51.667, lon(25), 25, 1000), isDefault: false };
+  app.updateFarFromForest(51.667, lon(25));
+  assert.equal(app.canGuideToPlaces(), false, "off the map");
+  const next = app.ingestLocationFix(51.667, lon(-10), 25, 2000);
+  app.state.userLocation = { ...next, isDefault: false };
+  app.updateFarFromForest(51.667, lon(-10));
+  assert.ok(app.state.locationGlide, "the marker eases towards the fix");
+  const gates = [app.canGuideToPlaces()];
+  for (let t = 2016; t <= 4000; t += 16) {
+    app.advanceLocationGlide(t);
+    gates.push(app.canGuideToPlaces());
+  }
+  assert.ok(gates.every((gate) => gate === true), "directions stay on for the whole glide: they follow the fix, not the eased marker");
+  resetLocationSmoothing(app);
 });
 
 test("far-from-the-forest threshold is a 15 minute walk (1,250 m) from the boundary", () => {

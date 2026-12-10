@@ -96,11 +96,34 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
-// True when a real fix lies inside the map bounds. Judged from the fix and state.bounds directly, so it is
-// current whatever last moved either (a fix, the smoothing glide, the bounds landing after the fix);
-// state.userInMapArea is the same value cached for the renderer and kept in step by every fix path.
+// How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
+// stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
+// Coming back needs only to be inside the edge.
+const ON_MAP_LEAVE_MARGIN_METRES = 60;
+
+// The fix the gate is judged from: the latest one the device delivered. Between fixes the smoothing glide
+// eases state.userLocation towards it, and the gate must not change mid-glide without a recentre.
+function gateFixPoint() {
+  const raw = state.rawUserLocation;
+  if (state.locationGlide && raw && raw.point) return raw.point;
+  return state.userLocation && state.userLocation.point;
+}
+
+// The one on-map judgement for a point, used by every path that sets state.userInMapArea. A visitor who was
+// guided (state.guidingSeen) stays on the map until the point is ON_MAP_LEAVE_MARGIN_METRES past its edge.
+function pointOnMap(point) {
+  if (!point) return false;
+  if (pointInsideBounds(point, state.bounds)) return true;
+  if (state.guidingSeen !== true || !state.bounds) return false;
+  const metresPerDegree = 111320 * Math.cos(unprojectPoint(point).latitude * Math.PI / 180);
+  return pointInsideBounds(point, state.bounds, ON_MAP_LEAVE_MARGIN_METRES / metresPerDegree);
+}
+
+// True when a real fix lies on the map. Judged from the fix and state.bounds directly, so it is current
+// whatever last moved either (a fix, the bounds landing after the fix); state.userInMapArea is the same value
+// cached for the renderer and set by every fix path (updateFarFromForest, js/app.js, is the one that recentres).
 function visitorOnMap() {
-  return hasRealLocation() && Boolean(state.userLocation.point) && pointInsideBounds(state.userLocation.point, state.bounds);
+  return hasRealLocation() && pointOnMap(gateFixPoint());
 }
 
 // True when a real fix lies outside the map. Off the map a picked place is only focused.

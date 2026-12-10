@@ -259,8 +259,9 @@ const state = {
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
   userInMapArea: false,
-  // Whether directions were on at the last updateFarFromForest, so a change either way recentres once.
-  guidingSeen: false,
+  // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
+  // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
+  guidingSeen: null,
   nearestTree: null,
   nearestCow: null,
   nearestPub: null,
@@ -1194,7 +1195,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     startCompassSmoothing();
   }
   const point = state.userLocation.point;
-  state.userInMapArea = pointInsideBounds(point, state.bounds);
+  state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
   state.nearestTree = nearestTrees.length > 0 ? nearestTrees[0] : null;
   state.nearestCow = nearestCowTo(latitude, longitude);
@@ -1300,11 +1301,14 @@ function locateUser({ initial, preserveSelection = false }) {
         requestCompassPermissionIfNeeded({ fromGesture: false });
       }
 
-      updateFarFromForest(latitude, longitude, previousPoint);
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
-      if (!previousPoint) {
+      if (recentred) {
+        // The flip has just recentred the camera on the place: a second fit would fight that move.
+        if (!previousPoint) setInspectorMinimized(false);
+      } else if (!previousPoint) {
         setInspectorMinimized(false);
         if (shouldPreserveSelection) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: 1000 });
@@ -1367,15 +1371,18 @@ function distanceToForestMetres(latitude, longitude) {
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
 // flips, the Nearby list/camera re-centre (nearbyOrigin) and the compass/route aids switch on/off,
 // and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
+// Returns true when it recentred the camera on the selected place, so the caller makes no camera move of its own.
 function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
   // The on-map flag decides directions and the compass turn, so it is refreshed here too (the outline and the
   // map bounds can land after the fix). The camera recentres when either flag flips.
   state.userInMapArea = visitorOnMap();
   const guiding = canGuideToPlaces();
-  const guidingChanged = guiding !== Boolean(state.guidingSeen);
-  state.guidingSeen = guiding;
-  if (far === state.farFromForest && !guidingChanged) return;
+  // The first real fix is the starting point, not a flip: its caller frames the camera once itself.
+  const guidingSeenBefore = state.guidingSeen !== null && state.guidingSeen !== undefined;
+  const guidingChanged = guidingSeenBefore && guiding !== Boolean(state.guidingSeen);
+  if (guidingSeenBefore || hasRealLocation()) state.guidingSeen = guiding;
+  if (far === state.farFromForest && !guidingChanged) return false;
   // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
   // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
   // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
@@ -1399,6 +1406,7 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
     if (far) showFarFromForestNotice();
     else hideFarFromForestNotice();
   }
+  return recentre;
 }
 
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
@@ -4679,9 +4687,7 @@ function ensureLocationWatch() {
         }
         if (compassPermissionCanBeRequested() && state.compassPermission !== "granted" && !compassRequestInFlight) showMotionPrompt();
       }
-      const point = state.userLocation.point;
-      state.userInMapArea = pointInsideBounds(point, state.bounds);
-      updateFarFromForest(latitude, longitude, previousPoint);
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
@@ -4692,7 +4698,11 @@ function ensureLocationWatch() {
       }
       updateOverviewDirectionArrows();
       updateSelectedDetailFields();
-      if (navigationAnchorActive()) {
+      if (recentred) {
+        // The flip has just started the one camera move onto the place; the follow below would start a second.
+        updateCompassOverlay();
+        requestDraw();
+      } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
         keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
@@ -8169,10 +8179,10 @@ function nearbyPlacesByFilterWithinDistance(latitude, longitude, filter, maxMetr
   return nearbyItemsByPointWithinDistance(state.landmarks, "place", latitude, longitude, maxMetres, filter);
 }
 
-function pointInsideBounds(point, bounds) {
+function pointInsideBounds(point, bounds, extraMargin = 0) {
   if (!bounds) return false;
-  const padX = (bounds.maxX - bounds.minX) * 0.08;
-  const padY = (bounds.maxY - bounds.minY) * 0.08;
+  const padX = (bounds.maxX - bounds.minX) * 0.08 + extraMargin;
+  const padY = (bounds.maxY - bounds.minY) * 0.08 + extraMargin;
   return point.x >= bounds.minX - padX
     && point.x <= bounds.maxX + padX
     && point.y >= bounds.minY - padY

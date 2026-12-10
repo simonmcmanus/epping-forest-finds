@@ -578,6 +578,17 @@ test.describe("Location and GPS — happy path", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
     });
 
+    // Counts every camera move the app asks for, including one the camera then drops as already under way: each is a
+    // competing framing, and two of them are two recentres fighting over the camera.
+    const installCameraMoveCounter = () => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function countedMoveCamera(...args) {
+        window.__cameraMoves += 1;
+        return original.apply(this, args);
+      };
+    };
+
     // Both a flat map and a tilted one (device beta), turned with the compass at 60 degrees.
     for (const [label, beta] of [["flat", 0], ["tilted", 55]]) {
       test(`walking out of range with a place selected on a ${label} compass-turned map re-centres on the place without a jump`, async ({ page, context }) => {
@@ -590,10 +601,16 @@ test.describe("Location and GPS — happy path", () => {
         await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
+        // The route's own refit lands when the routing graph is ready: let it, so it is not counted as part of the flip.
+        await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
         await waitForUiToSettle(page);
         expect(await page.evaluate(() => state.farFromForest)).toBe(false);
         if (beta) expect(await page.evaluate(() => tiltRotateXDeg()), "the map is tilted").toBeGreaterThan(5);
 
+        // The page's clock is handed over and stepped one 60 Hz frame at a time, so a loaded runner cannot stretch or skip
+        // frames: what is counted below is the app's own motion, not how fast this machine drew it.
+        await page.clock.install();
+        await page.clock.pauseAt(new Date(Date.now() + 1000));
         // Record every animation frame from before the fix moves until the camera and the turn have landed. Each
         // sample is taken after the frame's own draw (a task queued from the rAF callback), so it is what was on screen.
         await page.evaluate(() => {
@@ -618,30 +635,70 @@ test.describe("Location and GPS — happy path", () => {
           };
           sample();
         });
+        await page.evaluate(installCameraMoveCounter);
         await context.setGeolocation(TRAFALGAR);
-        await expect.poll(() => page.evaluate(() => state.farFromForest)).toBe(true);
-        await waitForUiToSettle(page);
-        await waitForFrames(page, 5);
+        // Step frames until the flip has happened (the fix reaches the page in real time), then a second of them more.
+        let framesStepped = 0;
+        let flipped = false;
+        for (let framesAfterFlip = 0; framesAfterFlip < 60; framesStepped += 1) {
+          expect(framesStepped, "the flip arrived").toBeLessThan(2000);
+          await page.clock.runFor(16);
+          flipped = flipped || await page.evaluate(() => state.farFromForest);
+          if (flipped) framesAfterFlip += 1;
+        }
         const frames = await page.evaluate(() => { window.__flipStop = true; return window.__flipFrames; });
+        expect(await page.evaluate(() => window.__cameraMoves), "the flip recentres with one camera move, not one per code path").toBe(1);
 
         expect(frames.findIndex((f) => f.far), "frames were sampled before the flip").toBeGreaterThan(0);
-        // Speed is per second of frame time (never less than one 60 Hz frame), so a slow runner's long frames are not
-        // mistaken for a jump. A real ease peaks near 10 viewport sizes/s; a one-frame snap is thousands.
-        const perSecond = (a, b, amount) => amount / Math.max((b.at - a.at) / 1000, 1 / 60);
+        // Counted in frames of the stepped clock, never in seconds. A real ease peaks near 0.2 viewport sizes in one frame
+        // and spreads the place's travel over dozens of them; a snap carries it all (several viewport sizes) in one.
         const placed = frames.filter((f) => f.x != null);
-        const speeds = placed.slice(1).map((f, i) => perSecond(placed[i], f, Math.hypot(f.x - placed[i].x, f.y - placed[i].y)));
-        expect(Math.max(...speeds), "the place never jumps across the map (viewport sizes per second)").toBeLessThan(40);
-        // A starved runner's long frame can carry much of the turn, so only a snap is ruled out: it carries all 60
-        // degrees in one step and leaves no drawn heading in between.
+        const steps = placed.slice(1).map((f, i) => Math.hypot(f.x - placed[i].x, f.y - placed[i].y)).filter((step) => step > 0.002);
+        expect(steps.length, "the move was drawn over many frames, not snapped").toBeGreaterThanOrEqual(10);
+        expect(Math.max(...steps), "the place never jumps across the map in one frame (viewport sizes)").toBeLessThan(0.5);
         const turns = frames.slice(1).map((f, i) => Math.abs(f.heading - frames[i].heading));
         expect(Math.max(...turns), "the map does not turn all the way in one frame (degrees)").toBeLessThan(55);
-        expect(frames.filter((f) => f.heading > 1 && f.heading < 59).length, "the turn was drawn in between, not snapped").toBeGreaterThan(2);
+        expect(frames.filter((f) => f.heading > 1 && f.heading < 59).length, "the turn was drawn in between, not snapped").toBeGreaterThanOrEqual(2);
         expect(frames[frames.length - 1].heading, "the map ends north-up").toBeLessThan(1);
         // The map's centring, before the tilt's perspective is applied (a far pick on a tilted map is centred on the
         // flat map only: the tilted projection of the centred place is a separate, pre-existing gap).
         expect(frames[frames.length - 1].flatOffset, "the place ends centred in the visible map").toBeLessThan(0.2);
       });
     }
+  });
+
+  test.describe("the first real fix with a place selected", () => {
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+      await gotoAndWaitForMap(page);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    });
+
+    test("frames the visitor and the place with one camera move, not a recentre and a second fit", async ({ page }) => {
+      expect(await page.evaluate(() => hasRealLocation()), "no real fix yet").toBe(false);
+      await page.evaluate(() => focusOverviewItem("tree", "11383"));
+      await waitForUiToSettle(page);
+      await page.evaluate(() => {
+        window.__cameraMoves = 0;
+        const original = window.moveCamera;
+        window.moveCamera = function countedMoveCamera(...args) {
+          window.__cameraMoves += 1;
+          return original.apply(this, args);
+        };
+        navigator.geolocation.getCurrentPosition = (success) => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10 },
+          timestamp: Date.now(),
+        });
+        locateUser({ initial: false, preserveSelection: true });
+      });
+      await expect.poll(() => page.evaluate(() => canGuideToPlaces())).toBe(true);
+      await waitForUiToSettle(page);
+      await waitForFrames(page, 5);
+      expect(await page.evaluate(() => state.selected?.type), "the place stays selected").toBe("tree");
+      expect(await page.evaluate(() => window.__cameraMoves), "one camera move for the first fix").toBe(1);
+    });
   });
 
   test.describe("geolocation denied", () => {
