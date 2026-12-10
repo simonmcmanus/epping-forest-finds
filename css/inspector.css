@@ -3330,8 +3330,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
 }
 
-.search-field:focus-within {
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+/* The input inside draws no ring of its own, so the field wrapper carries the shared solid
+   keyboard focus ring (see input:focus-visible in css/base.css). */
+.search-field:has(.search-number:focus-visible) {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 /* The filled #mapSearchClear is the one clear control; hide the browser's own plain cancel

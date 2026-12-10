@@ -810,6 +810,7 @@ globalThis.__forestFindsTest = {
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
   markerFootprints,
+  footprintProjection,
   resetMarkerGroupMemory,
   placeUserLabel,
   markerPaintedRects,
@@ -21503,6 +21504,26 @@ test("footprints are the hull projected through the active tilt, and still conta
     const flat = plain.find(f => f.marker === marker).points;
     assert.deepEqual(points.map(p => [p.x, p.y]), flat.map(p => { const q = project(p); return [q.x, q.y]; }));
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+});
+
+test("footprint hulls keep the tilt projection while the heading eases", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const probe = { x: 300, y: 100 };
+  const settled = app.footprintProjection(app.worldToScreen, true).project(probe);
+  assert.notDeepEqual(settled, probe, "tilt moves the point once the heading has settled");
+  app.state.headingUpEntryAnim = { startedAt: 0, duration: 450 };
+  try {
+    const easing = app.footprintProjection(app.worldToScreen, true).project(probe);
+    assert.deepEqual(easing, settled, "the hull is still tilted while the heading eases");
+  } finally {
+    app.state.headingUpEntryAnim = null;
+    app.state.tiltBetaSmoothed = 0;
   }
 });
 
