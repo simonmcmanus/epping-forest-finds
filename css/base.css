@@ -97,6 +97,9 @@
   --nav-active-edge: rgba(46, 58, 70, 0.3);
   --nav-active-shadow: rgba(20, 20, 20, 0.12);
   --nav-active-ink: #1f2830;
+  /* The flat active-tab surface and its hairline edge, derived from the tokens above. */
+  --nav-active-fill: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
+  --nav-active-ring: color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
   /* Primary buttons are a solid gold fill with dark text: no gradient. */
   --cta-hi: #e4cc85;
   --cta: #e4cc85;
@@ -105,7 +108,7 @@
   --cta-shadow-hover: rgba(20, 20, 20, 0.24);
   /* The fixed bottom nav bar's own height, reused wherever something else (the inspector sheet,
      the keyboard-avoidance math) needs to leave room for it. Matches the button min-height plus
-     the bar's own padding/border (see the last .inspector-actions rule, css/inspector.css). */
+     the bar's own padding/border (see the base .inspector-actions block, css/inspector.css). */
   /* The tab's content is the icon, a 4px gap and one label line (0.625rem x 1.3), so at a large root
      text size the bar outgrows the 60px minimum; the max() follows it (identical at the default 16px). */
   --nav-bar-h: calc(max(60px * var(--icon-scale), 24px * var(--icon-scale) + 20px + 0.8125rem) + 16px); /* 7px padding ×2 + 1px border ×2 */

@@ -354,8 +354,8 @@
   height: var(--nav-highlight-height, 0px);
   border-radius: var(--nav-tab-radius);
   /* A quiet, flat tint with a hairline edge: the active label and icon carry the contrast. */
-  background: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--nav-highlight-x, 0px), var(--nav-highlight-y, 0px), 0);
@@ -561,7 +561,7 @@
 }
 
 .inspector-actions > .nav-back:hover:not(:disabled) {
-  background: var(--hover-tint);
+  background: var(--hover-surface);
 }
 
 .inspector-actions > .nav-back:disabled {
@@ -736,8 +736,8 @@ button.settings-toggle.has-update::after {
 
 /* Without the shared highlight (before js/app.js measures it) the tab carries the active surface itself. */
 .inspector-actions > :is(button, a).screen-active {
-  background: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
   color: var(--nav-active-ink);
 }
 
@@ -807,7 +807,6 @@ button.settings-toggle.has-update::after {
    change when a detail screen enables Back, or the four tab tracks and shared highlight jump. */
 @media (max-width: 320px) {
   .inspector-actions {
-    gap: 1px;
     grid-template-columns: 22px repeat(4, minmax(0, 1fr));
   }
 
