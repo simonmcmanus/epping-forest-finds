@@ -79,12 +79,18 @@ async function startTrace(page) {
   await page.evaluate(() => {
     window.__moves = [];
     window.__pins = [];
+    window.__draws = 0;
     if (window.__traceInstalled) return;
     window.__traceInstalled = true;
     const move = window.moveCamera;
     window.moveCamera = function (target) {
       window.__moves.push({ toScale: target.scale, restarting: state.viewportAnimationTo != null });
       return move.apply(this, arguments);
+    };
+    const drawFrame = window.draw;
+    window.draw = function () {
+      window.__draws += 1;
+      return drawFrame.apply(this, arguments);
     };
     const draw = window.drawItemPin;
     window.drawItemPin = function (ctx, type, item) {
@@ -139,12 +145,11 @@ test.describe("A place picked from an expanded group", () => {
       await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
       await startTrace(page);
       await page.evaluate(() => requestDraw());
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect.poll(() => page.evaluate(() => window.__draws), "a frame was drawn after the trace started").toBeGreaterThan(0);
       await waitForUiToSettle(page);
       const shown = await page.evaluate(() => ({
         total: Object.values(clusterItemsByType(state.selectionCluster)).flat().length,
         pins: window.__pins.map((pin) => pin.id),
-        selected: __itemKey(state.selected.item),
         iconLookup: Object.values(activeIconLookup()).flatMap((set) => [...set]).length,
       }));
       expect(shown.total).toBe(count);
@@ -310,8 +315,26 @@ test.describe("The group record ends with the selection", () => {
 
   test("zooming out while a group place is selected draws no group badge, and Back leaves no group record behind", async ({ page }) => {
     await setup(page);
-    const count = await pickFromGroup(page, { largest: true });
+    const count = await expandSmallGroup(page, { largest: true });
     expect(count, "the picked group has other members that would regroup into a badge").toBeGreaterThan(1);
+    // Positive control: with the group expanded and nothing selected, the same zoom levels do draw markers.
+    const control = await page.evaluate(() => {
+      stopViewportAnimation();
+      const before = state.viewport.scale;
+      const counts = [];
+      for (const factor of [1, 0.5, 0.25, 0.12]) {
+        state.viewport.scale = before * factor;
+        requestDraw();
+        draw();
+        counts.push(buildActiveMapMarkers(worldToScreen).length);
+      }
+      state.viewport.scale = before;
+      return counts;
+    });
+    expect(Math.max(...control), "markers are drawn at these zoom levels before a pick").toBeGreaterThan(0);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
+    await waitForUiToSettle(page);
     const drawn = await page.evaluate(() => {
       stopViewportAnimation();
       const out = [];
