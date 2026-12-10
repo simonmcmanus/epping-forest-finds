@@ -31,7 +31,7 @@ const given = (v) => (v == null || v === "" ? undefined : Number(v));
 // update repairs the log without adding a second entry. Only the report's own device is ever written.
 async function ensureMine(store, stored, deviceId) {
   if (!stored || stored.deviceId !== deviceId) return;
-  const movedFields = stored.status === "MOVED" ? { newLat: stored.newLat, newLon: stored.newLon, accuracy: stored.accuracy } : {};
+  const movedFields = stored.status === "MOVED" || stored.status === "MOVED_CONFIRMED" ? { newLat: stored.newLat, newLon: stored.newLon, accuracy: stored.accuracy } : {};
   const entry = { id: stored.id, kind: stored.kind, target: stored.target, status: stored.status, ts: stored.ts, lat: stored.lat, lon: stored.lon, targetLat: stored.targetLat, targetLon: stored.targetLon, tagNumber: stored.tagNumber, ...movedFields };
   await updateKey(store, `mine/${deviceId}`, (current) => {
     const mine = Array.isArray(current) ? current : [];
