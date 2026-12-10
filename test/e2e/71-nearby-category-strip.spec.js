@@ -50,6 +50,16 @@ async function holdIcon(page, key) {
   await page.mouse.up();
 }
 
+// A walker's GPS keeps sending fixes. The first one only starts the glide of the You marker (the list is drawn for
+// where the marker still is, so its distances are unchanged and it is left alone), so each poll sends the next fix
+// a metre or so further on and reads the list: it changes once the marker has moved.
+let walkStep = 0;
+async function walkOn(page, context) {
+  walkStep += 1;
+  await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 + walkStep * 0.00001 });
+  return page.locator("#inspectorBody .nearest-list").innerHTML();
+}
+
 test.describe("Nearby category strip", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: no tree carries the cue
@@ -714,8 +724,7 @@ test.describe("Nearby category strip", () => {
       await chip(page, "trees").focus();
       await page.evaluate(() => { window.__focusedChip = document.activeElement; });
       const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
-      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
-      await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerHTML()).not.toBe(previous);
+      await expect.poll(() => walkOn(page, context)).not.toBe(previous);
       await waitForUiToSettle(page);
       await expect(card(page)).toBeVisible();
       await expect(chip(page, "trees")).toBeFocused();
@@ -1569,8 +1578,7 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).focus();
     await page.evaluate(() => { window.__fold = document.querySelector("#inspectorBody .rail-fold"); });
     const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
-    await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerHTML()).not.toBe(previous);
+    await expect.poll(() => walkOn(page, context)).not.toBe(previous);
     await waitForUiToSettle(page);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(fold(page)).toBeFocused();
