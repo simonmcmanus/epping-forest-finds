@@ -2048,9 +2048,7 @@ textarea.report-textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .rail-ico-disc,
-  .rail-ico .app-icon,
-  .rail-chip,
-  .rail-chip .app-icon {
+  .rail-chip {
     transition: none;
   }
 
