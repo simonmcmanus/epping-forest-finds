@@ -62,7 +62,8 @@ test.describe("first-run onboarding", () => {
     expect(await stored(page, "ff-location-v1")).toBe("granted");
     expect(await stored(page, "ff-track-v1")).toBe("1");
     expect(await stored(page, "ff-cookie-consent")).toBe("granted");
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expect(page.locator("#consentBannerAccept")).toBeHidden();
+    await expect(page.getByText("Choose what you see")).toHaveCount(0);
   });
 
   test("the first-run card says distances are measured from High Beach until location is answered", async ({ page }) => {
@@ -130,7 +131,7 @@ test.describe("first-run onboarding", () => {
     await expect(card).toContainText("Allow it in your browser's site settings");
   });
 
-  test("the combined first-run action leaves the guided setup available", async ({ page }) => {
+  test("the combined first-run action closes the card without a map setup banner", async ({ page }) => {
     await stubLocation(page, { answer: "grant" });
     await page.addInitScript(() => {
       localStorage.removeItem("ff-track-v1");
@@ -138,8 +139,8 @@ test.describe("first-run onboarding", () => {
     });
     await page.goto("/nearby");
     await page.locator("#consentBannerAccept").click();
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
     await expect(page.locator("#consentBannerAccept")).toBeHidden();
+    await expect(page.getByText("Choose what you see")).toHaveCount(0);
     expect(await stored(page, "ff-track-v1")).toBe("1");
   });
 
@@ -212,7 +213,7 @@ test.describe("first-run onboarding", () => {
     await expect(card).toContainText("compass");
   });
 
-  test("a refused location request on the first visit keeps the map-setup card and says the map is set to High Beach", async ({ page }) => {
+  test("a refused location request on the first visit says the map is set to High Beach, with no map setup banner", async ({ page }) => {
     await stubLocation(page, { answer: "deny" });
     await page.addInitScript(() => {
       localStorage.removeItem("ff-track-v1");
@@ -221,13 +222,11 @@ test.describe("first-run onboarding", () => {
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
     await expect(card).toContainText("blocked for this site");
     await expect(card).toContainText("High Beach");
-    await expect(card).toContainText("Tap a category below");
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
     await expect(card.getByRole("button", { name: "Enable location & cookies" })).toHaveCount(0);
-    await card.getByRole("button", { name: "Dismiss map setup hint" }).click();
+    await card.getByRole("button", { name: "OK" }).click();
     await expect(card).toBeHidden();
   });
 
@@ -245,7 +244,6 @@ test.describe("first-run onboarding", () => {
     expect(await stored(page, "ff-cookie-consent")).toBe("denied");
     await expect(banner).toContainText("We'll set your location as High Beach");
     await expect(banner.getByRole("button", { name: "Enable location & cookies" })).toBeHidden();
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeHidden();
   });
 
   test("usage analytics already refused is not overwritten by the combined action", async ({ page }) => {
@@ -255,7 +253,7 @@ test.describe("first-run onboarding", () => {
     const banner = page.locator("#consentBanner");
     await banner.getByRole("button", { name: "Enable location" }).click();
     expect(await stored(page, "ff-cookie-consent")).toBe("denied");
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expect(page.locator("#consentBannerAccept")).toBeHidden();
   });
 
   test("'Not now' is not followed by another consent ask, then or on the next visit", async ({ page }) => {
@@ -762,7 +760,8 @@ test.describe("Nearby framing when the first-run card closes", () => {
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
     await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
     await expectFramedForTheSheet(page);
   });
 
@@ -783,7 +782,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
       };
     });
     await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expect(card).toBeHidden();
     await expectFramedForTheSheet(page);
     expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
   });

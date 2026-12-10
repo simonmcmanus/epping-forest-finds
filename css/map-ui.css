@@ -302,9 +302,8 @@ a.nearest-item {
   .inspector-drag-handle { display: flex; }
 
   /* While the first-run permission card is up it sits over the top of the map, so the Nearby sheet
-     starts lower (a third of the screen) and the first view shows the map between the two. The
-     card's later map-setup hint is small and leaves the sheet at its normal height. */
-  body:has(#consentBanner:not([hidden]):not(.onboarding-invite)) .inspector:not(.minimized) {
+     starts lower (a third of the screen) and the first view shows the map between the two. */
+  body:has(#consentBanner:not([hidden])) .inspector:not(.minimized) {
     height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
   }
 
