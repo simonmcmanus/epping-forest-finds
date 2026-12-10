@@ -13,7 +13,6 @@ const TAP_BUDGET_MS = 250;
 const TABS = [
   { name: "Search", toggle: "#searchToggle", route: /\/nearby\/search$/, ready: "#mapSearchInput" },
   { name: "Settings", toggle: "#settingsToggle", route: /\/settings$/, ready: "#settingsWalkMins" },
-  { name: "Community", toggle: "#reportToggle", route: /\/community$/, ready: ".community-feedback-link" },
 ];
 
 async function waitForIdleApp(page) {
@@ -47,6 +46,25 @@ test.describe("Nav screens are ready before they are tapped", () => {
       await expect(page.locator(tab.toggle)).toHaveAttribute("aria-current", "page");
     });
   }
+
+  // Nothing is prepared ahead for Community (its markup is built at the tap); this only guards it against becoming slow.
+  test("regression guard: tapping Community still shows its content with no wait", async ({ page, context }) => {
+    await setup(page, "/nearby");
+    await waitForIdleApp(page);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+    const result = await page.evaluate(() => {
+      const started = performance.now();
+      /** @type {HTMLElement} */ (document.querySelector("#reportToggle")).click();
+      const tapMs = performance.now() - started;
+      const control = document.querySelector(".community-feedback-link");
+      return { tapMs, hasControl: Boolean(control && document.getElementById("inspectorBody").contains(control)) };
+    });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    expect(result.hasControl).toBe(true);
+    expect(result.tapMs).toBeLessThan(TAP_BUDGET_MS);
+    await expect(page).toHaveURL(/\/community$/);
+  });
 
   test("the Settings walking radius is still read from where you are when Settings opens", async ({ page }) => {
     await setup(page, "/nearby");
