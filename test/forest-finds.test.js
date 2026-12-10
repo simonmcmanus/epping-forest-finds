@@ -2744,7 +2744,7 @@ test("every identification guide names the species, gives a hook, at least three
 test("every identification guide links to its verified Woodland Trust page, with no trailing slash", () => {
   const base = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
   const verified = { beech: "common-beech", oak: "english-oak", hornbeam: "hornbeam", holly: "holly", "wild-service": "wild-service-tree", "field-maple": "field-maple", ash: "ash" };
-  assert.deepEqual(app.TREE_GUIDES.map((g) => g.key).sort(), Object.keys(verified).sort());
+  assert.equal(app.TREE_GUIDES.map((g) => g.key).sort().join(), Object.keys(verified).sort().join());
   for (const guide of app.TREE_GUIDES) {
     const trust = guide.links.find((l) => l.url.includes("woodlandtrust.org.uk"));
     assert.equal(trust?.url, `${base}${verified[guide.key]}`, guide.key);
