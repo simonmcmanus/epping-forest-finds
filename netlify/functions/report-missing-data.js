@@ -208,6 +208,11 @@ exports.handler = async (event) => {
   // Past this point a report costs a GitHub call and may create an issue: cap how many one network,
   // one device and the whole site can send per hour (lib/report-rate-limit.js).
   const limited = await checkRateLimit(rateLimitStoreOverride || openStore(event), { ip: clientIp(event), deviceId });
+  if (!limited.ok && limited.unavailable) {
+    const unavailable = response(503, { error: REPORT_UNAVAILABLE });
+    unavailable.headers["Retry-After"] = String(limited.retryAfter);
+    return unavailable;
+  }
   if (!limited.ok) {
     const limitedResponse = response(429, { error: "Too many reports right now. Please try again in a little while." });
     limitedResponse.headers["Retry-After"] = String(limited.retryAfter);

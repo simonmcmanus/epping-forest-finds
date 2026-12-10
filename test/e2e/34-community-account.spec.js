@@ -919,6 +919,37 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
   });
 
+  test("keyboard focus on a Send again or filter button survives a redraw of Your Finds", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 3, verified: 3, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      { id: "fresh-report-0003", kind: "place", target: "place:id:other", status: "OPEN_CONFIRMED", ts: 5000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    const redraw = () => page.evaluate(() => communityRenderContributions());
+    const filter = page.locator(".community-filter-btn[data-filter='attention']");
+    await filter.focus();
+    await redraw();
+    await expect(page.locator(".community-filter-btn[data-filter='attention']")).toBeFocused();
+    await page.evaluate(() => {
+      const local = communityReadLocal();
+      const key = Object.keys(local)[0];
+      local[key] = { ...local[key], failed: "not accepted" };
+      communityWriteLocal(local);
+    });
+    await redraw();
+    const retry = page.locator("[data-action='community-retry']").first();
+    await expect(retry).toBeVisible();
+    await retry.focus();
+    await redraw();
+    await expect(page.locator("[data-action='community-retry']").first()).toBeFocused();
+  });
+
   test("going offline just after a cached open starts leaves the remembered account drawn, not a skeleton", async ({ page }) => {
     await seedReturnVisit(page);
     await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));

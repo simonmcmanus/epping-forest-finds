@@ -117,6 +117,9 @@ jobs:
       - name: Bundle the client and sync it into the projects
         working-directory: native
         run: npm run sync:www && npx cap sync ios
+      # A stale SwiftPM artifact cache on the runner can make package resolution fail or reuse a bad checkout.
+      - name: Clear the SwiftPM artifact cache
+        run: rm -rf ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm
       - name: Build for the simulator, unsigned
         working-directory: native/ios/App
         run: >-

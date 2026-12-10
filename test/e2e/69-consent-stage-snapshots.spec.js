@@ -56,6 +56,21 @@ test("snapshot: consent card map-setup hint stage", async ({ page }) => {
   await expect(page).toHaveScreenshot("consent-card-map-setup-hint.png", { fullPage: false });
 });
 
+// Regression for #977: the invite is a fixed layer over the map, so it must be inside the viewport.
+test("map-setup hint card is visible inside the viewport", async ({ page }) => {
+  await openConsentStage(page, { locationAllowed: false, analyticsAnswered: false });
+  await page.locator("#consentBannerAccept").click();
+  await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+  await waitForUiToSettle(page);
+  const box = await page.locator("#consentBanner").boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+});
+
 // The narrowest supported phone: the card's buttons and labels wrap rather than run off the edge.
 test.describe("first-run consent card on the narrowest phone", () => {
   test.use({ viewport: { width: 320, height: 568 } });

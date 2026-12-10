@@ -196,7 +196,7 @@ async function rateLimited(adapter, event) {
   const shard = parseInt(createHash("sha256").update(ip).digest("hex").slice(0, 4), 16) % RATE_SHARDS;
   const store = { get: (key) => adapter.getJSON(key).catch(() => null), put: (key, value) => adapter.setJSON(key, value) };
   const perIp = positiveInt(process.env.TRACK_LIMIT_PER_IP, DEFAULT_LIMIT_PER_IP);
-  return checkRateLimit(store, { ip, limits: { perIp, perDevice: perIp, global: Number.MAX_SAFE_INTEGER }, key: `track-rate/${shard}` });
+  return checkRateLimit(store, { ip, limits: { perIp, perDevice: perIp, global: Number.MAX_SAFE_INTEGER }, key: `track-rate/${shard}`, failOpen: true });
 }
 
 // Is this request from a signed-in beta member? Only a valid ff_session cookie is looked at (anonymous and

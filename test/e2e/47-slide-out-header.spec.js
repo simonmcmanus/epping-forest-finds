@@ -70,4 +70,38 @@ test.describe("Screen slide-out header", () => {
       for (const sample of samples) expect(sample).toEqual(settled);
     });
   }
+
+  for (const [label, route, selector] of [
+    ["a tree record", `/nearby#tree=${FIXTURE_TREE.hashKey}`, ".tree-detail"],
+    ["a place record", PLACE.route, ".place-detail"],
+  ]) {
+    test(`leaving ${label} for Nearby gives the sheet's grip strip the Nearby colour as the slide-out starts`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "the grip strip exists on the phone sheet only");
+      await setup(page, "/nearby");
+      await expect(page.locator(".filter-rail").first()).toBeVisible();
+      await waitForUiToSettle(page);
+      const grip = () => {
+        const inspector = document.querySelector(".inspector");
+        return inspector ? getComputedStyle(inspector, "::before").backgroundColor : null;
+      };
+      const nearbyGrip = await page.evaluate(grip);
+      await page.goto(route);
+      await expect(page.locator(selector).first()).toBeVisible();
+      await waitForUiToSettle(page);
+      const detailGrip = await page.evaluate(grip);
+      expect(detailGrip).not.toBe(nearbyGrip);
+      await page.evaluate(`(() => {
+        const grip = ${grip.toString()};
+        window.__gripSamples = [];
+        window.__gripObserver = new MutationObserver(() => {
+          if (document.querySelector(".inspector-screen-ghost")) window.__gripSamples.push(grip());
+        });
+        window.__gripObserver.observe(document.querySelector(".inspector-scroll"), { childList: true });
+      })()`);
+      await page.click("#nearbyToggle");
+      await page.waitForFunction(() => window.__gripSamples.length >= 1);
+      const samples = await page.evaluate(() => { window.__gripObserver.disconnect(); return window.__gripSamples; });
+      for (const sample of samples) expect(sample).toBe(nearbyGrip);
+    });
+  }
 });

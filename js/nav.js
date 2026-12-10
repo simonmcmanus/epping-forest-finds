@@ -2314,12 +2314,15 @@ function zoomGestureFloorMinutes() {
   return _zoomGestureFloor;
 }
 
+// A ring pinch ended by endAllZoomGestures while both fingers were still down (see endMapPointer).
+let _ringPinchEndedEarly = false;
+
 // Ends every zoom input still holding the gesture open, the way its own end event would. The safety
 // net for a gesture whose end never arrives (the tab hidden or blurred mid-pinch, pointers lost with
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
-  if (dropPointers) state.pinchHandover = null;
+  if (dropPointers) { state.pinchHandover = null; _ringPinchEndedEarly = false; }
   setWalkingRadiusLimitFeedback(false);
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
@@ -2342,6 +2345,9 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
     state.dragging = false;
     state.multiTouchOccurred = false;
   }
+  // Fingers still down on a ring pinch that ends early: endMapPointer must still treat the finger left after one
+  // lifts as a ring pinch's leftover (the dead zone), not a fresh drag.
+  if (state.pinchActive && state.activePointers.size >= 2) _ringPinchEndedEarly = true;
   endNearbyRadiusPinch();
   endNearbyRadiusGesture();
   if (Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null) {
@@ -3135,7 +3141,9 @@ function settlePan() {
     schedulePanSettle();
     return;
   }
-  state.panReach = panReachFromViewport();
+  const reach = panReachFromViewport();
+  // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
+  state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
   _panReachTiltBeta = state.tiltBetaSmoothed;
   endMarkerPause("pan");
   requestDraw();
@@ -3453,7 +3461,8 @@ function setupMapCanvasHandlers() {
   function endMapPointer(event) {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
-    const wasRingPinch = state.pinchActive;
+    const wasRingPinch = state.pinchActive || _ringPinchEndedEarly;
+    if (state.activePointers.size === 0) _ringPinchEndedEarly = false;
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
       // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its

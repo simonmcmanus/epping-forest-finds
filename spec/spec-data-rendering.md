@@ -1637,6 +1637,8 @@ already documented for Nearby/Search result rows under Overview Content and Seco
   showed it. The walking-radius range input (`css/inspector.css` `.walk-radius-range`) styles its
   `::-webkit-slider-thumb` / `::-moz-range-thumb` on `:focus-visible` specifically, since the
   browser's default outline lands on the track rather than the draggable thumb.
+  The Nearby search field (`.search-field`) keeps its input ring-less and draws the same solid
+  3px `var(--nav)` ring on the field wrapper while the input has keyboard focus.
 - **Focus lands on the page without a click.** `boot()` (`js/app.js`) focuses the skip link as
   soon as the page is interactive, before the location/onboarding checks that may open a modal.
   A full page load doesn't reliably hand keyboard focus to the document — it can sit in the

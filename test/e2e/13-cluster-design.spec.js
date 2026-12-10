@@ -1229,4 +1229,42 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });
+
+  test('group footprints keep their tilted ground shape while the heading eases in', async ({ page }) => {
+    await setup(page);
+    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(async () => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 30; state.compassHeading = 30; state.renderedNavigationHeading = 30;
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
+      stopViewportAnimation();
+      for (let i = 0; i < 3; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    });
+    await waitForUiToSettle(page);
+    // One synchronous measure, so no frame advances the ease between the two outlines: the same view drawn
+    // settled, then mid-ease at the same drawn heading, must give the same footprints.
+    const result = await page.evaluate(() => {
+      const hulls = () => {
+        const markers = mapMarkersToPaint(worldToScreenForOverlayTilted, true);
+        const projection = footprintProjection(worldToScreenForOverlayTilted, true);
+        return markerFootprints(markers, projection.toFlat, projection.project).map(({ points }) => points);
+      };
+      const settled = hulls();
+      state.headingUpEntryAnim = { from: 0, to: 30, delta: 30, startTime: performance.now(), duration: 1e9 };
+      _flatProjectionEpoch++;
+      let easing;
+      try { easing = hulls(); } finally { state.headingUpEntryAnim = null; _flatProjectionEpoch++; }
+      let worst = 0;
+      settled.forEach((points, i) => points.forEach((p, j) => {
+        worst = Math.max(worst, Math.hypot(p.x - easing[i][j].x, p.y - easing[i][j].y));
+      }));
+      return { count: settled.length, same: easing.length === settled.length, worst, dpr: pixelRatio() };
+    });
+    expect(result.count, 'footprints are drawn').toBeGreaterThan(0);
+    expect(result.same).toBe(true);
+    expect(result.worst, 'the 3D footprint does not flatten during the heading ease').toBeLessThan(1);
+  });
 });

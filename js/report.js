@@ -170,16 +170,22 @@ async function prepareReportPhoto(file) {
   if (!String(file.type || "").startsWith("image/")) throw new Error("Please choose an image file.");
   try {
     const image = await createImageBitmap(file);
-    const longestSide = Math.max(image.width, image.height);
-    const scale = Math.min(1, 1600 / longestSide);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    image.close();
-    if (blob && blob.size <= REPORT_PHOTO_MAX_BYTES) {
-      return { contentType: "image/jpeg", dataUrl: await readFileAsDataUrl(blob) };
+    try {
+      // Redrawing from the decoded bitmap is what makes the picture upright (the server strips the EXIF
+      // orientation tag), so an over-size result is shrunk again from the bitmap, never swapped for the original.
+      for (const [maxSide, quality] of [[1600, 0.82], [1280, 0.7], [960, 0.6]]) {
+        const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size <= REPORT_PHOTO_MAX_BYTES) {
+          return { contentType: "image/jpeg", dataUrl: await readFileAsDataUrl(blob) };
+        }
+      }
+    } finally {
+      image.close();
     }
   } catch {
     // Some phones expose HEIC files that this browser cannot draw. A modest original still

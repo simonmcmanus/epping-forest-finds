@@ -25,6 +25,13 @@ test.describe("Search screen snapshots", () => {
     await expect(page).toHaveScreenshot("search-screen.png", { fullPage: false });
   });
 
+  test("snapshot: search screen, field focused", async ({ page }) => {
+    await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
+    await page.locator("#mapSearchInput").focus();
+    await settle(page);
+    await expect(page).toHaveScreenshot("search-screen-focused.png", { fullPage: false });
+  });
+
   test("snapshot: search screen with a result", async ({ page }) => {
     // A tree tag: the register is stable, so the result list does not churn with the weekly ledger.
     await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);

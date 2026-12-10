@@ -103,6 +103,15 @@ def event_findings(entries, as_of, horizon_days=EVENT_HORIZON_DAYS, this_week_da
             out.append(_finding("event", e, "Recurring", e["body"], when="month"))
             continue
         days_out = (event_date - as_of).days
+        # A multi-day event (optional inclusive `endDate`) still running today counts as today.
+        end_date = None
+        if e.get("endDate"):
+            try:
+                end_date = _parse_partial_date(e["endDate"])
+            except ValueError:
+                end_date = None  # malformed endDate is treated as absent
+        if days_out < 0 and end_date and end_date >= as_of:
+            days_out = 0
         if days_out < 0 or days_out > horizon_days:
             continue
         # No "Today" label: the report is rendered once and published as a

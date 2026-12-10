@@ -188,7 +188,7 @@ font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .
 #cookieConsentBanner button:active{transform:scale(.97)}
 #cookieConsentBanner button[data-action="accept"]{border:0;background:#2f6f4e;color:#fff}
 #cookieConsentBanner button[data-action="accept"]:hover{background:#1d4a2f}
-#cookieConsentBanner button[data-action="decline"]{border:1px solid rgba(47,111,78,.3);
+#cookieConsentBanner button[data-action="decline"]{border:1px solid #2f6f4e;
 background:#fff;color:#2f6f4e}
 #cookieConsentBanner button[data-action="decline"]:hover{background:#f1f5ee}
 @media (max-width:480px){#cookieConsentBanner{flex-direction:column;align-items:stretch;justify-content:flex-start;
