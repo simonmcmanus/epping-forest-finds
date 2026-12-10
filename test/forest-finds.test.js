@@ -3754,8 +3754,11 @@ test("the folded bar's button is named for what it does and what it shows, and d
   assert.equal(fold.attrs.get("aria-label"), `Show categories: ${visible}`, "the name starts with a verb and contains the visible text (WCAG 2.5.3)");
   assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
   assertHasElement(html, '.rail-fold[aria-expanded="false"][aria-describedby="railFoldHint"]');
+  assert.equal(queryHtmlAll(html, ".rail-summary-icons img.app-icon").length, 4, "one decorative icon per chosen group");
+  assertHasElement(html, '.rail-summary-icons[aria-hidden="true"]');
   app.state.overviewFilters = [];
   assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-fold")[0].attrs.get("aria-label"), "Show categories: Everything");
+  assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-summary img").length, 0, "Everything has no icons");
   app.state.railCollapsed = false;
   app.location.pathname = "/";
 });

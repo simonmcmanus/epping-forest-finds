@@ -3488,13 +3488,13 @@ function railIsCollapsed() {
 }
 
 // What the slim bar says about the selection: names only, the first two groups in play and a count of the rest
-// ("Nature, Food +2"), or "Everything". The fractions live in railSummaryDescription, for screen readers.
+// ("Nature, Food +2"), or "Everything" (no icons). One decorative icon per chosen group goes before the names. The fractions live in railSummaryDescription, for screen readers.
 function railSummary(chosen) {
-  if (chosen.size === 0) return { text: "Everything" };
+  if (chosen.size === 0) return { text: "Everything", icons: [] };
   const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
   const names = groups.slice(0, 2).map((group) => group.label).join(", ");
   const rest = groups.length - 2;
-  return { text: rest > 0 ? `${names} +${rest}` : names };
+  return { text: rest > 0 ? `${names} +${rest}` : names, icons: groups.map((group) => group.icon) };
 }
 
 // What the slim bar's fractions count, in words, for the fold button's description ("Nature 1/3" is "Nature: 1 of 3
@@ -3515,7 +3515,9 @@ const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" 
 
 function railSummaryHtml(collapsed, chosen) {
   if (!collapsed) return "";
-  return `<span class="rail-summary-text">${escapeHtml(railSummary(chosen).text)}</span>`;
+  const { text, icons } = railSummary(chosen);
+  const marks = icons.length ? `<span class="rail-summary-icons" aria-hidden="true">${icons.map((icon) => appIconHtml(icon)).join("")}</span>` : "";
+  return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
 // The tick in front of a chip's label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip and shown by CSS only

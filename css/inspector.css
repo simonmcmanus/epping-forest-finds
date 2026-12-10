@@ -1895,7 +1895,7 @@ textarea.report-textarea {
   background: var(--panel);
   color: var(--muted);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   cursor: pointer;
   touch-action: manipulation;
   transition: background-color 160ms ease, border-color 160ms ease;
@@ -2016,6 +2016,21 @@ textarea.report-textarea {
   display: inline-flex;
   align-items: center;
   min-width: 0;
+}
+
+/* One icon per chosen group, before the names; decorative. */
+.rail-summary-icons {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.rail-summary-icons .app-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
 /* Names only, wrapping rather than cutting off. */

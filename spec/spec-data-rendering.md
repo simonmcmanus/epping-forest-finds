@@ -1720,7 +1720,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
     are 32px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
-    disc; a chip's icon is 14px, its text 0.8125rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
+    disc; a chip's icon is 14px, its text 0.875rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
     least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 9px, so a group disc is always
     visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
     tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
@@ -1748,9 +1748,11 @@ The full routing model — the URL for each screen, history entries, back/forwar
     so focus stays on it through every move (and it is focused explicitly after a fold, since Safari does not focus a
     tapped button). Unfolded it is the chevron ending the strip row, named for its action, "Hide categories" (the folded name, "Show categories: ...", is the matching action). Folded,
     `.filter-rail.is-collapsed` hides the icons and the card and the button becomes the whole slim bar in that same single
-    row (the summary and the chevron), so a tap anywhere on it unfolds. **Names only (owner design review):** the
-    summary (`railSummary()`) shows no icons and no counts: the first two groups in play, then `+N` for the rest
-    ("Nature", "Nature, Food", "Nature, Food +2"), or "Everything" when every category is shown; it wraps rather than
+    row (the summary and the chevron), so a tap anywhere on it unfolds. **Icons then names (owner design review):** the
+    summary (`railSummary()`) shows one decorative 20px icon per chosen group (up to all seven, 4px apart, 8px before
+    the text, vertically centred; `.rail-summary-icons`, `aria-hidden`, `alt=""`) and then names with no counts: the first
+    two groups in play, then `+N` for the rest ("Nature", "Nature, Food", "Nature, Food +2"). "Everything" (every
+    category shown) has no icons. The text wraps rather than
     truncating and follows saves (`patchRail`). The bar is 36px tall (0.875rem, weight 600, padding `0 16px`,
     the 20px `--tree` chevron 16px in from the right edge, pointing down, at the same x as the expanded chevron in the 36px cell) with a 44px hit area, so it is clearly
     slimmer than the expanded strip (about 38px against 54px at 390). Expanded, the 20px chevron points up in the fold's

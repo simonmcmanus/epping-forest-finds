@@ -1351,14 +1351,16 @@ test.describe("Nearby category rail fold", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
-  test("the folded summary shows group names only: no digits, no slash, no icons", async ({ page }) => {
+  test("the folded summary shows group names only (no digits, no slash) with one hidden icon per chosen group", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
     await waitForUiToSettle(page);
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(summary(page)).toHaveText("Nature, Food +2");
-    await expect(summary(page).locator(".app-icon")).toHaveCount(0);
+    await expect(summary(page).locator("img.app-icon"), "one icon per chosen group, before the names").toHaveCount(2);
+    await expect(summary(page).locator(".rail-summary-icons")).toHaveAttribute("aria-hidden", "true");
+    await expect(summary(page).locator("img.app-icon").first()).toHaveAttribute("alt", "");
     const names = (await fold(page).locator(".rail-summary").innerText()).replace(/ \+\d+$/, "");
     expect(names, "names only: no counts or fractions").not.toMatch(/[0-9/]/);
   });
@@ -1425,6 +1427,7 @@ test.describe("Nearby category rail fold", () => {
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await fold(page).click();
     await expect(summary(page)).toHaveText("Everything");
+    await expect(summary(page).locator(".app-icon"), "Everything shows no icons").toHaveCount(0);
     await expect(fold(page)).toHaveAccessibleName("Show categories: Everything");
   });
 
