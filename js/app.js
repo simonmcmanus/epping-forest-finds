@@ -3787,7 +3787,7 @@ function overviewNearestListHtml() {
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
     if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Selected map layers are shown on the map. Add Trees, Cows, or another point filter to list nearby items.</p>`)}`;
+      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Selected map layers are shown on the map. Choose a category above to list nearby items.</p>`)}`;
     }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);

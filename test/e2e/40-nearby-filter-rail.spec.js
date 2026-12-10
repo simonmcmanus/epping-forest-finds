@@ -340,6 +340,17 @@ test.describe("Nearby filter rail", () => {
     await expect(page).toHaveURL(/\/nearby(?:\?.*)?$/);
   });
 
+  test("with only a map layer chosen, the empty list points the reader at the category rail above", async ({ page }) => {
+    // No sub-category is a map-only layer today (LAYER_FILTER_KEYS is empty), so make ponds one to reach the state a layer-only choice gives.
+    await showAll(page);
+    await page.evaluate(() => LAYER_FILTER_KEYS.add("ponds_streams"));
+    await icon(page, "nature").click();
+    await chip(page, "ponds_streams").click();
+    const empty = page.locator("#inspectorBody .empty");
+    await expect(empty).toContainText("Choose a category above to list nearby items.");
+    await expect(empty).not.toContainText("point filter");
+  });
+
   test("snapshot: nearby with a rail pick", async ({ page }) => {
     // A pick saves the filter set, so the Nearby list and map show the picked categories.
     await icon(page, "nature").click();
