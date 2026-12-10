@@ -1628,8 +1628,10 @@ function syncRailFold(nav, fresh, { animate }) {
 // element and never repaint blank while they re-decode.
 function morphNode(node, next) {
   if (node.nodeType !== 1 || next.nodeType !== 1) return;
-  Array.from(node.attributes).forEach((a) => { if (!next.hasAttribute(a.name)) node.removeAttribute(a.name); });
-  Array.from(next.attributes).forEach((a) => { if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
+  // A row's reorder glide (animateNearestItemReorder) lives in its inline style; a patch landing mid-glide must not wipe it.
+  const gliding = node._nearestReorderTransitionToken ? "style" : "";
+  Array.from(node.attributes).forEach((a) => { if (a.name !== gliding && !next.hasAttribute(a.name)) node.removeAttribute(a.name); });
+  Array.from(next.attributes).forEach((a) => { if (a.name !== gliding && node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
   morphChildren(node, next);
 }
 

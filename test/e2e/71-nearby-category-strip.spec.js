@@ -134,7 +134,7 @@ test.describe("Nearby category strip", () => {
     expect(await page.evaluate(() => Boolean(window.__liveNode.closest("[hidden]"))), "never inside a hidden subtree").toBe(false);
   });
 
-  test("a group icon's accessible description does not carry the hold hint a keyboard user cannot act on", async ({ page }) => {
+  test("a group icon's accessible description does not carry a press-and-hold hint a keyboard user cannot act on", async ({ page }) => {
     await expect(icon(page, "food")).toHaveAccessibleDescription("");
   });
 
@@ -739,15 +739,23 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
-  test("holding a group icon for a long time does not open Map setup; letting go is an ordinary tap that opens its card", async ({ page }) => {
+  const watchPress = (page) => page.evaluate(() => document.addEventListener("pointerdown", () => { window.__pressAt = performance.now(); }, { capture: true, once: true }));
+
+  /** Waits until the page's own clock says the press has lasted `ms`, judged from the mousedown it saw, not a fixed sleep. */
+  async function holdFor(page, ms) {
+    await page.waitForFunction((span) => performance.now() - window.__pressAt >= span, ms);
+  }
+
+  test("pressing a group icon for a long time does not open Map setup; letting go is an ordinary tap that opens its card", async ({ page }) => {
     const before = await savedFilters(page);
     const target = icon(page, "transport");
     await target.scrollIntoViewIfNeeded();
     const box = await target.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await watchPress(page);
     await page.mouse.down();
-    // Far longer than the hold that used to open Map setup.
-    await page.waitForTimeout(1500);
+    // A real elapsed press is the behaviour under test: far longer than the press that used to open Map setup.
+    await holdFor(page, 1500);
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     await page.mouse.up();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -755,11 +763,12 @@ test.describe("Nearby category strip", () => {
     expect(await savedFilters(page)).toEqual(before);
   });
 
-  test("a long hold on an icon selects no text", async ({ page }) => {
+  test("a long press on an icon selects no text", async ({ page }) => {
     const box = await icon(page, "food").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await watchPress(page);
     await page.mouse.down();
-    await page.waitForTimeout(600);
+    await holdFor(page, 600);
     expect(await page.evaluate(() => window.getSelection().toString())).toBe("");
     await page.mouse.up();
     expect(await icon(page, "food").evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
@@ -1499,7 +1508,7 @@ test.describe("Nearby category strip motion", () => {
 });
 
 // The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. The chevron that
-// does it ends the strip row, and the folded bar is that same single row. Map setup is in Settings and on a held icon.
+// does it ends the strip row, and the folded bar is that same single row. Map setup is in Settings.
 const FOLD_KEY = "forest-finds-rail-collapsed-v1";
 const fold = (page) => page.locator("#inspectorBody .rail-fold");
 const summary = (page) => page.locator("#inspectorBody .rail-summary");

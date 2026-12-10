@@ -335,7 +335,7 @@ test.describe("Overview / Nearby screen", () => {
   });
 
   test("the Nearby rail at rest is just the one strip row of icons and chevron, and only Nearby shows it", async ({ page }) => {
-    // It only ever changes what Nearby and the map show. Map setup is in Settings and on a held icon, not a rail link.
+    // It only ever changes what Nearby and the map show. Map setup is in Settings, not a rail link.
     const rail = page.locator("#inspectorBody .filter-rail");
     await expect(rail).toBeVisible();
     const heights = await rail.evaluate((nav) => ({

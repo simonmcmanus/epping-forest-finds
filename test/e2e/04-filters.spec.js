@@ -36,7 +36,7 @@ test.describe("Map setup", () => {
     await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
   });
 
-  test("the Nearby rail has no Map setup link, caption or Everything link; Map setup is in Settings and on a held icon", async ({ page }) => {
+  test("the Nearby rail has no Map setup link, caption or Everything link; Map setup is in Settings", async ({ page }) => {
     await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
     await expect(page.locator("#inspectorBody .filter-rail").getByRole("button", { name: /Map setup/ })).toHaveCount(0);
     await expect(page.locator("#inspectorBody .filter-rail").getByText("Everything", { exact: true })).toHaveCount(0);

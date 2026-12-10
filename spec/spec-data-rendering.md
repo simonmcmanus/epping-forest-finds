@@ -1228,8 +1228,8 @@ Search, Settings, and Report share identical navigation behaviour, gated by the 
   show, so it is not a tab in `.inspector-actions`, and it has no button beside the heading (the old `#filterToggle`
   and its `#filterCount` badge are removed). The rail has no Map setup link either (owner feedback, "the expanded area
   feels too busy": the link and its row were removed). Map setup is reached from the **Settings "Map setup" row**
-  (`openFiltersScreen()`, which tracks the `Map setup` GA screen view; closing it keeps Settings on screen) and the first-visit
-  invitation; the long-press shortcut from a group icon was removed. The "N top-level filters selected" count is replaced by the icon
+  (`openFiltersScreen()`, which tracks the `Map setup` GA screen view; closing it keeps Settings on screen) (the first-visit
+  invitation points at the rail's group icons, which open their cards, rather than at Map setup; the long-press shortcut from a group icon was removed). The "N top-level filters selected" count is replaced by the icon
   badges and, folded, the bar's summary. The first-visit invite card (see Permission asks) reads "Tap a category below
   to choose what shows in Nearby and on the map." and keeps its downward arrow; the 20-second hint pulse and the
   `html.map-setup-guided` pulse are retired (their target no longer exists), so nothing unfolds a rail the reader folded.
@@ -1740,13 +1740,12 @@ The full routing model — the URL for each screen, history entries, back/forwar
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
     every other screen anchors as normal.
   - **Tap model and why.** Tapping a group icon opens that group's card (or switches the open card to it); tapping
-    the open group's icon closes it. Chips toggle sub-categories. Holding an icon (about 450ms,
-    `setupRailLongPress()` in `js/nav.js`) opens Map setup at that group (`openCategorySetup(groupKey)`). There is no
-    whole-group switch: chips are the one way to change sub-categories from the rail. Opening a card never changes the
-    filter set (exploring "what is inside History?" must not silently change results). The hold is
-    `showOnboarding({ mode: "category" })`, applies on Done, close, backdrop or Escape, cancels past about 10px of
-    movement and swallows the click it would send. A hold selects no text (`user-select: none`, `selectstart` and
-    `contextmenu` cancelled on every rail control).
+    the open group's icon closes it. Chips toggle sub-categories. There is no whole-group switch: chips are the one
+    way to change sub-categories from the rail. Opening a card never changes the filter set (exploring "what is inside
+    History?" must not silently change results). A press held for any length is an ordinary tap that acts on release
+    (there is no long-press shortcut to Map setup). `setupRailPressGuards()` in `js/nav.js` is the only press handling
+    left: a press selects no text (`user-select: none`, `selectstart` and `contextmenu` cancelled on every rail control),
+    so a long press shows neither a selection nor the phone's own menu.
   - **The card.** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by its heading,
     `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
     a persistent node. Head: one compact row, the group's icon and name (taking the free space) and the close button

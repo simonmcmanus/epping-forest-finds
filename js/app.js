@@ -2558,7 +2558,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 // local to the dialog until it exits, then the current staged set is applied on every exit. Done
 // remains the explicit final-step action, and backing out never leaves a half-configured map
 // behind. The old /nearby/filter path still enters here for bookmarked links.
-// After a setup dialog closes, focus goes back to what opened it (the held group icon) when it is still there, otherwise to the rail's fold button; never to the page.
+// After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
 function restoreFocusAfterSetup(opener) {
   const nav = railNavElement();
   const key = opener && opener.dataset ? opener.dataset.railKey : null;
