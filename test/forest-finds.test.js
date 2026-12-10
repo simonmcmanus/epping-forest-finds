@@ -772,6 +772,7 @@ globalThis.__forestFindsTest = {
   shareLocationHtml,
 
   filterKindIconSlug,
+  filterKindEmoji,
   PLACE_FILTER_KEYS,
   PLACE_FILTER_PRIORITY,
   PLACE_FILTER_FALLBACK_PRIORITY,
@@ -4899,6 +4900,26 @@ test("the subfilter keys FILTER_GROUPS offers all classify something", () => {
       `no place can ever match the ${key} filter`
     );
   }
+});
+
+test("filter chips show the icon that matches what they mean", () => {
+  const chipHtml = (groupKey, subKey) => {
+    const group = app.FILTER_GROUPS.find((g) => g.key === groupKey);
+    assert.ok(group, `${groupKey} group exists`);
+    const item = subKey ? group.subfilters.find((s) => s.key === subKey) : group;
+    assert.ok(item, `${subKey} chip exists`);
+    return app.appIconHtml(item.icon);
+  };
+
+  assertShowsImage(chipHtml("history", "plaques"), "blue-plaques.png", "Plaques chip shows the blue roundel");
+  assertShowsImage(chipHtml("history", "ww2"), "wwII.png", "WWII chip shows the helmet");
+  assertShowsImage(chipHtml("locations"), "pin.png", "Locations group shows the location pin");
+  assertShowsImage(chipHtml("stories"), "stories.png", "Stories group shows the open book");
+  assertShowsImage(chipHtml("stories", "legends"), "stories.png", "Legends chip shows the open book");
+
+  assertShowsImage(app.filterKindEmoji("plaques"), "blue-plaques.png");
+  assertShowsImage(app.filterKindEmoji("legends"), "stories.png");
+  assert.equal(app.filterKindIconSlug("legends"), "stories", "legend places draw the same icon as the chip");
 });
 
 test("a broad history bucket never takes a pin from a place with artwork of its own", () => {

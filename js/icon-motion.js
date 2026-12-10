@@ -16,7 +16,7 @@ const IconMotion = (() => {
     "crown",
     "film",
     "historic",
-    "legends",
+    "stories",
     "literature",
     "medicine",
     "national-rail",
@@ -868,7 +868,7 @@ const IconMotion = (() => {
         sparkle(ctx, 130, 35, beat(t, 6));
         sparkle(ctx, 210, 99, beat(t, 6, 2.2) * 0.65);
         break;
-      case "legends":
+      case "stories":
         gleam(ctx, a, t, rect(50, 45, 158, 166), 0.4);
         sparkle(ctx, 178, 65, b * 0.7);
         break;
