@@ -275,7 +275,9 @@ textarea#css-output {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved && saved.values) {
-        values = { ...CURRENT, ...saved.values };
+        // Keep only tokens the lab still tunes, so a palette saved before a token was removed drops it.
+        const known = Object.fromEntries(Object.entries(saved.values).filter(([name]) => name in CURRENT));
+        values = { ...CURRENT, ...known };
         presetName = saved.preset || "Custom";
       }
     } catch (_) { /* storage blocked or corrupt: start from the app's own values */ }
