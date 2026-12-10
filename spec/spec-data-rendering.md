@@ -1762,18 +1762,18 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
     side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
     `--forest`, `--tree`); chip outlines (`#8a8e94` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
-    its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle before them (`.rail-chip-check`, defined once as
+    its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle after them at the chip's end (`.rail-chip-check`, defined once as
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
     are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 16px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
     (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are tick-only (owner feedback).** Every
     chip looks the same on or off: `--panel` fill, a 1px `#8a8e94` outline (3:1 against white as a UI boundary), `--ink` text at
-    0.9375rem (15px, never bold) and a full-colour icon. The state is a 16px checkbox-like circle at the chip's start, always
+    0.9375rem (15px, never bold) and a full-colour icon. The state is a 16px checkbox-like circle at the chip's end (inline-end, so it follows RTL), always
     drawn so a chip is exactly as wide on as off: unselected is a hollow circle with a 1.5px `--muted` stroke; selected is
     a filled `--verified-green` (#2f7953) circle with a white tick (about 5.3:1), and the outline of a selected chip is
     `--verified-green` too (no fill change). Hover darkens the outline (`#5d6167`; `#245d3e` when on). Chips are about
-    36px tall with `0 11px 0 9px` padding and a 6px gap, and keep a 44px-tall hit area; the row gap is 12px (so
+    36px tall with `10px` inline-start and `9px` inline-end padding, a 6px gap and a 4px margin before the circle (order: icon, label, circle), and keep a 44px-tall hit area; the row gap is 12px (so
     neighbouring rows' hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. Chips wrap
     onto a second row when a group's chips do not fit one (Nature's three at 390); readable text wins over a single row.
     All sizes go through `--icon-scale` and the text uses rem, so 200% zoom stays usable (the row wraps).

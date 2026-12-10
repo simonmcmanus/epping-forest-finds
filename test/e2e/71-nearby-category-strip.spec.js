@@ -1811,6 +1811,37 @@ test.describe("Nearby rail selected and unselected states", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
+  test("a chip reads icon, label, then the tick circle at its end, with a gap before the circle, on and off", async ({ page }) => {
+    await seedFilters(page, ["trees"]);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await icon(page, "nature").click();
+    await waitForUiToSettle(page);
+    const order = (locator) => locator.evaluate((el) => {
+      const box = (sel) => el.querySelector(sel).getBoundingClientRect();
+      const [ico, label, circle] = [box(".app-icon"), box(":scope > span"), box(".rail-chip-check")];
+      const chipBox = el.getBoundingClientRect();
+      const rtl = getComputedStyle(el).direction === "rtl";
+      const sign = rtl ? -1 : 1;
+      return {
+        iconBeforeLabel: sign * (label.left - ico.right) >= 0 && sign * (label.left - ico.left) > 0,
+        circleAfterLabel: sign * (circle.left - label.right) > 0,
+        gapBeforeCircle: sign * (circle.left - label.right),
+        gapBeforeLabel: sign * (label.left - ico.right),
+        circleAtEnd: rtl ? circle.left - chipBox.left : chipBox.right - circle.right,
+        iconAtStart: rtl ? chipBox.right - ico.right : ico.left - chipBox.left,
+      };
+    });
+    const on = await order(chip(page, "trees"));
+    const off = await order(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
+    for (const state of [on, off]) {
+      expect(state.iconBeforeLabel, "the category icon sits before the label").toBe(true);
+      expect(state.circleAfterLabel, "the tick circle sits after the label").toBe(true);
+      expect(state.gapBeforeCircle, "a gap separates the label from the circle").toBeGreaterThan(0);
+      expect(Math.abs(state.circleAtEnd - state.iconAtStart), "the padding on the icon side and the circle side is balanced").toBeLessThanOrEqual(state.gapBeforeLabel);
+    }
+  });
+
   test("a selected and an unselected chip look alike apart from a hollow versus filled tick circle, and both keep readable text and full-colour icons", async ({ page }) => {
     await seedFilters(page, ["trees"]);
     await setup(page, "/nearby");

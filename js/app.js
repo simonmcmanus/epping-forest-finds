@@ -3532,10 +3532,10 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle in front of a chip's label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
+// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
 // only when it is on (the static page's links carry it too).
 function railChipHtml(subfilter, on) {
-  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${RAIL_CHIP_CHECK}${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
 
 // Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips

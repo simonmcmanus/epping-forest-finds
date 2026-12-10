@@ -1872,7 +1872,7 @@ textarea.report-textarea {
 
 .rail-chip {
   /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
-     UI boundary). Only the circle at the start says which are shown. */
+     UI boundary). Only the circle at the end says which are shown. */
   display: inline-flex;
   align-items: center;
   position: relative;
@@ -1880,7 +1880,9 @@ textarea.report-textarea {
   box-sizing: border-box;
   min-height: 36px;
   margin: 0;
-  padding: 0 11px 0 9px;
+  /* Icon at the start, tick circle at the end: both are round and about the same size, so the sides match. */
+  padding-block: 0;
+  padding-inline: 10px 9px;
   border: 1px solid var(--chip-outline);
   border-radius: 999px;
   background: var(--panel);
@@ -1913,6 +1915,7 @@ textarea.report-textarea {
   flex: none;
   width: calc(16px * var(--icon-scale));
   height: calc(16px * var(--icon-scale));
+  margin-inline-start: 4px;
 }
 
 .rail-chip-ring {
