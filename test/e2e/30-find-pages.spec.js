@@ -175,8 +175,6 @@ test.describe("generated find/nearby pages", () => {
       const staticHtml = await (await request.get("/nearby")).text();
       expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
       expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
-      // The location ask is part of the static page, not added once JS boots.
-      expect(staticHtml).toContain('id="consentBanner" class="consent-banner" role="group" aria-label="Location">');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
 
@@ -199,13 +197,12 @@ test.describe("generated find/nearby pages", () => {
       expect(staticKeys).toEqual(liveKeys);
     });
 
-    test("bare /nearby shows the location ask and tree list with JavaScript disabled", async ({ browser, baseURL }) => {
+    test("bare /nearby shows the tree list, and no JS-only controls, with JavaScript disabled", async ({ browser, baseURL }) => {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const page = await context.newPage();
       await page.goto("/nearby");
-      await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await expect(page.locator("#filterCount")).toHaveText("4");
+      await expect(page.locator("#consentBanner")).toBeHidden();
+      await expect(page.locator("#filterToggle")).toBeHidden();
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await context.close();
     });
