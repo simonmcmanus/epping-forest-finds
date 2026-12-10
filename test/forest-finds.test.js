@@ -18798,12 +18798,16 @@ test("a retry without an issue editor, after the snapshot rebuild failed once, s
 
 test("an account deletion whose redaction failed on another device keeps that device reachable, and a retry from the requesting device finishes it", async () => {
   const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
   let broken = true;
   const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
   const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [42]);
   assert.equal(first.complete, false, "the response does not claim it is finished");
   assert.deepEqual(first.retained, ["laptop-device-a2"]);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-old"], "the merged login still resolves until the retry");
+  assert.ok(store.data.has("devicelink/phone-device-a1"), "the requesting device stays linked");
+  assert.ok(store.data.has("devicelink/laptop-device-a2") && store.data.has("accountdevices/acct-a/laptop-device-a2"), "the retained device keeps its markers");
   assert.ok(store.data.has("mine/laptop-device-a2"), "the unredacted device keeps its issue index");
   broken = false;
   const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
@@ -18813,6 +18817,7 @@ test("an account deletion whose redaction failed on another device keeps that de
   assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
   assert.deepEqual(keysWith(store, "devicelink/"), []);
   assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the alias goes once the retry completes");
 });
 
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
