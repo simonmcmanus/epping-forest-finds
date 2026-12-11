@@ -166,6 +166,11 @@ async function rowTotals(device, reports) {
   for (const [key, entry] of Object.entries(JSON.parse(storage.get("ff-community-local-v1")))) {
     rows[key] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, starsPaid);
   }
+  // Older reports on a tree that were paid keep their own row, as Your Finds draws them.
+  const older = typeof context.communityOlderPaidRows === "function" ? context.communityOlderPaidRows(JSON.parse(storage.get("ff-community-local-v1"))) : [];
+  for (const { key, entry } of older) {
+    rows[`${key}#${entry.id}`] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, starsPaid);
+  }
   return rows;
 }
 
@@ -288,4 +293,17 @@ test("a superseded older report still shows the register reward the server paid 
   assert.equal(rows[dev(1)]["tree:30"].total, POINTS.register);
   assert.ok(rows[dev(1)]["tree:30"].earned.some(([text]) => /City of London register agrees/.test(text)));
   assert.equal(rows[dev(1)]["tree:30"].none, "A later report on this tree from your account counts instead, so this check itself adds no stars.");
+});
+
+test("a register reward paid to an earlier not-here report keeps its own row after the same device verifies the tree", async () => {
+  const reports = [
+    report({ id: "reg-own-nothere1", deviceId: dev(1), target: "tree:31", status: "NOT_HERE", ts: 8001 }),
+    report({ id: "reg-own-verify01", deviceId: dev(1), target: "tree:31", ts: 8002 }),
+  ];
+  const validations = [{ kind: "register", deviceId: dev(1), target: "tree:31", status: "NOT_HERE", reason: "gone", at: 8500 }];
+  const rows = await expectRowsMatchScores(reports, {}, validations);
+  const mine = rows[dev(1)];
+  assert.equal(mine["tree:31"].total, POINTS.verify + POINTS.firstCheck, "the newest row keeps only its own points");
+  assert.equal(mine["tree:31#reg-own-nothere1"].total, POINTS.register, "the older report has its own register row");
+  assert.ok(mine["tree:31#reg-own-nothere1"].earned.some(([text]) => /City of London register agrees/.test(text)));
 });

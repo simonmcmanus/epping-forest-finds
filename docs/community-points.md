@@ -29,7 +29,7 @@ The first register check only records a baseline, so differences that already ex
 
 ## Your Finds rows add up to your total
 
-The server decides what was paid and the app shows it: each row lists the stars the server paid for that report (the verify star, "First to check this tree", "Another person confirmed the same tree", the adventure +10). If you verify a tree and later report a problem on it, the first-check star stays with you and shows on that tree's row. Stars paid to another device on the same account count in the total but have no row on this device yet. Known gap: if you report a tree as not here and later verify it on the same device, and the register then drops the tree, the register reward is paid for the not-here report but the tree's row shows the verify, so the rows fall short of your total by that reward.
+The server decides what was paid and the app shows it: each row lists the stars the server paid for that report (the verify star, "First to check this tree", "Another person confirmed the same tree", the adventure +10). If you verify a tree and later report a problem on it, the first-check star stays with you and shows on that tree's row. Stars paid to another device on the same account count in the total but have no row on this device yet. If you report a tree as not here and later verify it on the same device, and the register then drops the tree, the not-here report keeps its own row with the register reward, so the rows still add up to your total.
 
 ## Scores are recomputed from the whole history
 
