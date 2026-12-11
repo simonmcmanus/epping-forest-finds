@@ -717,11 +717,27 @@
 .beta-welcome-card { gap: 10px; text-align: left; }
 .beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
 .beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
+.beta-welcome-install { display: flex; flex-direction: column; gap: 8px; }
 .beta-welcome-hint { margin: 0; font-size: 0.85rem; line-height: 1.4; color: var(--muted); }
 .beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .beta-welcome-actions .button { width: 100%; }
+/* Install button: outlined, so it reads as an action next to the borderless Got it. */
+.beta-welcome-install-btn {
+  background: transparent;
+  border: 1.5px solid var(--border-accent);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  width: 100%;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.beta-welcome-install-btn:hover { background: var(--hover-surface); }
+.beta-welcome-install-btn:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
 /* Touch targets of at least 44px, scoped so onboarding's own controls keep their size. */
 .beta-welcome-actions button,
+.beta-welcome-install button,
 .beta-notice-toast button,
 .beta-notice-toast .button {
   min-height: 44px;

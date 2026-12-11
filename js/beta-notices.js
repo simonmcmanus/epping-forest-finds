@@ -75,6 +75,8 @@ function showSigninFailedNotice() {
 // "prompt" (a captured beforeinstallprompt can be shown), "ios" (Safari has no install API, so tell the
 // person where the Share button is) or "none" (already installed, the native shell, or nothing to offer).
 const BETA_INSTALL_PROMPT_COPY = "Install the app for a shortcut on your home screen or desktop that opens full screen.";
+const BETA_INSTALL_DONE_COPY = "Installed. Look for it on your home screen or desktop.";
+const BETA_INSTALL_DECLINED_COPY = "No problem. You can add it later from your browser’s menu.";
 const BETA_INSTALL_IOS_COPY = "To add it to your Home Screen, tap the Share button, then Add to Home Screen.";
 
 function isIosDevice({ userAgent = "", platform = "", maxTouchPoints = 0 } = {}) {
@@ -134,18 +136,30 @@ function showBetaWelcome({ community }) {
   } else {
     actions.append(gotIt);
   }
-  // Install step: a hint line under the body plus (Chromium only) a secondary button, both live.
-  const installHint = betaNoticeEl("p", "beta-welcome-hint", { id: "betaWelcomeInstallHint" });
-  const installButton = betaNoticeEl("button", "onboarding-skip-btn", { id: "betaWelcomeInstall", type: "button" });
+  // Install step, below the actions so a late event never moves the buttons: a polite status line (the hint,
+  // then the outcome after a tap) and, on Chromium only, a secondary button.
+  const installHint = betaNoticeEl("p", "beta-welcome-hint", { id: "betaWelcomeInstallHint", role: "status", "aria-live": "polite" });
+  const installButton = betaNoticeEl("button", "beta-welcome-install-btn", { id: "betaWelcomeInstall", type: "button" });
   installButton.textContent = "Add to your device";
+  const installRow = betaNoticeEl("div", "beta-welcome-install");
   let deferredPrompt = null;
+  let installSettled = false; // an answer line is showing: later events must not rewrite or remove it
   const currentPrompt = () => (typeof state !== "undefined" && state && state.installPrompt) || deferredPrompt;
+  const describe = (withHint) => overlay.setAttribute("aria-describedby", withHint ? "betaWelcomeBody betaWelcomeInstallHint" : "betaWelcomeBody");
+  const clearInstallRow = () => { installRow.remove(); installHint.remove(); installButton.remove(); describe(false); };
   const refreshInstall = () => {
+    if (installSettled) return;
     const mode = betaInstallMode(betaInstallEnvironment(Boolean(currentPrompt())));
+    if (mode === "none") { clearInstallRow(); return; }
+    const wasShown = installRow.isConnected;
+    const before = card.getBoundingClientRect().height;
     installHint.textContent = mode === "ios" ? BETA_INSTALL_IOS_COPY : BETA_INSTALL_PROMPT_COPY;
-    // Present only when there is something to offer, so a "none" device gets the dialog unchanged.
-    if (mode === "none") installHint.remove(); else if (!installHint.isConnected) body.after(installHint);
-    if (mode !== "prompt") installButton.remove(); else if (!installButton.isConnected) actions.append(installButton);
+    installRow.append(installHint);
+    if (mode === "prompt") installRow.append(installButton); else installButton.remove();
+    if (!wasShown) card.append(installRow);
+    describe(true);
+    // The card is centred, so growing it would nudge the buttons above: cancel that for a late arrival.
+    if (overlay.isConnected) card.style.marginBottom = `${-(card.getBoundingClientRect().height - before)}px`;
   };
   const onBeforeInstallPrompt = (event) => {
     event.preventDefault();
@@ -155,8 +169,7 @@ function showBetaWelcome({ community }) {
   const onAppInstalled = () => {
     deferredPrompt = null;
     if (typeof state !== "undefined" && state) state.installPrompt = null;
-    installHint.remove();
-    installButton.remove();
+    if (!installSettled) clearInstallRow();
   };
   window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
   window.addEventListener("appinstalled", onAppInstalled);
@@ -203,13 +216,16 @@ function showBetaWelcome({ community }) {
     // One prompt per captured event: forget it first so a second tap can never reuse it.
     deferredPrompt = null;
     if (typeof state !== "undefined" && state) state.installPrompt = null;
-    installHint.remove();
+    installSettled = true;
     installButton.remove();
-    if (document.activeElement === installButton || !overlay.contains(document.activeElement)) primary.focus();
+    if (!overlay.contains(document.activeElement)) primary.focus();
+    let accepted = false;
     try {
-      prompt.prompt();
-      await prompt.userChoice;
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
+      accepted = Boolean(choice && choice.outcome === "accepted");
     } catch (error) { console.error(error); }
+    installHint.textContent = accepted ? BETA_INSTALL_DONE_COPY : BETA_INSTALL_DECLINED_COPY;
   });
   if (openCommunityButton) {
     openCommunityButton.addEventListener("click", () => {
