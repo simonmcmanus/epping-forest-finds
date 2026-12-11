@@ -533,7 +533,16 @@ function drawOverlay() {
   const needsMarkers = useOverlayForPins || (typeof treeAdventureHighlight === "function" && Boolean(treeAdventureHighlight()));
   const paintedMarkers = !needsMarkers ? null
     : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
-  drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
+  const highlightedMarker = drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
+  if (highlightedMarker && !useOverlayForPins) {
+    // The flat map's pins are on the canvas below this one, so the disc would sit over its own pin.
+    // Paint just that pin again here, over the disc. drawMapMarkers records what it paints for the
+    // "You" label to steer clear of, so keep the main pass's record rather than replacing it with
+    // this one-pin list.
+    const mainPassSpecs = _drawnMarkerSpecs;
+    drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
+    _drawnMarkerSpecs = mainPassSpecs;
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
@@ -688,30 +697,33 @@ function drawMovedReports(ctx, toScreen) {
 // cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
 // before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
 // pin keeps its own ground point.
-function adventureHighlightPinTip(markers, item, toScreen, tilted) {
+function adventureHighlightMarker(markers, item, tilted) {
   // No pin is painted while the shared pin fade is out or the selection hides them.
   if (!Array.isArray(markers) || pinsHiddenBySelection(tilted) || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return null;
   const dpr = pixelRatio();
   for (const marker of markers) {
     if (!marker.items || !marker.items.includes(item)) continue;
     const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
-    // The tip goes through the overlay's own projection, so it and the ground-point fallback agree.
-    return near ? toScreen(marker.worldPt) : null;
+    return near ? marker : null;
   }
   return null;
 }
 
+// Returns the marker the disc is anchored to (null when it is at the tree's own point), so the
+// caller can put that pin back over the disc where the pins are on a different canvas.
 function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
-  if (typeof treeAdventureHighlight !== "function") return;
+  if (typeof treeAdventureHighlight !== "function") return null;
   const highlight = treeAdventureHighlight();
-  if (!highlight || !highlight.item || !highlight.item.point) return;
+  if (!highlight || !highlight.item || !highlight.item.point) return null;
   if (!toScreen) toScreen = worldToScreen;
-  const p = adventureHighlightPinTip(markers, highlight.item, toScreen, tilted) || toScreen(highlight.item.point);
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const marker = adventureHighlightMarker(markers, highlight.item, tilted);
+  // The tip goes through the overlay's own projection, so it and the ground-point fallback agree.
+  const p = marker ? toScreen(marker.worldPt) : toScreen(highlight.item.point);
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
   const h = state.canvasLogicalHeight;
-  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return;
+  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
   ctx.save();
   ctx.beginPath();
@@ -733,6 +745,7 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+  return marker;
 }
 
 // Marks state.nearbyAnchor (the Nearby view's browse point, set by tapping open ground -- see
