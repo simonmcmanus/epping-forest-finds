@@ -37,6 +37,22 @@ test.describe("Named tree story", () => {
     await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
   });
 
+  test("Bedford's Oak opens without a story when the story file stalls, without holding the trees back", async ({ page }) => {
+    await page.route("**/data/named-trees.json", () => { /* never answered */ });
+    await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
+  });
+
+  for (const status of [404, 500]) {
+    test(`Bedford's Oak opens without a story when the story file answers ${status}`, async ({ page }) => {
+      await page.route("**/data/named-trees.json", (route) => route.fulfill({ status, body: "nope" }));
+      await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);
+      await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+      await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
+    });
+  }
+
   test("snapshot: tree details, named tree story", async ({ page }) => {
     await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);
     await expect(page.locator("#inspectorBody .named-tree")).toBeVisible();

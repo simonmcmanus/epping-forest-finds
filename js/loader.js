@@ -240,7 +240,7 @@ async function loadMapData() {
   // join the already interactive map without moving the user's camera.
   // Named-tree stories are a small optional extra: a failed or offline fetch resolves to no registry
   // and the trees load exactly as before.
-  const namedTreesPromise = fetchMapData(NAMED_TREES_URL, undefined, 8000)
+  const namedTreesPromise = fetchMapData(NAMED_TREES_URL, undefined, 2500)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
