@@ -1069,7 +1069,7 @@ function overviewListKeyOf(listHtml) {
 // aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
 function syncHeaderRadiusPill(chipHtml) {
   const host = document.getElementById("inspectorHeaderAction");
-  if (!host) return;
+  if (!host || typeof host.replaceChildren !== "function") return;
   if (!chipHtml) {
     host.replaceChildren();
     host.hidden = true;
