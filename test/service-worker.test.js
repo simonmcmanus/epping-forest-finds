@@ -191,6 +191,23 @@ test.describe("installing", () => {
     assert.ok(await dataCache.match("./data/local-environment-buildings.geojson"), "buildings are cached for offline use");
   });
 
+  test("the named-tree stories file is cached by the first sync and still served with the network down", async () => {
+    let online = true;
+    const sw = loadServiceWorker({
+      network: (url) => {
+        if (!online) throw new TypeError("offline");
+        return /named-trees\.json/.test(url) ? new Response('{"namedTrees":[]}') : new Response("ok");
+      },
+    });
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    online = false;
+    const served = await sw.request("/data/named-trees.json");
+    assert.ok(served.handled, "the worker answers the request itself");
+    assert.equal(await body(served.response), '{"namedTrees":[]}');
+  });
+
   test("a reinstall fetches only the shell files that are not already cached", async () => {
     const sw = loadServiceWorker({ update: true });
     const appShell = sw.constant("APP_SHELL");

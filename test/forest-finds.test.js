@@ -466,6 +466,8 @@ globalThis.__forestFindsTest = {
   // because the app looks the method up on it at every call.
   performance,
   formatDistance,
+  applyNamedTreeRegistry,
+  namedTreeDetailsHtml,
   escapeHtml,
   externalLinkHtml,
   loadJsonWithin,
@@ -7281,6 +7283,47 @@ test("an event whose coordinates are blank is left off the map rather than place
     ],
   };
   assert.deepEqual(app.normalizeEventLocations(data, now).map((e) => e.id), ["real"]);
+});
+
+const bedfordsOakRegistry = {
+  namedTrees: [{
+    recordNumber: 23941,
+    name: "Bedford's Oak",
+    alternateNames: ["Grimston's Oak"],
+    matchStatus: "Named in the register",
+    matchedBy: ["register comment"],
+    confidence: "High",
+    verificationStatus: "Source: Epping Forest Heritage Trust",
+    historicalSignificance: ["It was first known as the Cuckoo Oak."],
+    sources: [{ title: "Heritage Trust page", url: "https://efht.org.uk/example/" }],
+  }],
+};
+
+test("a tree whose record number is in the named-tree file shows its story and source link, with no distance row", () => {
+  const trees = [{ recordNumber: 23941, commonName: "English Oak" }, { recordNumber: 1, commonName: "English Oak" }];
+  const previous = app.state.namedTreeStoriesByName;
+  app.state.namedTreeStoriesByName = app.applyNamedTreeRegistry(trees, bedfordsOakRegistry);
+  try {
+    const html = app.namedTreeDetailsHtml(trees[0]);
+    assert.match(html, /Named tree &amp; folklore/);
+    assert.match(html, /Bedford(&#039;|&#39;|')s Oak/);
+    assert.match(html, /It was first known as the Cuckoo Oak\./);
+    assert.match(html, /href="https:\/\/efht\.org\.uk\/example\/"/);
+    assert.match(html, /Grimston(&#039;|&#39;|')s Oak/);
+    assert.doesNotMatch(html, /Distance to source/);
+    assert.equal(app.namedTreeDetailsHtml(trees[1]), "", "an unmatched tree gets no named-tree section");
+  } finally {
+    app.state.namedTreeStoriesByName = previous;
+  }
+});
+
+test("a missing or malformed named-tree file leaves every tree without a story", () => {
+  for (const registry of [null, undefined, {}, { namedTrees: "nope" }, { namedTrees: [null, { name: "No record" }] }]) {
+    const trees = [{ recordNumber: 23941 }];
+    const index = app.applyNamedTreeRegistry(trees, registry);
+    assert.equal(index.size, 0);
+    assert.equal(app.namedTreeDetailsHtml(trees[0]), "");
+  }
 });
 
 test("escaping a missing value for HTML shows nothing, not the word undefined or null", () => {

@@ -159,6 +159,7 @@ module.exports = defineConfig({
         "**/63-cold-relaunch-place.spec.js",
         "**/62-nearby-missing.spec.js",
         "**/65-high-value-trees.spec.js",
+        "**/66-named-tree-story.spec.js",
         "**/67-moved-tree-reported-spot.spec.js",
         "**/65-community-points-hud.spec.js",
         "**/65-search-missing.spec.js",

@@ -183,7 +183,12 @@ detail rows or the tree detail table.
 
 ### Named Tree Stories
 
-Built from `historicalNamedTreeEnrichment.namedTreeStories` array. Indexed by normalized name (lowercase, non-alphanumeric removed).
+Indexed by normalized name (lowercase, non-alphanumeric removed). Two sources feed the index:
+
+1. The fallback tree file's `historicalNamedTreeEnrichment.namedTreeStories` array.
+2. `data/named-trees.json` (`{ namedTrees: [...] }`), a small hand-curated file fetched alongside the trees. Each entry is keyed by the register `recordNumber` and carries the story (`name`, `alternateNames`, `historicalSignificance[]`, `sources[{title,url}]`, `verificationStatus`) plus the match fields (`matchStatus`, `matchedBy`, `confidence`). `applyNamedTreeRegistry` (js/inspector.js) sets `namedTreeMatches` on each loaded tree whose `recordNumber` matches, keeps any existing match of the same name, and returns the merged story index. A match from this file has no source coordinate, so the panel shows no "Distance to source" row.
+
+The file is optional: a failed, offline, non-OK or malformed response yields no registry, trees load and open exactly as before, and no tree shows a story. The tree load waits for this fetch (2.5 s cap) so a `#tree=` deep link opens with its story. The file is in the service worker's `DATA_SHELL`, so stories work offline.
 
 ### OSM Landmarks
 

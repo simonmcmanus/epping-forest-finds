@@ -2704,6 +2704,40 @@ function buildNamedTreeStoryIndex(historicalNamedTreeEnrichment) {
   return index;
 }
 
+// Joins the hand-curated named-tree registry (data/named-trees.json) onto loaded trees by recordNumber.
+// Sets `namedTreeMatches` on each matching tree (an existing match with the same name is kept) and returns
+// the story index merged over `baseIndex`. A missing or malformed registry leaves trees untouched.
+function applyNamedTreeRegistry(trees, registry, baseIndex = new Map()) {
+  const index = new Map(baseIndex);
+  const entries = Array.isArray(registry && registry.namedTrees) ? registry.namedTrees : [];
+  const byRecord = new Map();
+  for (const entry of entries) {
+    if (!entry || !entry.name || entry.recordNumber == null) continue;
+    index.set(normalizeStoryName(entry.name), {
+      name: entry.name,
+      alternateNames: entry.alternateNames,
+      verificationStatus: entry.verificationStatus,
+      historicalSignificance: entry.historicalSignificance,
+      sources: entry.sources,
+    });
+    byRecord.set(String(entry.recordNumber), {
+      name: entry.name,
+      matchStatus: entry.matchStatus,
+      matchedBy: entry.matchedBy,
+      confidence: entry.confidence,
+    });
+  }
+  if (!byRecord.size) return index;
+  for (const tree of trees) {
+    const match = byRecord.get(String(tree.recordNumber));
+    if (!match) continue;
+    const existing = Array.isArray(tree.namedTreeMatches) ? tree.namedTreeMatches : [];
+    const same = (m) => normalizeStoryName(m.historicalNamedTreeEnrichmentName || m.name || "") === normalizeStoryName(match.name);
+    tree.namedTreeMatches = existing.some(same) ? existing : [...existing, match];
+  }
+  return index;
+}
+
 function normalizeStoryName(value) {
   return String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 }

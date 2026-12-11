@@ -1142,7 +1142,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 - Age, girth and comment cards remain text-only. Recorded Alive/Dead status has a small, fully opaque illustrated living/dead tree icon to the right of its text; unknown statuses keep their recorded text. Every location detail heading retains its map/category artwork. Functional walking, Maps, Share and community controls retain their icons.
 - Facts precede named-tree notes, the community check, Nearest/Related, issue reporting and collapsed Technical data.
 - Register fields: IDs, taxonomy, status, girth, metadata, comments, grid refs
-- Enriched named-tree data: match metadata, folklore/historical notes, source links
+- Enriched named-tree data: match metadata, folklore/historical notes, source links. A tree named in `data/named-trees.json` (see "Named Tree Stories" in `spec-data-fetching.md`) shows this "Named tree & folklore" section with its story bullets and source link(s) opening in a new tab; with no source coordinate the "Distance to source" row is omitted. A tree with no story shows no section.
 - Tree inspector title artwork matches its map and Nearby species icon
 - Live distance + walking time
 - **Latin name** and **National tag** stay inside the collapsed "Technical data" accordion at the very bottom, after named-tree notes, nearby finds and the issue-report control. National tag is often blank or `0` and is distinct from the physical tag number.

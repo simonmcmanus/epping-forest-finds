@@ -16,6 +16,7 @@ const LANDMARK_URLS = [
 ];
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
+const NAMED_TREES_URL = "data/named-trees.json";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
