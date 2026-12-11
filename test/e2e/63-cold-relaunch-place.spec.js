@@ -219,6 +219,14 @@ test.describe("a remembered place and a slow or failed data source", () => {
   });
 });
 
+// A real relaunch never has an earlier app instance still running. A document left open keeps
+// re-rendering and, once its own deferred Nearby render lands, writes (or clears) the remembered
+// place, which can overwrite what the launch under test stored. So the previous app document is
+// unloaded before the next launch starts, and the launch is closed before the relaunch.
+async function endPreviousLaunch(page) {
+  await page.goto("about:blank");
+}
+
 test.describe("what the reader does while the app is still starting", () => {
   test.use({
     permissions: ["geolocation"],
@@ -231,6 +239,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await waitForBootToFinish(page);
     await expectPlaceShown(page);
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -249,6 +258,7 @@ test.describe("what the reader does while the app is still starting", () => {
     expect(new URL(launch.url()).hash).toBe("");
 
     // And it is forgotten: the next launch is Nearby too.
+    await launch.close();
     await page.goto("/nearby");
     await waitForBootToFinish(page);
     await expectNearbyShown(page);
@@ -279,6 +289,7 @@ test.describe("what the reader does while the app is still starting", () => {
     });
     expect(other).not.toBeNull();
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -299,6 +310,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await expectPlaceShown(launch, other.name);
     expect(new URL(launch.url()).pathname).toBe(`/find/${other.slug}/`);
 
+    await launch.close();
     await page.goto("/nearby");
     await waitForBootToFinish(page);
     await expectPlaceShown(page, other.name);
