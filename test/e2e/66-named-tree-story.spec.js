@@ -3,7 +3,7 @@
 // details panel, with a link back to where it comes from. The story file is a separate, optional download:
 // when it cannot be fetched the tree still opens, just without the story.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const BEDFORDS_OAK_HASH = "r23941";
 const SOURCE_URL = "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens/";
@@ -38,9 +38,22 @@ test.describe("Named tree story", () => {
   });
 
   test("Bedford's Oak opens without a story when the story file stalls, without holding the trees back", async ({ page }) => {
-    await page.route("**/data/named-trees.json", () => { /* never answered */ });
-    await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);
-    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible({ timeout: 10_000 });
+    let requestedAt = 0;
+    let gaveUpAfter = 0;
+    await page.route("**/data/named-trees.json", () => { requestedAt = Date.now(); /* never answered */ });
+    page.on("requestfailed", (request) => {
+      if (request.url().endsWith("/data/named-trees.json")) gaveUpAfter = Date.now() - requestedAt;
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.goto(`/nearby#tree=${BEDFORDS_OAK_HASH}`);
+    await page.waitForFunction(() => typeof state !== "undefined" && state.selected?.type === "tree", null, { timeout: 30_000 });
+    // The app stops waiting for the story file after 2.5 s. Timed from the request to the moment the app abandons
+    // it, so a slow machine's boot does not matter; the old 8 s wait would fail here.
+    await expect.poll(() => gaveUpAfter, { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(gaveUpAfter).toBeGreaterThanOrEqual(2000);
+    expect(gaveUpAfter).toBeLessThan(5000);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
   });
 
