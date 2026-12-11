@@ -556,6 +556,12 @@ function setSearchQuery(value) {
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();
+  // A cleared query has no matches to fit to. The results re-render (which also cancels the pending fit) waits for
+  // a frame, and a slow phone's frame can land after the fit's timer, so cancel it here, not only there.
+  if (!next) {
+    clearTimeout(searchCameraFitTimer);
+    searchCameraFitTimer = null;
+  }
   if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
   _searchRenderFrame = requestAnimationFrame(() => {
     _searchRenderFrame = null;

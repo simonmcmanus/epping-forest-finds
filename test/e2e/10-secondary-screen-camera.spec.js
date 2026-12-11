@@ -243,20 +243,14 @@ for (const [label, location, inForest] of [
 
     test.beforeEach(async ({ page }) => {
       await skipOnboarding(page);
+      // A returning walker who has already said no to the 3D ask: its prompt would otherwise sit over the
+      // recentre button on a phone and change the room the camera fits, and hiding it by hand skips that refit.
+      await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
       await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
-      // The consent card can sit over the recentre button on a phone; these journeys are not about it.
-      // Dismiss it the way a visitor does and let the camera refit to the room it leaves before reading the
-      // Nearby framing: setting `hidden` directly skips that refit, so the fit would be read with the card up
-      // and never match the framing Nearby returns to.
-      const consentCard = page.locator("#consentBanner:not([hidden])");
-      if (await consentCard.count()) {
-        await consentCard.locator("#consentBannerDecline").click();
-        await expect(page.locator("#consentBanner")).toBeHidden();
-      }
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
       nearbyFit = await readZoom(page);
@@ -981,10 +975,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
 
 // Leaving a screen after a radius pinch: one move onto Nearby's framing, radius and camera agreeing.
 test.describe("Leaving Settings or Search after a radius pinch", () => {
-  // Camera logic, not pixel density: the radius pinch is paced by animation frames, and a software-rendered 2.75x
-  // phone canvas (frames about 0.6s apart in headless emulation) can leave Search's clear landing before the ring
-  // fit settles. A 1x canvas keeps the phone viewport and touch.
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], deviceScaleFactor: 1 });
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   async function settled(page) {
     await waitForUiToSettle(page);
@@ -1028,8 +1019,15 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
     await waitForCameraIdle(page);
     await pinchCanvas(page, 40, 140);
-    await page.fill("#mapSearchInput", "oak");
-    await page.click("#mapSearchClear");
+    // Typed and cleared in the same beat, so the clear lands before the typed query's own camera fit (250ms after the
+    // last recompute) can start, however slowly this runner draws frames. Cleared later, the camera has already flown
+    // to the matches and stays there: that case is the next test's.
+    await page.evaluate(() => {
+      const input = document.getElementById("mapSearchInput");
+      input.value = "oak";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("mapSearchClear").click();
+    });
     const after = await settled(page);
     const again = await settled(page);
     expectSameFit(again, after);
@@ -1038,6 +1036,46 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
       return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
     });
     expectSameFit(after, ringFit);
+  });
+
+  // Slow frames are the phone's normal, not an edge case: the clear lands, but the frame that re-renders the
+  // results (and cancels the pending search fit) arrives later than the fit's own 250ms timer. The camera must not
+  // fly to the matches of a query the user has already cleared. The frame delay is injected, so this does not depend on
+  // how fast the runner draws.
+  test("clearing Search before a slow frame renders it does not fly the camera to the cleared query's matches", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await waitForCameraIdle(page);
+    await page.evaluate(() => {
+      // A stand-in for a phone whose frames arrive late: every frame requested from here on runs 700ms later.
+      const native = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => native(() => setTimeout(() => callback(performance.now()), 700));
+      window.__cameraMoves = 0;
+      const orig = moveCamera;
+      moveCamera = function (...args) { window.__cameraMoves += 1; return orig.apply(this, args); };
+    });
+    await page.fill("#mapSearchInput", "oak");
+    // The slow frame has rendered the matches and their camera fit is pending: clear the query at once, while its
+    // own (equally slow) frame is still on its way and the fit's 250ms timer is not.
+    await page.evaluate(() => new Promise((resolve) => {
+      const poll = () => {
+        if (!state.searchHighlightResults.length) { setTimeout(poll, 5); return; }
+        document.getElementById("mapSearchClear").click();
+        resolve();
+      };
+      poll();
+    }));
+    await expect(page.locator("#mapSearchInput")).toHaveValue("");
+    // The delayed frame has now rendered the cleared query, and a further one has run after it.
+    await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+    await waitForFrames(page, 2);
+    expect(await page.evaluate(() => state.searchQuery)).toBe("");
+    expect(await page.evaluate(() => window.__cameraMoves), "no camera move for a query that is already cleared").toBe(0);
   });
 });
 
