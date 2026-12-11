@@ -21342,9 +21342,10 @@ test("Outbox carries on with the other queued reports when a response body never
   ], "the accepted report is treated as sent, and a later flush still works");
 });
 
-// Picking a place out of an expanded group keeps the group's other members on the map, dimmed
-// (spec-data-rendering.md "A place picked from an expanded group stays one of the group"). Real functions throughout: a group tap, a
-// list pick or map tap, the history stub's Back, and the renderer's own lookup and hit test.
+// Picking a place out of an expanded group hides the group's other members: nothing but the selected
+// place is drawn or tappable (spec-data-rendering.md "A place picked from an expanded group"). Real
+// functions throughout: a group tap, a list pick or map tap, the history stub's Back, and the
+// renderer's own lookup and hit test.
 function siblingGroupFixture() {
   resetData(app);
   resetRouter(app);
@@ -21364,25 +21365,47 @@ function lookupTrees() {
   return [...app.activeIconLookup().tree].map((tree) => tree.id).sort().join(",");
 }
 
-test("a place picked from the list keeps its group's other members on the map, and they leave with the selection", () => {
+test("a place picked from the list hides its group's other members, and the group comes back with Back", () => {
   const { trees, outsider, key } = siblingGroupFixture();
   const group = { itemType: "tree", items: trees };
   app.focusNearbyOnClusterGroup(group);
   app.focusOverviewItem("tree", key(trees[1]));
   assert.equal(app.state.selected.item, trees[1]);
-  assert.equal(lookupTrees(), "sib1,sib3", "the other members stay, the selected place is drawn by the selection itself");
+  assert.equal(lookupTrees(), "", "no other member is drawn; the selected place is drawn by the selection itself");
+  assert.equal(app.markerOpacityFor("tree", trees[0]), 1, "tree pins never dim");
   assert.equal(app.state.selectionTransition.outgoingIconLookup, null, "nothing fades out, so the camera move has nothing to wait for");
 
   app.history.back();
   assert.equal(app.state.selected, null);
-  assert.equal(app.state.selectionCluster, null, "Back drops the dimmed members; the group itself is restored");
-  assert.equal(lookupTrees(), "sib1,sib2,sib3");
+  assert.equal(app.state.selectionCluster, null);
+  assert.equal(lookupTrees(), "sib1,sib2,sib3", "Back restores the expanded group");
 
   app.focusOverviewItem("tree", key(trees[0]));
-  assert.equal(lookupTrees(), "sib2,sib3");
+  assert.equal(lookupTrees(), "");
   app.focusOverviewItem("tree", key(outsider));
   assert.equal(lookupTrees(), "", "a place outside the group ends the group context");
   assert.equal(app.state.selectionCluster, null);
+});
+
+test("a landmark picked from an expanded group leaves its group mates at zero opacity", () => {
+  resetData(app);
+  resetRouter(app);
+  const mk = (id, lat, lon) => ({ id, name: id, ...makePoint(app, lat, lon) });
+  const [a, b, c] = [mk("la", 51.65, 0.05), mk("lb", 51.6504, 0.05), mk("lc", 51.65, 0.0507)];
+  const outsider = mk("lout", 51.654, 0.058);
+  app.state.landmarks.push(a, b, c, outsider);
+  const group = { itemType: "landmark", items: [a, b, c] };
+  app.state.selected = { type: "landmark", item: a };
+  app.state.selectionCluster = group;
+  try {
+    assert.equal(app.markerOpacityFor("landmark", a), 1, "the picked place is fully drawn");
+    assert.equal(app.markerOpacityFor("landmark", b), 0, "a group mate is not drawn");
+    assert.equal(app.markerOpacityFor("landmark", c), 0);
+    assert.equal(app.markerOpacityFor("landmark", outsider), 0.45, "places outside the group keep the ordinary selection dimming");
+  } finally {
+    app.state.selected = null;
+    app.state.selectionCluster = null;
+  }
 });
 
 test("a place picked with nothing expanded behaves as before: the other pins give way", () => {
@@ -21393,7 +21416,7 @@ test("a place picked with nothing expanded behaves as before: the other pins giv
   assert.ok(app.state.selectionTransition.outgoingIconLookup, "the outgoing pins still fade, so the move still waits for them");
 });
 
-test("tapping a dimmed sibling selects it and keeps the group; the selected place's own pin wins an overlap", () => {
+test("the other members of a picked group are not tappable, and the selected place's own pin still is", () => {
   const { trees, key } = siblingGroupFixture();
   app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
   app.focusOverviewItem("tree", key(trees[0]));
@@ -21402,26 +21425,13 @@ test("tapping a dimmed sibling selects it and keeps the group; the selected plac
   app.state.selectionTransition.mapHeld = false;
   const scale = 400000;
   app.state.viewport = { scale, tx: 500 - trees[0].point.x * scale, ty: 400 - trees[0].point.y * scale };
-  const group = app.state.selectionCluster;
-  assert.ok(group);
 
   const siblingTap = pinTapPoint(app, trees[2].point);
-  assert.equal(app.findHit(siblingTap, app.screenToWorld(siblingTap.x, siblingTap.y)).item, trees[2], "a dimmed sibling is hit-tested");
+  assert.notEqual(app.findHit(siblingTap, app.screenToWorld(siblingTap.x, siblingTap.y)).item, trees[2], "a hidden member is not hit-tested");
+  const ownTap = pinTapPoint(app, trees[0].point);
+  assert.equal(app.findHit(ownTap, app.screenToWorld(ownTap.x, ownTap.y)).item, trees[0], "the selected place keeps its own taps");
   tapMap(app, siblingTap);
-  assert.equal(app.state.selected.item, trees[2]);
-  assert.equal(app.state.selectionCluster, group, "stepping to a sibling keeps the group context");
-  assert.equal(lookupTrees(), "sib1,sib2");
-  assert.equal(app.state.selectionTransition.outgoingIconLookup, null);
-
-  // A sibling standing on the selected place's own pin must not take the tap.
-  const original = trees[1].point;
-  try {
-    trees[1].point = { ...trees[2].point };
-    const overlapTap = pinTapPoint(app, trees[2].point);
-    assert.equal(app.findHit(overlapTap, app.screenToWorld(overlapTap.x, overlapTap.y)).item, trees[2]);
-  } finally {
-    trees[1].point = original;
-  }
+  assert.notEqual(app.state.selected && app.state.selected.item, trees[2], "tapping where a member was does not select it");
 });
 
 test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the group", () => {
@@ -21434,7 +21444,7 @@ test("a pin outside the group is not tappable while a group place is selected, a
   const open = { x: 40, y: 40 };
   tapMap(app, open);
   assert.equal(app.state.selected, null);
-  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again, no dimmed members");
+  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again");
 });
 
 // Cross-file invariant: the cow proxy refuses any centre but the app's own (netlify/functions/cows.js).
