@@ -220,6 +220,7 @@ textarea:focus-visible,
 }
 
 .install {
+  min-height: 44px;
   background: #f3d36b;
   color: #1f271f;
 }

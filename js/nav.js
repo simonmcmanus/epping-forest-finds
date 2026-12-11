@@ -1025,6 +1025,11 @@ function setupPwa() {
     || (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
     || window.navigator.standalone === true;
   const syncInstallButton = () => {
+    // Hiding the focused button would drop a keyboard user's focus to the page: park it on the Nearby heading.
+    if (els.installButton && document.activeElement === els.installButton && (!state.installPrompt || runsAsApp()) && els.inspectorTitle) {
+      els.inspectorTitle.setAttribute("tabindex", "-1");
+      els.inspectorTitle.focus({ preventScroll: true });
+    }
     if (els.installButton) els.installButton.hidden = !state.installPrompt || runsAsApp();
     syncInspectorToolsVisibility();
   };

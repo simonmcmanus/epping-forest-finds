@@ -22039,15 +22039,16 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests({ noIndexedDB = false } = {}) {
-  const clock = { now: 1800000000000 };
+// `device` is the storage that outlives a reload (IndexedDB rows, localStorage and the clock); pass the same one to load the module again as a reload would.
+function loadOutboxForTests({ noIndexedDB = false, device = {} } = {}) {
+  const clock = device.clock || (device.clock = { now: 1800000000000 });
   const timers = [];
   let lastTimerId = 0;
   const listeners = new Map();
   const events = [];
   const fetchCalls = [];
-  const storage = new Map();
-  const idbStores = new Map();
+  const storage = device.storage || (device.storage = new Map());
+  const idbStores = device.idbStores || (device.idbStores = new Map());
   const navigatorStub = { onLine: true };
   const reply = (status, body = {}, headers = {}) => ({
     ok: status >= 200 && status < 300,
@@ -22256,14 +22257,24 @@ test("Outbox does not use up its attempts on repeated Retry-After refusals, but 
 });
 
 test("Outbox keeps a Retry-After wait across an app reload", async () => {
-  const outbox = loadOutboxForTests();
-  outbox.answerWith(() => outbox.reply(429, {}, { "Retry-After": "3600" }));
-  await outbox.queue("report-ra3", "/api/report");
-  const [held] = await outbox.queued();
-  assert.ok(held.nextAttemptAt > outbox.clock.now, "the wait is stored with the item");
-  // A reload runs a fresh flush at boot: the stored wait is still honoured.
-  await outbox.fireOnline();
-  assert.equal(outbox.callsTo("/api/report"), 1);
+  const device = {};
+  const before = loadOutboxForTests({ device });
+  before.answerWith(() => before.reply(429, {}, { "Retry-After": "3600" }));
+  await before.queue("report-ra3", "/api/report");
+  const [held] = await before.queued();
+  assert.ok(held.nextAttemptAt > before.clock.now, "the wait is stored with the item");
+  // The app is closed and opened again 10 minutes later: a new module boots over the same stored data and flushes.
+  before.clock.now += 10 * 60 * 1000;
+  const after = loadOutboxForTests({ device });
+  after.answerWith(() => after.reply(200, { ok: true }));
+  await after.settle();
+  assert.equal(after.callsTo("/api/report"), 0, "the boot flush does not send before the wait is over");
+  assert.deepEqual(await after.queuedIds(), ["report-ra3"], "the report is still waiting");
+  await after.fireOnline();
+  assert.equal(after.callsTo("/api/report"), 0, "coming back online does not skip the wait either");
+  await after.advance(51 * 60 * 1000);
+  assert.equal(after.callsTo("/api/report"), 1, "it is sent once the wait is over");
+  assert.deepEqual(await after.queuedIds(), []);
 });
 
 test("Outbox falls back to its backoff and counts the attempt when a 429 has no usable Retry-After", async () => {

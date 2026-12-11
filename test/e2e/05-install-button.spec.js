@@ -43,6 +43,33 @@ test.describe("Install button", () => {
     await expect(page.locator(".inspector-tools")).toHaveClass(/tools-empty/);
   });
 
+  test("keeps keyboard focus on the Nearby heading when Enter on Install hides the button", async ({ page }) => {
+    await offerInstall(page);
+    const button = page.locator("#installButton");
+    await expect(button).toBeVisible();
+    await button.focus();
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.__installPrompts)).toBe(1);
+    await expect(button).toBeHidden();
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  });
+
+  test("keeps keyboard focus on the Nearby heading when the app gets installed while Install is focused", async ({ page }) => {
+    await offerInstall(page);
+    await page.locator("#installButton").focus();
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(page.locator("#installButton")).toBeHidden();
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
+  });
+
+  test("the Install button is a comfortable touch target", async ({ page }) => {
+    await offerInstall(page);
+    const box = await page.locator("#installButton").boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+
   test("snapshot: nearby tools row with the Install button", async ({ page }) => {
     await offerInstall(page);
     await expect(page.locator("#installButton")).toBeVisible();

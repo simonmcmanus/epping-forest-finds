@@ -4453,7 +4453,13 @@ function communityStoreOlderPaid(local, remote) {
     if (!target || !Number.isFinite(ts) || !local[target]) continue;
     older.push({ key: target, id: r.id, status: r.status, ts, ...(Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) ? { lat: Number(r.lat), lon: Number(r.lon) } : {}) });
   }
-  try { localStorage.setItem(communityScoped(COMMUNITY_OLDER_PAID_KEY), JSON.stringify(older)); } catch {}
+  const key = communityScoped(COMMUNITY_OLDER_PAID_KEY);
+  try {
+    const next = JSON.stringify(older);
+    const changed = localStorage.getItem(key) !== next;
+    localStorage.setItem(key, next);
+    return changed;
+  } catch { return false; }
 }
 
 // Entries that came from the server rather than from this device. Dropped when the signed-in account
@@ -4504,9 +4510,9 @@ async function communityRefreshLog() {
     const waiting = new Set((await outboxList()).map((item) => item.id));
     if (communityRequestScope() !== scope) return;
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
-    communityStoreOlderPaid(merged.local, data.reports);
-    if (merged.changed) {
-      communityWriteLocal(merged.local);
+    const olderChanged = communityStoreOlderPaid(merged.local, data.reports);
+    if (merged.changed || olderChanged) {
+      if (merged.changed) communityWriteLocal(merged.local);
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();

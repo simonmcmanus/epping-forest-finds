@@ -307,3 +307,19 @@ test("a register reward paid to an earlier not-here report keeps its own row aft
   assert.equal(mine["tree:31#reg-own-nothere1"].total, POINTS.register, "the older report has its own register row");
   assert.ok(mine["tree:31#reg-own-nothere1"].earned.some(([text]) => /City of London register agrees/.test(text)));
 });
+
+test("older paid reports that are the only new data from the server still repaint the open Community screen", async () => {
+  const { context, storage } = loadCommunity();
+  storage.set("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "local-newer-01", status: "VERIFIED", ts: 20 } }));
+  context.state.selected = { type: "community" };
+  let repaints = 0;
+  for (const name of ["communityRefreshStatusSlots", "communityPointsHudSync", "communityMarksChanged"]) context[name] = () => {};
+  context.communityRenderContributions = () => { repaints += 1; };
+  const answer = (reports) => { context.fetch = async () => ({ ok: true, json: async () => ({ reports }) }); };
+  const older = { id: "remote-older-01", outcome: "validated", kind: "tree", target: "tree:1", status: "NOT_HERE", ts: 10 };
+  answer([older]);
+  await context.communityRefreshLog();
+  assert.equal(repaints, 1, "the older paid row appears without waiting for another render");
+  await context.communityRefreshLog();
+  assert.equal(repaints, 1, "an unchanged list does not repaint again");
+});
