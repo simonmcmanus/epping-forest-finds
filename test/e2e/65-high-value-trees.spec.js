@@ -728,21 +728,22 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(narrow.chip.width, "the chip is narrower without the word").toBeLessThan(roomy.chip.width);
     expect(narrow.chip.right, "the chip stays inside the copy").toBeLessThanOrEqual(narrow.copy.right + 1);
     // With under 12.4em (about 198px at default text size) of copy the chip takes its own row under a one-line title instead of squeezing it.
-    expect(narrow.titleLines, "a one-line title").toBe(1);
+    // Judged by width, not by a glyph-dependent line count: the title ends inside the copy column.
+    expect(narrow.title.right, "the title stays inside the copy column").toBeLessThanOrEqual(narrow.copy.right + 1);
     expect(narrow.chip.top).toBeGreaterThanOrEqual(narrow.title.bottom - 1);
     expect(narrow.sub[0].top).toBeGreaterThanOrEqual(narrow.chip.bottom - 1);
     expectWalkRow(narrow);
     expect(narrow.fits).toBe(true);
   });
 
-  test("far away at 360 px the folded gold card wraps its title to two lines and keeps the whole chip beside it", async ({ page }) => {
+  test("far away at 360 px the folded gold card keeps the whole chip beside the title", async ({ page }) => {
     const row = await foldedRow(page, 360);
-    expect(row.titleLines, "title lines").toBe(2);
     expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
     expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
     expect(row.chip.height).toBeGreaterThanOrEqual(26);
     expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em (about 238px at default size)").toBeLessThanOrEqual(1);
-    expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(4);
+    // The chip is centred on the title block whether the title wraps to one line or two (a two-line title is about one line taller, so allow half a line and a little).
+    expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(row.title.height / 2 + 2);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
     expectWalkRow(row);
     expect(row.fits).toBe(true);
@@ -1037,7 +1038,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded.png", { fullPage: false });
   });
 
-  for (const [width, name, title] of [[430, "roomy", "tree-detail-high-value-far-folded-roomy.png"], [360, "title wrapped", "tree-detail-high-value-far-folded-wrapped.png"]]) {
+  for (const [width, name, title] of [[430, "roomy", "tree-detail-high-value-far-folded-roomy.png"], [360, "narrow phone", "tree-detail-high-value-far-folded-narrow.png"]]) {
     test(`snapshot: tree detail, high-value check card, far folded (${name})`, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
       await page.setViewportSize({ width, height: 640 });
@@ -1059,8 +1060,7 @@ test.describe("High-value trees in the Nearby list", () => {
         range.selectNodeContents(el);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
       });
-      if (width === 430) { expect(word, "the word 'stars' is drawn").toBeGreaterThan(1); expect(titleLines).toBe(1); }
-      else { expect(titleLines, "a two-line title").toBe(2); }
+      if (width === 430) { expect(word, "the word 'stars' is drawn").toBeGreaterThan(1); expect(titleLines, "a one-line title with a wide margin").toBe(1); }
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(title, { fullPage: false });

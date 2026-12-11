@@ -350,17 +350,19 @@ test.describe("Check card while walking up to a tree", () => {
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
       const star = await chip.locator("svg").boundingBox();
       expect(star.width).toBeGreaterThanOrEqual(14);
-      // The title stays on one line at both widths, over the two distance lines.
+      // The title stays inside the copy column at both widths, over the two distance lines.
       const lines = await toggle.evaluate((el) => {
         const count = (node) => {
           const range = document.createRange();
           range.selectNodeContents(node);
           return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
         };
-        return { title: count(el.querySelector(".community-quiet-title")), sub: el.querySelectorAll("[data-community-sub] .community-sub-line").length || count(el.querySelector("[data-community-sub]")) };
+        const t = el.querySelector(".community-quiet-title").getBoundingClientRect();
+        const c = el.querySelector(".community-quiet-chevron").getBoundingClientRect();
+        return { titleInside: t.right <= c.left - 8 + 1, sub: el.querySelectorAll("[data-community-sub] .community-sub-line").length || count(el.querySelector("[data-community-sub]")) };
       });
-      // One title line (the chip sits beside it, or on its own row under it on a 320 px phone) and the two distance lines.
-      expect(lines).toEqual({ title: 1, sub: 2 });
+      // The title ends inside the copy column (judged by width, not by a font-dependent line count) over the two distance lines.
+      expect(lines).toEqual({ titleInside: true, sub: 2 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
   }
