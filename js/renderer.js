@@ -10,18 +10,19 @@ const USER_RADAR_RADIUS_METRES = 80;
 
 const mapImageCache = new Map();
 
-// Map palette. Light is a soft cool-mist map and dark a soft slate map (see MAP_PALETTE_DARK); both are deliberately quiet, with the labels and information lines held to the audited contrast floors. `MP` is the one lookup
-// every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
+// Map palette. Light is a soft cool-mist map and dark a soft slate map (see MAP_PALETTE_DARK); both are
+// deliberately quiet, with the labels and information lines held to the audited contrast floors. `MP` is
+// the one lookup every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
 // followed by a redraw, so a frame does no theme or DOM reads. Pins keep their white head in both
 // themes, so PNG icons that assume a pale ground stay legible without a halo.
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
-  pathCasing: "rgba(255, 255, 255, 0.34)",
+  pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
   pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
-  labelHalo: "rgba(248, 250, 249, 0.5)", labelHaloSoft: "rgba(248, 250, 249, 0.45)",
+  labelHalo: "rgba(248, 250, 249, 0.8)", labelHaloSoft: "rgba(248, 250, 249, 0.72)",
   labelInk: "rgba(66, 78, 76, 0.84)", labelGreen: "rgba(64, 94, 74, 0.87)", labelWater: "rgba(64, 110, 146, 0.99)",
   roadCasing: "rgba(60, 75, 75, 0.05)",
   roadMotorway: "rgba(222, 150, 134, 0.88)", roadTrunk: "rgba(228, 176, 130, 0.72)", roadPrimary: "rgba(232, 216, 184, 0.75)",
@@ -50,10 +51,10 @@ const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
-  pathCasing: "rgba(14, 17, 21, 0.3)",
+  pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
   pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
-  labelHalo: "rgba(22, 26, 31, 0.5)", labelHaloSoft: "rgba(22, 26, 31, 0.45)",
+  labelHalo: "rgba(22, 26, 31, 0.78)", labelHaloSoft: "rgba(22, 26, 31, 0.7)",
   labelInk: "rgba(180, 188, 198, 0.86)", labelGreen: "rgba(150, 180, 158, 0.86)", labelWater: "rgba(146, 176, 208, 0.86)",
   roadCasing: "rgba(0, 0, 0, 0.14)",
   roadMotorway: "rgba(176, 126, 112, 0.78)", roadTrunk: "rgba(172, 146, 108, 0.69)", roadPrimary: "rgba(164, 150, 120, 0.61)",
