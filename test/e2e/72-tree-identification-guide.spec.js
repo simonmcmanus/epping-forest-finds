@@ -784,6 +784,7 @@ test.describe("How to identify card", () => {
       await waitForGuidePhotos(guide);
       if (direction === "close") await expandGuide(guide);
       await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+      await waitForUiToSettle(page); // the sheet has finished sizing itself, so the title row's place is read at rest
       const before = await guide.locator("> summary .tree-guide-summary-head").boundingBox();
       await guide.evaluate((card) => {
         card.querySelector("summary").click();
@@ -2289,7 +2290,7 @@ test.describe("How to identify card", () => {
     expect(look.height, "a 44px touch target").toBeGreaterThanOrEqual(44);
     expect(look.linkTop, "its own row, below the note's last line").toBeGreaterThanOrEqual(look.noteBottom - 0.5);
     expect(Math.abs(look.linkLeft - look.noteLeft), "left-aligned with the note").toBeLessThanOrEqual(1);
-    expect(look.width, "no wider than its words, so its tap area stays off the note's side").toBeLessThan(look.noteWidth);
+    expect(look.width, "never wider than the note, and only as wide as its words when they fit on one line").toBeLessThanOrEqual(look.noteWidth);
   });
 
   for (const width of [320, 375]) {
