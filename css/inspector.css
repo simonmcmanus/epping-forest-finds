@@ -3917,7 +3917,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: flex; align-items: center; box-sizing: border-box; margin-top: 6px; padding: 9px 0 6px; min-height: calc(var(--tree-guide-stack-h) + 15px);
   gap: calc(var(--tree-inset) + var(--tree-guide-cue-border) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap) - var(--tree-guide-stack-ml) - var(--tree-guide-stack-w));
 }
-.tree-guide.tree-guide-no-bark.tree-guide-no-leaf .tree-guide-lead { min-height: 0; }
+.tree-guide.tree-guide-no-bark.tree-guide-no-leaf .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
 .tree-guide[open]:not(.tree-guide-moving) .tree-guide-lead { height: 0; min-height: 0; padding: 0; overflow: hidden; }
 /* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
 .tree-guide-stack { position: relative; flex: none; width: var(--tree-guide-stack-w); height: var(--tree-guide-stack-h); margin-left: var(--tree-guide-stack-ml); }
