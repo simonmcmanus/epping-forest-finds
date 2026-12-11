@@ -66,6 +66,9 @@ function validateReport(r) {
   if (!cls) return "unknown kind/status";
   // Accuracy is optional, but when sent it is a finite, non-negative number (never a boolean).
   if (r.accuracy !== undefined && (typeof r.accuracy !== "number" || !Number.isFinite(r.accuracy) || r.accuracy < 0)) return "bad accuracy";
+  // A real GPS fix never reports exactly 0 m; spoofing tools do. Every status that earns something from the
+  // reporter's position (new, verify, question, moved, moved-confirm) is refused with it.
+  if (r.accuracy === 0) return "bad accuracy";
   if (cls === "new") {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "new reports need a position";
     if (r.kind === "tree") {

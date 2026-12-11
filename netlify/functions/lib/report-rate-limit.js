@@ -41,6 +41,19 @@ function configuredCommunityLimits(env = process.env) {
   };
 }
 
+// Daily caps on accepted community reports (community-report.js). A device id is free to mint, so the same
+// day is also counted per linked account (its devices share one allowance, as one account is one voice) and
+// per client IP (well above per device: a Wi-Fi or mobile network shares one address).
+const COMMUNITY_DAILY_LIMITS = { perDevice: 200, perAccount: 200, perIp: 1000 };
+
+function configuredCommunityDailyLimits(env = process.env) {
+  return {
+    perDevice: positiveInt(env.COMMUNITY_DAILY_LIMIT_PER_DEVICE, COMMUNITY_DAILY_LIMITS.perDevice),
+    perAccount: positiveInt(env.COMMUNITY_DAILY_LIMIT_PER_ACCOUNT, COMMUNITY_DAILY_LIMITS.perAccount),
+    perIp: positiveInt(env.COMMUNITY_DAILY_LIMIT_PER_IP, COMMUNITY_DAILY_LIMITS.perIp),
+  };
+}
+
 function clientIp(event) {
   const headers = Object.fromEntries(Object.entries((event && event.headers) || {}).map(([k, v]) => [k.toLowerCase(), v]));
   return String(headers["x-nf-client-connection-ip"] || String(headers["x-forwarded-for"] || "").split(",")[0] || "").trim();
@@ -72,4 +85,4 @@ async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now
   }
 }
 
-module.exports = { checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };
+module.exports = { hashedIp: hashed, configuredCommunityDailyLimits, COMMUNITY_DAILY_LIMITS, checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };
