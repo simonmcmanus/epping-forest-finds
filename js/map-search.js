@@ -415,7 +415,68 @@ function searchExamplesHtml() {
   return `<ul class="search-examples" aria-label="Example searches">${items}</ul>`;
 }
 
+function searchResultItemsHtml(results) {
+  return results.map((result) => {
+    const position = searchResultLatLon(result.type, result.item);
+    const walkChip = walkInfoHtml(result.metres);
+    const typeLabel = searchResultTypeLabel(result.type, result.item);
+    const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
+    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
+      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
+      <div class="nearest-content">
+        <div class="nearest-header">
+          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
+        </div>
+        <div class="nearest-footer">
+          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
+        </div>
+      </div>
+    </button></li>`;
+  }).join("");
+}
+
+// The Search screen's species lens (?species=<guide key>): every tree of that species, nearest first, with no same-name cap (the
+// generic search keeps a few rows per name, which would collapse thousands of beeches into three). Capped only by the list length.
+function searchSpeciesResults(key) {
+  return treeGuideSpeciesTrees(key)
+    .map((item) => ({ type: "tree", item, key: searchResultKey("tree", item), metres: searchResultDistance("tree", item) }))
+    .filter((entry) => entry.key)
+    .sort((a, b) => (Number.isFinite(a.metres) ? a.metres : Infinity) - (Number.isFinite(b.metres) ? b.metres : Infinity))
+}
+
+function searchSpeciesName(guide) {
+  return guide.name.replace(/^(Common|English) /, "").replace(/ Tree$/, "");
+}
+
+function searchSpeciesHtml(key) {
+  const guide = treeGuideByKey(key);
+  const loading = treesOrPlacesLoading();
+  const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  const all = searchSpeciesResults(key);
+  const results = all.slice(0, SEARCH_RESULT_LIMIT);
+  updateSearchHighlight(results);
+  const name = searchSpeciesName(guide);
+  const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees near you</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
+  if (!results.length) return `${loadingHtml}${heading}<p class="empty">${loading ? "" : `No ${escapeHtml(name.toLowerCase())} trees found.`}</p>`;
+  const count = all.length > results.length ? `Closest ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
+  return `${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
+}
+
+function setSearchSpecies(key) {
+  const next = key && treeGuideByKey(key) ? key : "";
+  if (state.searchSpecies === next) return;
+  state.searchSpecies = next;
+  if (next) state.searchQuery = "";
+  syncLiveQueryStringForScreen();
+  renderSearchResults();
+  const input = document.getElementById("mapSearchInput");
+  if (input && next) input.value = "";
+}
+
 function searchResultsHtml(query) {
+  if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
   const loading = treesOrPlacesLoading();
@@ -437,25 +498,7 @@ function searchResultsHtml(query) {
     return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
   }
 
-  const itemsHtml = results.map((result) => {
-    const position = searchResultLatLon(result.type, result.item);
-    const walkChip = walkInfoHtml(result.metres);
-    const typeLabel = searchResultTypeLabel(result.type, result.item);
-    const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
-      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
-      </div>
-    </button></li>`;
-  }).join("");
+  const itemsHtml = searchResultItemsHtml(results);
 
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
@@ -553,6 +596,7 @@ let _searchRenderFrame = null;
 
 function setSearchQuery(value) {
   const next = String(value ?? "");
+  if (next && state.searchSpecies) state.searchSpecies = ""; // typing leaves the one-species list
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();

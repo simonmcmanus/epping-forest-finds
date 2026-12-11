@@ -1525,6 +1525,7 @@ function setupSearchAndNavHandlers() {
       setSearchQuery("");
       return;
     }
+    if (event.target.closest("[data-search-species-clear]")) { setSearchSpecies(""); return; }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");

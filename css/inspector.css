@@ -4317,3 +4317,8 @@ body.nearby-missing-open { overflow: hidden; }
 .community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
 .community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* The Search screen's one-species list ("Find other beech trees" on the guide card). */
+.search-species-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.search-species-count { margin: 0 0 6px; color: var(--muted); font-size: 0.78rem; }

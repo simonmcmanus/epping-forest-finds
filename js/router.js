@@ -248,7 +248,9 @@ function searchStringForPath(pathname) {
     || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral)) && state.overviewFilters.length) {
     parts.push(`show=${state.overviewFilters.join(",")}`);
   }
-  if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchQuery) {
+  if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchSpecies) {
+    parts.push(`species=${encodeURIComponent(state.searchSpecies)}`);
+  } else if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchQuery) {
     parts.push(`q=${encodeURIComponent(state.searchQuery)}`);
   }
   return parts.length ? `?${parts.join("&")}` : "";
@@ -905,7 +907,14 @@ function applyShowFilterFromQuery({ render = true } = {}) {
 // needs no element on the page yet -- openSearchScreen's own render picks up state.searchQuery
 // the same way it already does for a query restored within the same session (see its comment).
 function applySearchQueryFromQuery() {
-  const query = new URLSearchParams(window.location.search).get("q");
+  const params = new URLSearchParams(window.location.search);
+  // ?species=<guide key>: the Search screen showing every tree of one species (the guide card's "Find other ... trees").
+  const species = params.get("species");
+  if (window.location.pathname === ROUTE_PATHS[ROUTE_SEARCH]) {
+    state.searchSpecies = species && typeof treeGuideByKey === "function" && treeGuideByKey(species) ? species : "";
+    if (state.searchSpecies) { state.searchQuery = ""; return; }
+  }
+  const query = params.get("q");
   if (query) state.searchQuery = query;
 }
 

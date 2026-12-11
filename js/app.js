@@ -304,6 +304,8 @@ const state = {
   // read back off the input so re-entering Search from a result restores what was typed.
   searchScreenOpen: false,
   searchQuery: "",
+  // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
+  searchSpecies: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
   // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).

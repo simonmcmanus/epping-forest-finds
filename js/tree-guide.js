@@ -469,6 +469,24 @@ function treeGuideFor(commonName, latinName) {
   return (common && TREE_GUIDES.find((g) => g.commonNames.includes(common))) || null;
 }
 
+function treeGuideByKey(key) {
+  return TREE_GUIDES.find((g) => g.key === key) || null;
+}
+
+// Every tree of one species, resolved exactly as the card resolves it (treeGuideFor: Latin name first, so a null or differently
+// cased common name still counts, then an exact common name), so "Find other beech trees" and the card agree. Cached per trees array.
+let treeGuideSpeciesCache = null;
+function treeGuideSpeciesTrees(key) {
+  const trees = typeof state !== "undefined" && state && Array.isArray(state.trees) ? state.trees : [];
+  if (!treeGuideSpeciesCache || treeGuideSpeciesCache.source !== trees || treeGuideSpeciesCache.length !== trees.length) {
+    treeGuideSpeciesCache = { source: trees, length: trees.length, byKey: new Map() };
+  }
+  if (!treeGuideSpeciesCache.byKey.has(key)) {
+    treeGuideSpeciesCache.byKey.set(key, trees.filter((tree) => { const guide = treeGuideFor(tree.commonName, tree.latinName); return guide && guide.key === key; }));
+  }
+  return treeGuideSpeciesCache.byKey.get(key);
+}
+
 // One line on what the recorded form means, only for forms we can explain.
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
@@ -498,10 +516,9 @@ function treeGuideHtml(tree) {
   const form = treeGuideFormNote(tree.treeForm);
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
-  const searchTerm = guide.name;
   const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
   const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
-  const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?q=${encodeURIComponent(searchTerm)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
+  const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
   const forestHtml = guide.forest ? `<p class="tree-guide-forest"><strong>In Epping Forest</strong> ${escapeHtml(guide.forest)} <a class="tree-guide-source" href="${escapeHtml(TREE_GUIDE_FOREST_TREES_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="Source: Epping Forest Heritage Trust (opens in a new tab)">Source: Epping Forest Heritage Trust</a></p>` : "";
   const links = findOthers + guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
   // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its

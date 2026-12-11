@@ -318,19 +318,50 @@ test.describe("How to identify card", () => {
     await expect(source).toHaveAttribute("href", /efht\.org\.uk/);
   });
 
-  test("the first link finds other trees of the same species in the app, and Back returns to this tree", async ({ page }) => {
+  test("the first link lists the nearest trees of the same species only, more than three of them, and Back returns to this tree", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     const first = guide.locator(".tree-guide-links a").first();
     await expect(first).toHaveText("Find other beech trees");
+    await expect(first).toHaveAttribute("href", "/nearby/search?species=beech");
     await expect(first).not.toHaveAttribute("target", /.+/);
     await first.click();
-    await expect(page).toHaveURL(/\/nearby\/search\?q=Common%20Beech/);
-    await expect(page.locator("body")).toContainText(/Common Beech/);
+    await expect(page).toHaveURL(/\/nearby\/search\?species=beech/);
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+    const rows = page.locator("#mapSearchResults .nearest-list > li button");
+    await expect.poll(() => rows.count()).toBeGreaterThan(3);
+    const verdicts = await page.evaluate(() => [...document.querySelectorAll("#mapSearchResults [data-search-type='tree']")].map((el) => {
+      const tree = state.trees.find((t) => String(searchResultKey("tree", t)) === el.dataset.searchKey);
+      const guide = tree && treeGuideFor(tree.commonName, tree.latinName);
+      return guide ? guide.key : "unresolved";
+    }));
+    expect(new Set(verdicts), "every row is a beech, however its common name is recorded").toEqual(new Set(["beech"]));
+    const metres = await page.evaluate(() => [...document.querySelectorAll("#mapSearchResults [data-search-type='tree']")].map((el) => { const t = state.trees.find((x) => String(searchResultKey("tree", x)) === el.dataset.searchKey); return searchResultDistance("tree", t); }));
+    expect(metres, "nearest first").toEqual([...metres].sort((a, b) => a - b));
     await page.goBack();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(".tree-detail .tree-guide")).toHaveJSProperty("open", false);
+  });
+
+  test("Find other trees then Back after an animated open leaves the card and the scroll position sane", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.locator("> summary").click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await guide.locator(".tree-guide-links a").first().click();
+    await expect(page).toHaveURL(/species=beech/);
+    await page.goBack();
+    const back = page.locator(".tree-detail .tree-guide");
+    await expect(back).toBeVisible();
+    await expect.poll(() => back.evaluate((el) => `${el.className}|${el.querySelector(".tree-guide-body").style.cssText}|${el.getAnimations({ subtree: true }).length}`)).not.toMatch(/moving|clip/);
+    const scroll = await page.evaluate(() => document.querySelector("#inspectorBody").scrollTop);
+    expect(scroll).toBeGreaterThanOrEqual(0);
+    await back.locator("> summary").click();
+    await expect(back).toHaveJSProperty("open", true);
   });
 
   test("the viewer's longer description shows under the photo and changes with See leaf", async ({ page }) => {

@@ -845,6 +845,8 @@ globalThis.__forestFindsTest = {
   clusterTreeIconSrc,
   treeSpeciesIconPath,
   treeGuideFor,
+  treeGuideSpeciesTrees,
+  searchSpeciesResults,
   treeGuideHtml,
   TREE_GUIDES,
   TREE_GUIDE_PHOTO_CREDITS,
@@ -2795,6 +2797,29 @@ test("every identification guide has a bark and a leaf photo on disk, each fully
   assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
 });
 
+test("the species list for Find other trees matches by the guide's own rules, including null and varied common names, and never junk", () => {
+  app.state.trees = [
+    { recordNumber: 1, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 2, commonName: null, latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 3, commonName: "beech", latinName: "Fagus sylvatica 'Purpurea'", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 4, commonName: "Beech", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 5, commonName: "beech = 13,*", latinName: "", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 6, commonName: "Common Beech", latinName: "Carpinus betulus", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 7, commonName: "English oak", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 8, commonName: "Oak", latinName: "Quercus robur", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 9, commonName: "Other", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 10, commonName: "Beechnut Road", latinName: null, latitude: 51.6, longitude: 0.05 },
+  ];
+  const ids = (key) => app.treeGuideSpeciesTrees(key).map((t) => t.recordNumber).sort((a, b) => a - b);
+  assert.deepEqual(ids("beech"), [1, 2, 3, 4], "null common name, cultivar suffix and lower-case all count; junk and a hornbeam mislabelled as beech do not");
+  assert.deepEqual(ids("oak"), [7, 8]);
+  assert.deepEqual(ids("hornbeam"), [6], "the Latin name wins over the common name, as on the card");
+  assert.deepEqual(ids("holly"), []);
+  const many = Array.from({ length: 40 }, (_, i) => ({ recordNumber: 100 + i, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6 + i / 1e5, longitude: 0.05 }));
+  app.state.trees = many;
+  assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
+});
+
 test("every species card tells the walker about the species in Epping Forest with a Heritage Trust source, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
@@ -2803,7 +2828,7 @@ test("every species card tells the walker about the species in Epping Forest wit
     assert.match(html, /In Epping Forest/);
     assert.match(html, /Source: Epping Forest Heritage Trust/);
     const links = queryHtmlAll(html, ".tree-guide-links a");
-    assert.match(links[0].attrs.get("href"), /^\/nearby\/search\?q=/, `${guide.key} first link searches the app`);
+    assert.match(links[0].attrs.get("href"), /^\/nearby\/search\?species=/, `${guide.key} first link lists the species`);
     assert.equal(links[0].attrs.get("target"), undefined, "an in-app link, same tab");
     assert.ok(guide.details.bark && guide.details.leaf, `${guide.key} has longer bark and leaf descriptions`);
   }
