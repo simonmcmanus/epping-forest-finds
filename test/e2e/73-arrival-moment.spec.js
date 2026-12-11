@@ -1,4 +1,4 @@
-// Walking to a selected tree or place is rewarded: "You've found it" appears once the real fix is within
+// Walking to a selected tree or place is rewarded: "You've arrived" appears once the real fix is within
 // reach (a tree's 10m, the same reach as verifying it), "You're here" when the walker was already standing
 // there, and it stays through GPS wobble. The check card stops saying "you're near" under it and, before
 // arrival, says what the check is worth rather than "0 stars". A tree old enough carries one line of history
@@ -29,13 +29,13 @@ async function walkTo(page, context, metres, accuracy = 5) {
 test.describe("walking up to a selected tree", () => {
   test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
 
-  test("walking to a selected tree shows 'You've found it' once you are within 10m", async ({ page, context }) => {
+  test("walking to a selected tree shows 'You've arrived' once you are within 10m", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await expect(page.locator(LINE)).toBeHidden();
     await walkTo(page, context, 12);
     await expect(page.locator(LINE)).toBeHidden();
     await walkTo(page, context, 6);
-    await expect(page.locator(LINE)).toHaveText("You've found it");
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
     await expect(page.locator(LINE)).toHaveAttribute("role", "status");
     await expect(page.locator(LINE)).toHaveAttribute("aria-live", "polite");
   });
@@ -44,7 +44,7 @@ test.describe("walking up to a selected tree", () => {
     await setup(page, TREE_HASH);
     await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
     await walkTo(page, context, 6);
-    await expect(page.locator(LINE)).toHaveText("You've found it");
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
     await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
     await expect(page.locator("#inspectorBody .community-range")).not.toContainText(/within 10m of this tree|Within 10m/);
     await expect(page.locator("#inspectorBody .community-verify:visible")).toBeVisible();
@@ -53,9 +53,9 @@ test.describe("walking up to a selected tree", () => {
   test("the line stays through GPS wobble and goes once you walk well away", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 6);
-    await expect(page.locator(LINE)).toHaveText("You've found it");
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
     await walkTo(page, context, 13);
-    await expect(page.locator(LINE)).toHaveText("You've found it");
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
     await walkTo(page, context, 20);
     await expect(page.locator(LINE)).toBeHidden();
   });
@@ -76,13 +76,13 @@ test.describe("walking up to a selected tree", () => {
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("snapshot: tree detail, you've found it", async ({ page, context }) => {
+  test("snapshot: tree detail, you've arrived", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 6);
-    await expect(page.locator(LINE)).toHaveText("You've found it");
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("tree-detail-found-it.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("tree-detail-arrived.png", { fullPage: false });
   });
 });
 

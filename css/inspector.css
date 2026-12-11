@@ -3863,7 +3863,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip::after { content: ""; position: absolute; inset: -4px; }
 .tree-detail .walk-chip .walk-icon { width: calc(20px * var(--icon-scale)); height: calc(20px * var(--icon-scale)); }
-/* The arrival line ("You've found it" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
+/* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
 .arrival-line {
   display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
   border-radius: 8px; background: var(--gold-tint); color: var(--gold-ink);

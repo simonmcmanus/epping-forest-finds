@@ -722,7 +722,7 @@ The Search, Filter, Settings, and Feedback screens all display the same fixed ma
 
 ### Tree details
 
-Walking up to a selected tree or place shows "You've found it" (or "You're here" if already there), with a brief settle ring and haptic on arrival; an old enough tree adds one line of history beside its estimated age. See Selected Detail Content, Tree Details.
+Walking up to a selected tree or place shows "You've arrived" (or "You're here" if already there), with a brief settle ring and haptic on arrival; an old enough tree adds one line of history beside its estimated age. See Selected Detail Content, Tree Details.
 
 Show register fields where present (IDs, taxonomy, status, girth, metadata, comments, grid refs).
 

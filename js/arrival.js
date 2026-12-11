@@ -1,4 +1,4 @@
-// The arrival moment: a short "You've found it" line once the walker's real fix is within reach of the
+// The arrival moment: a short "You've arrived" line once the walker's real fix is within reach of the
 // tree or place they selected. This file holds the rules (pure, no DOM) and the one-shot settle pulse
 // drawn on the overlay canvas; js/app.js feeds it each fix and js/inspector.js holds the line's slot.
 
@@ -38,7 +38,7 @@ function arrivalStep(previous, metres, kind = "tree") {
 
 function arrivalLineText(step) {
   if (!step || !step.here) return "";
-  return step.how === "already" ? "You're here" : "You've found it";
+  return step.how === "already" ? "You're here" : "You've arrived";
 }
 
 // Only trees and places arrive; not cows, streets, trails, water or map features.

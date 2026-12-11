@@ -1605,7 +1605,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
   const range = communityRangeFor(lat, lon, status);
   const arrived = communityArrivalLineShowing(range.state);
   const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}`;
-  // The arrival line already says "You've found it": the card does not repeat "you're within 10m" under it.
+  // The arrival line already says "You've arrived": the card does not repeat "you're within 10m" under it.
   const text = arrived && highValue && !adventure && (!status || status === "VERIFIED") && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.

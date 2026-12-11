@@ -23834,7 +23834,7 @@ test("memoised tag and search normalisation return identical output on repeated 
 });
 
 // --- Arrival moment, history line, star-preview copy and haptics ---
-test("arrival: walking in from outside a tree's 10m radius says 'You've found it' once, with the settle moment", () => {
+test("arrival: walking in from outside a tree's 10m radius says 'You've arrived' once, with the settle moment", () => {
   let step = app.arrivalStep(null, 40, "tree");
   assert.equal(step.here, false);
   assert.equal(step.fire, false);
@@ -23844,7 +23844,7 @@ test("arrival: walking in from outside a tree's 10m radius says 'You've found it
   assert.equal(step.here, true);
   assert.equal(step.how, "crossed");
   assert.equal(step.fire, true, "crossing in plays the pulse and haptic");
-  assert.equal(app.arrivalLineText(step), "You've found it");
+  assert.equal(app.arrivalLineText(step), "You've arrived");
   const settled = app.arrivalStep(step, 8, "tree");
   assert.equal(settled.here, true);
   assert.equal(settled.fire, false, "the moment plays once per selection");
