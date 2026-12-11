@@ -4289,6 +4289,8 @@ body.nearby-missing-open { overflow: hidden; }
 /* Reduced motion: the highlight jumps, so the ink does too. Every tab state is legible on the first frame it is shown. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="dark"] .inspector-actions > :is(button, a), :root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: none; }
+  /* A tab held pressed has the highlight under it at once, so it takes the dark ink at once too (Community's a.report-toggle included). */
+  :root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: var(--nav-active-ink); }
 }
 /* The browse banner's gold "Use my location" pill: the dark .walk-chip ink (#9fd3b3, for the pale-green chip) must not
    reach it, or its label is ~1.1:1 on the gold fill. It keeps the primary-button ink (--cta-ink, black) in dark too. */

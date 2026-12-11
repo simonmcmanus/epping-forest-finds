@@ -195,6 +195,31 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     expect(worst, `selected tab ink vs fill on its worst frame (${JSON.stringify(frames.find((f) => contrastOver(f.ink, f.fill) === worst))})`).toBeGreaterThanOrEqual(4.5);
   });
 
+  test("dark, reduced motion: a tab held pressed is legible while the highlight is under it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    for (const id of ["#settingsToggle", "#reportToggle"]) {
+      const tab = page.locator(id);
+      const box = await tab.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect(tab).toHaveClass(/nav-pressing/);
+      await waitForUiToSettle(page);
+      const held = await tab.evaluate((el) => {
+        const highlight = el.parentElement.querySelector(".nav-highlight");
+        const t = el.getBoundingClientRect(), h = highlight.getBoundingClientRect();
+        return { ink: getComputedStyle(el).color, fill: getComputedStyle(highlight).backgroundColor, under: Math.abs(h.left - t.left) <= 4 && Math.abs(h.width - t.width) <= 4 };
+      });
+      expect(held.under, `${id}: the highlight is under the held tab`).toBe(true);
+      expect(contrastOver(held.ink, held.fill), `${id} held ink ${held.ink} on ${held.fill}`).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.up();
+      await page.goto("/nearby");
+      await waitForUiToSettle(page);
+    }
+  });
+
   test.describe("dark nav focus", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
   test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
