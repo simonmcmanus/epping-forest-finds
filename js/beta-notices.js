@@ -77,6 +77,7 @@ function showSigninFailedNotice() {
 const BETA_INSTALL_PROMPT_COPY = "Install the app for a shortcut on your home screen or desktop that opens full screen.";
 const BETA_INSTALL_DONE_COPY = "Installed. Look for it on your home screen or desktop.";
 const BETA_INSTALL_DECLINED_COPY = "No problem. You can add it later from your browser’s menu.";
+const BETA_INSTALL_PENDING_COPY = "Check your browser’s install prompt.";
 const BETA_INSTALL_IOS_COPY = "To add it to your Home Screen, tap the Share button, then Add to Home Screen.";
 
 function isIosDevice({ userAgent = "", platform = "", maxTouchPoints = 0 } = {}) {
@@ -166,11 +167,11 @@ function showBetaWelcome({ community }) {
     if (!installSettled && installRow.isConnected) clearInstallRow();
   };
   window.addEventListener("appinstalled", onAppInstalled);
-  // The × stays on the card; everything else scrolls in its own region on a short screen.
+  // The × and the title stay on the card; the rest scrolls in its own region (which starts below the ×).
   const scroll = betaNoticeEl("div", "beta-welcome-scroll");
-  scroll.append(title, body, actions);
+  scroll.append(body, actions);
   if (installMode !== "none") scroll.append(installRow);
-  card.append(close, scroll);
+  card.append(close, title, scroll);
   overlay.append(card);
 
   // Keeps keyboard focus inside while open, even if something outside took it.
@@ -214,6 +215,7 @@ function showBetaWelcome({ community }) {
     if (typeof state !== "undefined" && state) state.installPrompt = null;
     installSettled = true;
     installHint.style.minHeight = `${installHint.getBoundingClientRect().height}px`; // a shorter answer must not shrink the card
+    installHint.textContent = BETA_INSTALL_PENDING_COPY;
     installButton.disabled = true; // stays visible while the browser's prompt is open: it may never answer
     keepFocusInside();
     let accepted = false;

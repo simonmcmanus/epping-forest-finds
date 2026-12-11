@@ -222,6 +222,7 @@ test.describe("beta welcome", () => {
     window.dispatchEvent(event);
   }, { outcome, throws, never });
   const DONE = "Installed. Look for it on your home screen or desktop.";
+  const PENDING = "Check your browser’s install prompt.";
   const DECLINED = "No problem. You can add it later from your browser’s menu.";
   const installButton = (page) => page.getByRole("button", { name: "Add to your device" });
   const welcome = (page) => page.getByRole("dialog", { name: "You’re in the beta" });
@@ -325,6 +326,7 @@ test.describe("beta welcome", () => {
     await expect.poll(() => page.evaluate(() => window.__installPromptCalls)).toBe(1);
     await expect(installButton(page)).toBeVisible();
     await expect(installButton(page)).toBeDisabled();
+    await expect(hint(page)).toHaveText(PENDING);
     await page.getByRole("button", { name: "Got it" }).click();
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
   });
@@ -360,6 +362,34 @@ test.describe("beta welcome", () => {
     });
   });
 
+  // Short enough that the card really has to scroll (at 360x420 everything fits).
+  test.describe("very short viewport", () => {
+    test.use({ viewport: { width: 360, height: 300 } });
+    test("install: the Close button stays reachable and no text passes under it when the card scrolls", async ({ page }) => {
+      await openWithPrompt(page);
+      const region = page.locator(".beta-welcome-scroll");
+      const closeBefore = await page.getByRole("button", { name: "Close" }).boundingBox();
+      await region.evaluate((el) => { el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2); });
+      expect(await region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      const overlap = await page.evaluate(() => {
+        const close = document.querySelector(".beta-welcome-card .onboarding-close").getBoundingClientRect();
+        const clip = document.querySelector(".beta-welcome-scroll").getBoundingClientRect();
+        return ["betaWelcomeBody", "betaWelcomeInstallHint"].map((id) => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          const top = Math.max(r.top, clip.top), bottom = Math.min(r.bottom, clip.bottom);
+          const left = Math.max(r.left, close.left), right = Math.min(r.right, close.right);
+          return bottom > top && right > left && bottom > close.top && top < close.bottom;
+        });
+      });
+      expect(overlap).toEqual([false, false]);
+      await region.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      const closeAfter = await page.getByRole("button", { name: "Close" }).boundingBox();
+      expect(closeAfter.y).toBe(closeBefore.y);
+      expect(closeAfter.y + closeAfter.height).toBeLessThanOrEqual(300);
+    });
+
+  });
+
   test.describe("short viewport", () => {
     test.use({ viewport: { width: 360, height: 420 } });
     test("install: nothing is clipped, the card scrolls to the install button", async ({ page }) => {
@@ -371,14 +401,6 @@ test.describe("beta welcome", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(420);
       const gotIt = await page.getByRole("button", { name: "Got it" }).boundingBox();
       expect(gotIt.y + gotIt.height).toBeLessThanOrEqual(420);
-    });
-
-    test("install: the Close button stays reachable after the card scrolls to the bottom", async ({ page }) => {
-      await openWithPrompt(page);
-      await page.locator(".beta-welcome-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      const close = await page.getByRole("button", { name: "Close" }).boundingBox();
-      expect(close.y).toBeGreaterThanOrEqual(0);
-      expect(close.y + close.height).toBeLessThanOrEqual(420);
     });
 
     test("install: tabbing to the install button brings it inside the card's visible area", async ({ page }) => {
@@ -453,6 +475,15 @@ test.describe("beta welcome", () => {
     await expect(hint(page)).toHaveText(DONE);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-install-accepted.png");
+  });
+
+  test("snapshot: beta welcome, install pending", async ({ page }) => {
+    await openWithPrompt(page, { never: true });
+    await installButton(page).click();
+    await expect(hint(page)).toHaveText(PENDING);
+    await expect(installButton(page)).toBeDisabled();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("beta-welcome-install-pending.png");
   });
 
   test("snapshot: beta welcome, install declined", async ({ page }) => {
