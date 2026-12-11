@@ -2089,7 +2089,7 @@ function detailsHtml(rows, { labels = true } = {}) {
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
       let display;
       try { display = new URL(value).hostname.replace(/^www\./, ""); } catch (_) { display = value; }
-      ddContent = `<a href="${escapeHtml(value)}" target="_blank" rel="noreferrer">${escapeHtml(display)}</a>`;
+      ddContent = externalLinkHtml(value, display);
     } else if (label === "Phone" && typeof value === "string" && value.trim()) {
       // A tel: link is the one piece of contact detail worth a direct tap on a phone --
       // the static /find/<slug>/ page already does this (scripts/generate-business-pages.js);
@@ -2139,7 +2139,7 @@ function namedTreeDetailsHtml(tree) {
         const title = source && source.title ? String(source.title) : "Source";
         const url = source && source.url ? String(source.url) : "";
         if (!url) return `<li>${escapeHtml(title)}</li>`;
-        return `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(title)}</a></li>`;
+        return `<li>${externalLinkHtml(url, title)}</li>`;
       }).join("")}</ul>`
       : "";
 
@@ -2192,7 +2192,7 @@ function folkloreNote(place, options = {}) {
   const externalLinks = Array.isArray(place.externalLinks) ? place.externalLinks : [];
 
   const sourceList = sourceLinks.length
-    ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sourceLinks.map((url) => `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(url)}</a></li>`).join("")}</ul>`
+    ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sourceLinks.map((url) => `<li>${externalLinkHtml(url, url)}</li>`).join("")}</ul>`
     : "";
 
   const externalList = externalLinks.length
@@ -2201,7 +2201,7 @@ function folkloreNote(place, options = {}) {
       const url = link.url ? String(link.url) : "";
       const title = link.title ? String(link.title) : url;
       if (!url) return "";
-      return `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(title)}</a></li>`;
+      return `<li>${externalLinkHtml(url, title)}</li>`;
     }).join("")}</ul>`
     : "";
 
