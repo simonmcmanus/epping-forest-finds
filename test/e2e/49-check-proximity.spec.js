@@ -283,6 +283,32 @@ test.describe("Check card while walking up to a tree", () => {
     await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^1[12]\d m away$/);
   });
 
+  for (const width of [320, 390]) {
+    test(`a far tree with no chip keeps its title at the top of the shield tile and the walking line full width at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
+      await setup(page, TREE_HASH);
+      const card = page.locator(CARD);
+      const toggle = card.locator(".community-quiet-toggle");
+      await expect(card).toHaveAttribute("data-tier", "far");
+      await expect(toggle.locator(".community-points-chip")).toHaveCount(0);
+      await expect(toggle.locator(".community-sub-walk")).toBeVisible();
+      // One synchronous read, so the card's entrance animation cannot move one box between measurements.
+      const { tile, title, dist, walk, chevron, box } = await toggle.evaluate((t) => {
+        const r = (sel) => { const b = t.querySelector(sel).getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; };
+        return { tile: r(".community-head-icon"), title: r(".community-quiet-title"), dist: r(".community-sub-line"), walk: r(".community-sub-walk"), chevron: r(".community-quiet-chevron"), box: (({ x, y, width, height }) => ({ x, y, width, height }))(t.getBoundingClientRect()) };
+      });
+      expect(Math.abs(title.y - tile.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(walk.x - tile.x)).toBeLessThanOrEqual(1);
+      expect(walk.y).toBeGreaterThanOrEqual(dist.y + dist.height);
+      expect(walk.y).toBeGreaterThanOrEqual(tile.y + tile.height);
+      const blockMid = (title.y + dist.y + dist.height) / 2;
+      expect(Math.abs(chevron.y + chevron.height / 2 - blockMid)).toBeLessThanOrEqual(3);
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      expect(chevron.x + chevron.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    });
+  }
+
   test("a far tree's quiet row puts the locate icon on its own walking line, and the open card does not repeat it at the bottom", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);

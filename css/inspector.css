@@ -2251,12 +2251,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-toggle > .community-head-icon { grid-column: 1; grid-row: 1 / span 2; align-self: start; margin-right: 8px; }
 .community-quiet-toggle .community-quiet-copy { display: contents; }
 .community-quiet-toggle .community-quiet-title { grid-column: 2; grid-row: 1; }
+/* No chip means the title row is shorter than the 40px tile; pin the title to the tile's top so the tile's span cannot spread its extra height over the rows. */
+.community-quiet-toggle:not(:has(.community-high-value-lead)) .community-quiet-title { align-self: start; }
 .community-quiet-toggle .community-high-value-lead { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 0 0 8px; }
 .community-quiet-toggle .nearest-cue-age { grid-column: 2; }
 .community-quiet-toggle small[data-community-sub] { grid-column: 2; }
 .community-quiet-toggle small[data-community-sub]:has(.community-sub-line) { display: contents; }
 .community-quiet-toggle .community-sub-line { grid-column: 2; }
-.community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 10px; margin-bottom: 2px; }
+.community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 12px; margin-bottom: 0; }
 .community-quiet-toggle > .community-quiet-chevron { grid-column: 4; grid-row: 1 / span 2; justify-self: end; }
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
 .community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
@@ -2264,7 +2266,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* Under about 200px of copy at default text size (a 320px phone; it scales with text size) the title would be squeezed to a three-line sliver beside the chip, so the chip takes its own row under the title. */
 @container (max-width: calc(12.4em + 72px)) {
   .community-quiet-toggle .community-high-value-lead { grid-column: 2; grid-row: 2; justify-self: start; margin: 2px 0; }
-  .community-quiet-toggle > .community-head-icon, .community-quiet-toggle > .community-quiet-chevron { grid-row: 1 / span 3; }
+  .community-quiet-toggle:has(.community-high-value-lead) > .community-head-icon, .community-quiet-toggle:has(.community-high-value-lead) > .community-quiet-chevron { grid-row: 1 / span 3; }
 }
 @container (max-width: calc(14.9em + 72px)) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
