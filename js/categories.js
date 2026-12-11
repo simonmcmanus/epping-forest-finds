@@ -279,13 +279,28 @@ const TREE_SPECIES_ICON_TOKENS = [
 
 // --- Tag normalization ---
 
+// Called for every tag of every place on load, over a small vocabulary, so results are memoised.
+// Only strings are cached (the bound keeps free-text input from growing it without limit).
+const NORMALIZE_TAG_CACHE = new Map();
+const NORMALIZE_TAG_CACHE_MAX = 5000;
+
 function normalizeTag(value) {
-  return String(value || "")
+  const isString = typeof value === "string";
+  if (isString) {
+    const hit = NORMALIZE_TAG_CACHE.get(value);
+    if (hit !== undefined) return hit;
+  }
+  const result = String(value || "")
     .trim()
     .toLowerCase()
     .replaceAll("&", " and ")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+  if (isString) {
+    if (NORMALIZE_TAG_CACHE.size >= NORMALIZE_TAG_CACHE_MAX) NORMALIZE_TAG_CACHE.clear();
+    NORMALIZE_TAG_CACHE.set(value, result);
+  }
+  return result;
 }
 
 function addExpandedTag(set, value) {
