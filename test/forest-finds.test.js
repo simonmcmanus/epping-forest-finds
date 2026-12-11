@@ -3238,6 +3238,38 @@ test("tiltPinScale ramps collapse across the whole active-tilt range, not just a
   assert.ok(maxTilt < midTilt, "collapse should be greatest near max tilt");
 });
 
+test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  app.state.selected = null;
+  app.state.viewport = { scale: 1000, tx: 0, ty: 0 };
+  const wellBehind = makePoint(app, -1, 0).point;
+
+  // 24 degrees is about 16% of the way up the pitch range: the camera has barely left level (rotateX eases in),
+  // so a pin behind the user must still be close to full size, not already 12% smaller as a linear ramp made it.
+  app.state.tiltBetaSmoothed = 24;
+  const early = app.tiltPinScale(wellBehind);
+  assert.ok(early > 0.93, `pins stay close to full size early in the lift, got ${early}`);
+
+  // Continuous and never growing across the whole range, from the threshold to past the cap.
+  let previous = app.tiltPinScale(wellBehind);
+  let worstStep = 0;
+  app.state.tiltBetaSmoothed = 12;
+  previous = app.tiltPinScale(wellBehind);
+  assert.equal(previous, 1, "full size at the threshold");
+  for (let beta = 12.25; beta <= 90; beta += 0.25) {
+    app.state.tiltBetaSmoothed = beta;
+    const scale = app.tiltPinScale(wellBehind);
+    assert.ok(scale <= previous + 1e-9, `scale never grows as the phone lifts (beta ${beta})`);
+    worstStep = Math.max(worstStep, previous - scale);
+    previous = scale;
+  }
+  assert.ok(worstStep < 0.02, `collapse is continuous, worst quarter-degree step ${worstStep}`);
+  assert.equal(previous, 0.3, "fully collapsed at and past the cap");
+});
+
 test("tiltPinScale shrinks smoothly through the ahead/behind boundary instead of snapping", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);

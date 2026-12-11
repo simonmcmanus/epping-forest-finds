@@ -338,7 +338,7 @@ function tiltRotatedHeadingOffset(worldPoint) {
 //
 // Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
 // tiltActive(), and blended in by tiltInfluence()
-// (0 at TILT_BETA_THRESHOLD, ramping to 1 by TILT_BETA_MAX — the same active-tilt range
+// (0 at TILT_BETA_THRESHOLD, easing to 1 by TILT_BETA_MAX along the same eased pitch curve and active-tilt range
 // as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
 // them toward minimum size near max tilt, instead of hitting minimum collapse the instant
@@ -357,7 +357,9 @@ function tiltInfluence() {
     _tiltReturnBlend = null;
     return 0;
   }
-  const ramp = clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  // The same eased pitch curve the camera angle follows (tiltEaseIntoLimit), so pins do not start shrinking
+  // while the view is still almost level; 0 at the threshold and 1 at the cap, as the linear ramp was.
+  const ramp = tiltEaseIntoLimit(clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1));
   const now = performance.now();
   // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
   // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind
