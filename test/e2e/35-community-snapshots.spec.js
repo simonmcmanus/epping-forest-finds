@@ -1209,6 +1209,16 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded.png");
   });
 
+  test("snapshot: community screen, Your Finds superseded row expanded after the register agreed", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded-validated", kind: "tree", status: "NOT_HERE" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true, outcome: "validated" })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("this check itself adds no");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("The City of London register agrees");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded-validated.png");
+  });
+
   test("snapshot: community screen, Your Finds row expanded for a restored find with no known outcome", async ({ page }) => {
     await openRestoredFind(page);
     const row = page.locator(".community-log-item");
