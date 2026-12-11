@@ -223,6 +223,7 @@ test.describe("a remembered place and a slow or failed data source", () => {
 // re-rendering and, once its own deferred Nearby render lands, writes (or clears) the remembered
 // place, which can overwrite what the launch under test stored. So the previous app document is
 // unloaded before the next launch starts, and the launch is closed before the relaunch.
+// Every test here that opens a second tab (`launch`) beside `page` calls this first.
 async function endPreviousLaunch(page) {
   await page.goto("about:blank");
 }
@@ -322,6 +323,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await waitForBootToFinish(page);
     const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -355,6 +357,7 @@ test.describe("what the reader does while the app is still starting", () => {
       return place ? { name: place.name, key: placeHashKey(place) } : null;
     });
     expect(other).not.toBeNull();
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -414,6 +417,7 @@ test.describe("what the reader does while the app is still starting", () => {
       return place ? { name: place.name, key: placeHashKey(place) } : null;
     });
     expect(target).not.toBeNull();
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -434,6 +438,7 @@ test.describe("what the reader does while the app is still starting", () => {
     const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
     await page.evaluate(() => localStorage.removeItem("ff-last-place-v1"));
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     let release;
