@@ -584,7 +584,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
   });
 
-  test("an unchecked tree invites the first check and pays two stars at once; a checked one does not", async ({ page }) => {
+  test("an unchecked tree invites the first check and promises two stars, while the total rises by the verify star at once; a checked one does not", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
@@ -599,8 +599,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
-    // The optimistic total is the verify star plus the first-check star.
-    await expect(pill).toHaveText(String(before + 2));
+    // The optimistic total is the verify star only: the first-check star is paid when the server says who was first.
+    await expect(pill).toHaveText(String(before + 1));
     // A tree someone has already checked carries no invitation.
     await openTreePage(page, rows[1].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toContainText("Be the first to check this tree");

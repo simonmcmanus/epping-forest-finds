@@ -86,11 +86,15 @@ exports.handler = async (event) => {
     const movedConfirmPaid = Array.isArray(computed.movedConfirmPaid) ? new Set(computed.movedConfirmPaid) : null;
     // The +10 adventure reward is paid only to an eligible report; the walker's device shows it only once paid.
     const adventurePaid = new Set(Array.isArray(computed.adventureReports) ? computed.adventureReports : []);
+    // Which stars the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
+    // left out), and the app keeps its older reading of the outcome for it.
+    const firstCheckPaid = Array.isArray(computed.firstCheckPaid) ? new Set(computed.firstCheckPaid) : null;
+    const confirmationPaid = Array.isArray(computed.confirmationPaid) ? new Set(computed.confirmationPaid) : null;
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
       let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
-      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id) };
+      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id), ...(firstCheckPaid && confirmationPaid ? { firstPaid: firstCheckPaid.has(r.id), confirmPaid: confirmationPaid.has(r.id) } : {}) };
     });
     return {
       statusCode: 200,

@@ -389,6 +389,12 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const scores = Object.create(null);
   const adventureAwarded = new Set();
   const adventureReports = new Set();
+  // What the server paid, by report id, so the app shows the same stars it was paid (spec-community.md, "Your Finds").
+  // firstCheckPaid: the report the first-check star belongs to (the first verifier's newest report on that tree, which
+  // is a later problem report if they changed their mind). confirmationPaid: reports paid the confirmation (a verify
+  // another person also made) or the second-finder bonus (a new tree two people found).
+  const firstCheckPaid = new Set();
+  const confirmationPaid = new Set();
   for (const r of [...latest].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
     const voter = voterOf(r.deviceId);
     const eligible = adventureReportIds instanceof Set
@@ -418,6 +424,10 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
       // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
       ensure(firstVerify.deviceId).points += POINTS.firstCheck;
+      // The star shows on that device's newest report for the tree, the row it has there.
+      const theirs = valid.filter((o) => o.deviceId === firstVerify.deviceId && !isMovedConfirm(o) && targetOf(o) === target);
+      theirs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || String(b.id).localeCompare(String(a.id)));
+      firstCheckPaid.add(theirs[0].id);
     }
     for (const r of list) {
       const score = ensure(r.deviceId);
@@ -427,21 +437,21 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       // points: the reward for a place report is the one paid when its issue is closed as completed.
       if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
-      if (cls === "confirm" && r.kind === "place") {
-        continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
-      } else if (cls === "confirm") {
+      if (cls === "confirm") {
         score.verified += 1;
         score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
-        if (firstVerify && firstVerify.id === r.id) score.points += POINTS.firstCheck;
+        if (firstVerify && firstVerify.id === r.id) { score.points += POINTS.firstCheck; firstCheckPaid.add(r.id); }
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
           score.points += POINTS.verifyConfirmed;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "new") {
         score.points += POINTS.newTree;
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId))) {
           score.confirmed += 1;
           score.points += POINTS.newTreeSecondFinder;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "question") {
         const res = resolved.get(target);
@@ -475,7 +485,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], adminPlaces, adminMoved };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
