@@ -259,8 +259,10 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   button.hidden = treeGuideCardFailed(card, other);
   button.dataset.photo = other;
   button.textContent = `See ${other}`;
-  // Announce a swap once (the dialog's own name does the announcing on first open). Cleared on every open.
-  dialog.querySelector(".tree-guide-viewer-live").textContent = announce ? `${guide.name} ${kind}. ${cue ? cue.text : ""} ${detail}`.trim() : "";
+  // Announce a swap once (the dialog's own name does the announcing on first open, so the region starts empty). A photo that fails
+  // while its viewer is open is announced as "Photo unavailable." so a screen reader user learns it is missing.
+  const live = announce ? `${guide.name} ${kind}. ${failed ? "Photo unavailable. " : ""}${cue ? cue.text : ""} ${detail}`.trim() : (failed ? `${guide.name} ${kind}. Photo unavailable.` : "");
+  dialog.querySelector(".tree-guide-viewer-live").textContent = live;
 }
 
 function treeGuideOpenViewer(card, kind, opener) {

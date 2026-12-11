@@ -3608,10 +3608,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-stack-single { width: 80px; }
 }
 .tree-guide-stack-single .tree-guide-stack-photo { left: 3px; right: auto; top: 14px; bottom: auto; }
-/* The small enlarge glyph on the front (bark) photo: purely visual, never a target, so the stack stays a set of photos on a toggle. */
+/* The small enlarge glyph on the front photo (bark, or the single remaining photo when the other failed): purely visual, never a target, so the stack stays a set of photos on a toggle. */
 .tree-guide-stack .tree-guide-stack-glyph { left: 62px; right: auto; bottom: 8px; z-index: 3; pointer-events: none; }
 .tree-guide-stack-single .tree-guide-stack-glyph { left: 69px; top: 58px; bottom: auto; }
-.tree-guide-no-bark .tree-guide-stack-glyph { display: none; }
 /* The pill sits beside the text when there is room and drops to its own line, left-aligned, on a very narrow screen, so the hook is not cut. */
 /* The pill is a fixed slot: pinned to the summary's bottom-right corner, with room reserved for it under the text at every width, so
    it never wraps, never moves and the text beside the stack does not depend on it. */
@@ -3714,6 +3713,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tree-guide-viewer-unavailable { margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
 .tree-guide-viewer-photo { display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+/* On a short (landscape) screen the photo is height-capped well below its 4:3 box, so show all of it rather than cropping it. */
+@media (max-height: 480px) { .tree-guide-viewer-photo { object-fit: contain; background: var(--tree-card); } }
 .tree-guide-viewer-text { margin: 0; font-size: 0.95rem; line-height: 1.4; }
 .tree-guide-viewer-detail { margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
 .tree-guide-viewer-detail:empty { display: none; }

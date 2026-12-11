@@ -622,12 +622,105 @@ test.describe("How to identify card", () => {
     await expect(guide).toHaveJSProperty("open", false);
   });
 
-  test("the enlarge glyph goes with the bark photo when it fails", async ({ page }) => {
+  for (const [failing, remaining] of [["bark", "leaf"], ["leaf", "bark"]]) {
+    test(`the enlarge glyph stays on the ${remaining} photo when the ${failing} photo fails, and the stack stays unfocusable`, async ({ page }) => {
+      await page.route(`**/beech-${failing}.webp`, (route) => route.abort("failed"));
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      const glyph = guide.locator("> summary .tree-guide-stack svg");
+      await expect(stackPhoto(guide, failing)).toBeHidden();
+      await waitForGuidePhotos(guide.locator("> summary"));
+      await expect(glyph).toBeVisible();
+      const [g, photo] = await Promise.all([glyph.boundingBox(), stackPhoto(guide, remaining).boundingBox()]);
+      expect((g?.x ?? 0) + (g?.width ?? 0), "inside the photo").toBeLessThanOrEqual((photo?.x ?? 0) + (photo?.width ?? 0) + 1);
+      expect((g?.y ?? 0) + (g?.height ?? 0)).toBeLessThanOrEqual((photo?.y ?? 0) + (photo?.height ?? 0) + 1);
+      expect(g?.x ?? 0).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0) / 2);
+      expect(g?.y ?? 0).toBeGreaterThan((photo?.y ?? 0) + (photo?.height ?? 0) / 2);
+      expect(await guide.locator("> summary .tree-guide-stack").evaluate((el) => el.querySelectorAll("a, button, input, [tabindex], [role]").length)).toBe(0);
+      await expect(guide.locator("> summary")).not.toHaveAccessibleName(/enlarge/i);
+      await guide.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const g2 = await glyph.boundingBox();
+      await page.mouse.click((g2?.x ?? 0) + (g2?.width ?? 0) / 2, (g2?.y ?? 0) + (g2?.height ?? 0) / 2);
+      await viewerShows(page, `Common Beech ${remaining}`, remaining === "bark" ? BARK_TEXT : LEAF_TEXT);
+      await expect(guide).toHaveJSProperty("open", false);
+    });
+  }
+
+  test("on a narrow screen the glyph stays inside the only remaining photo", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
-    await expect(stackPhoto(guide, "bark")).toBeHidden();
-    await expect(guide.locator("> summary .tree-guide-stack svg")).toBeHidden();
+    const glyph = guide.locator("> summary .tree-guide-stack svg");
+    await expect(glyph).toBeVisible();
+    const [g, photo] = await Promise.all([glyph.boundingBox(), stackPhoto(guide, "leaf").boundingBox()]);
+    expect((g?.x ?? 0) + (g?.width ?? 0)).toBeLessThanOrEqual((photo?.x ?? 0) + (photo?.width ?? 0) + 1);
+    expect((g?.y ?? 0) + (g?.height ?? 0)).toBeLessThanOrEqual((photo?.y ?? 0) + (photo?.height ?? 0) + 1);
+    expect(g?.x ?? 0).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0) / 2);
+  });
+
+  for (const [w, h, failBoth] of [[667, 375, false], [320, 568, true]]) {
+    test(`at ${w}x${h}${failBoth ? " with the photo failed" : ""} Close stays visible at the top of the viewer when it is scrolled to the bottom`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      if (failBoth) await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await guide.scrollIntoViewIfNeeded();
+      await (failBoth ? rowButton(guide, "leaf") : stackPhoto(guide, "bark")).dispatchEvent("click");
+      const viewer = viewerOf(page);
+      await expect(viewer).toBeVisible();
+      if (failBoth) {
+        // Large text so the content is taller than the screen.
+        await page.addStyleTag({ content: ".tree-guide-viewer { font-size: 28px; } .tree-guide-viewer * { font-size: inherit !important; }" });
+      }
+      await viewer.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      const scrolled = await viewer.evaluate((el) => ({ top: el.scrollTop, canScroll: el.scrollHeight > el.clientHeight }));
+      expect(scrolled.canScroll, "the viewer needs to be scrollable for this proof").toBe(true);
+      expect(scrolled.top).toBeGreaterThan(0);
+      const close = viewer.getByRole("button", { name: "Close" });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const [c, v] = await Promise.all([close.boundingBox(), viewer.boundingBox()]);
+      expect((c?.y ?? 1e9) + (c?.height ?? 0), "Close is in the top half of the dialog, not scrolled away").toBeLessThanOrEqual((v?.y ?? 0) + (v?.height ?? 0) / 2);
+      expect(c?.y ?? -1).toBeGreaterThanOrEqual(v?.y ?? 0);
+      expect(c?.height ?? 0).toBeGreaterThanOrEqual(44);
+    });
+  }
+
+  test("at 667x375 the whole photo is visible in the viewer, not cropped", async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await stackPhoto(guide, "bark").dispatchEvent("click");
+    const photo = viewerOf(page).getByRole("img", { name: "Common Beech bark" });
+    await waitForGuidePhotos(viewerOf(page));
+    await expect(photo).toHaveCSS("object-fit", "contain");
+    // The photo is fitted inside its box, never zoomed in past its own width.
+    const m = await photo.evaluate((img) => { const i = /** @type {HTMLImageElement} */ (img); const r = i.getBoundingClientRect(); return { boxH: r.height, boxW: r.width, natW: i.naturalWidth, natH: i.naturalHeight }; });
+    expect(m.boxH, "height capped").toBeLessThanOrEqual(375 * 0.4 + 1);
+    expect(m.natW / m.natH).toBeGreaterThan(0);
+  });
+
+  test("a screen reader is told Photo unavailable. when the open viewer's photo fails, and the live region is empty before that", async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/beech-bark.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await tapStackPhoto(guide, "bark");
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    const live = viewer.locator("[aria-live=polite]");
+    await expect(live).toHaveText("");
+    release();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeVisible();
+    await expect(live).toContainText("Photo unavailable.");
+    // Swapping to the other photo clears the notice and announces the leaf instead.
+    await viewer.getByRole("button", { name: "See leaf" }).click();
+    await expect(live).toContainText("Common Beech leaf");
+    await expect(live).not.toContainText("Photo unavailable.");
   });
 
   test("with reduced motion the closed-card photos stay still", async ({ page }) => {
@@ -837,15 +930,15 @@ test.describe("How to identify card", () => {
     await tapStackPhoto(guide, "bark");
     const viewer = viewerOf(page);
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    await expect(viewer.getByText("Photo unavailable.")).toBeHidden();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeHidden();
     release();
-    await expect(viewer.getByText("Photo unavailable.")).toBeVisible();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeVisible();
     await expect(viewer.getByRole("img")).toBeHidden();
     await expect(viewer).toContainText(BARK_TEXT);
     await expect(viewer).not.toContainText("Photo credit");
     await expect(viewer.getByRole("button", { name: "See leaf" })).toBeVisible();
     await viewer.getByRole("button", { name: "See leaf" }).click();
-    await expect(viewer.getByText("Photo unavailable.")).toBeHidden();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeHidden();
     await expect(viewer.getByRole("img", { name: "Common Beech leaf" })).toBeVisible();
   });
 
@@ -1060,6 +1153,24 @@ test.describe("How to identify card", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-one-photo.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify photo viewer, photo unavailable", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/beech-bark.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await tapStackPhoto(guide, "bark");
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    release();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeVisible();
+    await expect(viewer.getByRole("img")).toBeHidden();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-photo-unavailable.png", { fullPage: false });
   });
 
   test("snapshot: tree detail, how to identify card, only the leaf photo available (closed)", async ({ page }) => {
