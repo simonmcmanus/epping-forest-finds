@@ -82,6 +82,15 @@ const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
 const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+// Safe [min, max] for each value of the developer `?tilt=` switch (see tiltTuningFromSearch). cap never exceeds
+// TILT_ROTATEX_MAX, the angle the horizon is calibrated to.
+const TILT_TUNING_LIMITS = {
+  ease: [0, 0.6],    // TILT_EASE_IN_END
+  rate: [1, 10],     // TILT_BETA_SMOOTHING_RATE
+  cap: [10, TILT_ROTATEX_MAX], // TILT_GENTLE_ROTATEX_MAX
+  beta: [TILT_BETA_THRESHOLD + 10, 90], // TILT_GENTLE_BETA_MAX
+  blend: [2, 40],    // TILT_FLAT_FRAME_BLEND_DEG
+};
 const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
 const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
@@ -432,6 +441,7 @@ const state = {
   backgroundedUserLocation: null,
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
+  tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
   tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
   // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
@@ -740,6 +750,7 @@ function nukeIfRequested() {
 
 async function boot() {
   if (nukeIfRequested()) return;
+  state.tiltTuning = tiltTuningFromSearch(window.location.search);
   floatConsentPrompts();
 
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
@@ -5629,7 +5640,7 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 function floorTiltedFocusY(y, focusRect) {
   // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
   // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
-  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
+  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax();
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
 }
@@ -7538,7 +7549,7 @@ const TILT_FLAT_FRAME_BLEND_DEG = 14;
 // 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
 function flatNearbyFrameWeight() {
   if (!tiltActive()) return 1;
-  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / TILT_FLAT_FRAME_BLEND_DEG;
+  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / tiltTuned("blend", TILT_FLAT_FRAME_BLEND_DEG);
   if (!(t < 1)) return 0;
   const eased = t * t * (3 - 2 * t);
   return 1 - Math.max(0, eased);

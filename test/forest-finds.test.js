@@ -699,6 +699,7 @@ globalThis.__forestFindsTest = {
   tiltRotateXDeg,
   flatNearbyFrameWeight,
   tiltInfluence,
+  tiltTuningFromSearch,
   tiltAdvanceBeta,
   tiltBetaInMotion,
   tiltRenderStale,
@@ -3369,6 +3370,46 @@ test("a zoom that goes with the phone's pitch follows it in small steps instead 
   app.state.tiltBetaSmoothed = 29;
   app.state.headingUpScaleFitBeta = 30;
   assert.ok(Math.abs(app.resolveHeadingUpTargetScale(fit(990), 1000, false, 0) - 990) < 1e-6, "follows a lowering pitch out");
+});
+
+test("the ?tilt= developer switch parses and clamps every value, ignores unknown keys and garbage", () => {
+  assert.deepEqual({ ...app.tiltTuningFromSearch("") }, {}, "no param: no overrides");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?radius=10") }, {}, "other params are not tilt tuning");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14") },
+    { ease: 0.25, rate: 3.2, cap: 70, beta: 66, blend: 14 }, "every key reads back");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=cap:50&radius=10") }, { cap: 50 }, "among other params");
+  // Out-of-range values are clamped to a safe range, never trusted.
+  const wild = { ...app.tiltTuningFromSearch("?tilt=ease:9,rate:100,cap:500,beta:500,blend:500") };
+  assert.equal(wild.ease, 0.6);
+  assert.equal(wild.rate, 10);
+  assert.equal(wild.cap, 75, "never past the largest camera angle the horizon is calibrated to");
+  assert.equal(wild.beta, 90);
+  assert.equal(wild.blend, 40);
+  const tiny = { ...app.tiltTuningFromSearch("?tilt=ease:-1,rate:0,cap:-5,beta:-5,blend:-5") };
+  assert.equal(tiny.ease, 0);
+  assert.equal(tiny.rate, 1);
+  assert.ok(tiny.cap >= 10 && tiny.beta > 12 && tiny.blend >= 2, "lower bounds keep the camera usable");
+  // Unknown keys and garbage fall back to the default (the key is simply absent).
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=foo:1,cap:abc,rate:,ease,beta:Infinity,blend:1e999,:3") }, {});
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=%%%,,,cap:60") }, { cap: 60 }, "bad pairs do not spoil good ones");
+});
+
+test("with no ?tilt= tuning the tilt is the shipped curve, and a tuned cap and pitch change it", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.tiltBetaSmoothed = 80;
+  app.state.tiltLimitBounceSeconds = null;
+  assert.deepEqual({ ...app.state.tiltTuning }, {}, "off by default");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-9, "the shipped gentle cap");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=cap:50");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 50) < 1e-9, "a tuned cap");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=cap:abc");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-9, "garbage falls back to the default");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=beta:80");
+  app.state.tiltBetaSmoothed = 66;
+  assert.ok(app.tiltRotateXDeg() < 69, "reaching the cap later leaves 66 degrees short of it");
+  app.state.tiltTuning = {};
 });
 
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {

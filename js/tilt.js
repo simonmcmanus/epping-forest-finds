@@ -19,8 +19,34 @@ function tiltActive() {
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
+// Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
+// TILT_TUNING_LIMITS). Each getter is the shipped constant unless the switch named that value, so the default
+// behaviour is exactly the constants'.
+function tiltTuningFromSearch(search) {
+  const tuning = {};
+  const param = new URLSearchParams(search || "").get("tilt");
+  if (!param) return tuning;
+  for (const pair of param.split(",")) {
+    const [key, raw] = pair.split(":");
+    const limits = Object.prototype.hasOwnProperty.call(TILT_TUNING_LIMITS, key) ? TILT_TUNING_LIMITS[key] : null;
+    if (!limits || raw == null || !/^-?\d+(\.\d+)?$/.test(raw.trim())) continue;
+    tuning[key] = Math.min(limits[1], Math.max(limits[0], Number(raw)));
+  }
+  return tuning;
+}
+
+function tiltTuned(key, fallback) {
+  const value = state.tiltTuning && state.tiltTuning[key];
+  return Number.isFinite(value) ? value : fallback;
+}
+
+// The camera angle the gentle tilt reaches at its cap.
+function tiltGentleRotateXMax() {
+  return tiltTuned("cap", TILT_GENTLE_ROTATEX_MAX);
+}
+
 function tiltBetaMaxDeg() {
-  return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
+  return state.map3dEnabled ? TILT_BETA_MAX : tiltTuned("beta", TILT_GENTLE_BETA_MAX);
 }
 
 // The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap, as one S-curve.
@@ -31,7 +57,7 @@ function tiltBetaMaxDeg() {
 function tiltEaseIntoLimit(t, easeIn = true) {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
-  const a = easeIn ? TILT_EASE_IN_END : 0;
+  const a = easeIn ? tiltTuned("ease", TILT_EASE_IN_END) : 0;
   const c = TILT_LIMIT_EASE_START;
   const k = 1 / (1 - a / 2); // normalises the curve to reach exactly 1 at t = 1
   if (a > 0 && t <= a) return k * t * t / (2 * a);
@@ -91,7 +117,7 @@ function tiltBetaSpringStep(position, velocity, target, dt, omega) {
 function tiltAdvanceBeta(dt) {
   const previousBeta = state.tiltBetaSmoothed;
   const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, state.tiltBetaTarget, dt,
-    TILT_BETA_SMOOTHING_RATE * TILT_BETA_SPRING_OMEGA_PER_RATE);
+    tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
   state.tiltBetaSmoothed = step.position;
   state.tiltBetaVelocity = step.velocity;
   tiltAdvanceLimitBounce(previousBeta, step.position, dt);
@@ -114,14 +140,14 @@ function tiltFitZoomFraction() {
   if (!tiltActive()) return 0;
   const betaMax = tiltBetaMaxDeg();
   const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
 }
 
 function tiltRotateXDeg() {
   if (!tiltActive()) return 0;
   const betaMax = tiltBetaMaxDeg();
   const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t)
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t)
     + tiltLimitBounceDeg();
 }
 
