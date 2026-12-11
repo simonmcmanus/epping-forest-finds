@@ -23888,7 +23888,7 @@ test("arrival: a crossing on a coarse fix keeps its celebration for the first ac
   assert.equal(app.arrivalStep(walkedOut, 5, "tree", true).fire, true, "an unspent celebration survives leaving and re-entering");
 });
 
-test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+test("arrival: a coarse-fix crossing buzzes once on the first accurate fix in range, and not again", () => {
   const rig = arrivalRig();
   try {
     const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
@@ -23901,6 +23901,25 @@ test("arrival: reduced motion still spends the celebration silently, so a later 
     assert.equal(rig.buzzes.length, 1, "the first accurate fix in range plays it once");
     rig.walker(northOf(4), 0.0236671, 5);
     assert.equal(rig.buzzes.length, 1);
+  } finally { rig.restore(); }
+});
+
+test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+  const rig = arrivalRig();
+  try {
+    app.windowStub.matchMedia = () => ({ matches: true });
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "the arrival line still shows");
+    assert.equal(rig.buzzes.length, 0, "no haptic under reduced motion");
+    assert.equal(app.arrivalPulseActive(), false, "no pulse under reduced motion");
+    app.windowStub.matchMedia = () => ({ matches: false });
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0, "the celebration was spent, so turning motion back on does not replay it");
+    assert.equal(app.arrivalPulseActive(), false, "and no pulse starts");
   } finally { rig.restore(); }
 });
 
