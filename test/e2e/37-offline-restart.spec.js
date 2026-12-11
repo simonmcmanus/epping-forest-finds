@@ -60,3 +60,30 @@ test("a warmed app restarts from its cached shell and map data without a network
   await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
 });
+
+test("a warmed app restarts offline from a link carrying the developer ?tilt= switch", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.6538, longitude: 0.0400, accuracy: 10 });
+  await page.addInitScript(() => {
+    localStorage.setItem("forest-finds-onboarding-v1", "done");
+    localStorage.setItem("ff-cookie-consent", "granted");
+  });
+
+  await page.goto("/nearby");
+  await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+  await page.reload();
+  await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+
+  // The query string must not stop the worker answering the navigation from its cached shell.
+  await context.setOffline(true);
+  await page.goto("/nearby?tilt=cap:50");
+  await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
+  await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  await page.waitForFunction(() => hasRealLocation(), null, { timeout: 30_000 });
+  expect(await page.evaluate(() => {
+    state.tiltBetaSmoothed = 85;
+    state.tiltLimitBounceSeconds = null;
+    return tiltRotateXDeg();
+  }), "the switch is read from the cached shell's own query").toBeCloseTo(50, 3);
+});
