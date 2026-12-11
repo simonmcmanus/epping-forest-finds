@@ -1743,7 +1743,6 @@ The full routing model — the URL for each screen, history entries, back/forwar
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It replaces the old
   `/nearby/<slug>/` breadcrumb chips.
-  The one empty state that points at the rail reads "Choose a category above to list nearby items.".
   After a category change `announceNearbyResultStatus()` (js/nav.js) says the Nearby result count (or the
   empty-state text) through the screen-reader status `#inspectorStatus` once the list settles; GPS
   refreshes of an unchanged list are silent. A boot load error in the inspector body is announced too.
@@ -1815,7 +1814,6 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Group icon strip padding.** Each group cell pads its disc 8px above and below (the loading skeleton's and the
     static rail's cells match), so the strip at rest is airy; the padding does not change when a card opens, so opening
     never shifts the strip.
-  - **Empty list when only map layers are chosen.** When the saved selection holds no point category (only map-only layers), the list shows "Selected map layers are shown on the map. Choose a category above to list nearby items." in one `<p class="empty">`: it points at the rail, where categories are picked (issue #976).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
     `navigator.vibrate` exists. A result with no category selects Everything, never an empty set.
