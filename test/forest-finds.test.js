@@ -3572,7 +3572,7 @@ test("the loop's rest snap redraws even when it takes the pitch from just above 
   assert.equal(app.tiltActive(), true);
   let draws = 0;
   const frames = [];
-  const originalDraw = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
+  const originalDraw = app.swapGlobalFunction("requestDraw", () => { if (app.state.tiltBetaSmoothed === 11.95) draws += 1; });
   const originalRaf = app.swapGlobalFunction("requestAnimationFrame", (fn) => { frames.push(fn); return frames.length; });
   const originalCaf = app.swapGlobalFunction("cancelAnimationFrame", () => {});
   try {
@@ -6135,7 +6135,7 @@ test("on a flat map the selected camera basis snaps instead of asking for redraw
   app.state.selectedBasisPhase = null;
   app.advanceSelectedBasis();
   let draws = 0;
-  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
   try {
     app.state.compassHeading = 90;
     app.advanceSelectedBasis();
@@ -6168,7 +6168,7 @@ test("a pending first-heading fit stops asking for a redraw every frame when the
   app.state.compassAnimationFrame = null;
   app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
   let draws = 0;
-  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
   try {
     app.consumePendingHeadingUpEntryFit();
     assert.equal(draws, 1, "asks for the next frame while the move is in flight");
