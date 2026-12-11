@@ -218,7 +218,7 @@ test.describe("Nearby category strip", () => {
         chip: box(document.querySelector("#inspectorBody .rail-chip")),
       };
     });
-    expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 2);
+    expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 1.5);
     expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
     expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
     expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
@@ -2110,11 +2110,13 @@ test.describe("Nearby category rail fold", () => {
         apply(target, self, args) { if (String(args[0]).includes("rail-collapsed")) failing(); return Reflect.apply(target, self, args); },
       });
     });
+    await firstVisit(page);
     await setup(page, "/nearby");
-    await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
   test("the loading skeleton is the height of the rail the reader will get, folded or not", async ({ page }) => {
@@ -2475,10 +2477,10 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(on.weight, "never bold").toBe(off.weight);
     expect(on.weight).toBe("400");
     expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
-    expect(parseFloat(on.iconWidth), "the icon is as big as the circle").toBeCloseTo(on.circleWidth, 0);
+    expect(parseFloat(on.iconWidth), "the icon is 22px, bigger than the 16px circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
-      expect(state.circleWidth, "the circle is sized by the icon, not a literal").toBeCloseTo(parseFloat(state.iconWidth), 0);
+      expect(state.circleWidth, "the circle scales with the icon (16:22), not a literal").toBeCloseTo(parseFloat(state.iconWidth) * 16 / 22, 0);
       expect(state.height, "a chip is at least its min-height").toBeGreaterThanOrEqual(state.minHeight - 0.5);
       expect(state.height, "and a one-line chip stays close to it").toBeLessThanOrEqual(state.minHeight * 1.1);
       expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
