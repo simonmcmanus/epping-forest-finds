@@ -7,16 +7,28 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+    # Bot commits that follow every merge (the cache-version bump and the snapshot-baseline
+    # commit) change nothing the suite tests: the merge they sit on already ran CI. Running the
+    # full suite again for each of them tripled the main runs per merge and filled the account's
+    # concurrent-job limit, so PR runs queued for hours. A push that also touches anything else
+    # still runs.
+    paths-ignore:
+      - js/app-cache-version.js
+      - js/data-cache-version.js
+      - test/e2e/__screenshots__/**
   # Manual "Run workflow" button. The weekly-ledger workflow no longer needs
   # it: that job pushes and opens PRs as WEEKLY_LEDGER_PAT rather than its own
   # GITHUB_TOKEN, so the pull_request event above fires normally and its PRs
   # get checks without anyone pressing anything. Kept for ad-hoc re-runs.
   workflow_dispatch: {}
 
-# Superseded PR pushes do not need duplicate test or model runs. Main/manual
-# runs have unique groups so release verification is never cancelled.
+# Superseded PR pushes do not need duplicate test runs, so a new push cancels the PR's
+# running run. Main pushes share one group without cancel-in-progress: a started main run
+# always finishes, and while one runs only the newest main push waits (GitHub replaces an
+# older pending run in the group). That run tests every commit merged before it, so a burst
+# of merges costs two main runs, not one per merge. Manual runs keep unique groups.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -45,10 +57,12 @@ jobs:
     # 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
     # starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
     # runners at 2 workers each (see playwright.config.js) gives every worker a full core for
-    # the same total parallelism. Each project is split into three shards so the six
-    # resulting jobs run concurrently. Fewer shards than before (five) cut the per-run job
-    # count and the per-job setup overhead, which was the dominant Actions-minutes cost once
-    # the account's budgets started metering runner usage.
+    # the same total parallelism. Each project is split into five shards so the ten
+    # resulting jobs run concurrently. Setup is about a minute of each job and the tests are
+    # the rest, so the shard count barely changes total runner time but decides how long a
+    # run takes: with three shards each one ran for 20-29 minutes, with five about 15.
+    # Standard runners are free for this public repository; the constraint is the account's
+    # 20 concurrent jobs, which depends on total runner time rather than the job count.
     # fail-fast is off so one shard's failure still lets the others report.
     #
     # This job excludes every "snapshot: ..." test (see the `visual-snapshots` job below) --
@@ -70,7 +84,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop, mobile]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -90,7 +104,7 @@ jobs:
             files=$(ls test/e2e/*.spec.js | grep -vE '/(0[1-5]|09|13-tilt-3d|27)-')
           fi
           npx playwright test --project=${{ matrix.project }} \
-            --grep-invert "snapshot:" --shard=${{ matrix.shard }}/3 $files
+            --grep-invert "snapshot:" --shard=${{ matrix.shard }}/5 $files
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
@@ -118,8 +132,17 @@ jobs:
     # main-branch snapshot workflow regenerates canonical baselines after the source change merges
     # and commits them directly to main through the same protected-branch App path as cache bumps,
     # so binary baseline files cannot conflict across feature branches.
-    name: Visual snapshots (desktop + mobile)
+    #
+    # One job per project, run side by side: mobile and desktop one after the other in a single
+    # job took about 27 minutes, the longest job in a run. The `visual-snapshots-result` job
+    # below joins them back into the one "Visual snapshots (desktop + mobile)" check and the one
+    # `playwright-visual-candidates` artifact that the ready gate and the publisher read.
+    name: Visual snapshots (${{ matrix.project }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, desktop]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
     permissions:
@@ -154,73 +177,86 @@ jobs:
       - run: npm ci
       - name: Build pages before visual tests
         run: npm run build
-      - name: Run visual snapshot tests (mobile)
-        id: mobile
+      - name: Run visual snapshot tests (${{ matrix.project }})
+        id: visual
         env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-mobile.json
-          VISUAL_PROJECT: mobile
-          VISUAL_EVIDENCE_DIR: visual-evidence-mobile
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-mobile
-        # The reporter preserves final-attempt comparisons and newly generated baselines.
+          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}.json
+          VISUAL_PROJECT: ${{ matrix.project }}
+          VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}
         run: |
           bash -o pipefail -c '
             set +e
-            npx playwright test --project=mobile --grep "snapshot:" \
+            npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
               --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
               --update-snapshots=missing --retries=1
             status=$?
             set -e
-            [ ! -d test-results ] || mv test-results test-results-mobile
-            node scripts/classify-visual-results.js visual-results-mobile.json "$status"
-          '
-        continue-on-error: true
-      - name: Run visual snapshot tests (desktop)
-        id: desktop
-        env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-desktop.json
-          VISUAL_PROJECT: desktop
-          VISUAL_EVIDENCE_DIR: visual-evidence-desktop
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-desktop
-        run: |
-          bash -o pipefail -c '
-            set +e
-            npx playwright test --project=desktop --grep "snapshot:" \
-              --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
-              --update-snapshots=missing --retries=1
-            status=$?
-            set -e
-            [ ! -d test-results ] || mv test-results test-results-desktop
-            node scripts/classify-visual-results.js visual-results-desktop.json "$status"
+            [ ! -d test-results ] || mv test-results "test-results-$VISUAL_PROJECT"
+            node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT.json" "$status"
           '
         continue-on-error: true
       - name: Upload visual snapshot candidates
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-visual-candidates
+          name: playwright-visual-candidates-${{ matrix.project }}
+          # A re-run of failed jobs uploads again into the same run.
+          overwrite: true
           path: |
-            test-results-mobile/
-            test-results-desktop/
+            test-results-${{ matrix.project }}/
             test/e2e/__screenshots__/
-            playwright-report-mobile/
-            playwright-report-desktop/
-            visual-results-mobile.json
-            visual-results-desktop.json
-            visual-evidence-mobile/
-            visual-evidence-desktop/
+            playwright-report-${{ matrix.project }}/
+            visual-results-${{ matrix.project }}.json
+            visual-evidence-${{ matrix.project }}/
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report-visual
-          path: |
-            playwright-report-mobile/
-            playwright-report-desktop/
+          name: playwright-report-visual-${{ matrix.project }}
+          path: playwright-report-${{ matrix.project }}/
           retention-days: 14
       - name: Fail on incomplete or non-screenshot visual test failures
-        if: always() && (steps.mobile.outcome == 'failure' || steps.desktop.outcome == 'failure')
+        if: always() && steps.visual.outcome == 'failure'
         run: |
           echo "::error title=Visual test execution failed::A visual journey did not complete a screenshot comparison. Inspect the JSON report, failure trace and uploaded artifacts."
+          exit 1
+
+  visual-snapshots-result:
+    # Joins the per-project visual jobs into the check and artifact everything downstream reads:
+    # scripts/ready-gate.js requires "Visual snapshots (desktop + mobile)", and
+    # publish-visual-snapshots.yml downloads `playwright-visual-candidates`. The two projects'
+    # files never collide (their folders and new baselines are named per project; the committed
+    # baselines are identical in both), so merging the artifacts gives the layout the single job
+    # used to upload. Skipped with the visual jobs on a draft; red if either of them is not green.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: visual-snapshots
+    name: Visual snapshots (desktop + mobile)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download both projects' visual snapshot candidates
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: playwright-visual-candidates-*
+          merge-multiple: true
+          path: visual-candidates
+      - name: Upload the combined visual snapshot candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-candidates
+          path: visual-candidates/
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail unless both projects' visual jobs passed
+        if: needs.visual-snapshots.result != 'success'
+        env:
+          RESULT: ${{ needs.visual-snapshots.result }}
+        run: |
+          echo "::error title=Visual snapshots incomplete::A per-project visual job did not pass (result: $RESULT). Open the Visual snapshots (mobile) and (desktop) jobs."
           exit 1

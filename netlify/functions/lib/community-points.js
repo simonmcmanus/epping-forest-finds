@@ -5,6 +5,7 @@ const POINTS = {
   verify: 1,              // verify a tree you are standing next to
   adventure: 10,          // complete the first nearby-tree adventure
   verifyConfirmed: 1,     // extra, when a different person independently confirms the same tree
+  firstCheck: 1,          // extra, to the first counted verify of a tree nobody had checked before (once per tree)
   newTree: 1,             // add a missing tree (tag number + accurate GPS)
   newTreeSecondFinder: 3, // extra, when a second person finds the same new tree
   correction: 2,          // a "this is wrong" report that others agree with

@@ -427,7 +427,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
-    test("with a place selected, a turn of the compass still turns the map, about High Beach", async ({ page }) => {
+    test("with a far place selected, a steady compass heading does not turn the map and the place stays centred", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => state.selected && state.selected.type === "tree");
       // Steady readings, as a phone reports them while held still. Chrome reports the heading as
@@ -438,9 +438,64 @@ test.describe("Location and GPS — happy path", () => {
           await new Promise((resolve) => setTimeout(resolve, 30));
         }
       });
-      await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
-      await expect.poll(() => page.evaluate(() => Math.round(currentNavigationMapRotationDegrees()))).toBe(-60);
-      expect(await page.evaluate(() => navigationOriginPoint() === highBeachStandIn().point)).toBe(true);
+      // The heading really arrived, so the checks below prove it was ignored rather than never sent.
+      await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
+      expect(await page.evaluate(() => headingUpActive())).toBe(false);
+      expect(await page.evaluate(() => Math.round(currentNavigationMapRotationDegrees()))).toBe(0);
+      // Focus on the place only: it is the one point framed, so High Beach is not pulled into view.
+      expect(await page.evaluate(() => selectedNavigationTargetPoints().length)).toBe(1);
+      const offset = await page.evaluate(() => {
+        const p = state.selected && selectedCompassTarget().point;
+        const s = worldToScreen(p);
+        const r = bestVisibleCanvasRect();
+        return Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / Math.min(r.width, r.height);
+      });
+      expect(offset, "the selected place sits near the centre of the visible map").toBeLessThan(0.2);
+    });
+
+    test("picking a far place from a compass-turned Nearby map eases the map back to north and centres on the place without a jump", async ({ page }) => {
+      // The ease is what is under test, so motion is on (the suite defaults to reduced motion).
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(async () => {
+        for (let i = 0; i < 40; i += 1) {
+          window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: 0, gamma: 0, absolute: true }));
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+      });
+      // Nearby with nothing selected still turns with the compass, even far away: the map is at 60 degrees.
+      await expect.poll(() => page.evaluate(() => Math.round(state.renderedNavigationHeading))).toBe(60);
+      await waitForUiToSettle(page);
+
+      // Every animation frame from the pick until the camera and the turn have both landed.
+      const frames = await page.evaluate(async () => {
+        const out = [{ heading: state.renderedNavigationHeading, offset: null }];
+        focusOverviewItem("tree", "11383");
+        let calm = 0;
+        await new Promise((resolve) => {
+          const tick = () => {
+            const p = selectedCompassTarget() && selectedCompassTarget().point;
+            const r = bestVisibleCanvasRect();
+            const s = p ? worldToScreen(p) : null;
+            out.push({
+              heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,
+              offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / Math.min(r.width, r.height) : null,
+            });
+            const moving = state.viewportAnimationTo != null || state.selectionTransition.viewportPending || state.headingUpEntryAnim != null;
+            calm = moving ? 0 : calm + 1;
+            if (calm >= 5 || out.length > 600) resolve();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        return out;
+      });
+      const headings = frames.map((f) => f.heading);
+      const steps = headings.slice(1).map((h, i) => Math.abs(h - headings[i]));
+      expect(headings[0], "the map was turned with the compass before the pick").toBeGreaterThan(30);
+      expect(headings[headings.length - 1], "the map ends north-up").toBeLessThan(1);
+      expect(Math.max(...steps), "no single frame turns the map most of the way").toBeLessThan(30);
+      expect(headings.filter((h) => h > 1 && h < headings[0] - 1).length, "intermediate headings were drawn, so it eased rather than snapped").toBeGreaterThan(2);
+      expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
     test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
@@ -460,11 +515,202 @@ test.describe("Location and GPS — happy path", () => {
     });
   });
 
+  test.describe("directions follow the map, not the distance to the forest", () => {
+    // About 2.7 km west of the forest edge (far past the 1,250 m far-from-the-forest line) yet inside the map's
+    // bounds, which reach several km beyond the forest: the visitor is on the map, so a picked place is guided to.
+    test.describe("a fix on the map but more than 1,250 m from the forest", () => {
+      test.use({ geolocation: { latitude: 51.65, longitude: -0.05, accuracy: 10 }, permissions: ["geolocation"] });
+
+      test("picking a place plots the route with a walk chip and a compass arrow", async ({ page }) => {
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+        await gotoAndWaitForMap(page);
+        expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest })), "on the map, yet past the far line").toEqual({ onMap: true, far: true });
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect(page.locator("#inspectorBody .walk-chip")).toBeVisible();
+        await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
+        expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "a route is drawn to the place").toBeGreaterThan(1000);
+        await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeVisible();
+      });
+    });
+
+    // The map's bounds reach several km past the forest, so no real position lies within 1,250 m of the forest and off
+    // the map. The edge is moved in to stand one there: the fix keeps its place, the map gets smaller around it.
+    test.describe("a fix off the map but within 1,250 m of the forest", () => {
+      test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+      test("picking a place only focuses it: no route, no compass arrow, no walk chip", async ({ page, context }) => {
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+        await gotoAndWaitForMap(page);
+        expect(await page.evaluate(() => canGuideToPlaces()), "on the map to begin with").toBe(true);
+        // The map now ends well west of the visitor's fix, which stays where it is inside the forest.
+        await page.evaluate(() => {
+          const here = state.userLocation.point;
+          state.bounds = { minX: here.x - 0.2, maxX: here.x - 0.1, minY: here.y - 0.05, maxY: here.y + 0.05 };
+        });
+        // The next fix (a few metres on) is judged against the new map edge.
+        await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0001 });
+        await expect.poll(() => page.evaluate(() => state.userInMapArea)).toBe(false);
+        expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
+        expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
+        expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
+      });
+    });
+  });
+
+  test.describe("a fix crossing the far-from-the-forest line with a place selected", () => {
+    const TRAFALGAR = { latitude: 51.508, longitude: -0.1281, accuracy: 10 };
+    test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+      await gotoAndWaitForMap(page);
+      // The flip is the subject, so motion is on (the suite defaults to reduced motion).
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    });
+
+    // Counts every camera move the app asks for, including one the camera then drops as already under way: each is a
+    // competing framing, and two of them are two recentres fighting over the camera.
+    const installCameraMoveCounter = () => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function countedMoveCamera(...args) {
+        window.__cameraMoves += 1;
+        return original.apply(this, args);
+      };
+    };
+
+    // Both a flat map and a tilted one (device beta), turned with the compass at 60 degrees.
+    for (const [label, beta] of [["flat", 0], ["tilted", 55]]) {
+      test(`walking out of range with a place selected on a ${label} compass-turned map re-centres on the place without a jump`, async ({ page, context }) => {
+        await page.evaluate(async (b) => {
+          for (let i = 0; i < 40; i += 1) {
+            window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: b, gamma: 0, absolute: true }));
+            await new Promise((resolve) => setTimeout(resolve, 30));
+          }
+        }, beta);
+        await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
+        // The route's own refit lands when the routing graph is ready: let it, so it is not counted as part of the flip.
+        await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
+        await waitForUiToSettle(page);
+        expect(await page.evaluate(() => state.farFromForest)).toBe(false);
+        if (beta) expect(await page.evaluate(() => tiltRotateXDeg()), "the map is tilted").toBeGreaterThan(5);
+
+        // The page's clock is handed over and stepped one 60 Hz frame at a time, so a loaded runner cannot stretch or skip
+        // frames: what is counted below is the app's own motion, not how fast this machine drew it.
+        await page.clock.install();
+        await page.clock.pauseAt(new Date(Date.now() + 1000));
+        // Record every animation frame from before the fix moves until the camera and the turn have landed. Each
+        // sample is taken after the frame's own draw (a task queued from the rAF callback), so it is what was on screen.
+        await page.evaluate(() => {
+          const frames = [];
+          window.__flipFrames = frames;
+          window.__flipStop = false;
+          const sample = () => {
+            const target = selectedCompassTarget();
+            const r = bestVisibleCanvasRect();
+            const s = target ? worldToScreen(target.point) : null;
+            const size = Math.min(r.width, r.height);
+            frames.push({
+              at: performance.now(),
+              far: state.farFromForest,
+              x: s ? (s.x - r.x) / size : null,
+              y: s ? (s.y - r.y) / size : null,
+              offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / size : null,
+              flatOffset: target ? Math.hypot(worldToScreenFlat(target.point).x - (r.x + r.width / 2), worldToScreenFlat(target.point).y - (r.y + r.height / 2)) / size : null,
+              heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,
+            });
+            if (!window.__flipStop) requestAnimationFrame(() => setTimeout(sample, 0));
+          };
+          sample();
+        });
+        await page.evaluate(installCameraMoveCounter);
+        await context.setGeolocation(TRAFALGAR);
+        // Step frames until the flip has happened (the fix reaches the page in real time), then a second of them more.
+        let framesStepped = 0;
+        let flipped = false;
+        for (let framesAfterFlip = 0; framesAfterFlip < 60; framesStepped += 1) {
+          expect(framesStepped, "the flip arrived").toBeLessThan(2000);
+          await page.clock.runFor(16);
+          flipped = flipped || await page.evaluate(() => state.farFromForest);
+          if (flipped) framesAfterFlip += 1;
+        }
+        const frames = await page.evaluate(() => { window.__flipStop = true; return window.__flipFrames; });
+        expect(await page.evaluate(() => window.__cameraMoves), "the flip recentres with one camera move, not one per code path").toBe(1);
+
+        expect(frames.findIndex((f) => f.far), "frames were sampled before the flip").toBeGreaterThan(0);
+        // Counted in frames of the stepped clock, never in seconds. A real ease peaks near 0.2 viewport sizes in one frame
+        // and spreads the place's travel over dozens of them; a snap carries it all (several viewport sizes) in one.
+        const placed = frames.filter((f) => f.x != null);
+        const steps = placed.slice(1).map((f, i) => Math.hypot(f.x - placed[i].x, f.y - placed[i].y)).filter((step) => step > 0.002);
+        expect(steps.length, "the move was drawn over many frames, not snapped").toBeGreaterThanOrEqual(10);
+        expect(Math.max(...steps), "the place never jumps across the map in one frame (viewport sizes)").toBeLessThan(0.5);
+        const turns = frames.slice(1).map((f, i) => Math.abs(f.heading - frames[i].heading));
+        expect(Math.max(...turns), "the map does not turn all the way in one frame (degrees)").toBeLessThan(55);
+        expect(frames.filter((f) => f.heading > 1 && f.heading < 59).length, "the turn was drawn in between, not snapped").toBeGreaterThanOrEqual(2);
+        expect(frames[frames.length - 1].heading, "the map ends north-up").toBeLessThan(1);
+        // The map's centring, before the tilt's perspective is applied (a far pick on a tilted map is centred on the
+        // flat map only: the tilted projection of the centred place is a separate, pre-existing gap).
+        expect(frames[frames.length - 1].flatOffset, "the place ends centred in the visible map").toBeLessThan(0.2);
+      });
+    }
+  });
+
+  test.describe("the first real fix with a place selected", () => {
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+      await gotoAndWaitForMap(page);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    });
+
+    test("frames the visitor and the place with one camera move, not a recentre and a second fit", async ({ page }) => {
+      expect(await page.evaluate(() => hasRealLocation()), "no real fix yet").toBe(false);
+      await page.evaluate(() => focusOverviewItem("tree", "11383"));
+      await waitForUiToSettle(page);
+      await page.evaluate(() => {
+        window.__cameraMoves = 0;
+        const original = window.moveCamera;
+        window.moveCamera = function countedMoveCamera(...args) {
+          window.__cameraMoves += 1;
+          return original.apply(this, args);
+        };
+        navigator.geolocation.getCurrentPosition = (success) => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10 },
+          timestamp: Date.now(),
+        });
+        locateUser({ initial: false, preserveSelection: true });
+      });
+      await expect.poll(() => page.evaluate(() => canGuideToPlaces())).toBe(true);
+      await waitForUiToSettle(page);
+      await waitForFrames(page, 5);
+      expect(await page.evaluate(() => state.selected?.type), "the place stays selected").toBe("tree");
+      expect(await page.evaluate(() => window.__cameraMoves), "one camera move for the first fix").toBe(1);
+    });
+  });
+
   test.describe("geolocation denied", () => {
     // No geolocation permission granted, so denyGeolocationUnlessGranted (see
     // helpers.js) answers the request with PERMISSION_DENIED straight away.
 
     test.beforeEach(async ({ page }) => {
+      // Chromium exposes requestPermission itself; these flows are about location alone, so run them as a
+      // browser that has no motion ask (the 3D offer would otherwise follow the invite's "Not now").
+      await page.addInitScript(() => {
+        if (window.DeviceOrientationEvent) delete window.DeviceOrientationEvent.requestPermission;
+      });
       await skipOnboarding(page);
       await mockCowApi(page);
     });
@@ -858,6 +1104,108 @@ test.describe("a slow first fix on launch", () => {
     await expect(page.locator("#consentBanner")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  async function stubIosMotion(page, { locationChoice }) {
+    await page.addInitScript((choice) => {
+      if (choice) localStorage.setItem("ff-location-v1", choice);
+      localStorage.setItem("ff-track-v1", "0");
+      // No position ever arrives: the map stays on the High Beach stand-in.
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        setTimeout(() => error({ code: 1, PERMISSION_DENIED: 1, message: "denied" }), 50);
+      };
+      navigator.geolocation.watchPosition = () => 1;
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
+    }, locationChoice);
+  }
+
+  test("the 3D prompt is offered on first load without any location, once", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    expect(await page.evaluate(() => hasRealLocation()), "no real fix yet").toBe(false);
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(card).toBeHidden();
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await waitForUiToSettle(page);
+    await expect(card).toBeHidden();
+  });
+
+  test("tapping OK on a Location is off notice that replaced a fading card does not decline the 3D view", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    // A card is fading out (as after any answer) when a refused location request lands: the notice replaces it.
+    await page.evaluate(() => {
+      tearDownConsentCard();
+      hideNoticeCard(els.consentBanner);
+      showHighBeachNotice();
+    });
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    // OK only closes the notice; the unanswered 3D offer takes the freed slot afterwards.
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 20_000 });
+    expect(await page.evaluate(() => localStorage.getItem("ff-motion-v1")), "OK is not a 3D answer").toBeNull();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  test("the 3D prompt follows the location invite once it is answered", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    await card.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await expect(card).toBeHidden();
+    await waitForUiToSettle(page);
+    // Accepting is a 3D answer: the offer is not raised again by the card leaving.
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
+  });
+
+  test("the 3D prompt follows the first-run card once it is answered, without a location", async ({ page }) => {
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: null });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await expect(card).not.toContainText("Turn on the 3D view");
+    await page.locator("#consentBannerDecline").click();
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 20_000 });
+    expect(await page.evaluate(() => hasRealLocation()), "no real fix").toBe(false);
+  });
+
+  test("snapshot: 3D view offer on first load", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("first-load-3d-offer.png", { fullPage: false });
   });
 
   test("the 3D prompt does not cover the system motion prompt while a locate tap's request is pending", async ({ page }) => {

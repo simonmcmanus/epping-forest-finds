@@ -110,6 +110,8 @@ function showBetaWelcome({ community }) {
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
+    // The 3D offer was held back while the welcome was up; the slot is free now.
+    if (typeof showMotionPrompt === "function") showMotionPrompt();
   };
   const dismiss = () => {
     teardown();
@@ -140,6 +142,12 @@ function showBetaWelcome({ community }) {
   document.body.append(overlay);
   document.addEventListener("focusin", onFocusIn);
   primary.focus();
+}
+
+// True while the beta welcome is on screen or still due on this boot, so a floating card holds back.
+function betaWelcomeBlocksCards() {
+  if (document.getElementById("betaWelcomeOverlay")) return true;
+  return betaMapReady !== null && betaWelcomeState() === "pending";
 }
 
 // The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.

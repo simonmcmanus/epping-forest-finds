@@ -439,14 +439,15 @@ test.describe("Nearby loading hold on the static index", () => {
     await expectRenders(page, 0);
   });
 
-  test("a map-data failure shows the load-failure message and leaves nothing busy", async ({ page }) => {
+  test("a map-data failure keeps the server-rendered list, with no error replacing it, and leaves nothing busy", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await failBoot(page);
     await page.goto("/nearby");
     await expectStaticIndex(page);
     await page.waitForFunction(() => routerBooting === false);
-    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
@@ -462,7 +463,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await page.goto("/nearby");
     await expectStaticIndex(page);
     await page.waitForFunction(() => routerBooting === false);
-    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-map-data-failed.png");
   });
 

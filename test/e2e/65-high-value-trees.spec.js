@@ -571,7 +571,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     // The walker is at the tree here, so the sentence drops the walking instruction.
-    await expect(card).toContainText("Earn one star. Two once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn two stars. One more once another person confirms.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence sits under Verify, near the top of the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -584,6 +584,28 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
   });
 
+  test("an unchecked tree invites the first check and pays two stars at once; a checked one does not", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
+    await expect(card.locator(".community-high-value-note")).toContainText("earn two stars");
+    const pill = page.locator("#navPoints .nav-points-num");
+    await expect(pill).toHaveText(/^\d+$/);
+    const before = Number((await pill.textContent()).trim());
+    // The walker is at the tree, so the card is open already: there is no folded row to unfold.
+    await expect(card).toHaveAttribute("data-tier", "near");
+    await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
+    // The optimistic total is the verify star plus the first-check star.
+    await expect(pill).toHaveText(String(before + 2));
+    // A tree someone has already checked carries no invitation.
+    await openTreePage(page, rows[1].key);
+    await expect(page.locator("#inspectorBody .community-check").first()).not.toContainText("Be the first to check this tree");
+  });
+
   test("a tree page already open picks up the gold card when the overlay arrives", async ({ page }) => {
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby#tree=r17338");
@@ -593,7 +615,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Earn one star. Two once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn two stars. One more once another person confirms.");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -607,7 +629,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +2 stars", "up to 2 stars if you verify it", "Earn one star. Two once another person confirms."],
+    ["unchecked", {}, "up to +3 stars", "up to 3 stars if you verify it", "Be the first to check this tree: earn two stars. One more once another person confirms."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 stars if you verify it", "Checked by one person. Earn two stars."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
@@ -625,7 +647,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(chipEl).toHaveText(chip);
       await expect(chipEl).toHaveAttribute("aria-label", label);
       await expect(chipEl).toBeInViewport({ ratio: 1 });
-      await expect(toggle).not.toContainText(/Earn one star|Checked by one person|stars need you/);
+      await expect(toggle).not.toContainText(/Be the first to check|Checked by one person|stars need you/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // Opened (still far away), the plain sentence leads the open body.
       await toggle.click();
@@ -836,7 +858,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Earn one star. Two once another person confirms.", "tree-detail-high-value-unchecked.png"],
+    ["not checked yet", 0, "Be the first to check this tree: earn two stars. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
     ["needs a second check", 1, "Checked by one person. Earn two stars.", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
@@ -922,7 +944,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toHaveText("up to +2 stars");
+    await expect(lead).toHaveText("up to +3 stars");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await expect(card.locator(".community-quiet-toggle [data-community-sub] .community-sub-line")).toHaveCount(2);
     await waitForUiToSettle(page);

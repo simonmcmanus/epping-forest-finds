@@ -110,11 +110,17 @@ label from the `Review risk:` line the agent writes in the PR body (a missing or
 defaults to `risk:high`). The risk rates how likely the change is to alter what users see or do.
 
 The action uses Sonnet with 60 turns, disabled hooks and no nested team dispatch. It reads the
-input file, implements one scoped item, runs the full unit suite and focused affected tests,
-updates the matching spec for behavior changes, and never runs the full local browser suite or
-updates baselines. Pure data corrections use their source/generation/count rules; new sourced
+input file, implements one scoped item, writes the tests, updates the matching spec for behavior
+changes, and never updates baselines. It cannot execute code: the job holds write credentials,
+so `--allowedTools` never combines Edit/Write with a test, build or interpreter command, and
+dependencies and browsers are not installed there. `--disallowedTools` denies Edit and Write on
+`.git/**` and `.gitattributes` (root and nested) and on the global git config (`~/.gitconfig`, `~/.config/git/**`), so the agent cannot plant hooks, config or filter
+drivers, and the step sets `GIT_CONFIG_*` to turn off `core.hooksPath` and `core.fsmonitor` for the
+agent's git commands, plus `core.pager=cat`, and ignores system git config. Global git config is left readable because the action sets git identity and auth there; the agent cannot write to it. `--allowedTools` allows only `git status`, `add`, `commit` and `push`: `git diff`, `log` and `show` are not allowed because `--output=<file>` lets them write arbitrary files (such as `.git/config`) past the Edit/Write denies. The agent inspects changes with Read, Grep and Glob. Residual risk: `git commit` and `git add` still act on files the agent wrote in the working tree, so this narrows, and does not fully remove, the ways repo content could run code. The PR's own CI runs the unit, browser and
+visual suites with no write credentials, and the PR body says the tests were not run locally.
+`id-token: write` stays because the action exchanges an OIDC token for its scoped App credential. Pure data corrections use their source/generation/count rules; new sourced
 entries are verified again before writing. It must remove the temporary workflow input before
-committing and must not push a change with failed verification.
+committing.
 
 The action retains its own scoped GitHub App credential rather than overriding it with
 `GITHUB_TOKEN`. It commits/pushes the branch and opens the PR through its GitHub tool while the
