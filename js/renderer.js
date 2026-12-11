@@ -58,7 +58,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   roadCasing: "rgba(0, 0, 0, 0.4)",
   roadMotorway: "rgba(214, 124, 104, 0.9)", roadTrunk: "rgba(212, 154, 96, 0.88)", roadPrimary: "rgba(204, 178, 108, 0.86)",
   roadSecondary: "rgba(172, 180, 156, 0.8)", roadTertiary: "rgba(150, 162, 176, 0.72)", roadResidential: "rgba(138, 150, 164, 0.7)",
-  roadService: "rgba(116, 128, 142, 0.6)", roadAlley: "rgba(96, 108, 122, 0.44)", roadDefault: "rgba(120, 132, 146, 0.56)",
+  roadService: "rgba(116, 128, 142, 0.6)", roadAlley: "rgba(96, 108, 122, 0.44)", roadDefault: "rgba(140, 152, 166, 0.7)",
   waterAreaFill: "rgba(44, 104, 176, 0.38)", waterAreaStroke: "rgba(88, 150, 214, 0.8)", waterLine: "rgba(94, 156, 220, 0.9)",
   natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.3)",
   openLandFill: "rgba(104, 136, 76, 0.16)", openLandStroke: "rgba(124, 154, 90, 0.26)",
@@ -1700,14 +1700,15 @@ function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
   ctx.save();
   if (MP.ringEdge) {
     // Dark only: a dark band (separates the line from the paths under it) and a bright cool core, both on the boundary.
-    for (const [width, style] of [[6 * dpr, MP.ringEdgeBand], [2.2 * dpr, MP.ringEdge]]) {
-      ctx.beginPath();
-      if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-      else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-      ctx.lineWidth = width;
-      ctx.strokeStyle = style;
-      ctx.stroke();
-    }
+    ctx.beginPath();
+    if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
+    else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+    ctx.lineWidth = 6 * dpr;
+    ctx.strokeStyle = MP.ringEdgeBand;
+    ctx.stroke();
+    ctx.lineWidth = 2.2 * dpr;
+    ctx.strokeStyle = MP.ringEdge;
+    ctx.stroke();
   }
   ctx.beginPath();
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx - inset);

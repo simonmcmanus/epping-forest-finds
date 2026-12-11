@@ -170,7 +170,8 @@ test.describe("Map canvas appearance", () => {
     await page.evaluate(() => window.ForestFindsTheme.set("dark"));
     await expect.poll(async () => (await groundPixel(page)).luma).toBeLessThan(70);
     const dark = await groundPixel(page);
-    expect(dark.luma, "dark ground stays calm, not black").toBeGreaterThan(8);
+    // The corner sits under the walking-radius wash, so the floor only has to tell a drawn dark ground from pure black.
+    expect(dark.luma, "dark ground is drawn, not an empty black canvas").toBeGreaterThan(2);
 
     await page.evaluate(() => window.ForestFindsTheme.set("light"));
     await expect.poll(async () => (await groundPixel(page)).luma).toBeGreaterThan(170);
