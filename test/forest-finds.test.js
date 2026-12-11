@@ -5194,6 +5194,13 @@ test("a blue plaque is listed under the Plaques chip only, never under a topic c
     }
     assert.equal(placeLabelFilterKey(plaque), "plaques", `${topic} plaque is labelled Plaques`);
     assert.equal(app.placeIconSlug(plaque), "blue-plaques", `${topic} plaque still draws the roundel`);
+    // A topic chip added to the History, Locations or Stories groups later is covered here too.
+    for (const group of app.FILTER_GROUPS.filter((g) => ["history", "locations", "stories"].includes(g.key))) {
+      for (const sub of group.subfilters) {
+        if (sub.key === "plaques") continue;
+        assert.equal(matchesPlaceFilter(plaque, sub.key), false, `${topic} blue plaque must not be under the ${sub.label} chip`);
+      }
+    }
   }
 
   const clinic = { category: "clinic", categoryTags: ["medicine"] };
