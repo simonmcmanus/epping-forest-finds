@@ -1476,6 +1476,19 @@ test.describe("Nearby category strip motion", () => {
    * duration of the move that is running, which is what lets the checks size a step by the time it covered.
    */
   async function sampleInterrupted(page, interruptAt) {
+    // A loaded runner can stall the first frame past the end of a 350ms move, so the move is over before the probe saw it
+    // run to the interrupt point. There was then nothing to carry, so the probe puts the card back where it began and
+    // samples again. Every sample that is kept was interrupted while the move was still running.
+    for (let attempt = 1; ; attempt++) {
+      const run = await sampleInterruptedOnce(page, interruptAt);
+      if (run.interrupted) return run.frames;
+      expect(attempt, "the move was still running when the probe could first interrupt it").toBeLessThan(4);
+      await icon(page, "food").click(); // back to the starting state
+      await waitForUiToSettle(page);
+    }
+  }
+
+  async function sampleInterruptedOnce(page, interruptAt) {
     await page.evaluate((at) => {
       const nav = document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
@@ -1494,25 +1507,30 @@ test.describe("Nearby category strip motion", () => {
           top: list().getBoundingClientRect().top,
         };
       };
-      window.__cont = { frames: [sample(performance.now())], on: true, interrupted: false };
+      window.__cont = { frames: [sample(performance.now())], on: true, interrupted: false, missed: false };
       ico().click();
       const tick = (now) => {
         const run = window.__cont;
         run.frames.push(sample(now));
         const anim = clipMove();
-        if (!run.interrupted && anim && anim.currentTime / anim.effect.getTiming().duration >= at) {
+        // The first frame at or past the interrupt point, while the move is still running (not finished, not gone).
+        const progress = anim ? anim.currentTime / anim.effect.getTiming().duration : null;
+        if (!run.interrupted && progress !== null && progress >= at && progress < 1) {
           run.interrupted = true;
           run.frames[run.frames.length - 1].interruptedHere = true;
           ico().click();
+        } else if (!run.interrupted && (!anim || progress >= 1)) {
+          run.missed = true; // the move ended before a frame saw it at the interrupt point
+          run.on = false;
         }
         if (run.on) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     }, interruptAt);
-    await page.waitForFunction(() => window.__cont.interrupted);
+    await page.waitForFunction(() => window.__cont.interrupted || window.__cont.missed);
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
-    return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
+    return page.evaluate(() => { window.__cont.on = false; return { interrupted: window.__cont.interrupted, frames: window.__cont.frames }; });
   }
 
   /** No frame jumps further than the move's own speed over the time that frame covered (a spring moves at up to about 4 times its average speed). */
