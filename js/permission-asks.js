@@ -106,7 +106,13 @@ function floatConsentPrompts() {
 
 // The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
 function betaWelcomeAfterFirstRun() {
-  if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
+  // The card slot is free again, so the 3D offer that waited for it may take it (it guards its own
+  // preconditions). It goes after the beta welcome has decided whether to show, so the two never overlap.
+  if (typeof betaWelcomeAfterOnboarding === "function") {
+    betaWelcomeAfterOnboarding().catch((error) => console.error(error)).then(() => showMotionPrompt());
+  } else {
+    showMotionPrompt();
+  }
 }
 
 // The sheet height the Nearby fit solves against: what it settles at, not what a running height
@@ -134,7 +140,8 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
     : null;
   let hideTimer = null;
   let collapseTimer = null;
-  const finish = () => {
+  // replaced: another card is taking the slot right now, so the 3D offer must not be raised in between.
+  const finish = ({ replaced = false } = {}) => {
     if (finished) return;
     finished = true;
     if (hideTimer) clearTimeout(hideTimer);
@@ -149,6 +156,9 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
       if (locationRequestPending) pendingSheetHeightWithCard = sheetHeightWithCard;
       else refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
     }
+    // Whichever card just left the map (first-run, location invite, an OK notice), the 3D offer that was
+    // waiting for the slot may now take it. It guards its own preconditions.
+    if (!replaced && typeof showMotionPrompt === "function") showMotionPrompt();
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -158,7 +168,7 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
   };
   banner.addEventListener("transitionend", onTransitionEnd);
   // A card that replaces this one while it is still fading out finishes the hide at once.
-  banner.cancelPendingHide = finish;
+  banner.cancelPendingHide = () => finish({ replaced: true });
   if (collapse) {
     banner.classList.add("onboarding-collapsing");
     banner.style.setProperty("--consent-banner-height", `${banner.getBoundingClientRect().height}px`);
@@ -189,6 +199,7 @@ function dismissLocationInviteForRealFix() {
   // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
   hideNoticeCard(banner);
   banner.cancelPendingHide();
+  showMotionPrompt();
 }
 
 function showLocationInviteBanner(message, { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null } = {}) {
@@ -331,13 +342,17 @@ function explainRefusedLocationRequest({ denied }) {
 // iPhone's motion access (needed for the 3D tilt and the compass) can only be requested from a tap.
 // A returning visitor whose location is already allowed never meets the first card's tap, so once a
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
+// The offer does not wait for a real location: a first visit on the High Beach fallback (location not
+// answered, declined or still pending) is offered 3D once the map is up and no other card holds the slot.
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
-  if (!hasRealLocation()) return;
+  if (compassRequestInFlight) return;
   try { if (localStorage.getItem(MOTION_CHOICE_KEY) === "declined") return; } catch {}
   if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return;
+  // The beta welcome is a modal: the 3D offer waits until it has been shown and closed (its teardown calls back here).
+  if (typeof betaWelcomeBlocksCards === "function" && betaWelcomeBlocksCards()) return;
 
   tearDownConsentCard();
   consentCardTeardown = () => {

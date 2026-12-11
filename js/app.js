@@ -1078,6 +1078,9 @@ async function boot() {
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
     showFilterHintIfFirstVisit();
+    // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
+    // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
+    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
