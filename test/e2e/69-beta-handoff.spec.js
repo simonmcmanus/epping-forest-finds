@@ -104,10 +104,6 @@ test.describe("beta welcome", () => {
     test("shows once when first-run setup is accepted", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-      await page.getByRole("button", { name: "Dismiss map setup hint" }).click();
       await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
       await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(1);
     });

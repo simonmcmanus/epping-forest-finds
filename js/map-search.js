@@ -546,9 +546,6 @@ function openSearchScreen() {
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
   setNavScreenActive(els.searchToggle);
-  // Hides the inline filter toggle next to the Nearby/Filters heading -- Filters is reached
-  // from Nearby, not from Search, which deliberately ignores the active filters regardless.
-  updateFilterUi();
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Search";
   els.inspectorType.textContent = "Find anything on the map";

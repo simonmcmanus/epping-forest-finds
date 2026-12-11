@@ -1186,6 +1186,9 @@ test.describe("a slow first fix on launch", () => {
   test("the 3D prompt follows the first-run card once it is answered, without a location", async ({ page }) => {
     await mockCowApi(page);
     await stubIosMotion(page, { locationChoice: null });
+    // A first visit with nothing left to ask has no first-run card (the 3D offer then simply shows), so leave usage
+    // analytics unanswered: that question is the first-run card this test answers.
+    await page.addInitScript(() => localStorage.removeItem("ff-track-v1"));
     await page.goto("/nearby");
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
     const card = page.locator("#consentBanner");

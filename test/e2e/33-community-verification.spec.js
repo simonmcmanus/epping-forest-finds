@@ -2732,7 +2732,7 @@ test.describe("Reward on Nearby after a tree check", () => {
           slideWatcher.disconnect();
           // The ghost was attached just now, so the slide is running right now.
           window.__slideWasRunning = true;
-          els.filterToggle.click();
+          openFiltersScreen();
         });
         slideWatcher.observe(document.body, { childList: true, subtree: true });
       });

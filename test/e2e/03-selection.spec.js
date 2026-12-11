@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
 
@@ -223,6 +223,9 @@ test.describe("Selection and Inspector", () => {
 
     test("expanded inspector keeps the same height across navigation and screen changes", async ({ page }) => {
       const panelHeight = () => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().height);
+      // setup() closes the first-visit card, which grows the sheet from a third to half the screen over a transition:
+      // measure the footprint once it has landed.
+      await waitForUiToSettle(page);
       const expectedHeight = await panelHeight();
       const panelGeometry = await page.evaluate(() => {
         const panel = document.getElementById("inspector").getBoundingClientRect();
@@ -254,8 +257,8 @@ test.describe("Selection and Inspector", () => {
       await expectFixedHeight();
 
       await page.click("#nearbyToggle");
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await page.click("#filterToggle");
+      await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
+      await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
       const setupHeight = await setupCard.evaluate((card) => card.getBoundingClientRect().height);
@@ -348,8 +351,9 @@ test.describe("Selection and Inspector", () => {
     test("inspector tools section is hidden in selected-detail mode", async ({ page }) => {
       // .inspector-tools (count selector, locate button) are hidden when a detail view is shown;
       // the nav row (#searchToggle etc) remains accessible in .inspector-actions, while
-      // #filterToggle -- inline with the Nearby heading, not part of that row -- hides too.
+      // the Nearby rail is not part of a selected place at all.
       await expect(page.locator(".inspector-tools")).toBeHidden();
+      await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
     });
 
     test("inspector back button is visible in selected-detail mode", async ({ page }) => {
