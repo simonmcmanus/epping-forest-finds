@@ -200,8 +200,7 @@ test.describe("compass reliability", () => {
 
         requestDraw();
         const handleWhileWedged = state.animationFrame;
-        flushFrame(); // the frame the app is waiting for never comes
-        const queuedWhileWedged = queue.size;
+        const queuedWhileWedged = queue.size; // requestDraw refused to queue: the stale handle holds the guard
 
         let paints = 0;
         draw = function countingDraw(...args) {
@@ -219,12 +218,13 @@ test.describe("compass reliability", () => {
         draw = originalDraw;
         window.requestAnimationFrame = realRaf;
         window.cancelAnimationFrame = realCancel;
-        releaseStrandedAnimationFrames(); // stub handles out, real loop back in
+        releaseStrandedAnimationFrames(); // stub handles out, real loops back in
+        startCompassSmoothing();
         requestDraw();
       }
     });
 
-    expect(result.queuedWhileWedged, "nothing is queued while the stale handle holds the guard").toBe(0);
+    expect(result.queuedWhileWedged, "requestDraw queues no frame while the stale handle holds the guard").toBe(0);
     expect(
       result.handleWhileWedged,
       "the stale handle is the duplicate-loop guard, so requestDraw refuses to queue anything -- this is the freeze"
