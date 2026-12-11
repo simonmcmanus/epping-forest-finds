@@ -165,6 +165,21 @@ test.describe("3D tilt view", () => {
     expect(result.rendered, "the map should be repainted at a tilted angle").toBeGreaterThan(0);
   });
 
+  test("raising the phone one degree at a time through the ease-out of flat never zooms the map back out", async ({ page }) => {
+    // Lifting the phone out of flat eases the tilt in gently; the zoom that comes with it must keep
+    // up, or the map zooms out a little just past the threshold before zooming in.
+    await tiltToSettled(page, 10);
+    let previous = (await page.evaluate(() => state.viewport.scale));
+    const ratios = [];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      const scale = await page.evaluate(() => state.viewport.scale);
+      ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
+      expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.995);
+      previous = scale;
+    }
+  });
+
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {
     // The "still way too zoomed out in 3D" report, twice over. The Nearby camera frames the
     // radius circle, and the circle's behind half is never drawn in 3D (isBehindTiltHeading

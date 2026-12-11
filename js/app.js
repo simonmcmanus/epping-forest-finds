@@ -81,9 +81,11 @@ const TILT_HORIZON_GROUND_RATIO = 0.62; // fraction of the space above the pivot
 const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports don't collapse the camera distance towards an unstable near-0 value
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
-const TILT_GENTLE_ROTATEX_MAX = 64; // visible depth while keeping the surrounding map in view
-const TILT_GENTLE_BETA_MAX = 60;    // reach the default tilt at a normal viewing angle
+const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
+const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate (tau ~0.31 s) -- gentle enough to read as fluid, still tracks a lifted phone
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -4534,7 +4536,7 @@ function startCompassSmoothing() {
     // collapsing map pins snapping to size rather than easing in.
     const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
     const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
+    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-TILT_BETA_SMOOTHING_RATE * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
     rescanPanReachForTilt(previousBeta);
 
@@ -5600,8 +5602,8 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 // and continuous, and the ramp is normalised so the largest offered tilt gets the whole floor), so crossing the threshold never steps the user across the map; flat view keeps the
 // balanced position untouched.
 function floorTiltedFocusY(y, focusRect) {
-  // Normalised by the largest rotateX this build offers (the gentle 64 of the 75 full-3D degrees while
-  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 64/75 of it.
+  // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
+  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
   const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
@@ -5916,7 +5918,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // of the pivot towards the horizon -- so the scale the fit believes fills the screen
   // renders the target into a fraction of it. Measured on a 1000x800 stage with a
   // destination 580 m dead ahead: the framed band came out 1.17x too wide at beta 30,
-  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md). Every
+  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md; measured against the
+  // earlier linear tilt ramp, so read them as the order of magnitude). Every
   // constraint below is the same inequality as before with the projection substituted
   // in, so with tilt inactive (or projectTilt off) tiltCos is 1, k is 0, and each one
   // collapses back to the exact flat expression it replaced.
@@ -6344,7 +6347,8 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // which is what a heads-up view is for: the ring still runs off the sides (and behind you,
 // as it already did), it is simply no longer the thing being framed.
 //
-// Ramped by tiltAnchorFraction(), like nearbyPivotAnchorFraction is, so the flat 2D fit --
+// Ramped by tiltFitZoomFraction() (the pitch ramp without the camera angle's ease-in out of flat, so the
+// zoom keeps up as the level frame hands over), so the flat 2D fit --
 // which is precisely about seeing the whole ring -- is untouched at 1.0, and raising the
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
@@ -6354,7 +6358,7 @@ function nearbyFirstPersonFitZoom(browsing) {
   // show the whole nearest area around the tapped point (see tiltHidesWhatIsBehind), so it
   // keeps the plain fit.
   if (browsing) return 1;
-  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
+  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltFitZoomFraction();
 }
 
 // The single animated Nearby refit waiting for an in-flight camera move to land (see the guard in
@@ -7496,7 +7500,7 @@ const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 // two solve the same circle differently (a 6px bottom inset against the heading-up margin and a centred
 // anchor), so switching at the threshold stepped the zoom a few percent and the "You" marker about 50px in one
 // frame. Level (beta at or under the threshold) is unchanged, and so is any pitch past the band.
-const TILT_FLAT_FRAME_BLEND_DEG = 6;
+const TILT_FLAT_FRAME_BLEND_DEG = 14;
 
 // 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
 function flatNearbyFrameWeight() {
