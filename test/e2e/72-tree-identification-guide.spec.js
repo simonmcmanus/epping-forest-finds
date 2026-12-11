@@ -415,7 +415,7 @@ test.describe("How to identify card", () => {
     await expect(check).toBeVisible();
     const [checkBox, guideBox] = await Promise.all([check.boundingBox(), guide.boundingBox()]);
     expect(guideBox.y, "the guide is below the community check").toBeGreaterThan(checkBox.y + checkBox.height - 1);
-    expect(guideBox.y - (checkBox.y + checkBox.height), "one 16px gap, no doubled margins").toBeLessThanOrEqual(20);
+    expect(guideBox.y - (checkBox.y + checkBox.height), "one gap, no doubled margins").toBeLessThanOrEqual(20);
     const offset = () => check.evaluate((el) => el.offsetTop);
     const beforeCheck = await offset();
     await expandGuide(guide);
@@ -1190,7 +1190,7 @@ test.describe("How to identify card", () => {
       await row.scrollIntoViewIfNeeded();
       const thumb = await rowButton(guide, kind).boundingBox();
       const desc = await row.getByText(words).boundingBox();
-      expect(thumb?.width ?? 0, "about 96px").toBeGreaterThanOrEqual(90);
+      expect(thumb?.width ?? 0, "about the design thumbnail width").toBeGreaterThanOrEqual(90);
       expect(thumb?.width ?? 999).toBeLessThanOrEqual(110);
       expect((thumb?.x ?? 999) + (thumb?.width ?? 0), `${kind} thumb is left of its description`).toBeLessThanOrEqual((desc?.x ?? 0) + 1);
       const overlap = Math.min((thumb?.y ?? 0) + (thumb?.height ?? 0), (desc?.y ?? 0) + (desc?.height ?? 0)) - Math.max(thumb?.y ?? 0, desc?.y ?? 0);

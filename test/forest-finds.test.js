@@ -1372,7 +1372,18 @@ async function runRegisteredTests() {
   }
 
   let passed = 0;
+  // A test that awaits a promise which never settles leaves nothing on the
+  // event loop, so node would exit 0 having silently skipped every later test.
+  // beforeExit fires in exactly that case: fail loudly, naming the hung test.
+  let running = null;
+  let finished = false;
+  process.on("beforeExit", () => {
+    if (finished || process.exitCode) return;
+    console.error(`\nnot ok - ${running}: the test never finished (a promise it awaited never settled)`);
+    process.exitCode = 1;
+  });
   for (const { name, fn } of selected) {
+    running = name;
     try {
       // Always await, even for a synchronous fn() (awaiting a non-promise
       // is a harmless no-op). Previously test() called fn() without
@@ -1399,6 +1410,7 @@ async function runRegisteredTests() {
     }
   }
 
+  finished = true;
   if (!TEST_VERBOSE) process.stdout.write("\n");
   const skipped = registeredTests.length - selected.length;
   console.log(`# ${passed} passed${skipped ? `, ${skipped} filtered out` : ""}`);
@@ -21660,7 +21672,7 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
   });
 });
 
-test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {
+test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
     const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
@@ -21678,14 +21690,20 @@ test("a check made between the account answer and the end of the link celebrates
     await net.meAsked;
     net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
     await net.linkAsked; // B is signed in, B's device is already known, and the link is still in flight
-    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(entry.status, "VERIFIED", "the check is saved as always");
+    // The tap waits for the device to be decided (spec-community.md: reports during an undecided account switch),
+    // so the check is not filed under A's device and nothing flies into a nav that is mid-switch.
+    let saved = null;
+    const submitting = fx.submit({ target: "tree:1", status: "VERIFIED" }).then((entry) => { saved = entry; return entry; });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(saved, null, "the check waits while the link is in flight");
     assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
     net.finishLink();
     await refreshing;
+    const entry = await submitting;
+    assert.equal(entry.status, "VERIFIED", "the check is saved as always, once the device is decided");
+    fx.settle();
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
-    assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
   });
 });
 
@@ -23317,7 +23335,8 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
 //  - the focus-ring line tagged `computed-style-literal: focus-ring`, once each in
 //    33-community-verification.spec.js and 02-overview.spec.js (the 2px ring is the documented design value);
 //  - a literal assigned to an element's `.style.*` / `.style.cssText`, or passed to `addStyleTag(` (inputs
-//    handed to the page, never compared with computed output);
+//    handed to the page, never compared with computed output), or to a `style:` property of an object literal
+//    that builds an element (the same kind of input);
 //  - the first argument of `test(`, `test.describe(`, `test.step(` (a title) and of `matchMedia(` (a query);
 //  - comment-only lines; a hex colour must contain an a-f digit, so ids such as "Tree #900004" are not colours.
 // The contrast allowlist is empty.
@@ -23356,6 +23375,7 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
         if (/(?:\btest|\bdescribe|\bstep)(?:\.\w+)*\(\s*$/.test(line.slice(0, at))) continue;
         if (inputArgs.some(([s0, e0]) => at >= s0 && at < e0)) continue;
         if (fill && at > fill.index) continue;
+        if (/\bstyle\s*:\s*$/.test(line.slice(0, at))) continue;
         flagged = true;
       }
       if (!flagged) return;
