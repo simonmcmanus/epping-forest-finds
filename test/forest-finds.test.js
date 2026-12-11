@@ -21791,24 +21791,53 @@ test("arrival: a place counts from the Community place radius, a tree from the 1
   assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
 });
 
-test("history line: names the nearest dated event at least five years after the tree began growing", () => {
-  assert.equal(app.treeHistoryLine(1100), "Probably already growing when Magna Carta was sealed in 1215.");
-  assert.equal(app.treeHistoryLine(1500), "Probably already growing when Henry VIII's hunting lodge at Chingford was built in 1543.");
-  assert.equal(app.treeHistoryLine(1850), "Probably already growing when the Epping Forest Act saved the Forest for the public in 1878.");
-  assert.equal(app.treeHistoryLine(1877), "Probably already growing when Queen Victoria declared the Forest open to the public in 1882.");
+test("history line: names who reigned when the tree took root, then the nearest dated event at least five years after", () => {
+  assert.equal(app.treeHistoryLine(1863), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
+  assert.equal(app.treeHistoryLine(1798), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+  assert.equal(app.treeHistoryLine(1500), "Probably took root in Henry VII's reign, and was already growing when Henry VIII's hunting lodge at Chingford was built in 1543.");
+  assert.equal(app.treeHistoryLine(1100), "Probably took root in Henry I's reign, and was already growing when Magna Carta was sealed in 1215.");
+});
+
+test("history line: the monarch is not named twice when the event is theirs", () => {
+  assert.equal(app.treeHistoryLine(1877), "Probably took root in Queen Victoria's reign, and was already growing when she declared the Forest open to the public in 1882.");
+  assert.equal(app.treeHistoryLine(1840), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
+  assert.equal(app.treeHistoryLine(1801), "Probably took root in George III's reign, and was already growing when Queen Victoria came to the throne in 1837.");
 });
 
 test("history line: the five-year margin is inclusive and an event inside it is skipped", () => {
-  assert.equal(app.treeHistoryLine(1210), "Probably already growing when Magna Carta was sealed in 1215.", "exactly five years before");
-  assert.equal(app.treeHistoryLine(1211), "Probably already growing when Henry VIII's hunting lodge at Chingford was built in 1543.", "four years is too close, so the next event is used");
-  assert.equal(app.treeHistoryLine(1800), "Probably already growing when the Battle of Trafalgar was fought in 1805.");
-  assert.equal(app.treeHistoryLine(1801), "Probably already growing when Queen Victoria came to the throne in 1837.");
+  assert.equal(app.treeHistoryLine(1210), "Probably took root in King John's reign, and was already growing when Magna Carta was sealed in 1215.", "exactly five years before");
+  assert.equal(app.treeHistoryLine(1211), "Probably took root in King John's reign, and was already growing when Henry VIII's hunting lodge at Chingford was built in 1543.", "four years is too close, so the next event is used");
+  assert.equal(app.treeHistoryLine(1800), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
 });
 
-test("history line: very old trees name the oldest event, and trees younger than every event or without an estimate get no line", () => {
+test("history line: reigns change on the first year of the next monarch", () => {
+  assert.match(app.treeHistoryLine(1836), /^Probably took root in William IV's reign, /);
+  assert.match(app.treeHistoryLine(1837), /^Probably took root in Queen Victoria's reign, /);
+  assert.match(app.treeHistoryLine(1648), /^Probably took root in Charles I's reign, /);
+  assert.match(app.treeHistoryLine(1649), /^Probably took root during the Commonwealth, when England had no monarch, and was already growing when London burned/);
+  assert.match(app.treeHistoryLine(1659), /^Probably took root during the Commonwealth, when England had no monarch, /);
+  assert.match(app.treeHistoryLine(1660), /^Probably took root in Charles II's reign, /);
+  assert.match(app.treeHistoryLine(1689), /^Probably took root in the reign of William III and Mary II, /);
+  assert.match(app.treeHistoryLine(1702), /^Probably took root in Queen Anne's reign, /);
+  assert.match(app.treeHistoryLine(1603), /^Probably took root in James I's reign, /);
+  assert.match(app.treeHistoryLine(1199), /^Probably took root in King John's reign, /);
+  assert.match(app.treeHistoryLine(1066), /^Probably took root in William I's reign, /);
+});
+
+test("history line: a tree younger than every event still says whose reign it took root in", () => {
+  assert.equal(app.treeHistoryLine(1903), "Probably took root in Edward VII's reign.");
+  assert.equal(app.treeHistoryLine(1912), "Probably took root in George V's reign.");
+  assert.equal(app.treeHistoryLine(1878), "Probably took root in Queen Victoria's reign.", "only the 1882 event is left and it is within five years");
+  assert.equal(app.treeHistoryLine(1950), "Probably took root in George VI's reign.");
+});
+
+test("history line: the Commonwealth years name no monarch, with or without an event", () => {
+  assert.equal(app.treeHistoryLine(1655), "Probably took root during the Commonwealth, when England had no monarch, and was already growing when London burned in the Great Fire of 1666.");
+});
+
+test("history line: before 1066 or without an estimate keeps the event alone, or no line", () => {
   assert.equal(app.treeHistoryLine(800), "Probably already growing when Magna Carta was sealed in 1215.");
-  assert.equal(app.treeHistoryLine(1878), "", "only the 1882 event is left and it is within five years");
-  assert.equal(app.treeHistoryLine(1950), "");
+  assert.equal(app.treeHistoryLine(1065), "Probably already growing when Magna Carta was sealed in 1215.");
   assert.equal(app.treeHistoryLine(null), "");
   assert.equal(app.treeHistoryLine(undefined), "");
   assert.equal(app.treeHistoryLine(NaN), "");

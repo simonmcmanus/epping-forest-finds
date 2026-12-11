@@ -432,8 +432,22 @@ const TREE_HISTORY_EVENTS = [
   { year: 1805, text: "the Battle of Trafalgar was fought in 1805" },
   { year: 1837, text: "Queen Victoria came to the throne in 1837" },
   { year: 1878, text: "the Epping Forest Act saved the Forest for the public in 1878" },
-  { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882" },
+  { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
+// Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
+const TREE_HISTORY_REIGNS = [
+  [1066, "William I"], [1087, "William II"], [1100, "Henry I"], [1135, "Stephen"], [1154, "Henry II"],
+  [1189, "Richard I"], [1199, "King John"], [1216, "Henry III"], [1272, "Edward I"], [1307, "Edward II"],
+  [1327, "Edward III"], [1377, "Richard II"], [1399, "Henry IV"], [1413, "Henry V"], [1422, "Henry VI"],
+  [1461, "Edward IV"], [1483, "Richard III"], [1485, "Henry VII"], [1509, "Henry VIII"], [1547, "Edward VI"],
+  [1553, "Mary I"], [1558, "Elizabeth I"], [1603, "James I"], [1625, "Charles I"],
+  [1649, null, "during the Commonwealth, when England had no monarch"],
+  [1660, "Charles II"], [1685, "James II"],
+  [1689, "William III and Mary II", "in the reign of William III and Mary II"],
+  [1702, "Queen Anne"], [1714, "George I"], [1727, "George II"], [1760, "George III"], [1820, "George IV"],
+  [1830, "William IV"], [1837, "Queen Victoria"], [1901, "Edward VII"], [1910, "George V"], [1936, "George VI"],
+  [1952, "Elizabeth II"], [2022, "Charles III"],
+].map(([year, monarch, phrase]) => ({ year, monarch, phrase: phrase || `in ${monarch}'s reign` }));
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -442,12 +456,18 @@ function treeHistoryStartYear(ageText) {
   return match ? Number(match[1]) : null;
 }
 
-// "Probably already growing when ..." for the nearest event at least TREE_HISTORY_MARGIN_YEARS after the tree's
-// estimated first year (the one closest after it started growing); "" when none qualifies or there is no estimate.
+// One sentence for a tree's estimated first year: who reigned then ("Probably took root in Queen Victoria's reign")
+// and the nearest event at least TREE_HISTORY_MARGIN_YEARS after it (", and was already growing when ...").
+// Before the reign table starts it is the event alone ("Probably already growing when ..."); "" when there is no
+// estimate or nothing to say.
 function treeHistoryLine(startYear) {
   if (startYear == null || !Number.isFinite(Number(startYear))) return "";
-  const event = TREE_HISTORY_EVENTS.find((e) => e.year >= Number(startYear) + TREE_HISTORY_MARGIN_YEARS);
-  return event ? `Probably already growing when ${event.text}.` : "";
+  const year = Number(startYear);
+  const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
+  const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
+  if (!reign) return event ? `Probably already growing when ${event.text}.` : "";
+  const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
+  return `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`;
 }
 
 function showTreeDetails(tree, distance, label) {

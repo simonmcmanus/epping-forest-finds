@@ -186,7 +186,7 @@ test.describe("a tree old enough for a line of history", () => {
 
   test("names the nearest event after it began growing", async ({ page }) => {
     await openOldTree(page);
-    await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably already growing when the Battle of Trafalgar was fought in 1805.");
+    await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
   });
 
   test("a tree with no age estimate has no history line", async ({ page }) => {
