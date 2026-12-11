@@ -83,7 +83,8 @@ const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (table
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
 const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
 // Safe [min, max] for each value of the developer `?tilt=` switch (see tiltTuningFromSearch). cap never exceeds
-// TILT_ROTATEX_MAX, the angle the horizon is calibrated to.
+// TILT_ROTATEX_MAX, the angle the horizon is calibrated to. `beta` retunes the gentle camera curve only: the full-3D
+// pin collapse (tiltInfluence) stays normalised by TILT_BETA_MAX.
 const TILT_TUNING_LIMITS = {
   ease: [0, 0.6],    // TILT_EASE_IN_END
   rate: [1, 10],     // TILT_BETA_SMOOTHING_RATE
