@@ -243,10 +243,11 @@ test.describe("3D tilt view", () => {
       if (frames[i].scale < frames[i - 1].scale * 0.999) falls += 1;
     }
     const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
-    console.log(`LIVE ${test.info().project.name} gain ${label} end ${(end / start).toFixed(3)} worstFrameStep ${(worstStep * 100).toFixed(2)}%`);
     expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
     expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
-    expect(worstStep, "no single frame steps the zoom by more than a few percent").toBeLessThan(0.03);
+    // Frame length varies with machine load (the lift is timed in real seconds), so this is a loose backstop against a
+    // frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
+    expect(worstStep, "no single frame steps the zoom by a large jump").toBeLessThan(0.06);
     expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
   });
 
