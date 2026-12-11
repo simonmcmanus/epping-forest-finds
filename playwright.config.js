@@ -41,6 +41,8 @@ module.exports = defineConfig({
   // Shard and schedule by test, not by file. With whole files as the unit, CI's --shard=N/5 put
   // the heaviest spec files together: one desktop shard ran 117 tests for 13 minutes while
   // another finished in under 3. Tests already share nothing but the on-disk build output.
+  // CI now plans its shards itself by recorded test duration (scripts/e2e-shard-plan.js); this
+  // still lets a shard's two workers split a slow spec file between them.
   fullyParallel: true,
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
