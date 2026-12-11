@@ -520,6 +520,7 @@ globalThis.__forestFindsTest = {
   landingPageCategoryLabel,
   findLandingAwaitingPlace,
   updateDocumentTitle,
+  normalizeTag,
   normalizeSearchText,
   searchQueryTokens,
   searchFieldRank,
@@ -23139,11 +23140,6 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
   }
 });
 
-runRegisteredTests().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
-
 test("memoised tag and search normalisation return identical output on repeated calls", () => {
   const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
   const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
@@ -23155,4 +23151,21 @@ test("memoised tag and search normalisation return identical output on repeated 
   for (let pass = 0; pass < 3; pass += 1) {
     searchInputs.forEach((input, i) => assert.equal(app.normalizeSearchText(input), searchExpected[i], `pass ${pass}: ${String(input)}`));
   }
+  // Non-string input must not poison the cache entry for the same-looking string.
+  assert.equal(app.normalizeTag(0), "");
+  assert.equal(app.normalizeTag("0"), "0");
+  assert.equal(app.normalizeTag(42), "42");
+  assert.equal(app.normalizeTag("42"), "42");
+  assert.equal(app.normalizeSearchText(0), "0");
+  assert.equal(app.normalizeSearchText("0"), "0");
+  // Results stay correct after more distinct inputs than the cache cap.
+  for (let n = 0; n < 5200; n += 1) assert.equal(app.normalizeTag(`Tag ${n}`), `tag_${n}`);
+  assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
+  for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
+  assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
+});
+
+runRegisteredTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });

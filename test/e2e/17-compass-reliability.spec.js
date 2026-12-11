@@ -334,12 +334,15 @@ test.describe("compass reliability", () => {
     // The drawn heading is still part-way round on the next frames rather than already at north.
     const seen = await page.evaluate(async () => {
       const drawn = [];
-      for (let i = 0; i < 40; i += 1) {
-        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-        drawn.push(state.renderedNavigationHeading);
-        window.__advanceClock(16);
+      try {
+        for (let i = 0; i < 40; i += 1) {
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+          drawn.push(state.renderedNavigationHeading);
+          window.__advanceClock(16);
+        }
+      } finally {
+        performance.now = window.__realPerfNow;
       }
-      performance.now = window.__realPerfNow;
       return drawn;
     });
     expect(seen[0], "the first frame is still near the heading it was drawn at").toBeGreaterThan(45);
