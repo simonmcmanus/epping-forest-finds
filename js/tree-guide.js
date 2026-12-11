@@ -188,10 +188,10 @@ const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"/></svg>`;
 
 // The closed card's decorative stack: two overlapping, slightly tilted photos. aria-hidden with alt="", so the summary's
-// accessible name stays text only. Tapping one opens the photo viewer (see the click listener below). A small enlarge glyph on the
-// front (bark) photo says so; it is purely visual (aria-hidden, pointer-events none in CSS), so the stack stays unfocusable.
+// accessible name stays text only. It is part of the summary, so tapping a photo toggles the card like tapping anywhere else on it: it is
+// not a control, has no enlarge glyph (that would promise a viewer) and the photo viewer is only reachable from the open card's row thumbnails.
 function treeGuideStackHtml(guide) {
-  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}${treeGuideEnlargeIcon.replace("tree-guide-enlarge", "tree-guide-enlarge tree-guide-stack-glyph")}</span>`;
+  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}</span>`;
 }
 
 
@@ -314,9 +314,8 @@ function treeGuideOpenViewer(card, kind, opener) {
     treeGuideViewerCards.set(dialog, card);
   }
   dialog.dataset.photo = kind;
-  dialog.treeGuideOpener = opener || card.querySelector(".tree-guide-summary");
+  dialog.treeGuideOpener = opener;
   treeGuideViewerSync(dialog, card);
-  // The closed stack has had its entrance by the time someone taps it.
   card.classList.add("tree-guide-seen");
   if (!dialog.open && dialog.showModal) dialog.showModal();
 }
@@ -536,8 +535,8 @@ function treeGuideToggleAnimated(card) {
       const scale = photo.offsetWidth / thumb.offsetWidth;
       const photoLook = getComputedStyle(photo);
       const thumbLook = getComputedStyle(thumb);
-      // The stack photo's frame (2px white border, 8px corners) is drawn on the thumbnail as 1px of border plus animated padding over a white
-      // fill: a border width only changes in whole pixels, which showed as a step, where padding eases. The thumbnail is drawn at `scale`, so
+      // The stack photo's frame (2px border in --tree-guide-frame, 8px corners) is drawn on the thumbnail as 1px of border plus animated padding over a
+      // fill of the same colour: a border width only changes in whole pixels, which showed as a step, where padding eases. The thumbnail is drawn at `scale`, so
       // the numbers are divided by it and the frame lands exactly as wide as the stack photo's.
       const restBorder = parseFloat(thumbLook.borderTopWidth) || 0;
       const frame = (parseFloat(photoLook.borderTopWidth) || 0) / scale;
@@ -550,6 +549,8 @@ function treeGuideToggleAnimated(card) {
         from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
     }
   }
+  // The lifted shadow is a token so dark can use black; the resting and starting shadows are read from the photo and the thumbnail themselves.
+  const liftShadow = getComputedStyle(card).getPropertyValue("--tree-guide-lift-shadow").trim() || "0 14px 26px rgba(27, 65, 43, 0.3)";
   const anims = [];
   let longest = null;
   let longestEnd = -1;
@@ -576,22 +577,16 @@ function treeGuideToggleAnimated(card) {
   const order = opening ? flights : flights.slice().reverse();
   order.forEach((flight, index) => {
     const delay = index * cfg.stagger;
-    // the thumbnail wears the stack photo's white frame, corners and shadow while it travels, so nothing pops at either handover
+    // the thumbnail wears the stack photo's frame, corners and shadow while it travels, so nothing pops at either handover
     play(flight.thumb, [{ transform: flight.from, padding: flight.look.padding, borderColor: flight.look.borderColor, backgroundColor: flight.look.backgroundColor, borderRadius: flight.look.borderRadius }, { transform: flight.to, padding: flight.restLook.padding, borderColor: flight.restLook.borderColor, backgroundColor: flight.restLook.backgroundColor, borderRadius: flight.restLook.borderRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
     if (flight.image) play(flight.image, [{ borderRadius: flight.look.photoRadius }, { borderRadius: flight.restLook.photoRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
     // the shadow lifts while the photo is in the air and settles back as it lands (its own animation: a keyframe in the middle of the
     // transform's would restart that curve)
-    play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: "0 14px 26px rgba(27, 65, 43, 0.3)", offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
-    // the enlarge glyph is on the front stack photo only: the thumbnails' glyphs fade in as the stack's fades out, so no glyph pops at the handover
+    play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: liftShadow, offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
+    // the closed stack has no glyph, so each thumbnail's enlarge glyph fades in as it lands
     if (flight.glyph) play(flight.glyph, [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1 }], { duration: cfg.photo, delay, easing: "ease-in-out" });
     if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
-  const stackGlyph = stack && !stack.hidden && stack.querySelector(".tree-guide-stack-glyph");
-  const glyphOwner = flights.find((flight) => flight.kind === "bark") || flights[0];
-  if (stackGlyph && glyphOwner) {
-    const delay = (opening ? flights : flights.slice().reverse()).indexOf(glyphOwner) * cfg.stagger;
-    play(stackGlyph, [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], { duration: cfg.photo, delay, easing: "ease-in-out" });
-  }
   // a row thumbnail with no stack photo to travel from (Buds & fruit) fades in with its description
   for (const thumb of card.querySelectorAll(".tree-guide-row-btn")) {
     if (thumb.hidden || flights.some((flight) => flight.thumb === thumb)) continue;
@@ -648,23 +643,18 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (img && img.matches && img.matches(".tree-guide-stack-photo, .tree-guide-row-photo, .tree-guide-viewer-photo")) treeGuidePhotoFailed(img);
   }, true);
 
-  // Capture phase, so a tap on a closed-stack photo can stop the summary from toggling the card. No inline handlers (CSP).
+  // Capture phase, so the card's toggle runs before the summary's native one. A tap anywhere on the summary, the closed stack's photos
+  // included, toggles the card; only a row thumbnail of the open card opens the viewer. No inline handlers (CSP).
   document.addEventListener("click", (event) => {
     const target = event.target;
     if (!target || !target.closest) return;
-    const stackPhoto = target.closest(".tree-guide-stack-photo");
-    if (stackPhoto) {
-      const card = stackPhoto.closest(".tree-guide");
-      if (card) { event.preventDefault(); treeGuideOpenViewer(card, stackPhoto.dataset.photo, null); }
-      return;
-    }
     const summary = target.closest(".tree-guide-summary");
     if (summary && treeGuideToggleAnimated(summary.parentElement)) { event.preventDefault(); return; }
     if (summary) treeGuideHoldInstant(summary.parentElement);
     const rowButton = target.closest(".tree-guide-row-btn");
     if (rowButton) {
       const card = rowButton.closest(".tree-guide");
-      if (card) treeGuideOpenViewer(card, rowButton.dataset.photo, rowButton);
+      if (card && card.open) treeGuideOpenViewer(card, rowButton.dataset.photo, rowButton);
       return;
     }
     const dialog = target.closest(".tree-guide-viewer");
@@ -684,6 +674,19 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (other && card) { dialog.dataset.photo = other.dataset.photo; treeGuideViewerSync(dialog, card, true); }
   }, true);
 
+  // A keyboard-only focus ring: a press on the summary marks it as pointer-focused until the next key press or blur, so a tap never leaves the
+  // ring behind on an engine that treats a tapped summary as :focus-visible. Keyboard focus (Tab, Enter, Space) shows it.
+  document.addEventListener("pointerdown", (event) => {
+    const summary = event.target && event.target.closest && event.target.closest(".tree-guide-summary");
+    if (summary) summary.setAttribute("data-pointer", "");
+  }, true);
+  document.addEventListener("keydown", () => {
+    for (const summary of document.querySelectorAll(".tree-guide-summary[data-pointer]")) summary.removeAttribute("data-pointer");
+  }, true);
+  document.addEventListener("focusout", (event) => {
+    if (event.target && event.target.removeAttribute && event.target.matches && event.target.matches(".tree-guide-summary")) event.target.removeAttribute("data-pointer");
+  }, true);
+
   // Remember whether a press started on the backdrop (the dialog element itself), for the backdrop-close rule above.
   document.addEventListener("pointerdown", (event) => {
     const target = event.target;
@@ -691,7 +694,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     else if (target && target.closest) { const d = target.closest(".tree-guide-viewer"); if (d) d.treeGuidePressedBackdrop = false; }
   }, true);
 
-  // "close" does not bubble. Focus returns to whatever opened the viewer (the summary, for a closed-stack photo).
+  // "close" does not bubble. Focus returns to whatever opened the viewer (a row thumbnail), or the card's summary when that thumbnail is gone.
   document.addEventListener("close", (event) => {
     const dialog = event.target;
     if (!dialog || !dialog.matches || !dialog.matches(".tree-guide-viewer")) return;
