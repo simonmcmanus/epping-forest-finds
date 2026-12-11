@@ -459,7 +459,7 @@ function searchSpeciesHtml(key) {
   updateSearchHighlight(results);
   const name = searchSpeciesName(guide);
   const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees near you</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
-  if (!results.length) return `${loadingHtml}${heading}<p class="empty">${loading ? "" : `No ${escapeHtml(name.toLowerCase())} trees found.`}</p>`;
+  if (!results.length) return `${loadingHtml}${heading}${loading ? "" : `<p class="empty">No ${escapeHtml(name.toLowerCase())} trees found.</p>`}`;
   const count = all.length > results.length ? `Closest ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
   return `${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
 }

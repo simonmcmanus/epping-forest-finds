@@ -50,6 +50,23 @@ async function tapStackPhoto(guide, kind) {
   await stackPhoto(guide, kind).click({ position: kind === "leaf" ? { x: 70, y: 12 } : { x: 25, y: 50 } });
 }
 
+// The species lens: the tree is opened, the register is replaced by a fixed set of `count` beeches (clones of this tree on a regular
+// grid, so the order is deterministic), then the card's "Find other beech trees" link is followed. `loading` pretends trees are still arriving.
+async function openSpeciesLens(page, { count, loading = false }) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openTree(page, BEECH);
+  const guide = page.locator(".tree-detail .tree-guide");
+  await expandGuide(guide);
+  await page.evaluate(({ count, loading }) => {
+    const base = state.trees.find((t) => treeGuideFor(t.commonName, t.latinName)?.key === "beech");
+    state.trees = Array.from({ length: count }, (_, i) => ({ ...base, recordNumber: 9000000 + i, id: 9000000 + i, latitude: base.latitude + (i % 9) * 1e-4, longitude: base.longitude + Math.floor(i / 9) * 1e-4 }));
+    if (loading) window.treesOrPlacesLoading = () => true;
+  }, { count, loading });
+  await guide.getByRole("link", { name: "Find other beech trees" }).click();
+  await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+}
+
+
 test.describe("How to identify card", () => {
   test("a beech is collapsed by default: a photo stack, the species, the hook and an Explore pill, cues hidden", async ({ page }) => {
     await openTree(page, BEECH);
@@ -364,6 +381,47 @@ test.describe("How to identify card", () => {
     await expect(back).toHaveJSProperty("open", true);
   });
 
+  test("the species lens caps at 30 rows with a Closest 30 of N line, and Search everything returns to plain search with the field focused", async ({ page }) => {
+    await openSpeciesLens(page, { count: 45 });
+    await expect(page.locator("#mapSearchResults .search-species-count")).toHaveText("Closest 30 of 45");
+    await expect(page.locator("#mapSearchResults .nearest-list > li")).toHaveCount(30);
+    await page.getByRole("button", { name: "Search everything" }).click();
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toHaveCount(0);
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+  });
+
+  test("typing in the search field leaves the species lens for an ordinary search", async ({ page }) => {
+    await openSpeciesLens(page, { count: 12 });
+    await expect(page.locator("#mapSearchResults .search-species-count")).toHaveText("12 trees");
+    await page.locator("#mapSearchInput").fill("pub");
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toHaveCount(0);
+    await expect(page).toHaveURL(/q=pub/);
+    await expect(page).not.toHaveURL(/species=/);
+  });
+
+  test("the species lens survives a reload and a direct load, and an unknown species falls back to plain search", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(page, "/nearby/search?species=beech");
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+    await page.reload();
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+    await page.goto("/nearby/search?species=not-a-tree");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toHaveCount(0);
+    await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag or species");
+  });
+
+  test("the species lens says so when no tree of the species is found, and while trees are still loading", async ({ page }) => {
+    await openSpeciesLens(page, { count: 0 });
+    await expect(page.locator("#mapSearchResults")).toContainText("No beech trees found.");
+    await page.evaluate(() => { window.treesOrPlacesLoading = () => true; renderSearchResults(); });
+    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees, results may be incomplete");
+    await expect(page.locator("#mapSearchResults")).not.toContainText("No beech trees found.");
+    await expect(page.locator("#mapSearchResults p.empty:empty")).toHaveCount(0);
+  });
+
+
   test("the viewer's longer description shows under the photo and changes with See leaf", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
@@ -447,7 +505,8 @@ test.describe("How to identify card", () => {
       await expect(guide).toHaveJSProperty("open", direction === "open");
       await expect.poll(() => guide.evaluate((el) => `${el.className.includes("moving")}|${el.getAnimations({ subtree: true }).length}|${el.querySelector(".tree-guide-body").style.cssText}`)).toBe("false|0|");
       await expect(rowButton(guide, "leaf")).toBeHidden();
-      await expect(rowOf(guide, "leaf")).toBeVisible().catch(() => {});
+      if (direction === "open") await expect(rowOf(guide, "leaf"), "the leaf description stays").toBeVisible();
+      else await expect(guide).toHaveJSProperty("open", false);
       const after = await guide.locator("> summary").boundingBox();
       expect(Math.abs(after.height - before.height), "the header did not snap").toBeLessThanOrEqual(1);
       if (direction === "open") await expect(rowButton(guide, "bark")).toBeVisible();
@@ -1329,6 +1388,22 @@ test.describe("How to identify card", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-320.png", { fullPage: false });
   });
+
+  for (const [label, file, options] of [
+    ["populated", "search-species-lens.png", { count: 12 }],
+    ["no trees found", "search-species-lens-empty.png", { count: 0 }],
+    ["still loading", "search-species-lens-loading.png", { count: 0, loading: true }],
+  ]) {
+    test(`snapshot: search, one species list for Find other beech trees (${label})`, async ({ page }) => {
+      await openSpeciesLens(page, options);
+      if (options.loading) await page.evaluate(() => renderSearchResults());
+      await expect(page.locator("#mapSearchResults")).toContainText(options.count ? "12 trees" : options.loading ? "Still loading trees" : "No beech trees found.");
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
 
   test("snapshot: tree detail, how to identify photo viewer on the bark", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

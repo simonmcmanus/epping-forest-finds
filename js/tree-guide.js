@@ -487,12 +487,15 @@ let treeGuideSpeciesCache = null;
 function treeGuideSpeciesTrees(key) {
   const trees = typeof state !== "undefined" && state && Array.isArray(state.trees) ? state.trees : [];
   if (!treeGuideSpeciesCache || treeGuideSpeciesCache.source !== trees || treeGuideSpeciesCache.length !== trees.length) {
-    treeGuideSpeciesCache = { source: trees, length: trees.length, byKey: new Map() };
+    // One pass buckets every tree by species, so all seven lists share a single scan of the register.
+    const byKey = new Map(TREE_GUIDES.map((g) => [g.key, []]));
+    for (const tree of trees) {
+      const guide = treeGuideFor(tree.commonName, tree.latinName);
+      if (guide) byKey.get(guide.key).push(tree);
+    }
+    treeGuideSpeciesCache = { source: trees, length: trees.length, byKey };
   }
-  if (!treeGuideSpeciesCache.byKey.has(key)) {
-    treeGuideSpeciesCache.byKey.set(key, trees.filter((tree) => { const guide = treeGuideFor(tree.commonName, tree.latinName); return guide && guide.key === key; }));
-  }
-  return treeGuideSpeciesCache.byKey.get(key);
+  return treeGuideSpeciesCache.byKey.get(key) || [];
 }
 
 // One line on what the recorded form means, only for forms we can explain.
@@ -544,5 +547,11 @@ function treeGuideSyncLargeText() {
 }
 if (typeof window !== "undefined" && window.addEventListener) {
   treeGuideSyncLargeText();
-  window.addEventListener("resize", treeGuideSyncLargeText);
+  // At most one style read per frame, however many resize events arrive; also re-checked on rotation and when a page is restored.
+  let largeTextFrame = null;
+  const queueLargeTextCheck = () => {
+    if (largeTextFrame !== null || typeof requestAnimationFrame !== "function") { if (largeTextFrame === null) treeGuideSyncLargeText(); return; }
+    largeTextFrame = requestAnimationFrame(() => { largeTextFrame = null; treeGuideSyncLargeText(); });
+  };
+  for (const name of ["resize", "orientationchange", "pageshow"]) window.addEventListener(name, queueLargeTextCheck);
 }

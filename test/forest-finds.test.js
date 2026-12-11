@@ -2810,7 +2810,7 @@ test("the species list for Find other trees matches by the guide's own rules, in
     { recordNumber: 9, commonName: "Other", latinName: null, latitude: 51.6, longitude: 0.05 },
     { recordNumber: 10, commonName: "Beechnut Road", latinName: null, latitude: 51.6, longitude: 0.05 },
   ];
-  const ids = (key) => app.treeGuideSpeciesTrees(key).map((t) => t.recordNumber).sort((a, b) => a - b);
+  const ids = (key) => Array.from(app.treeGuideSpeciesTrees(key), (t) => t.recordNumber).sort((a, b) => a - b);
   assert.deepEqual(ids("beech"), [1, 2, 3, 4], "null common name, cultivar suffix and lower-case all count; junk and a hornbeam mislabelled as beech do not");
   assert.deepEqual(ids("oak"), [7, 8]);
   assert.deepEqual(ids("hornbeam"), [6], "the Latin name wins over the common name, as on the card");
