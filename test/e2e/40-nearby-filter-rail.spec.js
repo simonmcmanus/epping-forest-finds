@@ -389,19 +389,6 @@ test.describe("Nearby filter rail", () => {
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
   });
 
-  // The saved filter set is sanitised on load, so this empty state cannot come from storage or a pill tap
-  // (the rail never leaves zero categories). Seed the runtime state the way a stale in-memory key would.
-  test("snapshot: Nearby, only map layers selected", async ({ page }) => {
-    await showAll(page);
-    await page.evaluate(() => {
-      state.overviewFilters = ["layer-only-key"];
-      selectOverview(false);
-    });
-    await expect(page.locator("#inspectorBody .empty")).toHaveText("Choose a category above to list nearby items.");
-    await waitForUiToSettle(page);
-    await expect(page).toHaveScreenshot("nearby-only-map-layers-selected.png", { fullPage: false });
-  });
-
   test("snapshot: Pixel 5 filter rail scrolled to the Locations and Stories pills", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the clipped-pill capture is mobile-only");
     // At rest the rail clips the last pills on a phone, so the Locations and Stories artwork is not

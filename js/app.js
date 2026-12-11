@@ -1105,6 +1105,7 @@ async function boot() {
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
+      markBootFailureShown();
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -3780,9 +3781,6 @@ function overviewNearestListHtml() {
   const entries = allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
-    if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Choose a category above to list nearby items.</p>`)}`;
-    }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;

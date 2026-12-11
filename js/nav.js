@@ -2196,6 +2196,8 @@ function isOutsideNearestArea(lonLat) {
 // is set *before* goToInitialView() so its single re-fit already frames the tapped spot,
 // rather than fitting the old origin and then animating a second time.
 function focusNearbyOnMapPoint(lonLat, worldPoint) {
+  // A deliberate map tap that refocuses Nearby leaves a failed-boot error, like a Nearby re-tap does.
+  _bootFailureShown = false;
   endFreePan();
   // Defensive reset: state.clusterZoomed should already be false by the time any tap lands
   // (focusNearbyOnClusterGroup clears it itself, synchronously, before its own camera ease
@@ -3933,6 +3935,7 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  _bootFailureShown = false;
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
@@ -3999,6 +4002,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
+  _bootFailureShown = false;
   endFreePan({ fade: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
   // screen for good: boot's own re-selects of it must not undo this.

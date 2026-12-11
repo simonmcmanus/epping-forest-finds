@@ -62,6 +62,31 @@ test.describe("after first-run setup", () => {
     expect(new URL(page.url()).pathname).toMatch(FIND_PATH);
   });
 
+  test("a tab left on Nearby does not make the app forget a place opened in another tab", async ({ page, context }) => {
+    await page.goto("/nearby");
+    await waitForBootToFinish(page);
+    await expectNearbyShown(page);
+
+    // A second tab of the same app opens a place.
+    const other = await context.newPage();
+    await other.goto("/nearby");
+    await waitForBootToFinish(other);
+    await other.evaluate(() => navigateInApp("/find/the-foresters-arms/"));
+    await expectPlaceShown(other);
+
+    // The first tab, still on Nearby, re-renders it (a filter pick settles in place).
+    await page.evaluate(() => { selectOverview(false); syncHashFromSelection(); });
+    await page.locator("#nearbyToggle").click();
+    await expectNearbyShown(page);
+    await other.close();
+
+    // That tab never moved to Nearby by navigating away from a place, so the next launch still reopens the place.
+    const relaunch = await context.newPage();
+    await relaunch.goto("/nearby");
+    await waitForBootToFinish(relaunch);
+    await expectPlaceShown(relaunch);
+  });
+
   test("a first launch on /nearby with nothing remembered shows Nearby", async ({ page }) => {
     await page.goto("/nearby");
     await waitForBootToFinish(page);
