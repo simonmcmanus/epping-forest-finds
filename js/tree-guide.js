@@ -4,14 +4,15 @@
 // cannot be resolved gets no guide at all (treeGuideHtml returns "").
 //
 // LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
-// Trust pages were opened and read on 2026-12-11 (the pollards page explains pollard, coppice and coppard; the main-trees page profiles
-// beech, oak and hornbeam, so only those three guides link it). The Woodland Trust site rejects a trailing slash, so none of these
-// addresses may end in "/". Re-check them before adding or changing any address.
+// Trust pages were opened and read on 2026-12-11. The pollards page explains pollard, coppice and coppard, and is linked only beside the form
+// note of a tree recorded as one of those. The main-trees page is the source the "In the Forest" notes are paraphrased from; it is credited in
+// the photo credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
+// in "/". Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
 // Epping Forest Heritage Trust pages, each about the Forest's own trees. The old City of London wildlife link was dropped: its
 // only tree content was one "What is a pollard?" paragraph, so it did not help a walker standing at a tree.
-const TREE_GUIDE_FOREST_TREES_LINK = { label: "Epping Forest Heritage Trust: main trees", url: "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens" };
+const TREE_GUIDE_FOREST_NOTES_SOURCE = { label: "Epping Forest Heritage Trust", url: "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens" };
 const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollards and coppards", url: "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards" };
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
@@ -51,7 +52,7 @@ const TREE_GUIDES = [
     latinNames: ["fagus sylvatica"],
     commonNames: ["common beech", "beech", "european beech"],
     hook: "Smooth, silver-grey bark, like an elephant's skin.",
-    forest: "Beech is one of the Forest's three dominant trees, and it takes over on the drier, better-drained, hillier ground in the north. It can grow taller than 40 metres, with a large domed crown. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "Takes over on the drier, better-drained, hillier ground in the north of the Forest, where it grows very tall with a large domed crown.",
     details: { bark: "Beech bark stays smooth and thin even on very old trees, with a silvery sheen and the odd crease or scar. Hornbeam looks similar at a glance, but its trunk is fluted with muscular ridges, where beech is round and smooth. Many old beeches in Epping Forest are pollards, with a gnarled crown on a smooth trunk.",
       leaf: "Beech leaves are 4 to 9 cm long, oval and pointed at the tip, with a wavy edge that is not toothed. Young leaves are lime green and hairy along the edge, then darken and lose the hairs. Hornbeam leaves are a similar shape but have a finely toothed edge and a pleated look. Many dead beech leaves cling on through the winter, especially on young trees.",
       fruit: "Beech fruit is a prickly, four-lobed husk that splits open in autumn to release two or three triangular nuts, called beechnuts. The winter buds are long, slender and sharply pointed, copper-brown and angled away from the twig, longer than a hornbeam's. Beech sets a heavy crop of nuts only every few years." },
@@ -60,7 +61,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
       { part: "Buds & fruit", text: "Long, slender, pointed copper-coloured buds. Spiky husks hold the beechnuts." },
     ],
-    links: [treeGuideWoodlandTrustLink("Beech", "common-beech"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Beech", "common-beech")],
   },
   {
     key: "oak",
@@ -69,7 +70,7 @@ const TREE_GUIDES = [
     latinNames: ["quercus robur"],
     commonNames: ["english oak", "oak", "common oak", "pedunculate oak"],
     hook: "Acorns on long stalks, leaves on almost none: the English oak giveaway.",
-    forest: "Oak is one of the Forest's three dominant trees. It can reach 20 to 40 metres and live for over a thousand years, and it does well on the London clay in the south, often with hornbeam and a holly understorey. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "With hornbeam and a holly understorey, it tends to dominate the London clay in the south of the Forest. Some live for over a thousand years.",
     details: { bark: "Old English oak bark is grey-brown with deep, rough fissures and ridges, and gets more gnarled with age. Sweet chestnut can look similar, but its ridges often spiral around the trunk, where an oak's run more or less straight up and down.",
       leaf: "English oak leaves are around 10 cm long, with four or five deep, rounded lobes, and come out in April or May. They have a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves.",
       fruit: "English oak acorns sit in a scaly cup on a stalk several centimetres long, and ripen from green to brown in autumn. Sessile oak is the reverse, with almost stalkless acorns and leaves on clear stalks. The buds are small and rounded, and cluster together at the tip of the twig." },
@@ -79,7 +80,7 @@ const TREE_GUIDES = [
       { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
       { part: "Shape", text: "Many in the forest are pollards, with a knobbly crown." },
     ],
-    links: [treeGuideWoodlandTrustLink("English oak", "english-oak"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("English oak", "english-oak")],
   },
   {
     key: "hornbeam",
@@ -88,7 +89,7 @@ const TREE_GUIDES = [
     latinNames: ["carpinus betulus"],
     commonNames: ["hornbeam", "common hornbeam"],
     hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
-    forest: "Hornbeam is one of the Forest's three dominant trees. On the London clay in the south, hornbeam and oak woods with a holly understorey are typical, as at Bury Wood. Its timber was prized for its strength, and it can live for over 300 years. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "Grows with oak on the London clay in the south of the Forest, often with holly beneath. It is prized for the strength of its timber.",
     details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
       leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall.",
       fruit: "Hornbeam fruit is a small, ribbed nutlet, each held by a papery, three-lobed bract that works like a wing. The bracts hang in long, drooping clusters that turn from green to brown in autumn. Beech has a prickly husk instead, nothing like these." },
@@ -97,7 +98,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
       { part: "Buds & fruit", text: "Papery, three-lobed bracts hold the small nutlets." },
     ],
-    links: [treeGuideWoodlandTrustLink("Hornbeam", "hornbeam"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Hornbeam", "hornbeam")],
   },
   {
     key: "holly",
@@ -106,7 +107,7 @@ const TREE_GUIDES = [
     latinNames: ["ilex aquifolium"],
     commonNames: ["holly", "common holly", "english holly"],
     hook: "Glossy, spiny leaves, green all year.",
-    forest: "Holly forms the understorey beneath hornbeam and oak on the London clay in the south of the Forest, as in Bury Wood. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "Forms the understorey beneath hornbeam and oak on the London clay in the south of the Forest.",
     details: { bark: "Holly bark is smooth and grey, even on old trees, often with small bumps and patches of lichen. Because few other native trees keep glossy, spiny leaves through the winter, the leaves are the easiest way to be sure.",
       leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare.",
       fruit: "Holly berries are bright red, ripen in autumn and often last into winter unless birds take them first. Only female trees bear berries, and only where a male tree grows nearby, so many hollies never fruit. The berries are poisonous to people." },
@@ -115,7 +116,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Glossy, dark leaves with spiny edges." },
       { part: "Buds & fruit", text: "Red berries, on female trees only." },
     ],
-    links: [treeGuideWoodlandTrustLink("Holly", "holly"), TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Holly", "holly")],
   },
   {
     key: "wild-service",
@@ -124,7 +125,7 @@ const TREE_GUIDES = [
     latinNames: ["sorbus torminalis"],
     commonNames: ["wild service tree", "wild service"],
     hook: "Looks like a maple, but isn't: pointed lobes and flaking bark.",
-    forest: "The wild service tree is native to the Forest, where it is rare. Field maple and ash are also native here. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "A native tree of the Forest, where it is rare.",
     details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
       leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn.",
       fruit: "Wild service fruits are small, oval berries in loose clusters, green at first and brown with pale speckles when ripe in autumn. They were once eaten when soft and overripe, and are sometimes called chequers. The tree is rare in the Forest, so a find is worth noting." },
@@ -133,7 +134,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
       { part: "Buds & fruit", text: "Small brown berries with pale speckles." },
     ],
-    links: [treeGuideWoodlandTrustLink("Wild service tree", "wild-service-tree"), TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Wild service tree", "wild-service-tree")],
   },
   {
     key: "field-maple",
@@ -142,7 +143,7 @@ const TREE_GUIDES = [
     latinNames: ["acer campestre"],
     commonNames: ["field maple"],
     hook: "Small, rounded-lobed leaves and corky bark.",
-    forest: "Field maple is native to the Forest, along with ash and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "A native tree of the Forest, though not one of its dominant three.",
     details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
       leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn.",
       fruit: "Field maple fruits are pairs of winged seeds, called keys, held out flat in a straight line, often tinged pink or red before they ripen to brown. Sycamore keys form a narrow V instead. The buds are small and brown, in opposite pairs along the twig." },
@@ -151,7 +152,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Small leaves with three to five rounded lobes." },
       { part: "Buds & fruit", text: "Paired, winged seeds that spread out flat, in a straight line." },
     ],
-    links: [treeGuideWoodlandTrustLink("Field maple", "field-maple"), TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Field maple", "field-maple")],
   },
   {
     key: "ash",
@@ -160,7 +161,7 @@ const TREE_GUIDES = [
     latinNames: ["fraxinus excelsior"],
     commonNames: ["ash", "common ash"],
     hook: "Feathery leaves made of many leaflets, and black buds.",
-    forest: "Ash is native to the Forest, along with field maple and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    forest: "A native tree of the Forest, though not one of its dominant three.",
     details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
       leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig.",
       fruit: "Ash keys are single-winged seeds that hang in bunches from late summer and often stay on the tree into winter. The buds are black and pointed, in opposite pairs along the twig with a larger one at the tip, which makes ash easy to spot when bare." },
@@ -169,7 +170,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
       { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'. Many ash trees are affected by ash dieback." },
     ],
-    links: [treeGuideWoodlandTrustLink("Common ash", "ash"), TREE_GUIDE_POLLARDS_LINK],
+    links: [treeGuideWoodlandTrustLink("Common ash", "ash")],
   },
 ];
 
@@ -207,15 +208,20 @@ function treeGuideCreditItemHtml(guide, kind) {
   return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${treeGuideCreditTextHtml(guide, kind)}</li>`;
 }
 
+// The credits disclosure: the photo credits (they go together when every photo has failed) and the plain-text attribution for the
+// "In the Forest" notes, which stays as long as those notes are shown.
 function treeGuideCreditsHtml(guide) {
-  return `<details class="tree-guide-credits"><summary>Photo credits</summary><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(guide, kind)).join("")}</ul><p>Each photo stays under its own licence.</p></details>`;
+  const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
+  const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
+  return `<details class="tree-guide-credits"><summary>Photo credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(guide, kind)).join("")}</ul><p>Each photo stays under its own licence.</p></div>${attribution}</details>`;
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
 // button, its credit line and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
-// too, and with all three gone so does the credits disclosure. If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
+// too, and with all three gone so do the photo credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
+// If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
 // bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
 function treeGuidePhotoFailed(img) {
   const card = img.closest(".tree-guide") || (img.closest(".tree-guide-viewer") && treeGuideViewerCards.get(img.closest(".tree-guide-viewer")));
@@ -229,8 +235,12 @@ function treeGuidePhotoFailed(img) {
   if (stack && TREE_GUIDE_STACK_KINDS.includes(kind)) {
     if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
   }
-  const credits = card.querySelector(".tree-guide-credits");
-  if (credits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) { credits.hidden = true; hidden.push(credits); }
+  const photoCredits = card.querySelector(".tree-guide-photo-credits");
+  if (photoCredits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) {
+    photoCredits.hidden = true; hidden.push(photoCredits);
+    const creditsLabel = card.querySelector(".tree-guide-credits > summary");
+    if (creditsLabel) creditsLabel.textContent = "Credits";
+  }
   const viewer = treeGuideViewers.get(card);
   if (viewer) treeGuideViewerSync(viewer, card);
   if (active && hidden.some((node) => node.contains(active))) {
@@ -310,16 +320,20 @@ function treeGuideOpenViewer(card, kind, opener) {
   if (!dialog.open && dialog.showModal) dialog.showModal();
 }
 
-// Open/close is one continuous move inside one box, and the header never moves: the card (border, radius, shadow) grows as the body's height
-// animates, the two stack photos "unstack" into the row thumbnails (a FLIP move: each thumbnail starts at its stack photo's place and
-// tilt and springs to rest), and the descriptions wipe in outward from their photo. Close is the quicker reverse with no overshoot.
+// Open/close is one continuous move inside one box, and the title row never moves: the card (border, radius, shadow) grows as the body's
+// height animates, the two stack photos "unstack" into the row thumbnails (a FLIP move: each thumbnail starts at its stack photo's place and
+// tilt and springs to rest), the hook fades out as the bark description wipes in outward from its photo, and the leaf and Buds & fruit rows
+// follow below. Close is the quicker reverse with no overshoot.
+// The lead strip (stack and hook) is the first row's place: open, the first cue row sits exactly where the strip was, so the body is pulled
+// up by the strip's height (inline margin-top, for the move only) and its height animates from the strip's height, which keeps the card the
+// same size at the first frame. At rest, open, CSS collapses the strip and the body sits below the title row with no margin, which is the
+// same picture; the instant (reduced-motion) toggle is only that CSS.
 // Everything is measured once, then animated with the Web Animations API: transform for the photos, opacity/clip/translate for the
 // descriptions and row cards, box-shadow and border for the photo's look in flight, height for the space (and the scroll-hold spacer).
-// The stack's column stays reserved, so the title, hook and pill do not move. Returns false when the browser should toggle natively
-// and instantly (reduced motion, or no Element.animate).
+// Returns false when the browser should toggle natively and instantly (reduced motion, or no Element.animate).
 const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf"];
-const TREE_GUIDE_OPEN_MOVE = { space: 340, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 420, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 260, textDelay: 200, textEase: "cubic-bezier(0.22, 1, 0.36, 1)" };
-const TREE_GUIDE_CLOSE_MOVE = { space: 220, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 240, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 110, textDelay: 0, textEase: "cubic-bezier(0.4, 0, 1, 1)" };
+const TREE_GUIDE_OPEN_MOVE = { space: 340, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 420, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 260, textDelay: 200, textEase: "cubic-bezier(0.22, 1, 0.36, 1)", hook: 220, hookDelay: 0 };
+const TREE_GUIDE_CLOSE_MOVE = { space: 220, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 240, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 110, textDelay: 0, textEase: "cubic-bezier(0.4, 0, 1, 1)", hook: 160, hookDelay: 70 };
 
 // The nearest ancestor that scrolls (the inspector body). A move must never change its scroll position.
 function treeGuideScroller(card) {
@@ -489,15 +503,21 @@ function treeGuideToggleAnimated(card) {
   }
   const opening = !card.open;
   const cfg = opening ? TREE_GUIDE_OPEN_MOVE : TREE_GUIDE_CLOSE_MOVE;
+  // `moving` keeps the lead strip laid out at its closed size for the whole move (CSS collapses it only at rest, open).
   card.classList.add("tree-guide-moving");
   card.classList.toggle("tree-guide-closing", !opening);
   if (opening) card.open = true;
   // A first-visit entrance animation still running on the stack photos would give a tilted, offset start: finish it before reading.
   const entrance = card.querySelector(":scope > summary .tree-guide-stack");
   if (entrance && entrance.getAnimations) for (const running of entrance.getAnimations({ subtree: true })) running.finish();
-  // Read everything once, in the final-closed header layout (the stack column is reserved at all times) with the body at its natural height.
+  // Read everything once, with the lead strip at its closed size and the body at its natural height.
   const summary = card.querySelector(":scope > summary");
   const stack = summary && summary.querySelector(".tree-guide-stack");
+  const lead = summary && summary.querySelector(".tree-guide-lead");
+  const hook = summary && summary.querySelector(".tree-guide-summary-hook");
+  const leadHeight = lead ? lead.getBoundingClientRect().height : 0;
+  if (lead) lead.style.height = `${leadHeight}px`; // held, so a photo failing mid-move cannot change the strip
+  body.style.marginTop = `${-leadHeight}px`; // the first row takes the strip's place
   const bodyStyle = getComputedStyle(body);
   const rest = { height: bodyStyle.height, paddingBottom: bodyStyle.paddingBottom };
   const flights = [];
@@ -534,7 +554,9 @@ function treeGuideToggleAnimated(card) {
     return animation;
   };
   body.style.clipPath = "inset(-200px -16px 0 -16px)"; // clip the bottom edge only, so the flying photos are not cut at the top
-  play(body, [{ height: "0px", paddingBottom: "0px" }, { height: rest.height, paddingBottom: rest.paddingBottom }], { duration: cfg.space, easing: cfg.spaceEase });
+  play(body, [{ height: `${leadHeight}px`, paddingBottom: "0px" }, { height: rest.height, paddingBottom: rest.paddingBottom }], { duration: cfg.space, easing: cfg.spaceEase });
+  // the hook gives way to the bark description, which wipes in over the same place
+  if (hook) play(hook, [{ opacity: 1 }, { opacity: 0 }], { duration: cfg.hook, delay: cfg.hookDelay, easing: cfg.textEase });
   // the rest of the body (links, form note, credits) fades with the space; the cue rows reveal with it and their text has its own fade
   for (const child of body.children) {
     if (child.matches(".tree-guide-cues")) continue;
@@ -570,7 +592,8 @@ function treeGuideToggleAnimated(card) {
   const hold = scroller ? treeGuideHoldBegin(scroller) : null;
   const spacerStart = hold ? parseFloat(hold.spacer.style.height) || 0 : 0;
   const outer = parseFloat(rest.height) || 0; // border-box: the computed height already includes the bottom padding
-  if (hold) play(hold.spacer, [{ height: `${spacerStart + outer}px` }, { height: `${spacerStart}px` }], { duration: cfg.space, easing: cfg.spaceEase });
+  const grow = Math.max(0, outer - leadHeight); // the body starts as tall as the strip it replaces, so the card only grows by this much
+  if (hold) play(hold.spacer, [{ height: `${spacerStart + grow}px` }, { height: `${spacerStart}px` }], { duration: cfg.space, easing: cfg.spaceEase });
   const move = { anims, target: opening, pending: anims.length, done: false, hold, card, spacerEnd: spacerStart };
   card.treeGuideMove = move;
   if (hold) { hold.owners.add(move); treeGuideHoldWatch(hold); }
@@ -578,10 +601,12 @@ function treeGuideToggleAnimated(card) {
     if (move.done) return;
     move.done = true;
     if (!move.target) card.open = false;
-    move.spacerEnd = move.target ? spacerStart : spacerStart + outer; // a close keeps the extent until the settle scroll has landed
+    move.spacerEnd = move.target ? spacerStart : spacerStart + grow; // a close keeps the extent until the settle scroll has landed
     for (const animation of anims) animation.cancel();
     card.classList.remove("tree-guide-moving", "tree-guide-closing");
     body.style.clipPath = "";
+    body.style.marginTop = "";
+    if (lead) lead.style.height = "";
     card.treeGuideMove = null;
     if (move.hold) treeGuideHoldEnd(move.hold, move);
   };
@@ -590,6 +615,8 @@ function treeGuideToggleAnimated(card) {
     if (move.done) return;
     move.done = true;
     for (const animation of anims) animation.cancel();
+    body.style.marginTop = "";
+    if (lead) lead.style.height = "";
     card.treeGuideMove = null;
     if (move.hold) treeGuideHoldEnd(move.hold, move);
   };
@@ -701,7 +728,7 @@ function treeGuideSpeciesTrees(key) {
 // One line on what the recorded form means, only for forms we can explain.
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
-  // Coppard, as the Epping Forest Heritage Trust explains it (the pollards page linked from every card).
+  // Coppard, as the Epping Forest Heritage Trust explains it (its pollards page is linked beside the note, see treeGuideHtml).
   if (/\bcoppard\b/.test(form)) return "Coppard: several trunks, each cut back like a pollard, growing from one old stump. Together they count as one tree.";
   if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
   if (/\bpollard\b/.test(form)) {
@@ -723,20 +750,21 @@ function treeGuideHtml(tree) {
     const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">${treeGuideEnlargeIcon}</button>`;
     return `<li class="tree-guide-cue tree-guide-cue-photo" data-part="${kind}">${button}${text}</li>`;
   };
-  const cues = guide.cues.map(photoCue).join("");
+  // The "In the Forest" note is one more row in the same list, with no photo.
+  const cues = guide.cues.concat(guide.forest ? [{ part: "In the Forest", text: guide.forest }] : []).map(photoCue).join("");
   const form = treeGuideFormNote(tree.treeForm);
-  const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
+  const outbound = (link, extra = "") => `<a class="tree-guide-link${extra}" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a>`;
+  // The pollards page is relevant only where the register records a pollard, coppard or coppice, so its link sits with the form note.
+  const formHtml = form ? `<div class="tree-guide-form"><p class="tree-guide-form-note">${escapeHtml(form)}</p>${outbound(TREE_GUIDE_POLLARDS_LINK, " tree-guide-form-link")}</div>` : "";
   const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
   const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
   const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
-  const forestHtml = guide.forest ? `<p class="tree-guide-forest"><strong>In Epping Forest</strong> ${escapeHtml(guide.forest)} <a class="tree-guide-source" href="${escapeHtml(TREE_GUIDE_FOREST_TREES_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="Source: Epping Forest Heritage Trust (opens in a new tab)">Source: Epping Forest Heritage Trust</a></p>` : "";
-  const links = findOthers + guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
-  // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
-  // text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for screen readers.
-  // The photo stack comes after the text in the markup (so the summary's text starts "How to identify <species>") and is
-  // moved to the left with CSS order.
-  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span>${treeGuideStackHtml(guide)}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}${forestHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  const links = findOthers + guide.links.map((link) => `<li>${outbound(link)}</li>`).join("");
+  // Native <details>, closed by default. The summary is the title row (label, species, the Explore/Close pill) over a lead strip (the photo
+  // stack and the one-line hook), and its text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for
+  // screen readers. Open, the lead strip is collapsed and the first cue row takes its place (see treeGuideToggleAnimated).
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }
 
 // Large text (a root font of 24px or more, 150% of the usual 16px): the header's hook is not clamped, so the words are never cut off.
