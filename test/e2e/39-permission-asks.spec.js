@@ -656,6 +656,93 @@ test.describe("3D view for a returning visitor on iPhone", () => {
   });
 });
 
+// Counts how many separate times the 3D offer comes up on the shared card, so "exactly once" can be asserted
+// rather than just "is showing now". Installed before load; read with window.__motionOfferCount.
+async function countMotionOffers(page) {
+  await page.addInitScript(() => {
+    window.__motionOfferCount = 0;
+    let showing = false;
+    new MutationObserver(() => {
+      const card = document.getElementById("consentBanner");
+      const title = document.getElementById("consentBannerTitle");
+      const now = Boolean(card && !card.hidden && title && /3D/.test(title.textContent || ""));
+      if (now && !showing) window.__motionOfferCount += 1;
+      showing = now;
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+}
+
+const motionOfferCount = (page) => page.evaluate(() => window.__motionOfferCount);
+
+test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
+  test.beforeEach(async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await countMotionOffers(page);
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
+    });
+  });
+
+  test("a late real fix over the retry invite closes it and the 3D offer appears once", async ({ page }) => {
+    await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "granted" });
+    // The first request fails (the invite offers a retry); the live watch then delivers the first real fix.
+    await page.addInitScript((fix) => {
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        setTimeout(() => error({ code: 2, POSITION_UNAVAILABLE: 2, message: "Position unavailable" }), 0);
+      };
+      navigator.geolocation.watchPosition = (success) => {
+        window.__deliverFix = () => success({ ...fix, timestamp: Date.now() });
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
+    }, FOREST_FIX);
+    await gotoAndWaitForMap(page, "/nearby");
+    const invite = page.locator("#locationInviteBanner");
+    await expect(invite).toBeVisible();
+    // The invite holds the slot, so the offer waits.
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect(await motionOfferCount(page)).toBe(0);
+
+    await page.waitForFunction(() => typeof window.__deliverFix === "function");
+    await page.evaluate(() => window.__deliverFix());
+    await expect(invite).toBeHidden();
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+    await waitForFrames(page, 30);
+    expect(await motionOfferCount(page), "the offer comes up once, not twice").toBe(1);
+  });
+
+  test("closing the beta welcome brings up the 3D offer once", async ({ page }) => {
+    await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "granted", "ff-beta-welcome-v1": "pending" });
+    await page.addInitScript(() => {
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.geolocation.getCurrentPosition = (success) => {
+        setTimeout(() => success({ coords: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, timestamp: Date.now() }), 0);
+      };
+      navigator.geolocation.watchPosition = () => 1;
+      navigator.geolocation.clearWatch = () => {};
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
+    });
+    await gotoAndWaitForMap(page, "/nearby");
+    const welcome = page.getByRole("dialog", { name: "You’re in the beta" });
+    await expect(welcome).toBeVisible();
+    // The modal holds the slot, so the offer waits.
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect(await motionOfferCount(page)).toBe(0);
+
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(welcome).toHaveCount(0);
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+    await waitForFrames(page, 30);
+    expect(await motionOfferCount(page), "the offer comes up once, not twice").toBe(1);
+  });
+});
+
 test.describe("compass access before any real location", () => {
   test("the High Beach stand-in never brings up the compass card on top of the location ask", async ({ page }) => {
     await skipOnboarding(page);
