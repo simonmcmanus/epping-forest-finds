@@ -302,7 +302,7 @@ const FAINT_BY_DESIGN = {
 };
 const FAINT_REASON = {
   dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
-  light: "the light palette is the long-standing look and must stay pixel-identical; its roads are pale casings and its water and rail lines are soft",
+  light: "the light palette is a soft cool-mist map; its roads are pale casings and its water and rail lines are soft",
 };
 const LABELS = ["labelInk", "labelGreen", "labelWater", "movedLabelInk", "loadingText"];
 const LINES = ["pathBridleway", "pathByway", "pathPermissive", "pathTrail", "pathDefault", "roadMotorway", "roadTrunk", "roadPrimary", "roadSecondary", "roadTertiary", "roadResidential", "roadService", "roadAlley", "roadDefault", "waterAreaStroke", "waterLine", "pastureStroke", "railStroke", "movedLine", "routeLine", "anchor", "footprint"];
