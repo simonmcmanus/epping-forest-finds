@@ -174,34 +174,57 @@ test.describe("compass reliability", () => {
     // The dropped frame has to be a real one. Planting a made-up handle would leave any frame the
     // app already queued free to run later: it calls the original draw behind the paint counter's
     // back and cancels the recovery's frame, so nothing repaints. So queue a real frame and drop it.
-    const result = await page.evaluate(async () => {
-      requestDraw(); // the app has a frame queued (a no-op if one already is)...
-      const wedgedHandle = state.animationFrame;
-      cancelAnimationFrame(wedgedHandle); // ...and it is dropped: it will never run
-      state.animationFrameRequestedAt = performance.now() - (ANIMATION_FRAME_WEDGED_MS + 1000);
-      state.viewportAnimationTo = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
-
-      requestDraw();
-      const handleWhileWedged = state.animationFrame;
-
-      let paints = 0;
-      const originalDraw = draw;
-      draw = function countingDraw(...args) {
-        paints += 1;
-        return originalDraw.apply(this, args);
+    // The frames are driven from the test: requestAnimationFrame is replaced by a queue that only runs when the test
+    // flushes it, so no frame the app queued earlier can run behind the paint counter, cancel the recovery's frame or
+    // land after a real tick the test happened to wait for.
+    const result = await page.evaluate(() => {
+      releaseStrandedAnimationFrames(); // whatever real frames the app had queued are gone before the stub goes in
+      const realRaf = window.requestAnimationFrame;
+      const realCancel = window.cancelAnimationFrame;
+      const queue = new Map();
+      let nextId = 1000000;
+      window.requestAnimationFrame = (callback) => { nextId += 1; queue.set(nextId, callback); return nextId; };
+      window.cancelAnimationFrame = (id) => { queue.delete(id); };
+      const flushFrame = () => {
+        const due = [...queue.values()];
+        queue.clear();
+        due.forEach((callback) => callback(performance.now()));
       };
+      const originalDraw = draw;
+      try {
+        requestDraw(); // the app has a frame queued...
+        const wedgedHandle = state.animationFrame;
+        cancelAnimationFrame(wedgedHandle); // ...and it is dropped: it will never run
+        state.animationFrameRequestedAt = performance.now() - (ANIMATION_FRAME_WEDGED_MS + 1000);
+        state.viewportAnimationTo = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
 
-      const recovered = recoverWedgedAnimationFrames();
-      const cameraFitBlocked = selectionCameraTransitionActive();
+        requestDraw();
+        const handleWhileWedged = state.animationFrame;
+        flushFrame(); // the frame the app is waiting for never comes
+        const queuedWhileWedged = queue.size;
 
-      requestDraw();
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      draw = originalDraw;
+        let paints = 0;
+        draw = function countingDraw(...args) {
+          paints += 1;
+          return originalDraw.apply(this, args);
+        };
 
-      return { handleWhileWedged, wedgedHandle, paints, recovered, cameraFitBlocked };
+        const recovered = recoverWedgedAnimationFrames();
+        const cameraFitBlocked = selectionCameraTransitionActive();
+
+        requestDraw();
+        flushFrame(); // the next frame runs what the recovery queued
+        return { handleWhileWedged, wedgedHandle, paints, queuedWhileWedged, recovered, cameraFitBlocked };
+      } finally {
+        draw = originalDraw;
+        window.requestAnimationFrame = realRaf;
+        window.cancelAnimationFrame = realCancel;
+        releaseStrandedAnimationFrames(); // stub handles out, real loop back in
+        requestDraw();
+      }
     });
 
+    expect(result.queuedWhileWedged, "nothing is queued while the stale handle holds the guard").toBe(0);
     expect(
       result.handleWhileWedged,
       "the stale handle is the duplicate-loop guard, so requestDraw refuses to queue anything -- this is the freeze"
