@@ -311,7 +311,8 @@ function treeGuideScroller(card) {
 // changes, and (2) keeps the scroller's scroll extent constant with a spacer at its end (padding would also grow the scroller's own box,
 // which has a max-height). The spacer is animated in step with the body on the same timeline (spacer = start height + body outer height -
 // body's current outer height, clamped at 0), so it needs no per-frame script, survives a reversal because it reverses with the body, and
-// works the same for open and close. When the last move ends, if the scroller must now end sooner (the card sat at the very end), one
+// works the same for open and close. One card per scroller is a precondition (a tree detail shows one .tree-guide): two moves on one spacer
+// would not compose, because each computes its own start and end height. When the last move ends, if the scroller must now end sooner (the card sat at the very end), one
 // deliberate eased scroll settles it, and only then is the spacer removed.
 const treeGuideHolds = new WeakMap();
 
@@ -363,37 +364,65 @@ function treeGuideHoldEnd(hold, owner) {
   if (hold.frame !== null) { cancelAnimationFrame(hold.frame); hold.frame = null; }
   if (!hold.el.isConnected || !hold.spacer.isConnected) { treeGuideHoldFinish(hold); return; }
   hold.spacer.style.height = `${owner.spacerEnd}px`;
-  const content = hold.el.scrollHeight - hold.spacer.offsetHeight;
-  const target = Math.max(0, content - hold.el.clientHeight);
-  if (hold.el.scrollTop <= target + 0.5) { treeGuideHoldFinish(hold); return; }
-  // One eased scroll to where the scroller must now end; done when it has arrived (or the reader took the scroller over), never on a timer
-  // that could outlast or undercut a long glide.
+  treeGuideHoldSettle(hold);
+}
+
+// One eased scroll to where the scroller must now end (nothing when it already ends beyond the scroll position). Done when it has arrived,
+// never on a timer that could outlast or undercut a long glide. When the reader takes the scroller over (wheel, touch, press, key), the glide
+// is cancelled in place and the spacer stays; the hold is only given back once the reader's own scrolling has stopped, and then settles again
+// if the reader left the scroller past its new end. A press or key inside a card's summary is about to start a move, so it is not a takeover:
+// the click that follows reuses this hold.
+const TREE_GUIDE_TAKEOVER = ["wheel", "touchstart", "pointerdown", "keydown"];
+function treeGuideHoldSettle(hold) {
   const el = hold.el;
+  const content = el.scrollHeight - hold.spacer.offsetHeight;
+  const target = Math.max(0, content - el.clientHeight);
+  if (el.scrollTop <= target + 0.5) { treeGuideHoldFinish(hold); return; }
   let frame = null;
   let last = el.scrollTop;
   let still = 0;
-  const stop = () => { if (frame !== null) cancelAnimationFrame(frame); frame = null; for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) el.removeEventListener(type, takeOver); };
-  const takeOver = () => { stop(); hold.settle = null; if (!hold.owners.size) treeGuideHoldFinish(hold); };
-  hold.settle = { cancel: () => { stop(); el.scrollTo({ top: el.scrollTop, behavior: "instant" }); } };
-  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) el.addEventListener(type, takeOver, { passive: true });
+  let phase = "glide";
+  const stop = () => { if (frame !== null) cancelAnimationFrame(frame); frame = null; for (const type of TREE_GUIDE_TAKEOVER) el.removeEventListener(type, takeOver); };
+  const takeOver = (event) => {
+    if (event && event.target && event.target.closest && event.target.closest(".tree-guide-summary")) return;
+    if (phase !== "glide") return;
+    phase = "reader";
+    el.scrollTo({ top: el.scrollTop, behavior: "instant" });
+    still = 0;
+    last = el.scrollTop;
+  };
+  hold.settle = { cancel: () => { stop(); if (phase === "glide") el.scrollTo({ top: el.scrollTop, behavior: "instant" }); } };
+  for (const type of TREE_GUIDE_TAKEOVER) el.addEventListener(type, takeOver, { passive: true });
   el.scrollTo({ top: target, behavior: "smooth" });
   const watch = () => {
     frame = null;
     if (!el.isConnected) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
     still = Math.abs(el.scrollTop - last) < 0.1 ? still + 1 : 0;
     last = el.scrollTop;
-    if (Math.abs(el.scrollTop - target) <= 1 || still > 30) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
+    if (phase === "glide" && (Math.abs(el.scrollTop - target) <= 1 || still > 30)) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
+    if (phase === "reader" && still >= 8) { stop(); hold.settle = null; if (!hold.owners.size) treeGuideHoldSettle(hold); return; }
     frame = requestAnimationFrame(watch);
   };
   frame = requestAnimationFrame(watch);
+}
+
+// The instant toggle (reduced motion, no Web Animations): the browser flips `open` right after the click, so scroll anchoring is held off
+// across it, through the same registry, until the layout it causes has been drawn.
+function treeGuideHoldInstant(card) {
+  const scroller = treeGuideScroller(card);
+  if (!scroller) return;
+  const hold = treeGuideHoldBegin(scroller);
+  const owner = { card, spacerEnd: parseFloat(hold.spacer.style.height) || 0, abort() {} };
+  hold.owners.add(owner);
+  requestAnimationFrame(() => requestAnimationFrame(() => treeGuideHoldEnd(hold, owner)));
 }
 
 function treeGuideToggleAnimated(card) {
   if (!card || !card.matches || !card.matches(".tree-guide")) return false;
   const body = card.querySelector(":scope > .tree-guide-body");
   if (!body || typeof body.animate !== "function") return false;
-  if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   const running = card.treeGuideMove;
+  if (!running && typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   if (running) {
     // A click mid-move reverses every animation from where it is, so nothing snaps and open stays in step with what is drawn.
     running.target = !running.target;
@@ -479,7 +508,7 @@ function treeGuideToggleAnimated(card) {
   const scroller = treeGuideScroller(card);
   const hold = scroller ? treeGuideHoldBegin(scroller) : null;
   const spacerStart = hold ? parseFloat(hold.spacer.style.height) || 0 : 0;
-  const outer = (parseFloat(rest.height) || 0) + (parseFloat(rest.paddingBottom) || 0);
+  const outer = parseFloat(rest.height) || 0; // border-box: the computed height already includes the bottom padding
   if (hold) play(hold.spacer, [{ height: `${spacerStart + outer}px` }, { height: `${spacerStart}px` }], { duration: cfg.space, easing: cfg.spaceEase });
   const move = { anims, target: opening, pending: anims.length, done: false, hold, card, spacerEnd: spacerStart };
   card.treeGuideMove = move;
@@ -525,6 +554,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     }
     const summary = target.closest(".tree-guide-summary");
     if (summary && treeGuideToggleAnimated(summary.parentElement)) { event.preventDefault(); return; }
+    if (summary) treeGuideHoldInstant(summary.parentElement);
     const rowButton = target.closest(".tree-guide-row-btn");
     if (rowButton) {
       const card = rowButton.closest(".tree-guide");

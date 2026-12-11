@@ -52,6 +52,48 @@ const noAnimations = (guide) => expect.poll(() => guide.evaluate((el) => el.getA
 function markScroller(guide) {
   return guide.evaluate((card) => { let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement; el.style.overflowAnchor = "auto"; window.__scroller = el; return el.scrollHeight - el.clientHeight; });
 }
+// A per-frame in-page recorder of the marked scroller and the pill. window.__mark is set at the first click after armMark(), and
+// window.__wheelMark at the first wheel over the scroller, each with whether the hold's spacer was still there at that instant.
+const startRecorder = (page) => page.evaluate(() => {
+  const rec = []; window.__rec = rec; window.__stop = false; window.__mark = -1; window.__wheelMark = -1;
+  const sc = window.__scroller;
+  const tick = () => {
+    const c = document.querySelector(".tree-detail .tree-guide");
+    if (c) { const p = c.querySelector(".tree-guide-toggle").getBoundingClientRect(); rec.push({ top: sc.scrollTop, sh: sc.scrollHeight, pill: p.y, hold: !!sc.querySelector(".tree-guide-scroll-hold"), moving: c.classList.contains("tree-guide-moving") }); }
+    if (!window.__stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  sc.addEventListener("wheel", () => { window.__wheelMark = rec.length; window.__holdAtWheel = !!sc.querySelector(".tree-guide-scroll-hold") && !document.querySelector(".tree-guide-moving"); }, { once: true, passive: true });
+});
+const armMark = (page) => page.evaluate(() => document.addEventListener("click", () => { window.__mark = window.__rec.length; window.__holdAtClick = !!window.__scroller.querySelector(".tree-guide-scroll-hold"); }, { capture: true, once: true }));
+const stopRecorder = (page) => page.evaluate(() => { window.__stop = true; return { rec: window.__rec, mark: window.__mark, wheelMark: window.__wheelMark, holdAtClick: window.__holdAtClick, holdAtWheel: window.__holdAtWheel }; });
+// Closes the open card (at the end of the scroller) and resolves with the summary's rect once the settle scroll is running.
+const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
+  const card = document.querySelector(".tree-detail .tree-guide"); card.querySelector("summary").click();
+  let frames = 0;
+  const tick = () => {
+    frames += 1;
+    if (!card.classList.contains("tree-guide-moving") && window.__scroller.querySelector(".tree-guide-scroll-hold")) { const r = card.querySelector("summary").getBoundingClientRect(); const s = window.__scroller.getBoundingClientRect(); resolve({ x: r.x + r.width / 3, y: r.y + 25, sx: s.x + s.width / 2, sy: s.y + s.height / 2 }); }
+    else if (frames > 120) resolve(null); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}));
+// `summaryAtTop` scrolls the open card's own summary to the top of the scroller instead (as far as the scroll extent allows), so a person can tap it.
+async function openAtScrollEnd(page, { summaryAtTop = false } = {}) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 520 });
+  await openTree(page, BEECH);
+  const guide = page.locator(".tree-detail .tree-guide");
+  await waitForGuidePhotos(guide);
+  await waitForUiToSettle(page);
+  await expandGuide(guide);
+  await noAnimations(guide);
+  const scrollable = await markScroller(guide);
+  expect(scrollable, "scrollable").toBeGreaterThan(40);
+  await page.evaluate((atTop) => { const el = window.__scroller; if (atTop) { for (let n = document.querySelector(".tree-detail .tree-guide"); n && n !== el; n = n.parentElement) for (let sib = n.nextElementSibling; sib; sib = sib.nextElementSibling) sib.style.display = "none"; const sum = document.querySelector(".tree-detail .tree-guide > summary").getBoundingClientRect(); el.scrollTop += sum.top - el.getBoundingClientRect().top - 8; } else el.scrollTop = el.scrollHeight; }, summaryAtTop);
+  await scrollerStill(guide);
+  return guide;
+}
 // Once every hold has let go: no spacer, the original inline overflow-anchor, and the scroller still scrolls.
 async function expectScrollerReleased(page) {
   await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
@@ -605,13 +647,14 @@ test.describe("How to identify card", () => {
       await waitForGuidePhotos(guide);
       const track = (frames) => sampleEvery(page,
         () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
-        () => { const card = document.querySelector(".tree-detail .tree-guide"); let top = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { top = el.scrollTop; break; } const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); return { top, pill: [p.x, p.y], moving: card.classList.contains("tree-guide-moving") }; }, frames, 16);
+        () => { const card = document.querySelector(".tree-detail .tree-guide"); let top = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { top = el.scrollTop; break; } const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); let sh = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { sh = el.scrollHeight; break; } return { top, sh, pill: [p.x, p.y], moving: card.classList.contains("tree-guide-moving") }; }, frames, 16);
       // open in the middle of the scroller
       await guide.evaluate((card) => card.scrollIntoView({ block: "center", behavior: "instant" }));
       await scrollerStill(guide);
       await waitForUiToSettle(page);
       const openFrames = await track(34);
       expect(Math.max(...openFrames.map((f) => f.top)) - Math.min(...openFrames.map((f) => f.top)), "scrollTop during open").toBeLessThanOrEqual(1);
+      expect(Math.max(...openFrames.map((f) => f.sh)) - Math.min(...openFrames.map((f) => f.sh)), "the held scroll extent during open").toBeLessThanOrEqual(1);
       openFrames.forEach((f) => { expect(Math.abs(f.pill[1] - openFrames[0].pill[1]), "pill on screen during open").toBeLessThanOrEqual(1); });
       await noAnimations(guide);
       // close with the open card's end at the end of the scroller: the content gets shorter than the scroll position
@@ -623,6 +666,7 @@ test.describe("How to identify card", () => {
       const during = closeFrames.filter((f) => f.moving);
       expect(during.length, "frames caught inside the move").toBeGreaterThan(2);
       expect(Math.max(...during.map((f) => f.top)) - Math.min(...during.map((f) => f.top)), "scrollTop during the close move").toBeLessThanOrEqual(1);
+      expect(Math.max(...during.map((f) => f.sh)) - Math.min(...during.map((f) => f.sh)), "the held scroll extent during the close move").toBeLessThanOrEqual(1);
       during.forEach((f) => { expect(Math.abs(f.pill[1] - during[0].pill[1]), "pill on screen during the close move").toBeLessThanOrEqual(1); });
       await expect(guide).toHaveJSProperty("open", false);
       // the one settle really happens: the shorter content pulls the scroll position back, and then the held extent is given back
@@ -708,6 +752,83 @@ test.describe("How to identify card", () => {
       requestAnimationFrame(tick);
     }));
     expect(replaced, "the body was replaced during the move").toBe(true);
+    await expectScrollerReleased(page);
+    expect(await page.evaluate(() => window.__scroller.scrollTop <= window.__scroller.scrollHeight - window.__scroller.clientHeight), "scroll position is inside the new scroll range").toBe(true);
+  });
+
+  test("a real tap on the summary during the settle scroll reopens the card without a snap: the spacer outlives the press and the pill stays put", async ({ page }) => {
+    const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+    await startRecorder(page);
+    const spot = await closeIntoSettle(page);
+    expect(spot, "the settle scroll was running").not.toBeNull();
+    await armMark(page);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    const r = await stopRecorder(page);
+    expect(r.mark, "the tap landed").toBeGreaterThan(0);
+    expect(r.holdAtClick, "the press did not remove the spacer before the click").toBe(true);
+    const after = r.rec.slice(r.mark);
+    expect(after.length).toBeGreaterThan(6);
+    after.forEach((f) => expect(Math.abs(f.pill - after[0].pill), "pill on screen after the tap").toBeLessThanOrEqual(1));
+    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(1);
+    await expectScrollerReleased(page);
+  });
+
+  test("a wheel scroll during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped", async ({ page }) => {
+    const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+    await startRecorder(page);
+    const spot = await closeIntoSettle(page);
+    expect(spot, "the settle scroll was running").not.toBeNull();
+    await page.mouse.move(spot.sx, spot.sy);
+    await page.mouse.wheel(0, -30);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
+    const r = await stopRecorder(page);
+    await expectScrollerReleased(page);
+    expect(r.wheelMark, "the wheel landed").toBeGreaterThan(0);
+    const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
+    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i} is no more than the reader's own scroll and the eased settle`).toBeLessThanOrEqual(45);
+    expect(r.rec.at(-1).hold, "no spacer at the end").toBe(false);
+  });
+
+  test("a move that is running still reverses when the reduced-motion preference is switched on, and nothing is left animating", async ({ page }) => {
+    const guide = await openAtScrollEnd(page);
+    await expect(guide).toHaveJSProperty("open", true);
+    await guide.evaluate((card) => { card.querySelector("summary").click(); document.getAnimations().forEach((a) => a.pause()); });
+    expect(await guide.evaluate((card) => card.classList.contains("tree-guide-moving")), "a close is running").toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await guide.evaluate((card) => { card.querySelector("summary").click(); document.getAnimations().forEach((a) => a.play()); });
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    await expect(guide).not.toHaveClass(/tree-guide-moving/);
+    await expectScrollerReleased(page);
+  });
+
+  test("with reduced motion the instant toggle near the end of the scroll does not move the pill or the scroll position", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await waitForUiToSettle(page);
+    const scrollable = await markScroller(guide);
+    expect(scrollable, "scrollable").toBeGreaterThan(40);
+    await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; });
+    await scrollerStill(guide);
+    const read = () => guide.evaluate((card) => ({ top: window.__scroller.scrollTop, pill: card.querySelector(".tree-guide-toggle").getBoundingClientRect().y }));
+    const closed = await read();
+    for (const word of ["open", "close"]) {
+      await page.evaluate(() => { window.__frames = []; const sc = window.__scroller; const tick = () => { window.__frames.push(sc.scrollTop); if (window.__frames.length < 12) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+      // a programmatic click: a locator click would first scroll the summary into view, which is not what is being measured
+      await guide.evaluate((card) => card.querySelector("summary").click());
+      await expect(guide).toHaveJSProperty("open", word === "open");
+      await expect.poll(() => page.evaluate(() => window.__frames.length)).toBeGreaterThanOrEqual(12);
+      const frames = await page.evaluate(() => window.__frames);
+      frames.forEach((t) => expect(Math.abs(t - closed.top), `scrollTop after the instant ${word}`).toBeLessThanOrEqual(1));
+      const now = await read();
+      expect(Math.abs(now.pill - closed.pill), `pill after the instant ${word}`).toBeLessThanOrEqual(1);
+    }
     await expectScrollerReleased(page);
   });
 
