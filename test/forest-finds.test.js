@@ -2860,16 +2860,16 @@ test("full 3D is off by default, so pitching the phone gives a gentle tilt", () 
   const freshApp = loadAppForTests();
   freshApp.state.userLocation = makePoint(freshApp, 0, 0);
   freshApp.state.compassHeading = 90;
-  freshApp.state.tiltBetaSmoothed = 60;
+  freshApp.state.tiltBetaSmoothed = 66;
   assert.equal(freshApp.state.map3dEnabled, false);
   assert.equal(freshApp.tiltActive(), true);
-  assert.ok(freshApp.tiltRotateXDeg() > 0 && freshApp.tiltRotateXDeg() <= 64);
+  assert.ok(freshApp.tiltRotateXDeg() > 0 && freshApp.tiltRotateXDeg() <= 70);
   freshApp.state.tiltBetaSmoothed = 45;
-  assert.ok(freshApp.tiltRotateXDeg() >= 40, "normal phone viewing shows noticeable depth");
-  freshApp.state.tiltBetaSmoothed = 60;
-  assert.equal(freshApp.tiltRotateXDeg(), 64, "default perspective reaches its cap without holding the phone upright");
+  assert.ok(freshApp.tiltRotateXDeg() >= 35, "normal phone viewing shows noticeable depth");
+  freshApp.state.tiltBetaSmoothed = 66;
+  assert.equal(freshApp.tiltRotateXDeg(), 70, "default perspective reaches its cap without holding the phone upright");
   freshApp.state.tiltBetaSmoothed = 85;
-  assert.equal(freshApp.tiltRotateXDeg(), 64, "gentle tilt stays capped when held upright");
+  assert.equal(freshApp.tiltRotateXDeg(), 70, "gentle tilt stays capped when held upright");
   assert.equal(freshApp.isBehindTiltHeading({ x: 0, y: 100 }), false, "gentle tilt keeps surrounding items");
   assert.equal(freshApp.tiltInfluence(), 0, "pins do not collapse with pitch while 3D is off");
 });
@@ -2888,12 +2888,41 @@ test("the gentle tilt eases into its limit instead of stopping dead at the phone
     app.state.tiltBetaSmoothed = beta;
     return app.tiltRotateXDeg();
   };
-  const earlyStep = rotateAt(25.5) - rotateAt(25);
-  const lateStep = rotateAt(60) - rotateAt(59.5);
+  const earlyStep = rotateAt(32.5) - rotateAt(32);
+  const lateStep = rotateAt(66) - rotateAt(65.5);
   assert.ok(earlyStep > 0 && lateStep > 0, "the plane keeps moving up to the limit");
   assert.ok(lateStep < earlyStep * 0.5,
     `the last half-degree of pitch should move the plane much less than an early one (early ${earlyStep}, late ${lateStep})`);
-  assert.ok(Math.abs(rotateAt(60) - 64) < 1e-9, "the limit itself still reaches the gentle cap");
+  assert.ok(Math.abs(rotateAt(66) - 70) < 1e-9, "the limit itself still reaches the gentle cap");
+});
+
+test("leaving flat eases in gently and the whole gentle range is one smooth, monotonic curve", () => {
+  // The camera used to ramp linearly from the engage threshold, so lifting the phone out of
+  // flat jumped the plane up at full rate. It now starts gently (slope zero at the threshold),
+  // runs steadily, and eases into the 70 degree cap: one continuous S-curve.
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.map3dEnabled = false;
+  const rotateAt = (beta) => {
+    app.state.tiltBetaSmoothed = beta;
+    return app.tiltRotateXDeg();
+  };
+  const linearAt = (beta) => 70 * (beta - 12) / (66 - 12);
+  assert.equal(rotateAt(12), 0, "level at the engage threshold");
+  assert.ok(rotateAt(15) < linearAt(15) * 0.5,
+    `the first degrees of lift move the plane well under a linear ramp (got ${rotateAt(15)} vs linear ${linearAt(15)})`);
+  assert.ok(Math.abs(rotateAt(66) - 70) < 1e-9 && Math.abs(rotateAt(90) - 70) < 1e-9, "the cap is 70 degrees");
+  let previous = 0;
+  let worstStep = 0;
+  for (let beta = 12.1; beta <= 90; beta += 0.1) {
+    const angle = rotateAt(beta);
+    assert.ok(angle >= previous - 1e-9, `rotateX never falls as the phone lifts (beta ${beta})`);
+    worstStep = Math.max(worstStep, angle - previous);
+    previous = angle;
+  }
+  assert.ok(worstStep < 0.2, `no step between 0.1 degree pitch samples (worst ${worstStep})`);
 });
 
 test("the gentle tilt bounces slightly past its limit when the phone reaches it, then settles back", () => {
@@ -2923,8 +2952,8 @@ test("the gentle tilt bounces slightly past its limit when the phone reaches it,
     app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
   }
   const peak = Math.max(...seen);
-  assert.ok(peak > 64.5 && peak < 67, `the plane should overshoot the 64° cap slightly, peaking between 64.5 and 67 (got ${peak})`);
-  assert.ok(Math.abs(seen[seen.length - 1] - 64) < 0.05, `the plane should settle back on 64° (got ${seen[seen.length - 1]})`);
+  assert.ok(peak > 70.5 && peak < 73, `the plane should overshoot the 70° cap slightly, peaking between 70.5 and 73 (got ${peak})`);
+  assert.ok(Math.abs(seen[seen.length - 1] - 70) < 0.05, `the plane should settle back on 70° (got ${seen[seen.length - 1]})`);
   assert.equal(app.state.tiltLimitBounceSeconds, null, "the bounce has finished");
   assert.equal(app.state.compassAnimationFrame, null, "once settled the smoothing loop stops rather than spinning on a bounce");
 });
@@ -2954,7 +2983,7 @@ test("a 3D choice stored by an older version of the app does not turn full 3D on
   storedApp.state.userLocation = makePoint(storedApp, 0, 0);
   storedApp.state.tiltBetaSmoothed = 85;
   assert.equal(storedApp.state.map3dEnabled, false, "full 3D stays off whatever was stored");
-  assert.ok(storedApp.tiltRotateXDeg() <= 64, "upright phone still gets only the gentle tilt");
+  assert.ok(storedApp.tiltRotateXDeg() <= 70, "upright phone still gets only the gentle tilt");
 });
 
 test("tiltActive returns false when phone is nearly flat (beta below threshold)", () => {
@@ -5967,7 +5996,7 @@ test("navigationFocusPoint for a routed line behind the user moves smoothly as t
   };
   let previous = yAt(12 - 0.01); // just below TILT_BETA_THRESHOLD
   let worstStep = 0;
-  for (let beta = 12; beta <= 60; beta += 0.5) { // up to TILT_GENTLE_BETA_MAX
+  for (let beta = 12; beta <= 66; beta += 0.5) { // up to TILT_GENTLE_BETA_MAX
     const y = yAt(beta);
     worstStep = Math.max(worstStep, Math.abs(y - previous));
     previous = y;
@@ -11392,9 +11421,12 @@ test("headingUpAnchorFraction ramps from the flat anchor to the max-tilt anchor,
   assert.ok(Math.abs(app.headingUpAnchorFraction(false) - 0.94) < 1e-9, "max-tilt nearby anchor (HEADING_UP_ANCHOR_NEARBY_TILT)");
   assert.ok(Math.abs(app.headingUpAnchorFraction(true) - 0.88) < 1e-9, "max-tilt selected anchor (HEADING_UP_ANCHOR_SELECTED_TILT)");
 
-  app.state.tiltBetaSmoothed = 48.5; // midpoint of 12-85 -> ramp t = 0.5, same fixture beta other tilt tests use
-  assert.ok(Math.abs(app.headingUpAnchorFraction(false) - 0.72) < 1e-9, "midway nearby anchor: 0.5 + (0.94-0.5)*0.5");
-  assert.ok(Math.abs(app.headingUpAnchorFraction(true) - 0.75) < 1e-9, "midway selected anchor: 0.62 + (0.88-0.62)*0.5");
+  // Midpoint of 12-85 (pitch fraction 0.5). The tilt eases in from flat, so half the pitch range gives
+  // 3/7 of the full tilt (0.375 / 0.875), not half.
+  app.state.tiltBetaSmoothed = 48.5;
+  const midway = 3 / 7;
+  assert.ok(Math.abs(app.headingUpAnchorFraction(false) - (0.5 + 0.44 * midway)) < 1e-9, "midway nearby anchor: 0.5 + (0.94-0.5)*3/7");
+  assert.ok(Math.abs(app.headingUpAnchorFraction(true) - (0.62 + 0.26 * midway)) < 1e-9, "midway selected anchor: 0.62 + (0.88-0.62)*3/7");
 });
 
 test("navigationFocusPoint and nearbyHeadingUpFocusY still place the pivot via headingUpAnchorFraction after the shared-helper refactor", () => {

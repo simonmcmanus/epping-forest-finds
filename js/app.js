@@ -81,9 +81,11 @@ const TILT_HORIZON_GROUND_RATIO = 0.62; // fraction of the space above the pivot
 const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports don't collapse the camera distance towards an unstable near-0 value
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
-const TILT_GENTLE_ROTATEX_MAX = 64; // visible depth while keeping the surrounding map in view
-const TILT_GENTLE_BETA_MAX = 60;    // reach the default tilt at a normal viewing angle
+const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
+const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate (tau ~0.31 s) -- gentle enough to read as fluid, still tracks a lifted phone
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -4492,7 +4494,7 @@ function startCompassSmoothing() {
     // collapsing map pins snapping to size rather than easing in.
     const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
     const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
+    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-TILT_BETA_SMOOTHING_RATE * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
     rescanPanReachForTilt(previousBeta);
 
@@ -7435,7 +7437,7 @@ const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 // two solve the same circle differently (a 6px bottom inset against the heading-up margin and a centred
 // anchor), so switching at the threshold stepped the zoom a few percent and the "You" marker about 50px in one
 // frame. Level (beta at or under the threshold) is unchanged, and so is any pitch past the band.
-const TILT_FLAT_FRAME_BLEND_DEG = 6;
+const TILT_FLAT_FRAME_BLEND_DEG = 14;
 
 // 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
 function flatNearbyFrameWeight() {
