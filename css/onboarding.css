@@ -77,7 +77,7 @@
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   min-height: 0;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid rgba(36, 56, 47, 0.12);
   box-shadow: 0 24px 60px rgba(12, 30, 19, 0.24), 0 6px 18px rgba(12, 30, 19, 0.12);
   border-radius: 22px;
@@ -97,8 +97,8 @@
   right: 12px;
   z-index: 1;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -140,7 +140,7 @@
 }
 
 .onboarding-dot.active {
-  background: var(--tree);
+  background: var(--tree-fill);
   width: 18px;
 }
 
@@ -299,7 +299,7 @@
   padding: 6px 6px 7px;
   border: 1.5px solid rgba(61, 122, 87, 0.28);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 2px 0 rgba(61, 122, 87, 0.16);
   color: var(--tree);
   font: inherit;
@@ -464,7 +464,7 @@
    (WCAG 1.4.11), so the chip's edge is visible without colour alone. */
 .onboarding-chip.off {
   --chip-off-border: #7d8891;
-  background: #fff;
+  background: var(--surface);
   border-color: var(--chip-off-border);
   color: var(--muted);
   font-weight: 700;
@@ -523,6 +523,11 @@
   padding: 5px 8px;
   font-family: inherit;
   border-radius: 4px;
+}
+
+#locationInviteBanner .onboarding-skip-btn {
+  min-height: 44px;
+  padding: 5px 14px;
 }
 
 .onboarding-skip-btn:hover {
@@ -725,7 +730,6 @@
   padding-left: 16px;
   padding-right: 16px;
 }
-.beta-welcome-card .onboarding-close { min-width: 44px; min-height: 44px; }
 /* Sign-in failed notice: placed like the update banner (css/inspector.css), a top card on phones and
    bottom-centre from 761px, so it never covers the desktop nav. z-index 130 is intentional: it must stay
    readable above the onboarding overlay (120) when the sign-in failure and a first visit coincide. */
@@ -772,3 +776,14 @@
 @media (prefers-reduced-motion: reduce) {
   .beta-notice-toast { animation: none; }
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .onboarding-overlay { background: rgba(0, 0, 0, 0.55); }
+:root[data-theme="dark"] .onboarding-card { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .onboarding-dot.done { background: rgba(96, 184, 129, 0.5); }
+:root[data-theme="dark"] .onboarding-permission-option { background: rgba(255, 255, 255, 0.04); }
+:root[data-theme="dark"] .onboarding-selection-item { border-color: rgba(96, 184, 129, 0.4); box-shadow: 0 2px 0 rgba(96, 184, 129, 0.2); }
+:root[data-theme="dark"] .onboarding-selection-item:hover { background: rgba(96, 184, 129, 0.12); }
+:root[data-theme="dark"] .onboarding-selection-item.is-empty { background: rgba(255, 255, 255, 0.03); }
+:root[data-theme="dark"] .onboarding-chip { border-color: #2f7953; background: #2f7953; }
+:root[data-theme="dark"] .onboarding-chip.off { --chip-off-border: #8a96a2; background: var(--surface); border-color: var(--chip-off-border); }

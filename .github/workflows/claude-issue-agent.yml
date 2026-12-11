@@ -14,6 +14,8 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  # id-token: claude-code-action exchanges an OIDC token for its scoped App credential
+  # (no github_token override is given below), so the action needs it.
   id-token: write
 
 concurrency:
@@ -57,27 +59,21 @@ jobs:
             git switch -c "$ISSUE_BRANCH"
           fi
 
-      - name: Setup Node.js
-        if: steps.preflight.outputs.run == 'true'
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies without lifecycle scripts
-        if: steps.preflight.outputs.run == 'true'
-        run: npm ci --ignore-scripts
-
-      - name: Install Playwright browsers
-        if: steps.preflight.outputs.run == 'true'
-        run: npx playwright install --with-deps chromium
-
       - name: Implement and open the issue PR with the action App token
         id: claude
         if: steps.preflight.outputs.run == 'true'
         uses: anthropics/claude-code-action@v1
         env:
           CLAUDE_BRANCH: ${{ steps.preflight.outputs.branch }}
+          # Command-scope git config beats anything the repo or the agent wrote: no hooks or fsmonitor program run.
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+          GIT_CONFIG_KEY_1: core.fsmonitor
+          GIT_CONFIG_VALUE_1: "false"
+          GIT_CONFIG_KEY_2: core.pager
+          GIT_CONFIG_VALUE_2: cat
+          GIT_CONFIG_NOSYSTEM: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: github-actions
@@ -86,7 +82,8 @@ jobs:
           # inside this step so pushing/opening the PR starts real CI events.
           claude_args: >-
             --model sonnet --max-turns 60 --setting-sources user
-            --allowedTools "Read,Edit,Write,Glob,Grep,WebFetch,mcp__github__create_pull_request,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(rm implementation-input.json),Bash(node --test:*),Bash(npm run test:*),Bash(npm run build:*),Bash(npx playwright test:*),Bash(python3:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,WebFetch,mcp__github__create_pull_request,Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(rm implementation-input.json)"
+            --disallowedTools "Edit(.git/**),Write(.git/**),Edit(**/.git/**),Write(**/.git/**),Edit(.gitattributes),Write(.gitattributes),Edit(**/.gitattributes),Write(**/.gitattributes),Edit(~/.gitconfig),Write(~/.gitconfig),Edit(~/.config/git/**),Write(~/.config/git/**)"
           prompt: |
             Implement the single issue in implementation-input.json on the current
             isolated branch. The file is the validated current issue; read its
@@ -101,10 +98,12 @@ jobs:
             never in a spec. Re-fetch any cited source before adding a new entry.
             Preserve generated-data sources/counts and do not hand-edit cache markers.
 
-            Run the full unit suite and focused affected tests. Never run the
-            full browser suite locally or update screenshot baselines. Check the
-            diff against the requirements, including error/offline/permission paths.
-            If a test or review gate fails, do not push; report the blocker.
+            You cannot run code in this job: it holds write credentials, so nothing
+            the repository or you wrote is executed here. Write the tests, then
+            check the diff against the requirements by reading it, including
+            error/offline/permission paths. Never update screenshot baselines.
+            The pull request's CI runs the unit, browser and visual suites; say in
+            the PR body that the tests were not run locally.
 
             Remove only the temporary implementation-input.json after reading it;
             never commit that workflow input file. Commit the verified change on

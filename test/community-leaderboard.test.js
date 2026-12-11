@@ -43,24 +43,24 @@ async function seed(store, reports) {
 }
 
 test("one account's linked devices become one leaderboard row with their points added together", async () => {
-  const store = memoryStore({ "devicelink/phone-device": { account: "acct-1" }, "devicelink/laptop-device": { account: "acct-1" } });
-  await seed(store, [report("phone-device"), report("laptop-device"), report("solo-device")]);
+  const store = memoryStore({ "devicelink/phone-device_padpadpadpadpadpadpadpad": { account: "acct-1" }, "devicelink/laptop-device_padpadpadpadpadpadpadpad": { account: "acct-1" } });
+  await seed(store, [report("phone-device_padpadpadpadpadpadpadpad"), report("laptop-device_padpadpadpadpadpadpadpad"), report("solo-device_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   const board = await loadAdminLeaderboard(store);
   assert.equal(board.total, 2);
   assert.equal(board.rows.length, 2);
-  assert.equal(board.rows[0].points, 2);
+  assert.equal(board.rows[0].points, 4);
   assert.equal(board.rows[0].reports, 2);
-  assert.equal(board.rows[1].points, 1);
+  assert.equal(board.rows[1].points, 2);
 });
 
 test("a contributor is named by the note on their beta code, otherwise by a short Community ID that hides the device id", async () => {
   const store = memoryStore({
-    "devicelink/phone-device": { account: "acct-1" },
+    "devicelink/phone-device_padpadpadpadpadpadpadpad": { account: "acct-1" },
     "beta-code/a234e": { note: "Priya", claimedBy: "acct-1" },
     "beta-code/b345f": { note: "Open code, nobody yet" },
   });
-  await seed(store, [report("phone-device"), report("device-secret-1234")]);
+  await seed(store, [report("phone-device_padpadpadpadpadpadpadpad"), report("device-secret-1234_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   const board = await loadAdminLeaderboard(store);
   const names = board.rows.map((r) => r.name).sort();
@@ -68,26 +68,26 @@ test("a contributor is named by the note on their beta code, otherwise by a shor
   const anon = board.rows.find((r) => r.name !== "Priya");
   assert.match(anon.name, /^Community ID [0-9a-f]{8}$/);
   const text = JSON.stringify(board);
-  assert.ok(!text.includes("device-secret-1234") && !text.includes("acct-1") && !text.includes("a234e"));
+  assert.ok(!text.includes("device-secret-1234_padpadpadpadpadpadpadpad") && !text.includes("acct-1") && !text.includes("a234e"));
 });
 
 test("a revoked beta code still names the person who claimed it", async () => {
-  const store = memoryStore({ "beta-code/a234e": { note: "Old friend", claimedBy: "device-zzzz" }, "beta-revoked/a234e": { at: 5 } });
-  await seed(store, [report("device-zzzz")]);
+  const store = memoryStore({ "beta-code/a234e": { note: "Old friend", claimedBy: "device-zzzz_padpadpadpadpadpadpadpad" }, "beta-revoked/a234e": { at: 5 } });
+  await seed(store, [report("device-zzzz_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Old friend");
 });
 
 test("rows are ordered by points, then by a stable key, and carry the rank name and counts", async () => {
   const reports = [];
-  for (const id of ["device-b", "device-a", "device-c"]) reports.push(report(id));
-  for (let i = 0; i < 6; i += 1) reports.push(report("device-top"));
+  for (const id of ["device-b_padpadpadpadpadpadpadpad", "device-a_padpadpadpadpadpadpadpad", "device-c_padpadpadpadpadpadpadpad"]) reports.push(report(id));
+  for (let i = 0; i < 6; i += 1) reports.push(report("device-top_padpadpadpadpadpadpadpad"));
   const store = memoryStore();
   await seed(store, reports);
   await rebuildComputed(store);
   const first = await loadAdminLeaderboard(store);
   assert.deepEqual(first.rows.map((r) => r.rank), [1, 2, 3, 4]);
-  assert.equal(first.rows[0].points, 6);
+  assert.equal(first.rows[0].points, 12);
   assert.equal(first.rows[0].rankName, "Sapling");
   assert.equal(first.rows[0].verified, 6);
   assert.equal(first.rows[1].rankName, "Seedling");
@@ -98,7 +98,7 @@ test("rows are ordered by points, then by a stable key, and carry the rank name 
 test("the leaderboard keeps the top 50 and says how many contributors there are in total", async () => {
   const store = memoryStore();
   const reports = [];
-  for (let i = 0; i < 53; i += 1) reports.push(report(`device-${String(i).padStart(3, "0")}`));
+  for (let i = 0; i < 53; i += 1) reports.push(report(`device-${String(i).padStart(3, "0")}_padpadpadpadpadpadpadpad`));
   await seed(store, reports);
   await rebuildComputed(store);
   const board = await loadAdminLeaderboard(store);
@@ -124,8 +124,8 @@ test("the admin overlay request returns the leaderboard with the admin password 
   fs.rmSync(dir, { recursive: true, force: true });
   try {
     const store = openStore({});
-    await seed(store, [report("device-admin-view")]);
-    await store.put("beta-code/a234e", { note: "Simon", claimedBy: "device-admin-view" });
+    await seed(store, [report("device-admin-view_padpadpadpadpadpadpadpad")]);
+    await store.put("beta-code/a234e", { note: "Simon", claimedBy: "device-admin-view_padpadpadpadpadpadpadpad" });
     await rebuildComputed(store);
     assert.equal((await call({ admin: "1" })).statusCode, 401);
     assert.equal((await call({ admin: "1" }, { authorization: "Bearer wrong" })).statusCode, 401);
@@ -144,10 +144,10 @@ test("no beta note or contributor name appears on any public overlay response", 
   fs.rmSync(dir, { recursive: true, force: true });
   try {
     const store = openStore({});
-    await seed(store, [report("device-public-view")]);
-    await store.put("beta-code/a234e", { note: "Private Person", claimedBy: "device-public-view" });
+    await seed(store, [report("device-public-view_padpadpadpadpadpadpadpad")]);
+    await store.put("beta-code/a234e", { note: "Private Person", claimedBy: "device-public-view_padpadpadpadpadpadpadpad" });
     await rebuildComputed(store);
-    for (const query of [{}, { me: "device-public-view" }, { me: "device-public-view", list: "1" }]) {
+    for (const query of [{}, { me: "device-public-view_padpadpadpadpadpadpadpad" }, { me: "device-public-view_padpadpadpadpadpadpadpad", list: "1" }]) {
       const res = await call(query);
       assert.equal(res.statusCode, 200);
       assert.ok(!/Private Person|leaderboard|Community ID/.test(res.body), JSON.stringify(query));
@@ -161,42 +161,42 @@ const { buildLeaderboard, rankName } = require("../netlify/functions/lib/communi
 
 test("a claim made by a since-merged sign-in names the account it was merged into", async () => {
   const store = memoryStore({
-    "devicelink/phone-device": { account: "acct-new" },
+    "devicelink/phone-device_padpadpadpadpadpadpadpad": { account: "acct-new" },
     "accountalias/acct-old": { to: "acct-new" },
     "beta-code/a234e": { note: "Merged Mo", claimedBy: "acct-old" },
   });
-  await seed(store, [report("phone-device")]);
+  await seed(store, [report("phone-device_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Merged Mo");
 });
 
 test("a revoked code claimed by an account with linked devices still names that account's one row", async () => {
   const store = memoryStore({
-    "devicelink/phone-device": { account: "acct-1" }, "devicelink/laptop-device": { account: "acct-1" },
+    "devicelink/phone-device_padpadpadpadpadpadpadpad": { account: "acct-1" }, "devicelink/laptop-device_padpadpadpadpadpadpadpad": { account: "acct-1" },
     "beta-code/a234e": { note: "Revoked Rita", claimedBy: "acct-1" }, "beta-revoked/a234e": { at: 5 },
   });
-  await seed(store, [report("phone-device"), report("laptop-device")]);
+  await seed(store, [report("phone-device_padpadpadpadpadpadpadpad"), report("laptop-device_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   const board = await loadAdminLeaderboard(store);
   assert.equal(board.rows.length, 1);
   assert.equal(board.rows[0].name, "Revoked Rita");
-  assert.equal(board.rows[0].points, 2);
+  assert.equal(board.rows[0].points, 4);
 });
 
 test("people on equal points are listed in account key order whatever order they reported in", async () => {
   const store = memoryStore({
-    "beta-code/a234e": { note: "Alice", claimedBy: "device-a" },
-    "beta-code/b345f": { note: "Bob", claimedBy: "device-b" },
-    "beta-code/c456g": { note: "Cara", claimedBy: "device-c" },
+    "beta-code/a234e": { note: "Alice", claimedBy: "device-a_padpadpadpadpadpadpadpad" },
+    "beta-code/b345f": { note: "Bob", claimedBy: "device-b_padpadpadpadpadpadpadpad" },
+    "beta-code/c456g": { note: "Cara", claimedBy: "device-c_padpadpadpadpadpadpadpad" },
   });
-  await seed(store, [report("device-c"), report("device-a"), report("device-b")]);
+  await seed(store, [report("device-c_padpadpadpadpadpadpadpad"), report("device-a_padpadpadpadpadpadpadpad"), report("device-b_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   assert.deepEqual((await loadAdminLeaderboard(store)).rows.map((r) => r.name), ["Alice", "Bob", "Cara"]);
 });
 
 test("rank names change exactly at 5, 20 and 50 points", async () => {
   const points = [4, 5, 19, 20, 49, 50];
-  const scores = Object.fromEntries(points.map((p) => [`device-${p}`, { points: p }]));
+  const scores = Object.fromEntries(points.map((p) => [`device-${p}_padpadpadpadpadpadpadpad`, { points: p }]));
   const board = await buildLeaderboard(memoryStore(), scores, {});
   const byPoints = Object.fromEntries(board.rows.map((r) => [r.points, r.rankName]));
   assert.deepEqual(byPoints, { 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden" });
@@ -205,7 +205,7 @@ test("rank names change exactly at 5, 20 and 50 points", async () => {
 
 test("an admin who has the usual figures but no leaderboard yet gets one built on the spot", async () => {
   const store = memoryStore();
-  await seed(store, [report("device-late")]);
+  await seed(store, [report("device-late_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   store.data.delete("admin-leaderboard");
   assert.ok(store.data.has("admin-stats"));
@@ -219,14 +219,14 @@ test("two codes claimed by one account use the note of the earliest claim, then 
     "beta-code/a234e": { note: "Earlier", claimedBy: "acct-old", claimedAt: 100 },
     "beta-code/b345f": { note: "Later", claimedBy: "acct-1", claimedAt: 200 },
     "accountalias/acct-old": { to: "acct-1" },
-    "devicelink/phone-device": { account: "acct-1" },
+    "devicelink/phone-device_padpadpadpadpadpadpadpad": { account: "acct-1" },
   };
   const store = memoryStore(claims);
-  await seed(store, [report("phone-device")]);
+  await seed(store, [report("phone-device_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(store);
   assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Earlier");
   const tie = memoryStore({ ...claims, "beta-code/a234e": { note: "Tie A", claimedBy: "acct-old", claimedAt: 100 }, "beta-code/b345f": { note: "Tie B", claimedBy: "acct-1", claimedAt: 100 } });
-  await seed(tie, [report("phone-device")]);
+  await seed(tie, [report("phone-device_padpadpadpadpadpadpadpad")]);
   await rebuildComputed(tie);
   assert.equal((await loadAdminLeaderboard(tie)).rows[0].name, "Tie A");
 });
@@ -242,7 +242,7 @@ test("if the leaderboard cannot be loaded the admin figures still come back, wit
     delete require.cache[overlayPath];
     const broken = require("../netlify/functions/community-overlay");
     const store = openStore({});
-    await seed(store, [report("device-x")]);
+    await seed(store, [report("device-x_padpadpadpadpadpadpadpad")]);
     await rebuildComputed(store);
     const res = await broken.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: { authorization: `Bearer ${process.env.ADMIN_PASSWORD}` } });
     assert.equal(res.statusCode, 200);

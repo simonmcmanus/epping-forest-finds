@@ -62,6 +62,51 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
+  test("signed out, signing in is the filled primary button and backing up with a code is a plain, borderless disclosure", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const backup = page.locator(".community-recover summary");
+    await expect(signIn).toBeVisible();
+    await expect(backup).toBeVisible();
+    const look = async (locator) => locator.evaluate((el) => {
+      const own = getComputedStyle(el);
+      const box = getComputedStyle(el.closest("details") || el);
+      const alpha = Number(/([\d.]+)\)$/.exec(own.backgroundColor)?.[1] ?? 1);
+      return { alpha, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+    });
+    const primary = await look(signIn);
+    const secondary = await look(backup);
+    expect(primary.alpha, "the sign-in button is filled").toBeGreaterThan(0);
+    expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
+    expect(secondary.border, "the disclosure has no box").toBe(0);
+    expect(secondary.alpha, "the disclosure has no fill").toBe(0);
+  });
+
+  test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+    await page.locator("#communityRestoreInput").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
+  });
+
+  test("snapshot: account card, signed out, in frame", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await settle(page);
+    // The card is shown where the screen opens, with nothing scrolled past it.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
+  });
+
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
     const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -234,6 +279,32 @@ test.describe("Community screen snapshots", () => {
     await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
     expect(await rows.filter({ hasText: "A note" }).evaluate((el) => el.matches(":active")), "only the pressed tile is held down").toBe(false);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
+  });
+
+  test("a Your Finds tile shows a visible focus ring when its link is reached with Tab", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-focus-ring")) return;
+      localStorage.setItem("seeded-focus-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "focus-ring-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 1);
+    const link = page.locator(".community-log-name a");
+    await link.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((a) => {
+      const own = getComputedStyle(a);
+      const tile = getComputedStyle(a.closest(".community-log-item"));
+      const shows = (s) => s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
+      return { own: shows(own), tile: shows(tile) };
+    });
+    expect(ring.own || ring.tile, "the focused link or its tile draws a ring").toBe(true);
   });
 
   test("snapshot: community screen, pressed reported Your Finds tile", async ({ page }) => {
@@ -511,6 +582,14 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
   const mine = (status) => ({ id: "a", status, ts: Date.now() });
 
@@ -522,12 +601,14 @@ test.describe("Nearby row clue snapshots", () => {
     }, { lat, lon });
   }
 
-  async function openRow(page, { local = {}, entries = {}, place = false }) {
-    await page.addInitScript((local) => {
+  async function openRow(page, { local = {}, entries = {}, place = false, newWalker = false }) {
+    await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
+      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-    }, local);
+    }, { local, newWalker });
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
     await setup(page, "/nearby");
     if (place) {
@@ -591,6 +672,13 @@ test.describe("Nearby row clue snapshots", () => {
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  test("snapshot: Nearby clue, new walker", async ({ page }) => {
+    const row = await openRow(page, { newWalker: true });
+    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
   // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
@@ -723,6 +811,14 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
@@ -828,6 +924,27 @@ test.describe("Nearby place row snapshots", () => {
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
+
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
+  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
+  // refresh lands inside the slide often enough to lose the reward for good.
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector(".inspector-screen-ghost")) return;
+        watch.disconnect();
+        selectOverview();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.click("[data-action='community-send-place']");
+    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
+  });
 });
 
 // Your Finds rows say how many points each find earned, and explain it when opened.
@@ -894,7 +1011,7 @@ test.describe("Your Finds points", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("+2 stars earned so far");
-    await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
+    await expect(panel).toContainText("Verified a tree you stood next to within 10m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await toggle.click();
@@ -909,7 +1026,7 @@ test.describe("Your Finds points", () => {
     await expect(row.locator(".community-points-chip")).toHaveText("+0");
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("outside the 10 m check zone");
+    await expect(panel).toContainText("outside the 10m check zone");
     await expect(panel).toContainText("+0 stars");
     await expect(panel).not.toContainText("earned so far");
   });
@@ -993,19 +1110,13 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
-    let last = "";
-    await expect.poll(async () => {
-      const now = JSON.stringify([
-        await row.locator(".community-find-toggle").boundingBox(),
-        await row.locator(".community-log-status").boundingBox(),
-        await row.locator(".community-find-points").boundingBox(),
-      ]);
-      const settled = now === last;
-      last = now;
-      return settled;
-    }, { message: "the opened row's layout settles" }).toBe(true);
-    const [toggle, status, panel] = JSON.parse(last);
+    // The three boxes are read in one task. Reading them with separate boundingBox() calls took each at a different
+    // instant, so a sheet still easing back (a sub-pixel shift between two reads) made the panel look 0.6px above the
+    // toggle although the layout is exact; only their positions relative to each other are the behaviour checked.
+    const { toggle, status, panel } = await row.evaluate((el) => {
+      const box = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return { y: r.y, height: r.height }; };
+      return { toggle: box(".community-find-toggle"), status: box(".community-log-status"), panel: box(".community-find-points") };
+    });
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
@@ -1034,6 +1145,78 @@ test.describe("Your Finds points snapshots", () => {
     await openRow(page, rowFor(page, "Tree #900002"));
     await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("up to +10");
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-later.png");
+  });
+
+  // The server says what it paid per report (firstPaid, confirmPaid, superseded; the app reads them only when all three are there).
+  const paidReport = (find, extra) => ({ id: find.value.id, kind: "tree", target: find.key, status: find.value.status, ts: 1, outcome: "pending", firstPaid: false, confirmPaid: false, superseded: false, ...extra });
+
+  test("snapshot: community screen, Your Finds rows expanded with first-check and confirmation stars", async ({ page }) => {
+    const finds = [
+      { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-both", kind: "tree", status: "VERIFIED" } },
+      { key: "tree:900002", value: { id: "snap-paid-first", kind: "tree", status: "VERIFIED" } },
+      { key: "tree:900003", value: { id: "snap-paid-review", kind: "tree", status: "VERIFIED" } },
+    ];
+    await seedFinds(page, finds, [
+      paidReport(finds[0], { outcome: "confirmed", firstPaid: true, confirmPaid: true }),
+      paidReport(finds[1], { firstPaid: true }),
+      paidReport(finds[2], { outcome: "review", confirmPaid: true }),
+    ]);
+    await openYourFindsLog(page, 3);
+    await openRow(page, rowFor(page, "English Oak"));
+    await openRow(page, rowFor(page, "Tree #900002"));
+    await openRow(page, rowFor(page, "Tree #900003"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("Another person confirms the same tree");
+    await expect(rowFor(page, "Tree #900003").locator(".community-find-points")).toContainText("Another person confirmed the same tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds adventure row expanded with first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-adventure", kind: "tree", status: "VERIFIED", adventure: true } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { adventurePaid: true, firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First nearby-tree adventure");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-adventure-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds flipped tree row expanded with first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-flipped", kind: "tree", status: "NOT_HERE" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-flipped-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds far row expanded with an earlier first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-far", kind: "tree", status: "VERIFIED", far: true } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("earned nothing itself");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-far-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds superseded row expanded", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded", kind: "tree", status: "VERIFIED" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("counts instead");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded.png");
+  });
+
+  test("snapshot: community screen, Your Finds superseded row expanded after the register agreed", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded-validated", kind: "tree", status: "NOT_HERE" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true, outcome: "validated" })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("this check itself adds no");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("The City of London register agrees");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded-validated.png");
   });
 
   test("snapshot: community screen, Your Finds row expanded for a restored find with no known outcome", async ({ page }) => {

@@ -79,6 +79,11 @@ test.describe("Camera framing with the phone held up (heading-up)", () => {
     await page.evaluate(() => navigateInApp("/find/onest/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
     await waitForUiToSettle(page);
+    // The walking route is solved by a routing graph that builds in the background and lands whenever it
+    // lands. Both fits below must see the same route: a graph that finished between the landing and the
+    // forced fit made them differ by about 10% (a straight line against the real route), which the
+    // compass-live hold band rightly leaves alone.
+    await page.waitForFunction(() => state.routingGraphReady === true);
 
     // Hold the phone up: a fresh heading keeps heading-up navigation on.
     await page.evaluate(() => {
@@ -105,10 +110,9 @@ test.describe("Camera framing with the phone held up (heading-up)", () => {
       return { landed, wanted };
     });
     const scaleGap = Math.abs(result.landed.scale - result.wanted.scale) / result.wanted.scale;
-    // The wrongly-chosen flat fit landed about 150% off. With the compass live the camera deliberately
-    // holds its zoom until the fit drifts about 13% (hysteresis, so the map does not breathe), so a
-    // landing 10-12% from the exact forced fit is correct and varies with frame timing. Stay under 15%.
-    expect(scaleGap, `landed at ${result.landed.scale}, heading-up wants ${result.wanted.scale}`).toBeLessThan(0.15);
+    // The wrongly-chosen flat fit landed about 150% off. With the route known up front the landing is the
+    // forced fit itself, so any real gap is the camera having chosen a different fit.
+    expect(scaleGap, `landed at ${result.landed.scale}, heading-up wants ${result.wanted.scale}`).toBeLessThan(0.05);
   });
 });
 

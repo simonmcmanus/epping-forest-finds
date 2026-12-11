@@ -170,16 +170,22 @@ async function prepareReportPhoto(file) {
   if (!String(file.type || "").startsWith("image/")) throw new Error("Please choose an image file.");
   try {
     const image = await createImageBitmap(file);
-    const longestSide = Math.max(image.width, image.height);
-    const scale = Math.min(1, 1600 / longestSide);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    image.close();
-    if (blob && blob.size <= REPORT_PHOTO_MAX_BYTES) {
-      return { contentType: "image/jpeg", dataUrl: await readFileAsDataUrl(blob) };
+    try {
+      // Redrawing from the decoded bitmap is what makes the picture upright (the server strips the EXIF
+      // orientation tag), so an over-size result is shrunk again from the bitmap, never swapped for the original.
+      for (const [maxSide, quality] of [[1600, 0.82], [1280, 0.7], [960, 0.6]]) {
+        const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size <= REPORT_PHOTO_MAX_BYTES) {
+          return { contentType: "image/jpeg", dataUrl: await readFileAsDataUrl(blob) };
+        }
+      }
+    } finally {
+      image.close();
     }
   } catch {
     // Some phones expose HEIC files that this browser cannot draw. A modest original still
@@ -263,19 +269,50 @@ function generateRequestId() {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function getOrCreateReportRequestId() {
+// What the person typed or attached. The id is kept for an identical retry (so the server files it
+// once) but an edited resubmission is a different report: the same id would be answered as a
+// duplicate and the edits dropped.
+function reportContentSignature(details, photo) {
+  // A short FNV-1a hash (not the text or photo itself), so storing it never puts a base64 photo in localStorage.
+  const text = JSON.stringify([String(details || ""), photo || null]);
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = (Math.imul(h2, 33) ^ c) >>> 0;
+  }
+  return `${h1.toString(16)}${h2.toString(16)}${text.length.toString(16)}`;
+}
+
+function getOrCreateReportRequestId(signature) {
+  const sigKey = `${REPORT_REQUEST_ID_KEY}-content`;
   try {
     const existing = localStorage.getItem(REPORT_REQUEST_ID_KEY);
-    if (existing) return existing;
+    if (existing && localStorage.getItem(sigKey) === signature) return existing;
   } catch {}
   const id = generateRequestId();
-  try { localStorage.setItem(REPORT_REQUEST_ID_KEY, id); } catch {}
+  try {
+    localStorage.setItem(REPORT_REQUEST_ID_KEY, id);
+    localStorage.setItem(sigKey, signature);
+  } catch {}
   return id;
+}
+
+// The same rule for the in-form reports, which keep their id on the form element.
+function reportRequestIdForWrapper(wrapper, signature) {
+  if (!wrapper.dataset.requestId || wrapper.dataset.requestSignature !== signature) {
+    wrapper.dataset.requestId = generateRequestId();
+    wrapper.dataset.requestSignature = signature;
+  }
+  return wrapper.dataset.requestId;
 }
 
 async function sendOrQueueReport(payload) {
   const url = "/.netlify/functions/report-missing-data";
   if (typeof communityDeviceId === "function") {
+    // Stamped only once whose device this is has been decided (an undecided sign-in switch would name the previous account's).
+    if (typeof communityWhenDeviceDecided === "function") await communityWhenDeviceDecided();
     payload.deviceId = communityDeviceId();
     if (typeof communityNoteFeedback === "function") communityNoteFeedback(payload);
   }
@@ -351,7 +388,7 @@ async function submitReportForm() {
     pageUrl: window.location.href,
     // Stable per-report ID: stays the same across retries of this same
     // report so the server can recognise and skip a resubmission.
-    requestId: getOrCreateReportRequestId(),
+    requestId: getOrCreateReportRequestId(reportContentSignature(details, photo)),
     photo,
   };
 
@@ -375,6 +412,7 @@ async function submitReportForm() {
     try {
       localStorage.removeItem(REPORT_DRAFT_KEY);
       localStorage.removeItem(REPORT_REQUEST_ID_KEY);
+      localStorage.removeItem(`${REPORT_REQUEST_ID_KEY}-content`);
     } catch {}
   } catch (error) {
     setReportStatus("Could not submit report. Please try again.", "error");
@@ -399,7 +437,7 @@ function locationIssueFormHtml() {
   // up over the question text sitting flush above it.
   return `<div class="report-form">
       <p class="report-issue-question">What's wrong with this location?</p>
-      <textarea class="report-textarea" placeholder="Describe the problem…"></textarea>
+      <textarea class="report-textarea" aria-label="Describe the problem" placeholder="Describe the problem…"></textarea>
       ${reportPhotoFieldHtml("locationIssuePhoto")}
       <p class="report-status" aria-live="polite"></p>
       <p class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>
@@ -464,18 +502,18 @@ function nearbyMissingFromSearch(root) {
 
 function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree(), search = false) {
   if (search && !tree) {
-    if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+    if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))}m.`;
     return "You don't need to be there. Say where it is in the details.";
   }
   if (search && !fix.ok && fix.reason === "none") return "Trees need you to be standing at the tree. Choose Place if you're not there.";
   if (fix.ok) {
     const m = Math.max(1, Math.round(fix.accuracy));
     return tree
-      ? `We take this report from where you are standing, accurate to about ${m} m.`
-      : `We'll use your current location, accurate to about ${m} m.`;
+      ? `We take this report from where you are standing, accurate to about ${m}m.`
+      : `We'll use your current location, accurate to about ${m}m.`;
   }
   if (fix.reason === "unknown") return "Waiting for a GPS fix…";
-  if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`;
+  if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`;
   return "Turn on location and stand where it is missing, then try again.";
 }
 
@@ -523,6 +561,7 @@ function resetNearbyMissingState(wrapper) {
   delete wrapper.dataset.sent;
   delete wrapper.dataset.submitting;
   delete wrapper.dataset.requestId;
+  delete wrapper.dataset.requestSignature;
 }
 
 // The form is its own panel, appended to <body> beside the app rather than inside the Nearby list's
@@ -739,7 +778,6 @@ async function submitNearbyMissingReport(wrapper) {
     return;
   }
 
-  if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
   const query = String(wrapper.dataset.query || "");
   const payload = {
     reportType: "missing-from-nearby",
@@ -752,7 +790,7 @@ async function submitNearbyMissingReport(wrapper) {
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
     pageUrl: window.location.href,
-    requestId: wrapper.dataset.requestId,
+    requestId: "",
   };
 
   wrapper.dataset.submitting = "true";
@@ -766,6 +804,7 @@ async function submitNearbyMissingReport(wrapper) {
     return fail(prepared.error);
   }
   if (prepared.photo) payload.photo = prepared.photo;
+  payload.requestId = reportRequestIdForWrapper(wrapper, reportContentSignature(payload.details, prepared.photo));
   try {
     const { queued, response, data } = await sendOrQueueReport(payload);
     if (!queued && !response.ok) return fail(data && data.error ? data.error : `Request failed (${response.status})`);
@@ -775,6 +814,7 @@ async function submitNearbyMissingReport(wrapper) {
     textarea.value = "";
     nearbyMissingClearPhoto(wrapper);
     delete wrapper.dataset.requestId;
+    delete wrapper.dataset.requestSignature;
     // One walker, one report: Send stays off and the header Close is the way out, so a second tap cannot file it again.
     wrapper.dataset.sent = "true";
     // The header already offers Close, so the form's own Cancel steps aside rather than duplicating it.
@@ -814,8 +854,6 @@ async function submitLocationIssueReport(wrapper) {
     return;
   }
 
-  if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
-
   const payload = {
     reportType: "location-issue",
     details,
@@ -830,7 +868,7 @@ async function submitLocationIssueReport(wrapper) {
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
     pageUrl: window.location.href,
-    requestId: wrapper.dataset.requestId,
+    requestId: reportRequestIdForWrapper(wrapper, reportContentSignature(details, photo)),
     photo,
   };
 
@@ -855,6 +893,7 @@ async function submitLocationIssueReport(wrapper) {
     // The form stays open, so the next report in it is a new one: it needs its own id (the same id
     // would be answered as a duplicate of this one, or replace it in the outbox).
     delete wrapper.dataset.requestId;
+    delete wrapper.dataset.requestSignature;
   } catch (error) {
     statusEl.textContent = "Could not submit report. Please try again.";
     statusEl.className = "report-status error";

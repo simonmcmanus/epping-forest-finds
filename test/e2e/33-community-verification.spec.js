@@ -1073,6 +1073,12 @@ test.describe("Community place checks", () => {
     await expect(box.locator("[data-action='community-place-choose']")).toHaveCount(6);
   });
 
+  test("the note box for a place report has an accessible name", async ({ page }) => {
+    await openPlaceChoices(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await expect(page.getByRole("textbox", { name: /Closed.*note/i })).toBeVisible();
+  });
+
   test("reporting a closure is filed as an issue for manual review, with an optional note", async ({ page }) => {
     const issues = [];
     await page.route(ISSUE_URL, async (route) => {
@@ -1511,8 +1517,8 @@ test.describe("Reporting from too far away", () => {
     test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
-      // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
-      await expect(note).toContainText("You're more than 10 m away");
+      // A never-checked tree: the card's sentence carries the points, so the quiet row only says how far and to walk within 10 m.
+      await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10m to verify");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       await page.goBack();
@@ -1537,7 +1543,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location to earn stars");
+    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1734,15 +1740,25 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
 
-  test("tapping Verify on a tree's detail screen returns to Nearby and shows the community clue on its row", async ({ page }) => {
+  test("a tree you verified from its detail still shows the clue on its Nearby row after Back", async ({ page }) => {
     await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await seedLocal(page, {});
     await setup(page, "/nearby");
     await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
     await treeRow(page).click();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // Verifying returns to the list; Back steps to the tree again (now answered), and Back once more to the list.
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+    const back = page.locator("#inspectorBack");
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expect(page.locator("#inspectorBody .tree-detail .community-mine")).toBeVisible();
+    await expect(back).toBeEnabled();
+    await back.click();
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
@@ -1780,6 +1796,36 @@ test.describe("Reported clue on Nearby list rows", () => {
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    // The app abandons a request after 6s, which a starved CPU can reach before the detail is open, so
+    // release only while a request is still live.
+    const held = new Set();
+    page.on("requestfailed", (request) => held.delete(request));
+    await page.route("**/api/features**", async (route) => {
+      held.add(route.request());
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    // Cold cache: the helper pre-seeds the community flag, so drop that one write (this init script runs first).
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator("#inspectorBody .community-check")).toHaveCount(0);
+    // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
+    await page.evaluate(() => { communityRefreshFeatures(); });
+    await expect.poll(() => held.size).toBeGreaterThan(0);
+    release();
+    await expect(page.locator("#inspectorBody .community-check")).toContainText("Help check this tree");
   });
 
   test("a failed cold feature request is retried for a caller that joined it, so the clue still appears", async ({ page }) => {
@@ -1879,6 +1925,18 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("a tree you reported as a problem earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "NOT_HERE", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    await expectRestingRing(row, RESTING_AMBER);
+    await expect(page.locator("#communityThanks")).toHaveCount(0);
+  });
+
+  test("a tree you reported as moved earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "MOVED", ts: Date.now() } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const row = treeRow(page);
@@ -2521,6 +2579,41 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
+  test("the reward survives the Nearby list being rebuilt while it plays, and still ends", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    // A reorder or hydration pass rebuilds the row without the reward class (the resting tint is redone by the app).
+    await page.evaluate((selector) => {
+      const old = document.querySelector(selector);
+      const fresh = old.cloneNode(true);
+      fresh.classList.remove("is-just-verified", "is-just-reported");
+      window.__rebuiltRow = fresh;
+      old.replaceWith(fresh);
+    }, ROW);
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    expect(await page.evaluate((selector) => document.querySelector(selector) === window.__rebuiltRow, ROW)).toBe(true);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 6000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+  });
+
+  test("a rebuilt row is not rewarded once the user has left Nearby", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await page.evaluate(() => { state.filterScreenOpen = true; });
+    await page.evaluate((selector) => {
+      const old = document.querySelector(selector);
+      const fresh = old.cloneNode(true);
+      fresh.classList.remove("is-just-verified", "is-just-reported");
+      old.replaceWith(fresh);
+    }, ROW);
+    await page.waitForTimeout(300);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+  });
+
   test("the reward flashes a full-strength green border on a verified row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
@@ -2639,7 +2732,7 @@ test.describe("Reward on Nearby after a tree check", () => {
           slideWatcher.disconnect();
           // The ghost was attached just now, so the slide is running right now.
           window.__slideWasRunning = true;
-          els.filterToggle.click();
+          openFiltersScreen();
         });
         slideWatcher.observe(document.body, { childList: true, subtree: true });
       });
@@ -2758,6 +2851,66 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW), "the press on Verify should return to Nearby").toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__sawJustVerified)).toBe(true);
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
+  });
+
+  // Standing 60 m from the tree (approaching: the full card in the usual slot), then arriving while a press is held.
+  async function openTreeApproaching(page) {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude) + 0.00055;
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
+    await waitForUiToSettle(page);
+  }
+  async function arriveAtTree(page) {
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      communityUpdatePresentation();
+    }, FIXTURE_TREE.recordNumber);
+  }
+
+  test("a press held on Verify keeps the card in place when the walker arrives, and releasing on Verify verifies", async ({ page }) => {
+    await openTreeApproaching(page);
+    const card = page.locator("#inspectorBody .community-check");
+    const verify = card.locator("[data-action='community-report'][data-status='VERIFIED']");
+    await verify.scrollIntoViewIfNeeded();
+    await page.evaluate(() => { const s = document.querySelector("#inspectorBody .community-check").closest(".inspector-scroll"); s.scrollTop += 120; });
+    await waitForUiToSettle(page);
+    const vb = await verify.boundingBox();
+    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+    await page.mouse.down();
+    await arriveAtTree(page);
+    // Held past the usual 1.5 s quiet window: the card must still not have moved under the press.
+    await page.waitForTimeout(2000);
+    await arriveAtTree(page);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await page.mouse.up();
+    await expect(page.locator(ROW), "releasing on Verify should verify and return to Nearby").toBeVisible();
+  });
+
+  test("the card promotion that was due during a press is applied after it", async ({ page }) => {
+    await openTreeApproaching(page);
+    const card = page.locator("#inspectorBody .community-check");
+    const hb = await card.locator(".community-title").boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await arriveAtTree(page);
+    await page.waitForTimeout(1800);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await expect(card).toHaveAttribute("data-tier", "near", { timeout: 6000 });
   });
 
   test("Verify activated from the keyboard after an earlier tap still moves focus onto the row", async ({ page }) => {

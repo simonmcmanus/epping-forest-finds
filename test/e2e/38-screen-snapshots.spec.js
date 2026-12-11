@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -23,6 +23,13 @@ test.describe("Search screen snapshots", () => {
     await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
     await settle(page);
     await expect(page).toHaveScreenshot("search-screen.png", { fullPage: false });
+  });
+
+  test("snapshot: search screen, field focused", async ({ page }) => {
+    await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
+    await page.locator("#mapSearchInput").focus();
+    await settle(page);
+    await expect(page).toHaveScreenshot("search-screen-focused.png", { fullPage: false });
   });
 
   test("snapshot: search screen with a result", async ({ page }) => {
@@ -120,6 +127,56 @@ test("snapshot: onboarding on a first visit", async ({ page }) => {
   await expect(page).toHaveScreenshot("onboarding.png", { fullPage: false });
 });
 
+test("snapshot: first-run card with location blocked in the browser", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "denied", onchange: null })
+        : originalQuery(descriptor);
+    }
+  });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await expect(page.locator("#consentBanner")).toContainText("Allow it in your browser's site settings");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("onboarding-location-blocked.png", { fullPage: false });
+});
+
+test("snapshot: settings while location is still being found", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+    window.__forestFindsGeolocationStubbed = true;
+    // A request that never answers: the state right after allowing, before the first fix.
+    navigator.geolocation.getCurrentPosition = () => {};
+    navigator.geolocation.watchPosition = () => 1;
+    navigator.geolocation.clearWatch = () => {};
+  });
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.locator("#consentBannerAccept").click();
+  await page.locator("#settingsToggle").click();
+  await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("settings-location-pending.png", { fullPage: false });
+});
+
 test("snapshot: guided onboarding after non-blocking consent", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
@@ -135,7 +192,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
   await page.locator("#consentBannerAccept").click();
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
@@ -146,7 +203,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
 
 test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await setup(page);
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
@@ -169,7 +226,7 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
   await page.goto("/nearby");
   await page.locator("#consentBannerDecline").click();
   await expect(page.locator("#consentBanner")).toContainText("Location is off");
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   await expect(page.locator("#consentBanner")).toBeHidden();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
@@ -181,7 +238,7 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
 
 test("snapshot: map setup category step", async ({ page }) => {
   await setup(page);
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   await waitForUiToSettle(page);
@@ -190,12 +247,42 @@ test("snapshot: map setup category step", async ({ page }) => {
 
 test("snapshot: map setup dense category step", async ({ page }) => {
   await setup(page);
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-category-dense.png", { fullPage: false });
+});
+
+async function openCategoryStep(page, nextClicks, heading) {
+  await setup(page);
+  await openMapSetup(page);
+  await page.getByRole("button", { name: "Review each category" }).click();
+  for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+}
+
+test("snapshot: map setup history category step", async ({ page }) => {
+  await openCategoryStep(page, 3, "History");
+  await expect(page.locator('.onboarding-chip[data-key="plaques"]')).toBeVisible();
+  await expect(page.locator('.onboarding-chip[data-key="ww2"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-history.png", { fullPage: false });
+});
+
+test("snapshot: map setup locations category step", async ({ page }) => {
+  await openCategoryStep(page, 4, "Locations");
+  await expect(page.locator('.onboarding-chip[data-key="churches"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-locations.png", { fullPage: false });
+});
+
+test("snapshot: map setup stories category step", async ({ page }) => {
+  await openCategoryStep(page, 5, "Stories");
+  await expect(page.locator('.onboarding-chip[data-key="legends"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-stories.png", { fullPage: false });
 });
 
 test("snapshot: usage analytics card on the map", async ({ page }) => {
@@ -208,6 +295,61 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
   await expect(page.locator("#consentBanner")).toContainText("Help improve the map?");
   await settle(page);
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
+});
+
+test("snapshot: location invite card on the map", async ({ page }) => {
+  // The dismissible location invite, shown over the map once location has been declined.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (descriptor) => (descriptor && descriptor.name === "geolocation"
+      ? Promise.resolve({ state: "prompt", onchange: null })
+      : query(descriptor));
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    showLocationInviteBanner("Share your location", { canRequest: true });
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card.png", { fullPage: false });
+});
+
+test("snapshot: location invite card, location blocked", async ({ page }) => {
+  // Location blocked in the browser: the card can only explain, so it has no request button.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    offerLocationInvite({ blocked: true });
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await expect(page.locator("#locationInviteTitle")).toHaveText("Location is off");
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card-blocked.png", { fullPage: false });
+});
+
+test("snapshot: location invite card, browser without location", async ({ page }) => {
+  // A browser with no geolocation at all: the card says so and offers no request button.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+    Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    offerLocationInvite();
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await expect(page.locator("#locationInviteTitle")).toHaveText("Location isn't available");
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card-unsupported.png", { fullPage: false });
 });
 
 test.describe("Event snapshots", () => {
@@ -439,7 +581,7 @@ test.describe("Free-panned map snapshot", () => {
 
 test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
   await setup(page);
-  await page.locator("#filterToggle").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   const chip = page.locator('.onboarding-chip[data-key="trees"]');
@@ -448,3 +590,335 @@ test("snapshot: map setup category step with a chip turned off", async ({ page }
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
 });
+
+// Feedback screen after a submit: what the reader is told for each way a report can end. The tone and copy
+// come from js/report.js; the routes stand in for the report function at the network edge.
+const REPORT_ROUTE = "**/.netlify/functions/report-missing-data";
+
+test.describe("Feedback screen submit states", () => {
+  test.beforeEach(async ({ page }) => {
+    await setup(page, "/feedback");
+    await expect(page.locator("#reportForm")).toBeVisible();
+    await page.fill("#reportDetails", "The bench by the pond is missing");
+  });
+
+  test("snapshot: feedback screen, report sent", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("submitted successfully");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-sent.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, server refused the report", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "That report is too short to send." }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toHaveText("That report is too short to send.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-refused.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, report saved to send later after a server failure", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "Failed to reach GitHub API" }) }));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-queued.png", { fullPage: false });
+  });
+
+  test("snapshot: feedback screen, offline note and report saved offline", async ({ page, context }) => {
+    await context.setOffline(true);
+    await expect(page.locator("#reportOfflineNote")).toBeVisible();
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
+    await settle(page);
+    await expect(page).toHaveScreenshot("feedback-report-offline.png", { fullPage: false });
+  });
+});
+
+// The inline "Noticed a problem with this location?" form on a tree's detail screen.
+test.describe("Tree report-a-problem form states", () => {
+  const issueForm = (page) => page.locator(".report-issue");
+  const status = (page) => page.locator(".report-issue .report-status");
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("[data-action='report-issue']");
+    await expect(page.locator(".report-issue textarea")).toBeVisible();
+  });
+
+  async function shoot(page, name) {
+    await issueForm(page).scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot(name, { fullPage: false });
+  }
+
+  test("snapshot: tree report a problem, form open", async ({ page }) => {
+    await shoot(page, "tree-report-problem-open.png");
+  });
+
+  test("snapshot: tree report a problem, nothing described", async ({ page }) => {
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("describe the problem");
+    await shoot(page, "tree-report-problem-empty.png");
+  });
+
+  test("snapshot: tree report a problem, report sent", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("submitted successfully");
+    await shoot(page, "tree-report-problem-sent.png");
+  });
+
+  test("snapshot: tree report a problem, server refused the report", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "That report is too short to send." }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toHaveText("That report is too short to send.");
+    await shoot(page, "tree-report-problem-refused.png");
+  });
+
+  test("snapshot: tree report a problem, saved to send later after a server failure", async ({ page }) => {
+    await page.route(REPORT_ROUTE, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "GitHub is unavailable, try again later" }) }));
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("sent automatically");
+    await shoot(page, "tree-report-problem-queued.png");
+  });
+
+  test("snapshot: tree report a problem, offline note", async ({ page, context }) => {
+    // The note is decided when the form opens, so reopen it once the connection is gone.
+    await context.setOffline(true);
+    await page.click("[data-action='cancel-location-issue']");
+    await page.click("[data-action='report-issue']");
+    await expect(page.locator(".report-issue .report-offline-note")).toBeVisible();
+    await page.fill(".report-issue textarea", "The tag has fallen off");
+    await page.click("[data-action='submit-location-issue']");
+    await expect(status(page)).toContainText("sent automatically");
+    await shoot(page, "tree-report-problem-offline.png");
+  });
+});
+
+test.describe("Compass calibration banner", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("snapshot: map with the compass calibration banner asking for a figure-8", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-compass-permission-v1", "granted"));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby");
+    // A magnetometer that cannot settle: readings that disagree with each other for longer than the prompt delay.
+    await page.evaluate(() => {
+      let turn = 0;
+      const tick = () => {
+        window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha: turn++ % 2 ? 10 : 170, beta: 10, gamma: 0, absolute: true }));
+        if (document.getElementById("compassCalibrationBanner").hidden) setTimeout(tick, 60);
+      };
+      tick();
+    });
+    const banner = page.locator("#compassCalibrationBanner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("Move your phone in a figure-8");
+    await page.evaluate(() => { for (const id of ["locationGate", "locationInviteBanner", "consentBanner", "adventureBanner"]) { const el = document.getElementById(id); if (el && !el.hidden) el.hidden = true; } });
+    await settle(page);
+    await expect(page).toHaveScreenshot("compass-calibration-banner.png", { fullPage: false });
+  });
+});
+
+test("snapshot: settings with refresh buttons disabled while offline", async ({ page, context }) => {
+  await setup(page, "/settings");
+  await page.locator("#settingsTroubleshooting summary").click();
+  await context.setOffline(true);
+  await expect(page.locator("#refreshOfflineNote")).toBeVisible();
+  for (const id of ["#refreshDataButton", "#refreshAppButton", "#refreshAllButton"]) await expect(page.locator(id)).toBeDisabled();
+  await page.locator("#refreshOfflineNote").scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("settings-refresh-offline.png", { fullPage: false });
+});
+
+// A legend/folklore place carries the ghost artwork (data/icons/ghost.png) in its Nearby row, on
+// its map pin and in the inspector title. The fixture is the only landmark in the dataset, placed
+// a few metres from the frozen GPS fix, so the Nearby list and map hold no live place data.
+test.describe("Legend place snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const LEGEND_FIXTURE = {
+    id: "folklore-legend-snapshot",
+    name: "The Snapshot Legend Oak",
+    type: "Legend",
+    category: ["legend", "folklore"],
+    coordinates: { latitude: 51.6652, longitude: 0.0452 },
+    story: "A fixture legend used to cover the ghost artwork.",
+    confidence: "high",
+  };
+
+  async function openLegendFixture(page) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [LEGEND_FIXTURE] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-legend-snapshot"));
+    // The pin resolves to the ghost artwork, not the retired trophy.
+    const pin = await page.evaluate(() => {
+      const place = state.landmarks.find((p) => p.id === "folklore-legend-snapshot");
+      return { slug: placeIconSlug(place), path: iconPath(placeIconSlug(place)) };
+    });
+    expect(pin.slug).toBe("ghost");
+    expect(pin.path).toMatch(/ghost\.png$/);
+  }
+
+  test("snapshot: nearby row and map pin for a legend place", async ({ page }) => {
+    await openLegendFixture(page);
+    const row = page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" });
+    await expect(row).toBeVisible();
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", /ghost\.png/);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-legend-place.png", { fullPage: false });
+  });
+
+  test("snapshot: inspector title icon and map pin for a selected legend place", async ({ page }) => {
+    await openLegendFixture(page);
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Legend Oak");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ghost\.png$/);
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-legend-selected.png", { fullPage: false });
+  });
+});
+
+// External links ("ext-link": label plus the open-in-a-new-tab arrow icon, js/shared.js externalLinkHtml) appear in
+// five places. Each state below really reaches one and asserts the link is on screen before the shot, so a change
+// to how the link looks shows up as a diff in the PR.
+const EMPTY_LANDMARKS = { type: "FeatureCollection", features: [] };
+
+test.describe("External link snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("snapshot: place detail with its website row as an external link", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const feature = {
+      type: "Feature",
+      id: "node/9000000001",
+      geometry: { type: "Point", coordinates: [0.0452, 51.6652] },
+      properties: {
+        id: "node/9000000001", osmType: "node", osmId: 9000000001, name: "The Snapshot Sundial", category: "memorial", categoryLabel: "Memorial",
+        historic: "memorial", website: "https://www.example.org/snapshot-sundial", phone: null, address: null,
+        distanceToForestBoundaryMetres: 10, distanceLimitFromForestBoundaryMetres: 466.7,
+      },
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/local-landmarks-historic.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [feature] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.name === "The Snapshot Sundial"));
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Sundial" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Sundial");
+    const link = page.locator("#inspectorBody .place-detail dl .row .ext-link");
+    await expect(link).toBeVisible();
+    await expect(link).toContainText("example.org");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-detail-website-link.png", { fullPage: false });
+  });
+
+  test("snapshot: folklore place with its sources and external links", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const fixture = {
+      id: "folklore-links-snapshot",
+      name: "The Snapshot Links Oak",
+      type: "Legend",
+      category: ["legend", "folklore"],
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture legend with references.",
+      confidence: "high",
+      source_links: ["https://www.example.org/sources/legend-oak"],
+      external_links: [{ title: "Forest folklore archive", url: "https://www.example.org/archive/legend-oak" }],
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-links-snapshot"));
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Links Oak" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Links Oak");
+    const links = page.locator("#inspectorBody .story-list .ext-link");
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toBeVisible();
+    await expect(links.last()).toContainText("Forest folklore archive");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-folklore-links.png", { fullPage: false });
+  });
+
+  test("snapshot: named tree with a linked source and one with no link", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // The tree register is chunked: the index carries the named-tree stories, the chunk the tree's match.
+    await page.route("**/data/trees/index.json", async (route) => {
+      const response = await route.fetch();
+      const index = await response.json();
+      index.historicalNamedTreeEnrichment = {
+        namedTreeStories: [{
+          name: "The Snapshot Oak",
+          historicalSignificance: ["A fixture tree with a story."],
+          verificationStatus: "Fixture",
+          sources: [
+            { title: "Forest history society", url: "https://www.example.org/history/snapshot-oak" },
+            { title: "Parish notebook, undated" },
+          ],
+        }],
+      };
+      await route.fulfill({ response, json: index });
+    });
+    await page.route("**/data/trees/chunk-lat5164_lon2.json", async (route) => {
+      const response = await route.fetch();
+      const chunk = await response.json();
+      for (const tree of chunk.trees) {
+        if (String(tree.recordNumber) === String(FIXTURE_TREE.recordNumber)) {
+          tree.namedTreeMatches = [{ name: "The Snapshot Oak", matchStatus: "Matched", confidence: "High", matchedBy: ["tag"] }];
+        }
+      }
+      await route.fulfill({ response, json: chunk });
+    });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    const link = page.locator("#inspectorBody .named-tree .story-list .ext-link");
+    await expect(link).toHaveCount(1);
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible();
+    await expect(page.locator("#inspectorBody .named-tree")).toContainText("Parish notebook, undated");
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-named-tree-sources.png", { fullPage: false });
+  });
+});
+
+test("snapshot: place with community reports expanded to their GitHub link", async ({ page }) => {
+  const place = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.route("https://api.github.com/search/issues**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 2, items: [{ state: "open", title: "The place may have closed" }, { state: "closed", title: "Opening hours need checking" }] }) }));
+  await setup(page, `/nearby#place=id:${place.id}`);
+  const status = page.locator(".community-place-status");
+  await expect(status).toContainText("2 reports");
+  await status.locator("summary").click();
+  await expect(status).toContainText("The place may have closed");
+  const link = status.locator(".ext-link");
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot("place-community-reports-expanded.png", { fullPage: false });
+});
+
+// The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
+// scroll it into view rather than changing the existing form snapshots above.
+for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {
+  test(`snapshot: ${reportType} form notice with its Privacy & Terms link`, async ({ page }) => {
+    await setup(page, "/feedback");
+    await page.selectOption("#reportType", reportType);
+    const link = page.locator(".community-public-notice .ext-link:visible");
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible();
+    await expect(link).toContainText("Privacy & Terms");
+    await settle(page);
+    await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
+  });
+}

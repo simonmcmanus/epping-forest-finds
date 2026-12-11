@@ -35,7 +35,14 @@ function analyticsStatusLabel() {
   return choice === "granted" ? "on" : choice === "denied" ? "off" : "not yet decided";
 }
 
+// A request that has been asked but not answered is neither on nor off: saying "off" next to a
+// "Use my location" button right after someone allowed location contradicted what they just did.
+function locationLookupPending() {
+  return !hasRealLocation() && typeof locationRequestPending !== "undefined" && locationRequestPending;
+}
+
 function locationStatusLabel() {
+  if (locationLookupPending()) return "finding you…";
   return hasRealLocation() ? "on" : "off";
 }
 
@@ -56,8 +63,9 @@ function setupSettingsLocationRow() {
   });
   button.addEventListener("click", () => {
     rememberLocationChoice("granted");
-    button.disabled = true;
-    button.textContent = "Getting your location…";
+    locationRequestRefusal = null;
+    // The request's start hides this button (syncSettingsLocationRow), which also moves focus to the
+    // status line so a keyboard or screen-reader user is not dropped onto the page body.
     locateUser({ initial: false });
   });
 }
@@ -92,6 +100,41 @@ function setupNativeDataRow() {
   });
 }
 
+const MOTION_GRANTED_TEXT = "3D view is on. Tilt your phone up to see it.";
+const MOTION_DENIED_TEXT = "Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.";
+
+function setupSettingsMotionRow() {
+  const button = document.getElementById("settingsMotionButton");
+  if (!button) return;
+  let pending = false;
+  button.addEventListener("click", async () => {
+    // A second tap while the system prompt is open must not ask again.
+    if (pending) return;
+    pending = true;
+    button.setAttribute("aria-disabled", "true");
+    try { localStorage.removeItem(MOTION_CHOICE_KEY); } catch {}
+    // A stored refusal would only be answered "denied" without a prompt; a deliberate tap asks afresh.
+    if (state.compassPermission === "denied") {
+      state.compassPermission = "unknown";
+      try { localStorage.removeItem(COMPASS_PERMISSION_KEY); } catch {}
+    }
+    // Straight from the tap, so iOS allows its system prompt.
+    await requestCompassPermissionIfNeeded({ fromGesture: true });
+    pending = false;
+    const granted = state.compassPermission === "granted";
+    const status = document.getElementById("settingsMotionStatus");
+    const text = document.getElementById("settingsMotionText");
+    if (!status) return;
+    // The row is updated in place, never re-rendered, so focus has somewhere to stay.
+    status.textContent = granted ? MOTION_GRANTED_TEXT : MOTION_DENIED_TEXT;
+    status.hidden = false;
+    if (text) text.hidden = true;
+    button.removeAttribute("aria-disabled");
+    status.focus();
+    if (granted) button.hidden = true;
+  });
+}
+
 // Keeps an open Settings screen's location row in step with a request that has just answered. A
 // refusal (locationRequestRefusal, js/permission-asks.js) is said on the row: a denied permission
 // takes the button away, since asking again cannot succeed, and a failed request keeps it.
@@ -101,9 +144,14 @@ function syncSettingsLocationRow() {
   const button = document.getElementById("settingsLocateButton");
   if (!button) return;
   const refusal = hasRealLocation() ? null : locationRequestRefusal;
+  const willHide = hasRealLocation() || refusal === "denied" || locationLookupPending();
+  // Focus on the button about to disappear would fall to <body>; the live status line keeps it.
+  if (willHide && !button.hidden && document.activeElement === button) {
+    document.getElementById("locationStatusLine")?.focus({ preventScroll: true });
+  }
   button.disabled = false;
   button.textContent = "Use my location";
-  button.hidden = hasRealLocation() || refusal === "denied";
+  button.hidden = willHide;
   const note = document.getElementById("locationBlockedNote");
   if (note) {
     note.textContent = refusal === "denied" ? locationBlockedMessage()
@@ -111,6 +159,39 @@ function syncSettingsLocationRow() {
       : "";
     note.hidden = !refusal;
   }
+}
+
+// The slider's floor needs the nearest find to the reader, which is a scan of every dataset and by far the costliest
+// part of building the screen. It is remembered for exactly what it was worked out from (where the reader is, which
+// filters are on, and the datasets themselves), so the app can do it while idle and opening Settings only reads it.
+// Any change to those inputs works it out afresh, so the value shown is always the one a rebuild would give.
+let _settingsFloorMemo = null;
+
+function settingsFloorKey() {
+  const origin = state.userLocation;
+  return {
+    where: origin ? `${origin.latitude},${origin.longitude}` : "",
+    filters: pointFilterKeysForNearestFallback().join(","),
+    sources: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures],
+    lengths: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures].map((source) => source.length).join(","),
+  };
+}
+
+function settingsFloorMemoCurrent(key) {
+  const memo = _settingsFloorMemo;
+  return Boolean(memo)
+    && memo.key.where === key.where
+    && memo.key.filters === key.filters
+    && memo.key.lengths === key.lengths
+    && memo.key.sources.every((source, index) => source === key.sources[index]);
+}
+
+function settingsFloorMinutes() {
+  const key = settingsFloorKey();
+  if (!settingsFloorMemoCurrent(key)) {
+    _settingsFloorMemo = { key, value: ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation)) };
+  }
+  return _settingsFloorMemo.value;
 }
 
 function settingsFormHtml() {
@@ -122,7 +203,7 @@ function settingsFormHtml() {
   // Snapped up onto the value grid (ceilWalkingMinutes): a range input steps from its own
   // min, so a raw floor like 0.41 would put every reachable value off the grid the label and
   // the pinch gesture use.
-  const floorMinutes = ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation));
+  const floorMinutes = settingsFloorMinutes();
   // A floor below a minute means something is close enough to be worth the finer step.
   const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
@@ -142,6 +223,19 @@ function settingsFormHtml() {
         </span>
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
+    </section>
+    <section class="settings-section settings-appearance">
+      <h3 class="settings-section-title">Appearance</h3>
+      <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
+        <legend class="settings-label">Colour theme</legend>
+        <div class="settings-segments">${appearanceOptionsHtml()}</div>
+      </fieldset>
+      <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+    </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Map setup</h3>
+      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
+      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
     </section>
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your access</h3>
@@ -175,14 +269,50 @@ function settingsFormHtml() {
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Privacy</h3>
-      <p class="settings-description">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
-      <p id="locationBlockedNote" class="report-note" hidden></p>
-      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() ? " hidden" : ""}>Use my location</button>
+      <p id="locationStatusLine" class="settings-description" role="status" aria-live="polite" tabindex="-1">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
+      <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
+      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
+      ${settingsMotionRowHtml()}
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
   </div>`;
+}
+
+// Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
+// the arrow keys move between them and the screen reader hears "Auto, 1 of 3".
+const APPEARANCE_OPTIONS = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
+
+function appearanceChoice() {
+  return typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.choice() : "auto";
+}
+
+function appearanceOptionsHtml() {
+  const chosen = appearanceChoice();
+  return APPEARANCE_OPTIONS.map(([value, label]) =>
+    `<label class="settings-segment"><input type="radio" name="settingsAppearance" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
+}
+
+function setupSettingsAppearanceRow() {
+  for (const input of document.querySelectorAll('input[name="settingsAppearance"]')) {
+    input.addEventListener("change", () => {
+      if (input.checked && typeof ForestFindsTheme !== "undefined") ForestFindsTheme.set(input.value);
+    });
+  }
+}
+
+// The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
+// browsers need the ask; once motion access is granted the row is gone. A refusal is remembered until the
+// browser is closed, so that case says to reopen it, and the button asks again.
+function settingsMotionRowHtml() {
+  if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
+  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Tilt your phone up to see the forest in 3D.";
+  return `<div id="settingsMotionRow">
+        <p id="settingsMotionText" class="settings-description"><strong>3D view</strong>. ${text}</p>
+        <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
+      </div>`;
 }
 
 // The Settings sign-in control. Drawn at once from the last known account (so the screen never flashes an
@@ -233,7 +363,11 @@ async function fillSettingsAccount() {
   const merge = takeMergeOutcome();
   let result = "failed";
   const features = typeof communityRefreshFeatures === "function" ? Promise.resolve().then(communityRefreshFeatures).catch(() => {}) : Promise.resolve();
-  try { result = await communityRefreshAccount(); } catch {}
+  let full = null;
+  try {
+    full = communityRefreshAccount();
+    result = await communityAccountAnswered;
+  } catch {}
   // Show who is signed in as soon as the account answers; the feature answer can take up to its timeout and only
   // corrects the sign-up copy afterwards.
   const render = () => {
@@ -249,6 +383,8 @@ async function fillSettingsAccount() {
   };
   if (!render()) return;
   features.then(render);
+  // The device link finishes after the name is shown; it only matters if the refresh ends up failing or changing the account.
+  if (full) full.then((final) => { result = final; render(); }, () => {});
   // Merged devices change the points: bring this device's score and log up to date.
   if (merge === "merged") { try { await Promise.all([communityRefreshScore(true), communityRefreshLog()]); } catch {} }
 }
@@ -270,6 +406,8 @@ async function fillTesterId() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
+  const mapSetupButton = document.getElementById("settingsMapSetupButton");
+  if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
   if (range) {
     // If the floor has grown since this radius was last set (e.g. the user has moved
@@ -302,10 +440,10 @@ function bindSettingsHandlers() {
       range.setAttribute("aria-valuetext", label);
       // Revealed only by the person's own move to the floor; opening Settings never shows it.
       if (floorNote) floorNote.hidden = value > floorMinutes;
-      applyWalkingRadiusChange(value, { animate: false });
+      applyWalkingRadiusChange(value, { animate: false, ringOnly: true });
     });
     range.addEventListener("change", () => {
-      refreshNearbyRadiusView();
+      refreshNearbyRadiusView({ ringOnly: true });
     });
   }
 
@@ -327,7 +465,9 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsAppearanceRow();
   setupSettingsLocationRow();
+  setupSettingsMotionRow();
   setupNativeDataRow();
   // Settings HTML is rebuilt fresh every time the screen opens (see openSettings above),
   // so remove before re-adding — otherwise every open leaks another window-level listener.

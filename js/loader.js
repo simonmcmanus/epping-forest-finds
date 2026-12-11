@@ -40,6 +40,10 @@ function setLoadStep(key, status, count) {
   el.classList.remove("pending", "loading", "done", "error");
   el.classList.add(status);
 
+  // Done and failed are otherwise only drawn by CSS, so say them in text too.
+  const statusEl = el.querySelector("[data-step-status]");
+  if (statusEl) statusEl.textContent = status === "done" ? ", done" : status === "error" ? ", failed" : "";
+
   if (count != null) {
     const countEl = document.querySelector(`[data-step-count="${key}"]`);
     if (countEl) {
@@ -51,8 +55,12 @@ function setLoadStep(key, status, count) {
   const complete = document.querySelectorAll("[data-load-step].done, [data-load-step].error").length;
   const bar = document.getElementById("loadingProgressBar");
   if (bar && steps.length > 0) {
-    bar.style.width = `${Math.round((complete / steps.length) * 100)}%`;
+    const percent = Math.round((complete / steps.length) * 100);
+    bar.style.width = `${percent}%`;
+    bar.parentElement?.setAttribute("aria-valuenow", String(percent));
   }
+  // Every dataset has arrived (or failed): what the nav screens are built from will not change again at load.
+  if (steps.length > 0 && complete === steps.length && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
 }
 
 // A visitor's first visit: the service worker has just been registered but does not control this
@@ -103,8 +111,28 @@ async function loadJsonWithin(url, timeoutMs = 60000) {
   }
 }
 
-async function fetchMapData(url, options) {
-  const response = await fetch(url, options);
+// Abandoned after timeoutMs unless the caller brings its own signal (loadJsonWithin does). The timer
+// covers the body too: it stops once json() settles, so a place source that stalls resolves to its
+// error path instead of holding the Places step open forever.
+async function fetchMapData(url, options, timeoutMs = 60000) {
+  const own = typeof AbortController !== "undefined" && !(options && options.signal) ? new AbortController() : null;
+  const timeoutId = own ? setTimeout(() => own.abort(), timeoutMs) : null;
+  let response;
+  try {
+    response = await fetch(url, own ? { ...options, signal: own.signal } : options);
+  } catch (error) {
+    if (timeoutId != null) clearTimeout(timeoutId);
+    throw error;
+  }
+  if (timeoutId != null) {
+    if (!response.ok || typeof response.json !== "function") clearTimeout(timeoutId);
+    else {
+      const readJson = response.json.bind(response);
+      response.json = async () => {
+        try { return await readJson(); } finally { clearTimeout(timeoutId); }
+      };
+    }
+  }
   shareWithDataCache(url, response);
   return response;
 }
@@ -210,7 +238,13 @@ async function loadMapData() {
   // make places (and their deep links) wait for every tree chunk to arrive. The map's other
   // layers below are sufficient to open and use a places-only view; when trees finish they
   // join the already interactive map without moving the user's camera.
-  treePromise.then((treeData) => {
+  // Named-tree stories are a small optional extra: a failed or offline fetch resolves to no registry
+  // and the trees load exactly as before.
+  const namedTreesPromise = fetchMapData(NAMED_TREES_URL, undefined, 2500)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+
+  const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
       .map((tree) => ({
@@ -221,7 +255,11 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
-    state.namedTreeStoriesByName = buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment);
+    state.namedTreeStoriesByName = applyNamedTreeRegistry(
+      state.trees,
+      namedTrees,
+      buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment),
+    );
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
     refreshOpenCommunityLog();
@@ -252,7 +290,7 @@ async function loadMapData() {
   });
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
-  // 43 MB environment file or a slow road request held back a shop-only view even though the
+  // large environment file or a slow road request held back a shop-only view even though the
   // food landmarks were already available. Fetch every source in parallel and let each response
   // update the already-visible map independently.
   const notifyInteractiveDataChange = () => {
@@ -395,7 +433,11 @@ async function loadMapData() {
       state.roads = [];
       const batchSize = 500;
       for (let i = 0; i < roadFeatures.length; i += batchSize) {
-        state.roads.push(...roadFeatures.slice(i, i + batchSize).map(toRoadFeature).filter(Boolean));
+        const end = Math.min(i + batchSize, roadFeatures.length);
+        for (let j = i; j < end; j++) {
+          const road = toRoadFeature(roadFeatures[j]);
+          if (road) state.roads.push(road);
+        }
         if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
       }
       setLoadStep("roads", "done", state.roads.length);
@@ -415,6 +457,8 @@ async function loadMapData() {
       state.waterFeatures = extractWaterFeatures(data.features || []);
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
+      // Buildings follow straight after the environment file rather than waiting for a draw.
+      loadBuildingsIfNeeded();
       return data;
     })
     .catch(() => {
@@ -442,15 +486,19 @@ async function loadMapData() {
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
   const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  // The Places step finishes with the place sources alone, not with trees, paths or roads.
+  placesPromise.then(() => {
+    setLoadStep("places", "done", state.landmarks.length);
+    notifyInteractiveDataChange();
+  });
   const backgroundPromise = Promise.all([
-    treePromise,
     placesPromise,
+    treesAppliedPromise,
     pathsPromise,
     roadsPromise,
     environmentPromise,
     ...layerPromises,
   ]).then(() => {
-    setLoadStep("places", "done", state.landmarks.length);
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();
@@ -464,7 +512,7 @@ async function loadMapData() {
   state.bounds = calculateBounds();
   initialMapDownloads = backgroundPromise;
   return {
-    treePromise,
+    treePromise: treesAppliedPromise,
     placesPromise,
     pathsPromise,
     roadsPromise,
@@ -473,24 +521,44 @@ async function loadMapData() {
   };
 }
 
+const BUILDINGS_RETRY_FIRST_MS = 30000;
+const BUILDINGS_RETRY_MAX_MS = 240000;
+
 function loadBuildingsIfNeeded() {
   if (state.buildingsLoaded || state.buildingsLoading) return;
+  // A failed fetch waits out a back-off (or the browser coming back online) so an offline
+  // session does not refetch on every frame.
+  if (performance.now() < (state.buildingsRetryAt || 0)) return;
   state.buildingsLoading = true;
   fetchMapData(BUILDINGS_URL)
-    .then((r) => r.json())
+    .then((r) => {
+      if (!r.ok) throw new Error(`Buildings data HTTP ${r.status}`);
+      return r.json();
+    })
     .then((data) => {
       state.buildingFeatures = (data.features || [])
         .filter((f) => f && f.geometry && f.properties);
       state.buildingsLoaded = true;
       state.buildingsLoading = false;
+      state.buildingsRetryAt = 0;
+      state.buildingsFailures = 0;
       state.buildingsRevealStartTime = performance.now();
       requestDraw();
     })
     .catch(() => {
       state.buildingsLoading = false;
-      state.buildingsLoaded = true; // don't retry on error
+      state.buildingsFailures = (state.buildingsFailures || 0) + 1;
+      const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** (state.buildingsFailures - 1), BUILDINGS_RETRY_MAX_MS);
+      state.buildingsRetryAt = performance.now() + wait;
     });
 }
+
+// Back online after a failed buildings fetch: try again straight away.
+window.addEventListener("online", () => {
+  if (!state.buildingsFailures) return;
+  state.buildingsRetryAt = 0;
+  loadBuildingsIfNeeded();
+});
 
 // Lazily builds the road/path routing graph used by the selected-route line (js/routing.js,
 // selectedRoutePoints in js/renderer.js). Not a network fetch like loadBuildingsIfNeeded above --

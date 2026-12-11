@@ -4,7 +4,7 @@
 // browse anchor set from the list is kept across the tap, and the panel shows the Nearby list on
 // the first tap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
+const { setup, waitForUiToSettle, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -15,6 +15,66 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOp
 
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");
+
+/** Counts the sheet's own shake from now on. The shake lasts well under half a second, so polling for it while it runs can
+ * miss it on a slow machine; the count is recorded as it starts instead. Call before the tap. */
+async function watchForSheetShake(page) {
+  await page.evaluate(() => {
+    window.__shakes = 0;
+    const inspector = document.getElementById("inspector");
+    inspector.addEventListener("animationstart", (event) => {
+      if (event.target === inspector && event.animationName === "sheet-shake") window.__shakes += 1;
+    });
+  });
+}
+
+/** Records a compact trail from now on, for the failure message of a shake that never started (CI-only flake, #963): nav
+ * button and sheet class changes, the sheet title, toggle clicks with the screen state at that moment, animation events
+ * reaching the sheet, and history writes. Call before the first tap. */
+async function startSheetTrail(page) {
+  await page.evaluate(() => {
+    const trail = (window.__trail = []);
+    const t0 = performance.now();
+    const note = (text) => trail.push(`${Math.round(performance.now() - t0)}ms ${text}`);
+    const inspector = document.getElementById("inspector");
+    const toggle = document.getElementById("searchToggle");
+    const title = document.getElementById("inspectorTitle");
+    const watchAttr = (node, label) => new MutationObserver(() => note(`${label} class="${node.className}"`))
+      .observe(node, { attributes: true, attributeFilter: ["class"] });
+    watchAttr(toggle, "searchToggle");
+    watchAttr(inspector, "#inspector");
+    new MutationObserver(() => note(`title "${title.textContent}"`)).observe(title, { childList: true, characterData: true, subtree: true });
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest && event.target.closest("#searchToggle, #nearbyToggle");
+      if (button) {
+        note(`click ${button.id} screen-active=${button.classList.contains("screen-active")} minimized=${inspector.classList.contains("minimized")}`);
+      }
+    }, true);
+    for (const type of ["animationstart", "animationend", "animationcancel"]) {
+      inspector.addEventListener(type, (event) => {
+        note(`${type} ${event.animationName} target=${event.target.id || event.target.className || event.target.tagName}`);
+      }, true);
+    }
+    for (const method of ["pushState", "replaceState"]) {
+      const original = history[method];
+      history[method] = function (state, unused, url) {
+        note(`history.${method} ${url}`);
+        return original.apply(this, arguments);
+      };
+    }
+  });
+}
+
+/** Waits for the sheet's one shake, and on failure says what the page did instead (see startSheetTrail). */
+async function expectSheetShook(page) {
+  try {
+    await expect.poll(() => page.evaluate(() => window.__shakes)).toBe(1);
+  } catch (error) {
+    const trail = await page.evaluate(() => (window.__trail || []).join("\n"));
+    error.message += `\n\nPage trail:\n${trail || "(no trail recorded)"}`;
+    throw error;
+  }
+}
 
 /** Counts every screen-entry ghost the panel slide would add from now on. */
 async function watchForPanelSlide(page) {
@@ -35,13 +95,13 @@ test.describe("Nearby re-tap", () => {
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
 
     await nearbyButton(page).click();
 
     // The sheet's own shake animation runs, and no outgoing-screen ghost is created.
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(listed(page).first()).toBeVisible();
   });
@@ -85,14 +145,35 @@ test.describe("Nearby re-tap", () => {
     await page.locator("#searchToggle").click();
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
 
     await page.locator("#searchToggle").click();
 
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+  });
+
+  test("a child animation ending right after a Search re-tap does not cut the sheet's shake short", async ({ page }) => {
+    await setup(page, "/nearby");
+    await expect(nearbyButton(page)).toBeVisible();
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
+
+    // In the tap's own task, an animation inside the sheet ends (animationend bubbles up to the sheet).
+    const stillShaking = await page.evaluate(() => {
+      document.getElementById("searchToggle").click();
+      const inspector = document.getElementById("inspector");
+      inspector.querySelector("#inspectorTitle").dispatchEvent(
+        new AnimationEvent("animationend", { bubbles: true, animationName: "some-child-anim" }));
+      return getComputedStyle(inspector).animationName.split(",").includes("sheet-shake");
+    });
+
+    expect(stillShaking, "the sheet is still set to shake right after the child animation ended").toBe(true);
+    await expectSheetShook(page);
   });
 });
 
@@ -137,10 +218,18 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
+// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
+// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+async function readNearbyRingFit(page) {
+  await nearbyButton(page).click();
+  return readCamera(page);
+}
+
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await readNearbyRingFit(page);
 
     // The map has been left zoomed out (for example by a pinch that was never undone).
     await page.evaluate(() => {
@@ -157,9 +246,9 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
   test("tapping Nearby after Map setup closes returns a map zoomed out since then to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await readNearbyRingFit(page);
 
-    await page.click("#filterToggle");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -201,8 +290,26 @@ async function expectPlainNearbyLabels(page) {
   await expect(page.locator(".nearby-category-results")).toHaveCount(0);
 }
 
+const SUBFILTER_KEYS = ["trees", "cows", "ponds_streams", "pubs", "restaurants", "cafes", "shops", "bus", "underground", "national_rail", "parking", "historic", "plaques", "monuments", "ww2", "churches", "education", "medicine", "campsites", "legends", "literature", "film_tv", "art", "events"];
+
+/** Opens a group's card (if it is not open) and taps off every chip of it that is on, leaving the other groups alone. */
+async function railTurnGroupOff(page, key) {
+  const icon = page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
+  if ((await icon.getAttribute("aria-expanded")) !== "true") await icon.click();
+  const on = page.locator('#inspectorBody .rail-peek .rail-chip[aria-pressed="true"]');
+  while ((await on.count()) > 0) {
+    const chip = on.first();
+    const sub = await chip.getAttribute("data-rail-sub");
+    await chip.click();
+    await expect(page.locator(`#inspectorBody .rail-chip[data-rail-sub="${sub}"]`)).toHaveAttribute("aria-pressed", "false");
+  }
+}
+
 test.describe("A re-tap keeps the view the reader set up", () => {
-  const railPill = (page, key) => page.locator(`#inspectorBody [data-rail-key="${key}"]`);
+  // A subcategory is its chip in the open card; a group is its icon.
+  const railPill = (page, key) => page.locator(SUBFILTER_KEYS.includes(key)
+    ? `#inspectorBody .rail-chip[data-rail-sub="${key}"]`
+    : `#inspectorBody .rail-ico[data-rail-key="${key}"]`);
   const sortedFilters = (page) => page.evaluate(() => [...state.overviewFilters].sort().join(","));
   // The stored string exactly as written, so a test can tell an untouched store from a rewritten one.
   const savedRaw = (page) => page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"));
@@ -229,7 +336,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await waitForUiToSettle(page);
 
     await expect(railPill(page, "pubs")).toHaveCount(0);
-    await expect(railPill(page, "food").locator(".rail-count")).toHaveText("3/4");
+    await expect(railPill(page, "food")).toHaveAttribute("aria-label", "Food: 3 of 4 categories shown");
     await expect(page).not.toHaveURL(/[?&]show=/);
     expect(await sortedFilters(page)).toBe("pubs,restaurants,shops");
     expect(await savedFilters(page)).toBe("pubs,restaurants,shops");
@@ -238,7 +345,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   test("a rail pick stays on a re-tap", async ({ page }) => {
     await setup(page, "/nearby");
     const before = await sortedFilters(page);
-    await railPill(page, "nature").click();
+    await railTurnGroupOff(page, "nature");
     const picked = await sortedFilters(page);
     expect(picked, "the rail pick changes the set").not.toBe(before);
 
@@ -246,7 +353,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await waitForUiToSettle(page);
 
     expect(await sortedFilters(page)).toBe(picked);
-    await expect(railPill(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(railPill(page, "nature")).not.toHaveClass(/is-on/);
   });
 
   test("a single subcategory pick stays on a re-tap", async ({ page }) => {
@@ -264,7 +371,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     expect(await sortedFilters(page)).toBe("cafes");
     expect(await savedFilters(page)).toBe("cafes");
-    await expect(railPill(page, "food").locator(".rail-count")).toHaveText("1/4");
+    await expect(railPill(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
   });
 
   test("a re-tap with an expanded cluster leaves the cluster, restores the walking radius and keeps the browse anchor", async ({ page }) => {
@@ -311,7 +418,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   test("a rail pick on plain Nearby is saved: a reload keeps it", async ({ page }) => {
     await setup(page, "/nearby");
     const before = await sortedFilters(page);
-    await railPill(page, "nature").click();
+    await railTurnGroupOff(page, "nature");
     const picked = await sortedFilters(page);
     expect(picked, "the rail pick changes the set").not.toBe(before);
     expect(await savedFilters(page)).toBe(picked);
@@ -321,7 +428,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await waitForUiToSettle(page);
 
     expect(await sortedFilters(page)).toBe(picked);
-    await expect(railPill(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(railPill(page, "nature")).not.toHaveClass(/is-on/);
   });
 
   test("visiting a category landing shows that category without changing the saved set", async ({ page }) => {
@@ -374,7 +481,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     const savedBefore = await savedRaw(page);
     const urlBefore = page.url();
 
-    await page.locator("#filterToggle").click();
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.locator("#onboardingOverlay .onboarding-close").click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -419,7 +526,7 @@ test.describe("A Nearby tap on the minimised sheet", () => {
   test("reopens the sheet and refits, keeping the rail pick and the expanded cluster", async ({ page }) => {
     await setup(page, "/nearby");
     // Food is picked off, which leaves the trees on the map, so a group is still there to expand.
-    await page.locator("#inspectorBody [data-rail-key='food']").click();
+    await railTurnGroupOff(page, "food");
     const picked = await page.evaluate(() => [...state.overviewFilters].sort().join(","));
     await page.evaluate(() => {
       const lookup = activeIconLookup();

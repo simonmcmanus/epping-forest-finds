@@ -85,13 +85,9 @@ function onboardingReducedMotion() {
 // Returns a Promise resolving to { filters: string[] }. Every exit path resolves with the current
 // staged selection, including the close button, Escape, and backdrop dismissal; the caller decides
 // whether that selection changed anything worth saving.
-// mode "category" is a held rail pill: one group's chips and Done, nothing else. It uses the
-// filter-setup behaviour (Done, close, backdrop and Escape all apply the staged set) but skips the
-// intro, the other groups and the progress dots.
-function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
+function showOnboarding({ mode = "first-run" } = {}) {
   return new Promise((resolve) => {
-    const categoryOnly = mode === "category";
-    const filterSetupMode = mode === "filters" || categoryOnly;
+    const filterSetupMode = mode === "filters";
     const overlay = document.getElementById("onboardingOverlay");
     const progressEl = overlay.querySelector(".onboarding-progress");
     const contentEl = overlay.querySelector(".onboarding-content");
@@ -120,17 +116,15 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
     }
     overlay.classList.remove("fading-out", "opening", "filter-intro");
 
-    const steps = categoryOnly
-      ? FILTER_GROUPS.filter((g) => g.key === groupKey).map((g) => ({ type: "group", group: g }))
-      : filterSetupMode
-        ? [{ type: "filter-intro" }, ...FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
-        : ONBOARDING_STEPS;
+    const steps = filterSetupMode
+      ? [{ type: "filter-intro" }, ...FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
+      : ONBOARDING_STEPS;
     let stepIndex = 0;
     const total = steps.length;
     let hasRenderedStep = false;
     let cardResizeFrame = null;
     let cardResizeEnd = null;
-    // Map setup and a held pill edit the saved set, never a landing's or other view's own set on screen.
+    // Map setup edits the saved set, never a landing's or other view's own set on screen.
     const startingFilters = filterSetupMode ? loadStoredOverviewFilters() : DEFAULT_OVERVIEW_FILTER_KEYS;
     const selected = new Set(sanitizeOverviewFilters(startingFilters));
     let finished = false;
@@ -195,10 +189,6 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
       : null;
 
     function renderProgress() {
-      if (categoryOnly) {
-        progressEl.innerHTML = "";
-        return;
-      }
       progressEl.innerHTML = steps.map((_, i) => {
         const cls = i === stepIndex ? "active" : i < stepIndex ? "done" : "";
         return `<span class="onboarding-dot ${cls}"></span>`;
@@ -271,9 +261,7 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
           <p class="onboarding-step-subtitle">Tap to show or hide on the map and in Nearby.</p>
           <div class="onboarding-chips">${chips}</div>
         `;
-        actionsEl.innerHTML = categoryOnly
-          ? `<button class="button ob-next" type="button">Done</button>`
-          : `
+        actionsEl.innerHTML = `
           <div class="onboarding-nav">
             <button class="button ob-back" type="button">← Back</button>
             <button class="button ob-next" type="button">${isLast ? "Done" : "Next"}</button>
@@ -327,7 +315,7 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
         const heading = contentEl.querySelector("h2");
         if (heading) {
           heading.setAttribute("tabindex", "-1");
-          heading.focus();
+          heading.focus({ preventScroll: true });
         }
       }
       if (previousCardHeight !== null) animateCardResize(previousCardHeight);

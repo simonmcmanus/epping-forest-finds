@@ -3,13 +3,7 @@
  * edition first. See spec/spec-weekly-report.md.
  */
 
-const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-
-// beforeAll rewrites generated pages on disk; keep this file in one worker so no other worker
-// reads a page mid-rewrite (the config is otherwise fullyParallel).
-test.describe.configure({ mode: "default" });
-const { generate } = require("../../scripts/generate-reports-index.js");
 
 for (const width of [390, 1280]) {
   test(`individual editions lead with their date and a small cattle photograph at ${width}px`, async ({ page }) => {
@@ -30,12 +24,7 @@ for (const width of [390, 1280]) {
 }
 
 test.describe("the Ledger listing", () => {
-  // reports/index.html is a build output (gitignored, written by `npm run
-  // build`), and CI's e2e job does not build. Generate it the way the build
-  // does, so these specs test the current generator rather than a stale file.
-  test.beforeAll(() => {
-    generate(path.join(__dirname, "..", "..", "reports"));
-  });
+  // reports/index.html is gitignored build output, written once by global-setup.js.
 
   test("lists every edition newest first, under the homepage's header and forest photograph", async ({ page }) => {
     await page.goto("/reports/");
@@ -55,12 +44,14 @@ test.describe("the Ledger listing", () => {
     await expect(page).toHaveURL(/\/reports\/epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/);
   });
 
-  test("invites waitlist sign-up for the map", async ({ page }) => {
+  test("says the map is free for everyone and community features are in beta, with a waitlist and weekly Ledger updates", async ({ page }) => {
     await page.goto("/reports/");
-    const note = page.locator("aside.note");
-    await expect(note).toContainText("The map is invite-only for now. Join the waitlist to hear when there\u2019s room for you, plus weekly Ledger updates.");
-    await expect(note).not.toContainText("Sign up to get access to the community features");
-    await expect(note.getByRole("link", { name: "Keep me in the loop →" })).toBeVisible();
+    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
+    await expect(page.locator("aside.note")).toContainText("The map is free for everyone.");
+    await expect(page.locator("aside.note")).toContainText("Community features are in beta");
+    await expect(page.locator("aside.note")).not.toContainText("invite-only");
+    await expect(page.locator("aside.note")).not.toContainText("Sign up to get access to the community features");
+    await expect(page.locator("aside.note").getByRole("link", { name: "Keep me in the loop" })).toBeVisible();
   });
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {

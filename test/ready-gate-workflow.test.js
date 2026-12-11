@@ -24,7 +24,8 @@ const EXPRESSIONS = {
   'steps.app-token.outputs.token': APP_TOKEN,
   'github.token': WORKFLOW_TOKEN,
   'github.repository': REPO,
-  'github.event.pull_request.number': PR_NUMBER,
+  'github.event.workflow_run.pull_requests[0].number': PR_NUMBER,
+  'github.event.workflow_run.head_sha': HEAD_SHA,
 };
 
 function loadStep() {
@@ -91,7 +92,7 @@ case "$2" in
 esac
 `;
 
-const ok = name => ({name, status: 'completed', conclusion: 'success'});
+const ok = name => ({name, app: {slug: 'github-actions'}, status: 'completed', conclusion: 'success'});
 const E2E = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 const GREEN = ['Unit tests', 'Visual snapshots (desktop + mobile)', ...E2E].map(ok);
 // The gate is open: one required check missing, one E2E shard red.
@@ -100,7 +101,7 @@ const OPEN = GREEN
   .map(run => run.name === 'E2E tests (mobile, shard 1)' ? {...run, conclusion: 'failure'} : run);
 const OPEN_BLOCKERS = ['Visual snapshots (desktop + mobile) is missing', 'E2E tests (mobile, shard 1) concluded failure'];
 
-function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false} = {}) {
+function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false, runHeadSha} = {}) {
   const {env, script} = loadStep();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-gate-workflow-'));
   try {
@@ -119,10 +120,9 @@ function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false
       encoding: 'utf8',
       env: {
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-        // Fixtures never turn green: judge at once instead of waiting for the live window.
-        READY_GATE_WAIT_SECONDS: '0',
         HOME: dir,
         ...env,
+        ...(runHeadSha ? {RUN_HEAD_SHA: runHeadSha} : {}),
         RUNNER_TEMP: dir,
         GITHUB_STEP_SUMMARY: summary,
         FAKE_DIR: dir,
@@ -213,4 +213,54 @@ test('a PR that is already a draft or closed is left alone without reading check
     assert.equal(res.graphql.length, 0);
     assert.equal(res.comments.length, 0);
   }
+});
+
+test('the guard reads every check-run attempt (filter=all) so a pending re-run is not hidden', () => {
+  const res = runStep({runs: GREEN});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.checkRunReads.length, 1);
+  assert.match(res.checkRunReads[0].args[1], /[?&]filter=all(&|$)/);
+});
+
+const pending = name => ({name, app: {slug: 'github-actions'}, status: 'queued', conclusion: null});
+
+test('a check still queued leaves the ready PR alone after one read, without waiting', () => {
+  const runs = GREEN.map(run => run.name === 'E2E tests (desktop, shard 2)' ? pending(run.name) : run);
+  const res = runStep({runs});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.checkRunReads.length, 1);
+  assert.equal(res.graphql.length, 0);
+  assert.equal(res.comments.length, 0);
+  assert.ok(lines(res.stdout).includes(`CI has not finished on ${HEAD_SHA}; the guard judges it when that run completes.`));
+});
+
+test('a failed check drafts the PR once nothing is pending', () => {
+  const failed = GREEN.map(run => run.name === 'Unit tests' ? {...run, conclusion: 'failure'} : run);
+  const res = runStep({runs: failed});
+  assert.equal(res.graphql.length, 1);
+  assert.ok(res.commentBody.includes('- Unit tests concluded failure'));
+});
+
+test('a missing check is a blocker when the finished run was for the live head', () => {
+  const res = runStep({runs: GREEN.filter(run => run.name !== 'Unit tests')});
+  assert.equal(res.graphql.length, 1);
+  assert.ok(res.commentBody.includes('- Unit tests is missing'));
+});
+
+test('a missing check after an older head\'s run waits for the live head\'s run', () => {
+  const res = runStep({runs: GREEN.filter(run => run.name !== 'Unit tests'), runHeadSha: 'older000sha'});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.graphql.length, 0);
+  assert.equal(res.comments.length, 0);
+  assert.ok(lines(res.stdout).includes(`CI has not finished on ${HEAD_SHA}; the guard judges it when that run completes.`));
+});
+
+test('a failed check with another still queued waits for that run, which judges both', () => {
+  const runs = GREEN.map(run => run.name === 'Unit tests' ? {...run, conclusion: 'failure'}
+    : run.name === 'E2E tests (mobile, shard 3)' ? pending(run.name) : run);
+  const res = runStep({runs});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.graphql.length, 0);
+  assert.equal(res.comments.length, 0);
+  assert.ok(lines(res.stdout).includes(`CI has not finished on ${HEAD_SHA}; the guard judges it when that run completes.`));
 });

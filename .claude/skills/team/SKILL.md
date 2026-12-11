@@ -171,8 +171,8 @@ Every batch turn ends with the lead evaluating the ready gate and recording exac
 `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` (or `update_pull_request` with
 `draft: false`). Mark ready as soon as the last gate item turns green, including when a CI run that
 was pending finishes green in a later turn; a PR left draft after its gate is satisfied is a
-missed step, not a waiting state. `ready-gate.yml` returns a ready PR to draft if a required check
-is red or pending, so CI must be green on the head first. (b) gate open:
+missed step, not a waiting state. `ready-gate.yml` returns a ready PR to draft when CI on it finishes
+with a required check red or missing, so validate locally before marking ready. (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
 example "open finding X", "CI pending on <sha>", "CI failed <job>") and leave the PR draft. Never
 leave a PR draft with no stated reason. A waiting state must also name the next action and its owner.
@@ -185,7 +185,7 @@ The ready gate is local review plus CI on the ready head: no open blockers/major
 the aggregate head, required local verification complete, and every CI job that runs once the PR is ready (unit,
 E2E, visual, Netlify) green on the exact
 head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The local `reviewer` receipt on the head is part of the gate,
-not a post-ready step. A PR must not be marked ready while the `reviewer` pass on the current head is `not run`; the lead runs it automatically rather than waiting to be asked. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` waits for it. Never mark ready while local reviews or local verification are open.
+not a post-ready step. A PR must not be marked ready while the `reviewer` pass on the current head is `not run`; the lead runs it automatically rather than waiting to be asked. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` judges it when that run completes. Never mark ready while local reviews or local verification are open.
 
 **Specialist reviews are the lead's call, never a gate by themselves.** The general `reviewer` is not a specialist: it runs on every head and always counts. Only the reviews the lead
 selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
@@ -248,7 +248,7 @@ batch's repair push and moves the head, so rerun affected local review/verificat
 before marking ready, or state why existing evidence still applies. A merge conflict goes to the lead
 as a repair batch. Only the lead calls it; the sweep and steward never do.
 
-There is no PR-level AI reviewer. Each head is reviewed locally, in full, before it is pushed for ready and before any repair push to a ready PR (see `docs/agents/review-contract.md`, "Mandatory local review"). Marking ready starts CI on that head, and `ready-gate.yml` waits for it. A repair push to a ready PR reruns CI automatically. Do not claim completion until CI is green and the `reviewer` receipt is on the current head.
+There is no PR-level AI reviewer. Each head is reviewed locally, in full, before it is pushed for ready and before any repair push to a ready PR (see `docs/agents/review-contract.md`, "Mandatory local review"). Marking ready starts CI on that head, and `ready-gate.yml` judges it when that run completes. A repair push to a ready PR reruns CI automatically. Do not claim completion until CI is green and the `reviewer` receipt is on the current head.
 
 ## 5a. Finish the PR's scope without being prompted
 

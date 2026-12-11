@@ -10,6 +10,7 @@ const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = requir
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFrom } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
+const { isDeviceId } = require("./lib/device-id");
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const { isAdminRequest } = require("./lib/admin-auth");
@@ -58,6 +59,8 @@ exports.handler = async (event) => {
   if (event.httpMethod !== "GET") return { statusCode: 405, body: "GET only" };
   if (queryParam(event, "admin")) return adminStats(event);
   const me = queryParam(event, "me");
+  // The device id is the secret behind the personal views, so a short, guessable one reads nothing.
+  if (me && !isDeviceId(me)) return { statusCode: 400, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Invalid device id" }) };
   // "My score" reads one small shard; only the other views need the whole snapshot.
   if (me && !queryParam(event, "list")) {
     const store = open(event);
@@ -79,13 +82,20 @@ exports.handler = async (event) => {
     const issueRewards = new Map(items.filter((i) => i.kind !== "register" && devices.includes(i.deviceId)).map((i) => [i.issue, i.kind]));
     const movedUncounted = new Set(computed.movedUncounted || []);
     const movedAgreed = Array.isArray(computed.movedAgreed) ? new Set(computed.movedAgreed) : null;
+    const movedConfirmed = Array.isArray(computed.movedConfirmed) ? new Set(computed.movedConfirmed) : null;
+    const movedConfirmPaid = Array.isArray(computed.movedConfirmPaid) ? new Set(computed.movedConfirmPaid) : null;
     // The +10 adventure reward is paid only to an eligible report; the walker's device shows it only once paid.
     const adventurePaid = new Set(Array.isArray(computed.adventureReports) ? computed.adventureReports : []);
+    // Which stars the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
+    // left out), and the app keeps its older reading of the outcome for it.
+    const firstCheckPaid = Array.isArray(computed.firstCheckPaid) ? new Set(computed.firstCheckPaid) : null;
+    const confirmationPaid = Array.isArray(computed.confirmationPaid) ? new Set(computed.confirmationPaid) : null;
+    const supersededReports = Array.isArray(computed.supersededReports) ? new Set(computed.supersededReports) : null;
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
-      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed);
+      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
-      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id) };
+      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id), ...(firstCheckPaid && confirmationPaid && supersededReports ? { firstPaid: firstCheckPaid.has(r.id), confirmPaid: confirmationPaid.has(r.id), superseded: supersededReports.has(r.id) } : {}) };
     });
     return {
       statusCode: 200,

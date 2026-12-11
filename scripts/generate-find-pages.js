@@ -104,7 +104,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   );
   // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
   // header and rail the same height before and after boot, so nothing jumps.
-  html = replaceOnce(html, '<aside id="inspector" class="inspector" aria-live="polite">', '<aside id="inspector" class="inspector nearby-overview" aria-live="polite">', "inspector nearby-overview class");
+  html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
   html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
@@ -273,51 +273,72 @@ function allFilterKeys(rules) {
   return rules.FILTER_GROUPS.flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
 }
 
-function staticRailHref(activeKeys, filterKeys, allKeys) {
-  const active = new Set(activeKeys);
-  const itemIsActive = filterKeys.some((key) => active.has(key));
-  if (itemIsActive) filterKeys.forEach((key) => active.delete(key));
-  else filterKeys.forEach((key) => active.add(key));
-  const next = allKeys.filter((key) => active.has(key));
-  if (!next.length || next.length === allKeys.length) return "/nearby?filters=false";
-  if (next.length === 1) return `/nearby/${slugFor(next[0])}/`;
-  return `/nearby?show=${next.join(",")}`;
+// Mirrors railSelection(): a set that is empty or covers every category reads as Everything.
+function staticRailIconHtml(rules, group, { chosen, everything, open, current }) {
+  const shown = group.subfilters.filter((s) => chosen.has(s.key)).length;
+  const on = !everything && shown > 0;
+  const isOpen = Boolean(open) && open.key === group.key;
+  const label = escapeHtml(group.label);
+  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${group.subfilters.length} categories shown`;
+  const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
+  return `<a class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" href="/nearby/${slugFor(group.key)}/" data-rail-key="${group.key}"${current === group.key ? ' aria-current="page"' : ""} aria-label="${name}"><span class="rail-ico-disc">${rules.appIconHtml(group.icon)}${badge}</span></a>`;
 }
 
-function staticRailPillHtml(rules, { key, label, icon, filterKeys, activeKeys, allKeys, all = false }) {
-  const active = new Set(activeKeys);
-  const on = all ? active.size === allKeys.length : filterKeys.some((filterKey) => active.has(filterKey));
-  const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-  const href = all ? "/nearby?filters=false" : staticRailHref(activeKeys, filterKeys, allKeys);
-  return `<a class="rail-pill${all ? " rail-pill--all" : ""}${on ? " is-on" : ""}" href="${href}" data-rail-key="${key}">${rules.appIconHtml(icon)}<span>${escapeHtml(label)}</span>${status}</a>`;
-}
-
-function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null } = {}) {
+// `activeKeys` is the landing's category set; `displayedGroup` the group whose card is open (none on plain
+// /nearby); `currentKey` / `currentGroupKey` the subcategory or group the landing is, marked aria-current.
+// Chips and icons are links: tapping one opens that landing, the real no-JS equivalent of the live rail's
+// in-place save. The card's close and the fold chevron need JS, so they are omitted rather than rendered dead,
+// but each leaves an inert, invisible, aria-hidden placeholder of the same size (RAIL_PLACEHOLDER_*), so the
+// strip row, the card's count and its edges sit where the booted rail puts them and nothing shifts at boot
+// (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). There is no Everything link: plain
+// /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
+// same one js/app.js writes (railPeekCountText).
+const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
+const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+// Same key as RAIL_COLLAPSED_KEY in js/app.js ("0" = the reader unfolded the rail); test/find-pages.test.js checks they agree.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
+const RAIL_START_FOLDED_SCRIPT = `<script>try{if(localStorage.getItem("${RAIL_COLLAPSED_KEY}")!=="0")document.documentElement.classList.add("rail-start-folded")}catch(e){document.documentElement.classList.add("rail-start-folded")}</script>`;
+const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
+function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
-  const items = displayedGroup
-    ? displayedGroup.subfilters.map((subfilter) => ({
-        key: subfilter.key,
-        label: subfilter.label,
-        icon: subfilter.icon,
-        filterKeys: [subfilter.key],
-      }))
-    : rules.FILTER_GROUPS.map((group) => ({
-        key: group.key,
-        label: group.label,
-        icon: group.icon,
-        filterKeys: group.subfilters.map((subfilter) => subfilter.key),
-      }));
-  const allPill = staticRailPillHtml(rules, {
-    key: "all-nearby",
-    label: "Everything",
-    icon: "nearby",
-    filterKeys: allKeys,
-    activeKeys,
-    allKeys,
-    all: true,
-  });
-  const pills = items.map((item) => staticRailPillHtml(rules, { ...item, activeKeys, allKeys })).join("");
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${pills}${allPill}</div></nav>`;
+  const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
+  const everything = chosen.size === 0 || chosen.size >= allKeys.length;
+  const current = currentGroupKey;
+  const ctx = { chosen, everything, open: displayedGroup, current };
+  const icons = rules.FILTER_GROUPS.map((group) => staticRailIconHtml(rules, group, ctx)).join("");
+  let peek;
+  let liveCount;
+  if (displayedGroup) {
+    const shown = displayedGroup.subfilters.filter((s) => chosen.has(s.key)).length;
+    const count = everything ? "Everything shown · tap one to narrow" : `${shown} of ${displayedGroup.subfilters.length} shown`;
+    const label = escapeHtml(displayedGroup.label);
+    const chips = displayedGroup.subfilters.map((s) =>
+      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}${rules.RAIL_CHIP_CHECK}</a>`
+    ).join("");
+    peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<div class="rail-peek-chips">${chips}</div></div></div>`;
+    liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
+  } else {
+    peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+    liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
+  }
+  // No card open (plain /nearby): the booted rail starts folded to its slim bar unless the reader unfolded it
+  // (RAIL_COLLAPSED_KEY). The page is drawn unfolded, so no-JS readers and old browsers keep every category
+  // link, and the head script (RAIL_START_FOLDED_SCRIPT) adds .rail-start-folded to <html> before first paint
+  // for everyone else; css/inspector.css then draws this stand-in bar, which carries the same summary the live
+  // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
+  let fold = RAIL_PLACEHOLDER_FOLD;
+  if (!displayedGroup) {
+    const groups = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
+    const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+    const rest = groups.length - 2;
+    const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
+    const text = everything ? "Everything" : (rest > 0 ? `${names} +${rest}` : names);
+    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
+  }
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
 }
 
 function categoryResultsHtml(label, content) {
@@ -490,8 +511,10 @@ function renderPage(page, appHtml, enrichment = {}) {
   const displayedGroup = page.isGroup
     ? rules.FILTER_GROUPS.find((candidate) => candidate.key === page.key)
     : group;
-  const activeKeys = page.isGroup ? page.members.map((member) => member.key) : [page.key];
-  const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup });
+  // A group landing selects every category in the group (page.members omits ones with their own page, such as
+  // cows), as the booted app does, so the rail's counts and chips agree before and after boot.
+  const activeKeys = page.isGroup && displayedGroup ? displayedGroup.subfilters.map((s) => s.key) : page.isGroup ? page.members.map((member) => member.key) : [page.key];
+  const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup, currentKey: page.isGroup ? null : page.key, currentGroupKey: page.isGroup ? page.key : null });
 
   // A generic "Find all N <title> in Epping Forest, mapped and ready to walk to" lead sentence
   // read as boilerplate filler once a real list (business, tree or water) already sat right
@@ -605,7 +628,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
     : "";
 
   const seoContent =
-    staticFilterRailHtml(rules, { activeKeys: ["events"], displayedGroup: groupContainingSubfilter(rules, "events") }) +
+    staticFilterRailHtml(rules, { activeKeys: ["events"], displayedGroup: groupContainingSubfilter(rules, "events"), currentKey: "events" }) +
     categoryResultsHtml("Events", `<p>${escapeHtml(description)}</p>` +
       eventListHtml +
       `<p>See the <a href="/find/events/">full events list</a> with descriptions and source links.</p>`);
@@ -648,7 +671,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   };
 
   const seoContent =
-    staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows") }) +
+    staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows"), currentKey: "cows" }) +
     categoryResultsHtml("Cows", `<p>${escapeHtml(description)} Positions refresh periodically while online; offline, the map shows the last saved positions, which may be out of date.</p>`);
 
   let html = appHtml;
@@ -666,7 +689,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
 }
 
 /**
- * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites) for a
+ * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites, plaques) for a
  * first-time visitor. Written to its own root file rather than nearby/index.html so Netlify's
  * clean-URL resolution cannot 301 /nearby to /nearby/ and serve this file directly, which would
  * bypass the alpha-gate edge function on /nearby (netlify.toml). Routed to it by /nearby alone.
@@ -679,15 +702,14 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
  * (High Beach), the no-fix origin, so it matches a visitor who has not shared a location. A visitor
  * with a real fix or saved filters sees a live list that differs from this one.
  *
- * The page also carries the live screen's consent banner (un-hidden, same as a landing page's, so
- * a visitor sees the location ask before JS runs), the Filters button with its live
- * count, and data-server-rendered-nearby on #inspectorBody. That marker is what makes boot keep
+ * The page also carries data-server-rendered-nearby on #inspectorBody. The consent banner and the
+ * Filters button stay hidden, as in app.html, until boot reveals them (they do nothing without JS). That marker is what makes boot keep
  * this list on screen until a real location fix -- js/inspector.js, serverRenderedNearbyListStillValid
  * -- so no-JS and JS both show the same list and nothing repaints on load.
  */
 const NEARBY_INDEX_FILE_NAME = "nearby-index.html";
 // DEFAULT_FILTERS (js/app.js): the filter set a first-time visitor's Nearby list is built from.
-const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites"];
+const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
 
 function renderNearbyIndexPage(appHtml, enrichment) {
   const { trees = [], rules = loadAppRules() } = enrichment;
@@ -716,15 +738,12 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, null, typeLine);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
-  html = replaceOnce(html, '<div id="consentBanner" class="consent-banner" role="group" aria-label="Location" hidden>', '<div id="consentBanner" class="consent-banner" role="group" aria-label="Location">', "consent banner shown");
-  // Same count the live Filters button shows: groups with at least one subfilter in the default set.
-  const defaultGroupCount = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((sub) => NEARBY_INDEX_FILTERS.includes(sub.key))).length;
-  html = replaceOnce(html, '<button id="filterToggle" class="filter-toggle inspector-filter-toggle" type="button" aria-label="Map setup" title="Choose what appears on the map" aria-pressed="false" hidden>', `<button id="filterToggle" class="filter-toggle inspector-filter-toggle active" type="button" aria-label="Map setup: ${defaultGroupCount} top-level filters selected" title="Choose what appears on the map" aria-pressed="true">`, "filter toggle shown");
-  html = replaceOnce(html, '<span id="filterCount" class="filter-count" aria-hidden="true" hidden>0</span>', `<span id="filterCount" class="filter-count" aria-hidden="true">${defaultGroupCount}</span>`, "filter count");
+  // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
+  // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.
   return html;
 }
 

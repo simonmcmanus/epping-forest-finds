@@ -1,17 +1,22 @@
+import argparse
 import json
+import os
 import urllib.request
 import urllib.parse
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
-from geojson_format import write_feature_lines
+from environment_data import write_environment_files
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
 QUERY_PATH = DATA / "local-environment.overpassql"
+RELATIONS_QUERY_PATH = DATA / "local-environment-relations.overpassql"
+OVERPASS_RELATIONS_JSON_PATH = DATA / "local-environment-relations.overpass.json"
 OVERPASS_JSON_PATH = DATA / "local-environment.overpass.json"
 GEOJSON_PATH = DATA / "local-environment.geojson"
+BUILDINGS_GEOJSON_PATH = DATA / "local-environment-buildings.geojson"
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -42,42 +47,149 @@ def classify_feature(tags):
     return "environment"
 
 
-query_text = QUERY_PATH.read_text(encoding="utf-8")
-raw = None
-last_error = None
+def _pt(c):
+    return (c["lon"], c["lat"])
 
-for endpoint in OVERPASS_URLS:
-    try:
-        request = urllib.request.Request(
-            endpoint,
-            data=query_text.encode("utf-8"),
-            headers={"Content-Type": "text/plain; charset=utf-8"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=120) as response:
-            raw = response.read().decode("utf-8")
-            print(f"Fetched from {endpoint} via POST")
-            break
-    except urllib.error.HTTPError as error:
-        last_error = error
-        try:
-            encoded = urllib.parse.urlencode({"data": query_text})
-            with urllib.request.urlopen(f"{endpoint}?{encoded}", timeout=120) as response:
-                raw = response.read().decode("utf-8")
-                print(f"Fetched from {endpoint} via GET")
+
+def stitch_rings(segments):
+    """Join open way segments (lists of [lon, lat]) into closed rings.
+
+    Segments whose endpoints match are joined, reversing as needed. Returns only the
+    rings that close (4+ points, first == last); anything left open is dropped.
+    """
+    pending = [[list(p) for p in seg] for seg in segments if len(seg) >= 2]
+    rings = []
+    while pending:
+        ring = pending.pop(0)
+        while ring[0] != ring[-1]:
+            for i, seg in enumerate(pending):
+                if seg[0] == ring[-1]:
+                    ring.extend(seg[1:])
+                elif seg[-1] == ring[-1]:
+                    ring.extend(list(reversed(seg))[1:])
+                elif seg[-1] == ring[0]:
+                    ring[:0] = seg[:-1]
+                elif seg[0] == ring[0]:
+                    ring[:0] = list(reversed(seg))[:-1]
+                else:
+                    continue
+                pending.pop(i)
                 break
-        except Exception as inner_error:
-            last_error = inner_error
-            continue
-    except Exception as error:
-        last_error = error
-        continue
+            else:
+                break
+        if ring[0] == ring[-1] and len(ring) >= 4:
+            rings.append(ring)
+    return rings
 
-if raw is None:
-    raise RuntimeError(f"Failed to fetch Overpass data: {last_error}")
+
+def multipolygon_polygons(element, ways_by_id, nodes_by_id):
+    """Return Polygon coordinate arrays (outer ring first, then holes) for a relation.
+
+    Member ways are resolved by id from the relation response and are only used to assemble rings.
+    """
+    outer, inner = [], []
+    for member in element.get("members") or []:
+        way = ways_by_id.get(member.get("ref")) if member.get("type") == "way" else None
+        if not way:
+            continue
+        coords = [nodes_by_id[n] for n in way.get("nodes") or [] if n in nodes_by_id]
+        if member.get("role") == "outer":
+            outer.append(coords)
+        elif member.get("role") == "inner":
+            inner.append(coords)
+    outer_rings = stitch_rings(outer)
+    inner_rings = stitch_rings(inner)
+    polygons = []
+    for ring in outer_rings:
+        holes = [h for h in inner_rings if point_in_ring(h[0], ring)]
+        polygons.append([ring] + holes)
+    return polygons
+
+
+def point_in_ring(point, ring):
+    x, y = point
+    inside = False
+    for a, b in zip(ring, ring[1:]):
+        if (a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]:
+            inside = not inside
+    return inside
+
+
+def way_properties(key, osm_type, element, tags, feature_type):
+    return {
+        "id": key,
+        "osmType": osm_type,
+        "osmId": element.get("id"),
+        "name": tags.get("name"),
+        "featureType": feature_type,
+        "designation": tags.get("designation"),
+        "waterway": tags.get("waterway"),
+        "natural": tags.get("natural"),
+        "water": tags.get("water"),
+        "landuse": tags.get("landuse"),
+        "leisure": tags.get("leisure"),
+        "boundary": tags.get("boundary"),
+        "railway": tags.get("railway"),
+        "height": tags.get("height"),
+        "building:levels": tags.get("building:levels"),
+        "operator": tags.get("operator"),
+        "service": tags.get("service"),
+        "usage": tags.get("usage"),
+        "gauge": tags.get("gauge"),
+        "electrified": tags.get("electrified"),
+        "voltage": tags.get("voltage"),
+        "frequency": tags.get("frequency"),
+    }
+
+
+_parser = argparse.ArgumentParser()
+_parser.add_argument("--input-ways", default=os.environ.get("OVERPASS_INPUT_WAYS_JSON"),
+                     help="read this Overpass JSON file for the way query instead of calling Overpass")
+_parser.add_argument("--input-relations", default=os.environ.get("OVERPASS_INPUT_RELATIONS_JSON"),
+                     help="read this Overpass JSON file for the relation query instead of calling Overpass")
+_args = _parser.parse_args()
+
+
+def fetch_overpass(query_path, input_file):
+    if input_file:
+        print(f"Read Overpass JSON from {input_file}")
+        return Path(input_file).read_text(encoding="utf-8")
+    query_text = query_path.read_text(encoding="utf-8")
+    last_error = None
+    for endpoint in OVERPASS_URLS:
+        try:
+            request = urllib.request.Request(
+                endpoint,
+                data=query_text.encode("utf-8"),
+                headers={"Content-Type": "text/plain; charset=utf-8"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=120) as response:
+                print(f"Fetched {query_path.name} from {endpoint} via POST")
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            last_error = error
+            try:
+                encoded = urllib.parse.urlencode({"data": query_text})
+                with urllib.request.urlopen(f"{endpoint}?{encoded}", timeout=120) as response:
+                    print(f"Fetched {query_path.name} from {endpoint} via GET")
+                    return response.read().decode("utf-8")
+            except Exception as inner_error:
+                last_error = inner_error
+                continue
+        except Exception as error:
+            last_error = error
+            continue
+    raise RuntimeError(f"Failed to fetch Overpass data for {query_path.name}: {last_error}")
+
+
+raw = fetch_overpass(QUERY_PATH, _args.input_ways)
+raw_relations = fetch_overpass(RELATIONS_QUERY_PATH, _args.input_relations)
 
 OVERPASS_JSON_PATH.write_text(raw, encoding="utf-8")
+OVERPASS_RELATIONS_JSON_PATH.write_text(raw_relations, encoding="utf-8")
 parsed = json.loads(raw)
+parsed_relations = json.loads(raw_relations)
 
 features = []
 seen = set()
@@ -110,6 +222,9 @@ for element in parsed.get("elements", []):
         continue
 
     tags = element.get("tags") or {}
+    if not tags:
+        # Every way the query filters match has a tag; an untagged way is only ever a relation member.
+        continue
     geometry = element.get("geometry") if isinstance(element.get("geometry"), list) else None
     if not geometry or len(geometry) < 2:
         continue
@@ -169,6 +284,34 @@ for element in parsed.get("elements", []):
         },
     })
 
+# Relations: features come only from relation elements. Member ways and nodes in this response
+# are lookup tables for ring assembly and are never emitted.
+_relation_elements = parsed_relations.get("elements", [])
+_ways_by_id = {e["id"]: e for e in _relation_elements if e.get("type") == "way"}
+_nodes_by_id = {e["id"]: [e["lon"], e["lat"]] for e in _relation_elements
+                if e.get("type") == "node"
+                and isinstance(e.get("lon"), (int, float)) and isinstance(e.get("lat"), (int, float))}
+for element in _relation_elements:
+    if element.get("type") != "relation":
+        continue
+    tags = element.get("tags") or {}
+    if tags.get("type") != "multipolygon":
+        continue
+    feature_type = classify_feature(tags)
+    for index, polygon in enumerate(multipolygon_polygons(element, _ways_by_id, _nodes_by_id)):
+        key = f"relation/{element.get('id')}"
+        if index:
+            key = f"{key}/{index}"
+        if key in seen:
+            continue
+        seen.add(key)
+        features.append({
+            "type": "Feature",
+            "id": key,
+            "geometry": {"type": "Polygon", "coordinates": polygon},
+            "properties": way_properties(key, "relation", element, tags, feature_type),
+        })
+
 geojson = {
     "type": "FeatureCollection",
     "name": "Epping Forest hydrology and nature designations",
@@ -177,12 +320,14 @@ geojson = {
         "name": "OpenStreetMap via Overpass API",
         "license": "Open Data Commons Open Database License (ODbL)",
         "queryFile": "data/local-environment.overpassql",
+        "relationsQueryFile": "data/local-environment-relations.overpassql",
         "bbox": [-0.035, 51.595, 0.145, 51.745],
     },
     "features": features,
 }
 
-write_feature_lines(GEOJSON_PATH, geojson)
+header = {key: value for key, value in geojson.items() if key != "features"}
+write_environment_files(header, features, GEOJSON_PATH, BUILDINGS_GEOJSON_PATH)
 
 counts = {}
 for feature in features:

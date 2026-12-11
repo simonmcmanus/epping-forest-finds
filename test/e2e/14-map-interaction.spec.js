@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, waitForViewportToSettle, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, tapCanvasPoint, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, waitForViewportToSettle, waitForFrames, waitForUiToSettle, sampleEvery } = require("./helpers");
 
 // Lands on a linked Nearby URL and waits until the app has booted AND applied the link's own
 // browse anchor, rather than trusting setup()'s overlay check: on a direct #near= load the
@@ -13,32 +13,6 @@ async function gotoLinkedNearby(page, path) {
   await denyGeolocationUnlessGranted(page);
   await page.goto(path);
   await page.waitForFunction(() => typeof state !== "undefined" && state.nearbyAnchor != null, null, { timeout: 30_000 });
-}
-
-// Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
-// thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
-// out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
-// slide finish before the first sample. `startFn` runs in the same round trip as the immediate
-// first sample, followed by the existing interval cadence. The cadence waits on animation frames
-// rather than a timer, so a late timer cannot skip the rendered part of a short transition.
-function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
-  return page.evaluate(async ({ startSrc, src, count, intervalMs }) => {
-    const fn = (0, eval)(`(${src})`);
-    (0, eval)(`(${startSrc})`)();
-    const out = [fn()];
-    for (let i = 0; i < count; i += 1) {
-      await new Promise((resolve) => {
-        const startedAt = performance.now();
-        const waitForFrame = (timestamp) => {
-          if (timestamp - startedAt >= intervalMs) resolve();
-          else requestAnimationFrame(waitForFrame);
-        };
-        requestAnimationFrame(waitForFrame);
-      });
-      out.push(fn());
-    }
-    return out;
-  }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
 }
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -221,6 +195,59 @@ test.describe("Map interaction", () => {
       expect(after.selected, "a street out there is somewhere to browse, not navigate to").toBeNull();
       expect(after.hasAnchor, "the nearest area moves to the tapped spot").toBe(true);
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
+    });
+
+    test("a tree pin beyond the walking radius opens its detail instead of moving the nearest area", async ({ page }) => {
+      await setup(page);
+      await page.waitForFunction(() => Boolean(state.userLocation) && state.trees.length > 0);
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+
+      // Near the forest the nearest trees all lie inside the ring, and the only genuine way to draw
+      // one beyond it (a free pan) is exempt from the rule under test, so no organic out-of-ring,
+      // non-pan-reach pin exists to find. The one injection is therefore adding a real register tree
+      // beyond the ring to the drawn set at a close zoom; the test then asserts the renderer lays it
+      // out as a single-item (non-clustered) tree marker, and that a tap there resolves to that tree,
+      // before it taps it. This is not a free-panned map, so the pan-reach exemption is not in play.
+      const target = await page.evaluate(() => {
+        stopViewportAnimation();
+        const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+        const scale = Math.max(state.fitScale * 8, 200000);
+        const lookup = buildNearbyIconLookup();
+        const candidates = state.trees.filter((t) => t.point && isOutsideNearestArea(unprojectPoint(t.point)));
+        for (const tree of candidates.slice(0, 40)) {
+          state.viewport = { scale, tx: els.canvas.width / 2 - tree.point.x * scale, ty: els.canvas.height / 2 - tree.point.y * scale };
+          lookup.tree.add(tree);
+          const single = buildMapMarkers(lookup, worldToScreen)
+            .find((c) => c.itemType === "tree" && c.items.includes(tree));
+          if (single && single.items.length === 1) {
+            const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+            const hit = findHit(point, screenToWorld(point.x, point.y));
+            if (!findClusterHit(point) && hit?.type === "tree" && hit.item === tree && !isPanReachPin(hit)) {
+              requestDraw();
+              return { point, name: tree.name ?? null, key: tree.id ?? tree.key ?? null };
+            }
+          }
+          lookup.tree.delete(tree);
+        }
+        return null;
+      });
+      expect(target, "a lone tree pin beyond the ring is drawn at this camera").not.toBeNull();
+      expect(target.key ?? target.name, "the target tree can be told apart from any other").not.toBeNull();
+
+      const before = await page.evaluate(() => state.nearbyAnchor);
+      await tapCanvasPoint(page, target.point);
+
+      const after = await page.evaluate(() => ({
+        selectedType: state.selected && state.selected.type,
+        name: state.selected && state.selected.item ? state.selected.item.name ?? null : null,
+        key: state.selected && state.selected.item ? state.selected.item.id ?? state.selected.item.key ?? null : null,
+        anchor: state.nearbyAnchor,
+      }));
+      expect(after.selectedType, "the pin beyond the ring is selected, not treated as open ground").toBe("tree");
+      expect(after.key, "and it is the tree that was tapped").toBe(target.key);
+      expect(after.name).toBe(target.name);
+      expect(after.anchor, "the nearest area does not move to the tap").toEqual(before);
+      await expect(page.locator("#inspectorType")).toHaveText(/tree/i);
     });
 
     test("repeated taps outside the nearest area keep moving it, at a steady zoom", async ({ page }) => {

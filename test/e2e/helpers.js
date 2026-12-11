@@ -19,8 +19,18 @@ const FIXTURE_TREE = {
  * Must be called before page.goto().
  */
 async function skipOnboarding(page) {
+  // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
+  // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
+  // locally. This is a context route, so a spec's own page route for the tag (the cookie-consent spec) wins.
+  await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
+    // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
+    // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
+    // default by setting window.__ffFirstVisitRail in an init script registered before setup().
+    try {
+      if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
+    } catch {}
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });
@@ -365,7 +375,93 @@ const transparent = (page) => renderedColor(page, "transparent");
 const RING_RESTING_OPACITY = 0.55;
 const RING_BEYOND_RADIUS_OPACITY = 0.4675;
 
+/**
+ * Opens the full guided Map setup over Nearby, for specs whose subject is the dialog itself. The rail has no
+ * Map setup link (a held group icon opens one category; Settings has the "Map setup" row, both covered in
+ * 71-nearby-category-strip and 05-settings), so these specs start the dialog directly rather than by a control
+ * that is no longer there.
+ */
+async function openMapSetup(page) {
+  await page.evaluate(() => {
+    springInspectorBack({ reframe: false });
+    openFiltersScreen();
+  });
+}
+
+/** Resolves once the map camera has held still for 20 frames with no selection hold or viewport animation. */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
+// Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
+// thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
+// out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
+// slide finish before the first sample. `startFn` runs in the same round trip as the immediate
+// first sample, followed by the existing interval cadence. The cadence waits on animation frames
+// rather than a timer, so a late timer cannot skip the rendered part of a short transition.
+function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
+  return page.evaluate(async ({ startSrc, src, count, intervalMs }) => {
+    const fn = (0, eval)(`(${src})`);
+    (0, eval)(`(${startSrc})`)();
+    const out = [fn()];
+    for (let i = 0; i < count; i += 1) {
+      await new Promise((resolve) => {
+        const startedAt = performance.now();
+        const waitForFrame = (timestamp) => {
+          if (timestamp - startedAt >= intervalMs) resolve();
+          else requestAnimationFrame(waitForFrame);
+        };
+        requestAnimationFrame(waitForFrame);
+      });
+      out.push(fn());
+    }
+    return out;
+  }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
+}
+
+/**
+ * The Nearby map with a location fix, on a quiet first screen (the first-location prompts hidden), settled. With
+ * `headingUp` the compass reads 90 degrees and the map is turned to it. Resolves to the canvas's bounding box.
+ */
+async function openNearby(page, { headingUp = false } = {}) {
+  await skipOnboarding(page);
+  // A returning walker who has already said no to the 3D ask: its card would otherwise sit over the sheet on a phone,
+  // and hiding it by hand below leaves the camera fitted to a taller map than the one the test then sees.
+  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  if (headingUp) {
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForFrames(page, 3);
+  }
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    // The first-location prompts are not what these journeys are about, and can sit over the map.
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+  });
+  return page.locator("#mapCanvas").boundingBox();
+}
+
 module.exports = {
+  openMapSetup,
+  openNearby,
+  waitForCameraStill,
   renderedColor,
   token,
   transparent,
@@ -374,6 +470,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,
   mockCowApi,

@@ -21,7 +21,10 @@ else
   git -C "$work/w" checkout --quiet --orphan visual-diffs
 fi
 git -C "$work/w" remote remove origin 2>/dev/null || true
-git -C "$work/w" remote add origin "https://x-access-token:$PAT@github.com/$GITHUB_REPOSITORY.git"
+git -C "$work/w" remote add origin "$remote"
+# The token travels as a request header, never in the remote URL (so not in .git/config or logs).
+auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PAT" | base64 | tr -d '\n')"
+echo "::add-mask::${auth#AUTHORIZATION: basic }"
 
 dest="$work/w/pr-$PR_NUMBER"
 rm -rf "$dest"
@@ -43,11 +46,11 @@ else
     commit --quiet -m "chore: visual diffs for PR #$PR_NUMBER"
   pushed=""
   for attempt in 1 2 3; do
-    if git -C "$work/w" push --quiet origin HEAD:visual-diffs; then
+    if git -C "$work/w" -c http.https://github.com/.extraheader="$auth" push --quiet origin HEAD:visual-diffs; then
       pushed=1
       break
     fi
-    git -C "$work/w" pull --rebase --quiet origin visual-diffs
+    git -C "$work/w" -c http.https://github.com/.extraheader="$auth" pull --rebase --quiet origin visual-diffs
   done
   [[ -n "$pushed" ]] || { echo "Could not push visual diffs"; exit 1; }
 fi

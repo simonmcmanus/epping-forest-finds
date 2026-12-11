@@ -78,7 +78,7 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
+> A free, offline map of Epping Forest, invite-only while we test it. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction says “Sign up to get access to the community features and weekly Epping Forest Ledger updates.”
+tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -208,7 +208,9 @@ Sections, in order:
 
 1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
    sub-line (§3.2), and the primary CTA element (§8). The sign-up CTA is the hero's
-   one filled button; the Ledger link beside it is a secondary outline button
+   one filled button; below the note sits a quiet “Already invited? Open the map”
+   text link to `/nearby` (white underlined link on the dark hero, 24px+ tall, in both
+   CTA states) for people who already hold the secret link (it works for them only once the `ef_alpha` cookie is set; everyone else is redirected to `/#signup`, the waitlist form, by the alpha gate, spec-alpha-access §3.2). A beta code redeemed at `/beta/<code>` grants Community access to a signed-in person (`netlify/functions/beta-redeem.js`); it does not set the alpha cookie or open the map gate; the Ledger link beside it is a secondary outline button
    (`cta-ghost`), so the page has a single primary action. The photo caption uses
    white text on an opaque dark-green backing for contrast across the image,
    running flush to the photo's left, right and bottom edges with no inset.
@@ -225,6 +227,9 @@ Sections, in order:
    smaller app icon beside every subcategory. Parent icons are deliberately
    larger so the group hierarchy remains clear. Both icon sizes sit centred
    in the same 38px column, with aligned category and subcategory labels. The
+   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
+   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
+   change together with the app art without marketing loading app assets. The
    Group headings and subcategory labels are ordinary links to their matching
    `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
    `/nearby/pubs/`), so the homepage does not provide a separate category
@@ -276,7 +281,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers access to the community features and weekly Epping Forest Ledger updates.
+   statement covers joining the waitlist (news of when there’s room for you on the map) and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -323,10 +328,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy.
-   The reports index's sign-up aside says “The map is invite-only for now. Join the
-   waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a
-   “Keep me in the loop →” link to `/#signup`, matching the homepage waitlist wording.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a “Keep me in the loop →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -447,7 +449,7 @@ generated report links back to the homepage. This is what lifts both.
 
 **Parity is tested, not just intended.** `test/e2e/30-find-pages.spec.js` loads a
 category page with JS disabled, then forces the live Nearby renderer on the same
-page, and asserts the heading, type line, server rail's category keys and labels,
+page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
 Nearest-card footers carry the same parts as the live row: walk chip with its
 walking icon, type label, optional tree tag, and direction arrow. The static
@@ -725,10 +727,10 @@ branches.
   using the same list and cap as the live screen, under the heading
   "Nearby" and the type line "Nearest selected filters within 30 min walk
   of High Beach". The page also carries the location and cookie banner
-  (`#consentBanner`, hidden in the static markup and shown only by boot, for a first-time landing
-  visitor, so a returning visitor never sees it flash on and off), the Filters
-  button with its live count, and `data-server-rendered-nearby` on
-  `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
+  (`#consentBanner`), hidden in the static
+  markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
+  visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
+  a card they cannot answer), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
   until a real location fix arrives, and only while the filters are still
   the default set, so nothing repaints as JS starts. The banner hides again
   for a visitor who has already answered the cookie question, and on a
@@ -736,13 +738,19 @@ branches.
   only: cows and events join it only once a real fix rebuilds the list.
 - **The static page carries the Nearby filter rail at the very top of every `/nearby/<slug>/`
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
-  mirrors `filterRailHtml()` (`js/app.js`) with the same `filter-rail`/`rail-pills`/`rail-pill`
-  structure, icons, labels and tick/cross states. Its pills are anchors before JavaScript boots,
-  so crawlers and no-JS visitors can still open a category view; the last "Everything" pill (the "All nearby" link)
-  targets `/nearby?filters=false`. A category landing shows that group's subcategory pills,
-  while bare `/nearby` shows top-level groups using the generated default filter set. Once JS
+  mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
+  `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row, and the card's close) are invisible, inert, `aria-hidden`, untabbable placeholders (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the card's edges and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips carry the checkbox circle glyph (`RAIL_CHIP_CHECK`, `js/categories.js`, shared with the app).
+  The seven group icons and the group's chips are anchors before JavaScript boots, so
+  crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
+  and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
+  has that group's peek card open in the first HTML, its chips reflecting the landing's set (a group
+  landing selects every category in the group; a subcategory landing only that one) and the landing's own
+  link marked `aria-current="page"`. Bare `/nearby` has the card closed (hidden) and the default filter
+  set's badges. The card's close button needs JavaScript, so the static card omits it;
+  the card head's 48px minimum height keeps its height unchanged. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with
-  the live button rail without changing the visible hierarchy. The actual nearby entries sit
+  the live button rail (opening the same card) without changing the visible hierarchy. The actual nearby entries sit
   below this region under a separate `<h3>` such as "Pubs & bars nearby", so the navigation
   cannot be mistaken for the first results.
 - **`trees` and `ponds_streams` get a real nearest-item list exactly like a
@@ -957,7 +965,7 @@ use for the homepage's counts.
   included, so there is always a way out of a now-empty category list.
   A subfilter page's sideways "More in `<group>`:
   `<siblings>`" link is the one piece that stays a plain-text paragraph at
-  the bottom rather than a pill — it isn't reproduced live, the same gap
+  the bottom rather than a chip — it isn't reproduced live, the same gap
   this whole bullet used to describe for everything else before the pill
   row existed.
 - **Business pages remain linked from marketing surfaces and the weekly Ledger**:
@@ -1026,17 +1034,20 @@ the site runs in.
 
 | State | CTA | Supporting line |
 | --- | --- | --- |
-| `closed` | Keep me in the loop → sign-up form | "Sign up to get access to the community features and weekly Ledger updates." |
+| `closed` | Keep me in the loop → sign-up form | "The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates." Plus, in both states, “Already invited? Open the map” → `/nearby`. |
 | `open` | Open the map → `/nearby` | "Free, and it works offline." |
 
 Everything else on the page — the pillars, the counts, the FAQ, the ledger
 links — is written to be true in all three states and does not change.
 
-The app is linked from the site; signup offers access to the community features and weekly Ledger updates.
+The app is linked from the site; signup joins the waitlist for news of when there’s room for you on the map and weekly Ledger updates.
 The signup heading is “Be in the know”, the submit button
-is “Email me updates”, and the introduction offers access to the community features
-and weekly Ledger updates. The consent statement retains
-the same mailing scope.
+is “Email me updates”, and the introduction states the waitlist and weekly Ledger updates.
+The confirmation heading is “You’re on the waitlist”; its text says we will email when there’s room for you on the map, and that the weekly Ledger arrives meanwhile.
+
+**Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
+the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the sign-up CTA stays above the first-visit banner.
 
 ## 9. Mailing list
 
@@ -1104,7 +1115,7 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.”
+  “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.”
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
@@ -1219,19 +1230,21 @@ Per the project's completion checklist:
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You're on the list" panel (no inbox guidance) in both
+  form with a focused "You're on the waitlist" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
   the honeypot rejects silently; the CTA reflects the alpha state.
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the list" confirmation` test in
+  its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test in
   `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'
   disallow.
+- **Focus rings** — keyboard focus draws an opaque 3px ring at least 3:1 against what it sits on: the ink
+  colour on the light page and footer, gold inside the dark green hero and call-to-action panel.
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
@@ -1240,6 +1253,13 @@ Per the project's completion checklist:
   green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
+  The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
+  see spec.md "Analytics") never takes focus on load, is capped to 60% of the
+  viewport height and scrolls inside itself on short screens and at high zoom,
+  and on dismissal returns focus to `<main id="main">` (the skip-link target),
+  or to the "Manage cookie preferences" control when reopened from there. Pages
+  with no `main` fall back to their first visible `h1`; the programmatic focus
+  draws no outline.
 
 Note that `server.js` does not run Netlify edge functions, so the gate is
 invisible in local dev. Homepage and sign-up behaviour is testable locally;

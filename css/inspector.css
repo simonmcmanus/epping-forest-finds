@@ -1,4 +1,5 @@
 .inspector {
+  --grab-overhang: 24px; /* how far the drag handle's grab area runs past its 20px strip */
   /* Below the nav bar (.inspector-actions), with a gap, so the two read as separate cards
      rather than one tall panel -- see spec-data-rendering.md. */
   top: calc(14px + var(--nav-bar-h) + 10px);
@@ -45,9 +46,25 @@
   cursor: grabbing;
 }
 
-.inspector-drag-handle:focus-visible::before {
+/* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
+   heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar.
+   --grab-overhang is how far it runs past the strip: Nearby's sticky rail sits that far below the scroller's top,
+   so the stuck rail's icons start where the grab area ends. */
+.inspector-drag-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Stops short of the heading's top-right corner, where #communitySignOut / the compass arrow
+     sit in the scroller's own stacking context (z-index cannot lift them over the handle). */
+  right: calc(max(44px * var(--icon-scale), 72px) + 12px);
+  height: calc(20px + var(--grab-overhang));
+}
+
+.inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: -3px;
+  border-radius: 8px;
 }
 
 /* The Nearby list's own "requesting your location" state (showNearbyLocatingState, js/inspector.js):
@@ -86,25 +103,44 @@
    position and data settle, so the real list lands once. Same shimmer as the Community skeleton; rows
    take the tile tokens' radius and gap so the swap does not shift the layout. */
 @keyframes nearby-skel-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-.nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
+.nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
-/* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
+/* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: -14px -16px 6px;
-  padding: 8px 18px;
+  padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
   overflow: hidden;
 }
-.nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+.nearby-skel-strip {
+  --rail-fold-w: 36px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 8px;
+}
+.nearby-skel-cell {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max(38px, calc(38px * var(--icon-scale)));
+  padding: 8px 0;
+}
+.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
+.nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
+/* A remembered fold: the slim bar alone, its summary line and the chevron. */
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 16px; }
+.nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
+.nearby-skel-summary { width: 110px; height: 0.8em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -122,7 +158,7 @@
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
 @media (prefers-reduced-motion: reduce) {
-  .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line { animation: none; }
+  .nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line { animation: none; }
 }
 
 .inspector.minimized {
@@ -306,18 +342,22 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  width: min(390px, calc(100vw - 28px));
+  /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
+  width: min(max(390px, 24.375rem), calc(100vw - 28px));
   --nav-slide-duration: 280ms;
   display: grid;
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
      never move when it becomes available. */
   grid-template-columns: minmax(0, 0.5fr) repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px;
+  /* Radii nest: outer 18px less the 1px border less the 7px padding leaves 10px for the tabs and the
+     shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
+  --nav-tab-radius: 10px;
+  gap: 4px;
+  padding: 7px;
   background: var(--panel);
-  border: 1px solid var(--nav-edge);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border-accent);
+  border-radius: 18px;
+  box-shadow: var(--inspector-shadow);
   backdrop-filter: blur(12px);
   z-index: 4;
 }
@@ -332,9 +372,10 @@
   left: 0;
   width: var(--nav-highlight-width, 0px);
   height: var(--nav-highlight-height, 0px);
-  border-radius: 12px;
-  background: linear-gradient(145deg, var(--nav-active-hi), var(--nav-active-lo));
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
+  border-radius: var(--nav-tab-radius);
+  /* A quiet, flat tint with a hairline edge: the active label and icon carry the contrast. */
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--nav-highlight-x, 0px), var(--nav-highlight-y, 0px), 0);
@@ -406,6 +447,14 @@
   min-width: 0;
 }
 
+/* The rail's card and fold moves put the layout in its final state at once and hide the difference with a
+   translate on everything after the rail; the browser also moving the scroll offset to keep an anchor still would
+   count that difference twice (a card opened from a scrolled sheet jumped the list by the card's height).
+   js/inspector.js sets the class for the length of a move only, so every other screen anchors as normal. */
+.inspector-scroll.is-rail-moving {
+  overflow-anchor: none;
+}
+
 .inspector-scroll {
   overflow: auto;
   overflow-x: hidden;
@@ -426,8 +475,7 @@
   align-items: flex-start;
   gap: 10px;
   position: relative;
-  /* Right padding reserves room for the absolutely-positioned #compassArrow/#filterToggle
-     corner -- sized to the larger of the two (filterToggle, a 44px circle at right:12px). */
+  /* Right padding reserves room for the absolutely-positioned #compassArrow corner. */
   padding: 16px 60px 12px 16px;
 }
 
@@ -479,53 +527,8 @@
   }
 }
 
-/* Inline Filters entry point, next to the Nearby/Filters heading -- shares the title section's
-   reserved top-right corner with #compassArrow (the two never show together), so it costs no
-   extra vertical space over the old fifth nav tab. */
-.inspector-filter-toggle {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: calc(44px * var(--icon-scale));
-  height: calc(44px * var(--icon-scale));
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  display: inline-grid;
-  place-items: center;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.inspector-filter-toggle:hover {
-  background: var(--surface-soft);
-}
-
-.inspector-filter-toggle.screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
-  border-color: transparent;
-}
-
-.inspector-filter-toggle .nav-icon {
-  width: calc(30px * var(--icon-scale));
-  height: calc(30px * var(--icon-scale));
-}
-
-.inspector-filter-toggle .filter-count {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  pointer-events: none;
-}
-
-.inspector-filter-toggle[hidden] {
-  display: none;
-}
-
 /* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
-   dimming it never moves the title or the tabs. Disabled (dimmed, inert) when there is no earlier
+   dimming it never moves the title or the tabs. Disabled (invisible, inert) when there is no earlier
    screen to return to. */
 .inspector-actions > .nav-back {
   /* Half the width of a tab: the shared nav button rule's 44px minimum would otherwise force the
@@ -540,11 +543,12 @@
 }
 
 .inspector-actions > .nav-back:hover:not(:disabled) {
-  background: var(--hover-tint);
+  background: var(--hover-surface);
 }
 
 .inspector-actions > .nav-back:disabled {
-  opacity: 0.3;
+  /* No earlier screen: not drawn and not reachable, but the cell is kept so the tabs do not shift. */
+  visibility: hidden;
   cursor: default;
 }
 
@@ -680,7 +684,7 @@ button.settings-toggle.has-update::after {
   left: 3px;
   width: 8px;
   height: 8px;
-  background: #b34733;
+  background: var(--status-error);
   border-radius: 50%;
   border: 1.5px solid #fff;
 }
@@ -698,26 +702,30 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--nav-tab-radius);
   background: transparent;
   color: #263345;
   box-shadow: none;
+  transition: background 140ms ease, color 140ms ease;
   z-index: 1;
 }
 
 .inspector-actions > :is(button, a):hover {
-  background: #eef0f3;
+  background: var(--hover-surface);
 }
 
+/* Without the shared highlight (before js/app.js measures it) the tab carries the active surface itself. */
 .inspector-actions > :is(button, a).screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
+  color: var(--nav-active-ink);
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).screen-active {
   background: transparent;
+  box-shadow: none;
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing {
@@ -730,7 +738,7 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   transition: transform 140ms ease;
   transform-origin: center;
 }
@@ -773,7 +781,7 @@ button.settings-toggle.has-update::after {
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.1px;
   white-space: nowrap;
 }
 
@@ -781,7 +789,6 @@ button.settings-toggle.has-update::after {
    change when a detail screen enables Back, or the four tab tracks and shared highlight jump. */
 @media (max-width: 320px) {
   .inspector-actions {
-    gap: 1px;
     grid-template-columns: 22px repeat(4, minmax(0, 1fr));
   }
 
@@ -1044,7 +1051,7 @@ button.settings-toggle.has-update::after {
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: #fff;
+  background: var(--surface);
   gap: 12px;
   box-shadow: 0 3px 12px rgba(19, 31, 25, 0.025);
 }
@@ -1086,15 +1093,15 @@ button.settings-toggle.has-update::after {
   border-radius: 50%;
   background: #56645b;
 }
-.settings-switch input:checked { background: var(--tree); border-color: var(--tree); }
-.settings-switch input:checked::before { transform: translateX(18px); background: #fff; }
+.settings-switch input:checked { background: var(--tree-fill); border-color: var(--tree); }
+.settings-switch input:checked::before { transform: translateX(18px); background: var(--surface); }
 .settings-switch input:focus-visible { outline: 3px solid var(--nav); outline-offset: 4px; }
 .settings-form .walk-radius-row { min-height: 48px; }
 .settings-form .walk-radius-range { min-width: 0; width: 100%; }
 .settings-form .walk-radius-value {
   padding: 8px 10px;
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 1.15rem;
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: 14px; gap: 12px; }
@@ -1190,7 +1197,7 @@ button.settings-toggle.has-update::after {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--tree);
+  background: var(--tree-fill);
   border: 3px solid #fff;
   box-shadow: 0 2px 6px rgba(19, 31, 25, 0.3);
   cursor: pointer;
@@ -1200,7 +1207,7 @@ button.settings-toggle.has-update::after {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--tree);
+  background: var(--tree-fill);
   border: 3px solid #fff;
   box-shadow: 0 2px 6px rgba(19, 31, 25, 0.3);
   cursor: pointer;
@@ -1232,7 +1239,7 @@ button.settings-toggle.has-update::after {
   padding: 8px 14px;
   border-radius: 8px;
   border: 1px solid rgba(var(--forest-rgb), 0.25);
-  background: #fff;
+  background: var(--surface);
   color: var(--action-solid);
   font-size: 0.88rem;
   font-weight: 750;
@@ -1285,7 +1292,7 @@ a.settings-btn-link { display: inline-block; text-decoration: none; text-align: 
   border-radius: 8px;
   /* Resting field border: #85888e is 3.5:1 on white (WCAG 1.4.11). */
   border: 1px solid #85888e;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   padding: 9px 10px;
@@ -1475,7 +1482,7 @@ textarea.report-textarea {
   min-height: 30px;
   padding: 0 11px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
   font-size: 0.86rem;
@@ -1487,6 +1494,28 @@ textarea.report-textarea {
 .detail-map-link:hover {
   background: #f5f5f0;
 }
+
+/* Shared external link (externalLinkHtml in js/shared.js): underlined text in the place ink colour with a
+   small arrow that scales with the text. It stays an ordinary inline box so it wraps inside a sentence;
+   its own accent border colour is used for the underline (the Maps button uses different tokens). */
+.ext-link {
+  color: var(--place-ink, var(--ink));
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: var(--border-accent, currentColor);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.ext-link:hover { text-decoration-color: currentColor; }
+.ext-link:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; border-radius: 3px; }
+.ext-link-icon { display: inline-block; width: 0.85em; height: 0.85em; margin-left: 0.3em; vertical-align: -0.08em; }
+/* Standalone rows (a detail value, a Sources list item) keep a comfortable tap height. */
+dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px; }
+/* Community links keep the community colour and weight; they become a flex row so the icon sits centred. */
+.community-link.ext-link { display: inline-flex; align-items: center; gap: 0.3em; color: var(--tree); font-weight: 700; text-decoration-thickness: 1px; text-decoration-color: var(--border-accent, currentColor); }
+.community-link.ext-link:hover { text-decoration-color: currentColor; }
+.community-link.ext-link .ext-link-icon { margin-left: 0; }
 
 /* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
    and the same 5px corner radius as the .walk-chip it sits beside. */
@@ -1575,57 +1604,56 @@ textarea.report-textarea {
   color: var(--tree);
 }
 
-/* The static /nearby/<slug>/ pages (generate-find-pages.js) render the same rail as links for
-   crawlers and no-JS visitors. The live app replaces those links with buttons after boot. */
-.related-chips .app-icon {
-  width: 1.7em;
-  height: 1.7em;
-}
-
-.nearby-category-nav {
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.nearby-category-nav-title {
-  margin: 0 0 6px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.nearby-category-nav .detail-top-row {
-  margin-bottom: 0;
-}
-
-/* Nearby's filter rail: a row of toggle pills that scrolls sideways. Sticky so the reader can keep
-   tapping while the list scrolls. */
-/* The rail pulls up over the body's own top padding so the pills sit centred in the band, with
-   equal space above and below. */
-/* The slider band is white (--panel) on its own, set apart from the grey title and grip above it by
-   the rule on its top edge. It carries a thin rule above and below the pills: the top rule is the edge between the resize grip
-   and the slider, and the bottom rule separates the slider from the list. The grip sits outside
-   the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
+/* Nearby's category rail: a strip of round group icons ending in the fold chevron, and the open group's peek
+   card under it. Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
+   body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
+   the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
+   grip sits outside the scroller (.inspector::before), the band pins --grab-overhang below the scroller's top, clear of the grab area. */
 .filter-rail {
   position: sticky;
-  top: 0;
+  /* Stuck, the rail sits below the drag handle's grab area, so a tap on an icon's top edge selects it instead of
+     starting a sheet drag. The shadow paints that gap in the title's colour so list rows do not show through it; the
+     title is stacked above the shadow, so at rest the shadow is hidden behind it. */
+  top: var(--grab-overhang);
+  box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: -14px -16px 6px;
-  padding: 6px 16px;
+  padding: 0;
   border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  /* The bottom rule is ::after, not a border: a move clips the rail to the card's current extent and translates the
+     rule with the list, so the rule stays in view and on the list's edge for the whole move. */
+  padding-bottom: 1px;
   background: var(--panel);
+}
+
+.filter-rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-soft);
+  pointer-events: none;
+}
+
+/* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons and chips,
+   until the app swaps it for the live rail. Links only need their underline dropped and the pointer states the
+   live buttons get from `button` resets. */
+.filter-rail.nearby-category-nav a {
+  text-decoration: none;
+}
+
+.filter-rail.nearby-category-nav a:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 /* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
    subtitle reserve, so the rail still does not move when the summary changes length. */
 .inspector.nearby-overview .inspector-title-section {
   padding-top: 12px;
+  padding-right: 16px;
   padding-bottom: 8px;
 }
 
@@ -1633,186 +1661,537 @@ textarea.report-textarea {
   margin-top: 3px;
 }
 
+/* The walking-radius pill: Nearby's header bottom-right corner, flush with the bottom of the subtitle block and
+   the right padding edge. It takes the compass corner's room (Nearby has no compass arrow), and the subtitle wraps
+   in the space left beside it. */
+.inspector-header-action {
+  flex: none;
+  align-self: flex-end;
+}
+
+/* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
+.inspector-header-action .walk-chip {
+  position: relative;
+}
+
+.inspector-header-action .walk-chip::after {
+  content: "";
+  position: absolute;
+  /* Exactly 44px tall, extending upward from the pill's bottom edge, so it never overhangs the header onto the
+     rail's icons below, whatever height the pill itself renders at. */
+  top: calc(100% - 44px);
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+}
+
 /* The title's own bottom rule would double the band's top rule where the two meet. */
 .inspector-screen:has(.filter-rail) .inspector-title-section {
+  z-index: 3;
   border-bottom-color: transparent;
 }
 
-/* Once the rail has moved, soften the clipped pill at the left edge. At scrollLeft 0 the first
-   pill remains fully legible; the fade only appears when there is content hidden to the left. */
-.filter-rail.has-left-overflow::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 1px;
-  left: 0;
-  z-index: 1;
-  width: 28px;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--panel), transparent);
-}
-
-.rail-pills {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Fade the clipped edge over enough space that a partial next pill reads as a scroll
-     affordance rather than a broken button in a phone screenshot. The fade starts before the
-     partial pill's text, so CI captures never show a cut-off label as if it were a complete control.
-     The mask is enabled only while that edge actually has hidden content. */
-}
-
-.filter-rail.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-}
-
-.filter-rail.has-left-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-}
-
-.filter-rail.has-left-overflow.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
-}
-
-.rail-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.rail-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  border: 1px solid var(--forest);
-  background: #fff;
-  color: var(--tree);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
+.filter-rail button {
   -webkit-tap-highlight-color: transparent;
-  transition: transform 120ms ease, background-color 160ms ease, color 160ms ease, border-color 160ms ease;
-}
-
-.rail-pill {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.filter-rail button:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges (the band is
+   stuck at top: 0): a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
+.filter-rail .rail-strip button:focus-visible,
+.filter-rail.nearby-category-nav .rail-strip a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The strip row is the full sheet width: the fold takes a fixed 36px (--rail-fold-w) and the seven group cells share
+   the rest (about 41px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
+   narrow sheet, 200% zoom, large text) the row wraps rather than clipping, the fold staying last. */
+.rail-strip {
+  --rail-fold-w: 36px;
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
   box-sizing: border-box;
-  padding: 0 10px;
-  border-radius: 20px;
+  padding: 0 8px;
+}
+
+/* The icons' wrapper is only there to be the fold button's aria-controls target. */
+.rail-icons {
+  display: contents;
+}
+
+/* The icons leaving as a fold begins: a copy laid over the bar, in the icons' own positions. */
+.rail-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  width: calc(100% - var(--rail-fold-w));
+  padding: 0 0 0 8px;
+  pointer-events: none;
+}
+
+.rail-ico {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max(38px, calc(38px * var(--icon-scale)));
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* The glyph is the hero: no ring. The cell pads the disc 8px above and below (airy at rest; the same padding with a card open, so opening never shifts the strip). A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
+   than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
+.rail-ico-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+}
+
+.rail-ico .app-icon {
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+}
+
+.rail-chip .app-icon {
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
+  object-fit: contain;
+}
+
+/* Selected: a light green tint and a green inset ring (never colour alone: the count badge says it too). Unselected
+   glyphs stay full colour with no fill, so they read as available. */
+.rail-ico.is-on .rail-ico-disc {
+  background: var(--tile-press-bg);
+  box-shadow: inset 0 0 0 1.5px var(--verified-green);
+}
+
+.rail-ico.is-open .rail-ico-disc {
+  background: var(--tile-press-bg);
+}
+
+.rail-ico:active .rail-ico-disc {
+  transform: scale(0.94);
+}
+
+/* The count: how many of the group's subcategories are shown. Only on when the group is on and the
+   reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
+.rail-ico-n {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 2px 4px;
+  place-items: center;
+  /* Grows with the text (min-height, not height), so the digit never clips; the hidden overflow only clips the
+     digit's slide while it changes. */
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tree);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--panel);
+}
+
+.rail-n-val {
+  grid-area: 1 / 1;
+  /* Cut at its own 1em line: a font whose ascent and descent exceed it (a fallback on a phone or a CI runner) would
+     otherwise count its empty line-gap as overflow of the badge, so the badge would read as cut off. Digits sit well inside. */
+  overflow: clip;
+}
+
+/* The one open-icon indicator: JS places it under the open icon and slides it between icons. */
+.rail-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tree);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.rail-ind.is-shown {
+  opacity: 1;
+}
+
+/* The peek card. Its wrapper claims the space; the card is hidden while no group is open. */
+.rail-peek-wrap {
+  position: relative;
+  display: flow-root;
+}
+
+/* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
+.rail-peek {
+  margin: 0 8px 6px;
+  padding: 0 7px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--tile-radius);
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+
+.rail-peek[hidden] {
+  display: none;
+}
+
+/* While the chips slide the card clips them; at rest nothing is clipped, so focus rings stay whole. */
+.rail-peek.is-moving {
+  position: relative;
+  overflow: hidden;
+}
+
+.rail-peek-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 36px;
+}
+
+.rail-peek-title {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--tile-name-size);
+}
+
+.rail-peek-title b {
+  font-weight: 600;
+}
+
+.rail-peek-title .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
+   visually hidden live region so a screen reader still hears it change after a toggle. */
+.rail-peek-count,
+.rail-chip-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-/* The pressed fill sweeps in from the left rather than the background just changing colour. */
-.rail-pill::before {
+/* The static page's stand-ins for controls that need JavaScript: same box, never seen or reached, so the
+   booted rail's controls arrive without moving anything sideways. */
+.rail-ph {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* A 28px visual circle (1.75rem, so it grows with the text size) with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
+.rail-peek-x,
+.rail-peek-x.rail-ph {
+  position: static;
+  flex: none;
+  width: max(28px, 1.75rem);
+  height: max(28px, 1.75rem);
+  margin: 0 -4px 0 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The hit area is anchored to the head (the button is not positioned), so it starts at the head's top edge, never above the
+   card, and reaches 7px right (the card's padding) so it stays inside the card. */
+.rail-peek-x::after {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: #eef0f3;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  top: 0;
+  right: -7px;
+  width: 44px;
+  height: 44px;
 }
 
-.rail-pill.is-on::before {
+.rail-peek-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 6px;
+}
+
+.rail-chip {
+  /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
+     UI boundary). Only the circle at the end says which are shown. */
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 36px;
+  margin: 0;
+  /* Icon at the start, tick circle at the end: both are round and about the same size, so the sides match. */
+  padding-block: 0;
+  padding-inline: 10px 9px;
+  border: 1px solid var(--chip-outline);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 160ms ease;
+}
+
+.rail-chip::before {
+  content: "";
+  position: absolute;
+  /* 6px reaches the middle of the 12px row gap; 7px overlaps the next row's by a pixel so the exact midpoint (which
+     lands on a fraction of a pixel) is never a dead spot. */
+  inset: -7px 0;
+}
+
+/* Selected: the same chip with a slightly stronger forest outline. No fill, no bold. */
+.rail-chip.is-on {
+  border-color: var(--verified-green);
+}
+
+/* The checkbox-like circle that says a chip is on without relying on colour: always drawn, so a chip is the same
+   width on or off and a toggle cannot reflow rows. Off it is a hollow 1.5px muted ring; on it is a filled forest disc
+   with a white tick. */
+.rail-chip-check {
+  display: block;
+  flex: none;
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
+  margin-inline-start: 4px;
+}
+
+.rail-chip-ring {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.rail-chip-tick {
+  visibility: hidden;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-chip.is-on .rail-chip-ring {
+  fill: var(--verified-green);
+  stroke: var(--verified-green);
+}
+
+.rail-chip.is-on .rail-chip-tick {
+  visibility: visible;
+}
+
+/* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
+   selected and the chevron -- so a tap anywhere on the bar unfolds. The icons and card are not laid out while
+   folded. */
+.rail-fold {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 var(--rail-fold-w);
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--rail-fold-w);
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tree);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rail-chevron {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  transform: rotate(180deg);
+  transition: transform 200ms ease;
+}
+
+.rail-summary {
+  display: none;
+}
+
+/* The fold button's description, for assistive technology only. */
+.rail-fold-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.filter-rail.is-collapsed .rail-icons,
+.filter-rail.is-collapsed .rail-peek-wrap,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-icons,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-peek-wrap {
+  display: none;
+}
+
+.filter-rail.is-collapsed .rail-strip,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-strip {
+  padding: 0;
+}
+
+.filter-rail.is-collapsed .rail-fold,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold {
+  flex: 1;
+  justify-content: space-between;
+  width: auto;
+  min-height: 36px;
+  padding: 0 16px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+
+/* The server-rendered plain /nearby is drawn unfolded, so without JavaScript (or in a browser that ignores the
+   script below) the category links are all reachable. A small script in that page's <head> adds
+   .rail-start-folded to <html> before first paint unless the reader unfolded the rail on this device, and the
+   page then draws the slim bar the booted rail starts as, so nothing jumps at boot. The bar is the page's
+   stand-in (.rail-ph, normally invisible), shown for that case only. */
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold.rail-ph {
+  visibility: visible;
+}
+
+/* The bar is 36px tall; this stretches its tap area to 44px. */
+.rail-fold::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px -4px 0;
+}
+
+.filter-rail.is-collapsed .rail-fold::after,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold::after {
+  inset: -4px 0;
+}
+
+.filter-rail.is-collapsed .rail-chevron,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-chevron {
   transform: none;
+  color: var(--tree);
 }
 
-.rail-pill .app-icon {
-  width: 1.6em;
-  height: 1.6em;
+.filter-rail.is-collapsed .rail-summary,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-summary {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
 }
 
-/* A group pill's "2/3": how many of its subcategories are on. It is set small so it reads as a
-   note beside the pill's label and tick, not as a second label. */
-.rail-count {
+/* One icon per chosen group, before the names; decorative. */
+.rail-summary-icons {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 1.2em;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: rgba(42, 84, 53, 0.12);
-  color: var(--tree);
-  font-size: 0.6rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  gap: 4px;
+  margin-right: 8px;
 }
 
-/* A group that is off keeps its count but drops the tinted fill, so the on groups read first. */
-.rail-count.is-off {
-  background: transparent;
-  color: #6b7785;
+.rail-summary-icons .app-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
-.rail-check {
-  display: inline-flex;
-  flex: 0 0 1.1em;
-  width: 1.1em;
-  min-width: 1.1em;
-  box-sizing: border-box;
-  justify-content: center;
-  margin-left: 1px;
-  font-size: 1.1em;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.rail-pill:active {
-  transform: scale(0.98);
-}
-
-.rail-pill.is-on {
-  border-color: #b1bbc5;
-  color: #45525d;
+/* Names only, wrapping rather than cutting off. */
+.rail-summary-text {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
-  /* Hover is an interaction cue, not another selected state: keep it neutral and lift the
-     pill slightly so desktop pointer users can distinguish it from the sage pressed fill. */
-  .rail-pill:hover {
-    background: #f4f6f3;
-    border-color: #6f9676;
-    box-shadow: 0 2px 8px rgba(42, 84, 53, 0.14);
-    transform: translateY(-1px);
+  .rail-ico:hover .rail-ico-disc {
+    box-shadow: inset 0 0 0 1.5px var(--verified-green);
   }
 
-  .rail-pill:not(.is-on):hover {
-    color: var(--tree);
+  .rail-chip:hover {
+    border-color: var(--chip-outline-hover);
   }
 
-  .rail-pill.is-on:hover::before {
-    background: #e2e6eb;
+  .rail-chip.is-on:hover {
+    border-color: #245d3e;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail-pill,
-  .rail-pill::before {
+  .rail-ico-disc,
+  .rail-chip {
     transition: none;
-    animation: none;
+  }
+
+  .rail-ind {
+    transition-duration: 120ms;
+  }
+
+  .rail-chevron {
+    transition: none;
   }
 }
 
 .detail-map-link.nearby-link--current {
   border-color: var(--tree);
-  background: var(--tree);
+  background: var(--tree-fill);
   color: #fff;
 }
 
@@ -1864,36 +2243,6 @@ textarea.report-textarea {
   box-shadow: 0 22px 52px rgba(26, 58, 39, 0.17), 0 3px 12px rgba(26, 58, 39, 0.08);
 }
 
-.inspector-actions {
-  padding: 7px;
-  gap: 4px;
-  border: 1px solid rgba(36, 72, 52, 0.14);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
-  box-shadow: 0 18px 42px rgba(26, 58, 39, 0.15), 0 3px 10px rgba(26, 58, 39, 0.08);
-}
-
-.inspector-actions > :is(button, a) {
-  border-radius: 12px;
-  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.inspector-actions > :is(button, a):hover {
-  background: var(--hover-surface);
-  transform: translateY(-1px);
-}
-
-.inspector-actions > :is(button, a).screen-active {
-  background: var(--current-soft);
-  color: var(--nav-active-ink);
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
-}
-
-.inspector-actions.nav-has-highlight > :is(button, a).screen-active {
-  background: transparent;
-  box-shadow: none;
-}
-
 .inspector-title-section {
   padding-top: 18px;
   padding-bottom: 14px;
@@ -1923,16 +2272,11 @@ textarea.report-textarea {
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
-.search-number,
-.search-field .search-number {
-  border-color: rgba(50, 91, 67, 0.2);
-}
-
 .search-number:focus,
 .report-input:focus,
 .report-textarea:focus {
   border-color: rgba(var(--accent-rgb), 0.65);
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.11);
   outline: none;
 }
@@ -1958,7 +2302,7 @@ textarea.report-textarea {
 
 .settings-btn {
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
 }
 
@@ -1986,7 +2330,7 @@ textarea.report-textarea {
 .community-medal::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--medal-face)); box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.08); }
 .community-medal-icon { position: relative; width: 28px; height: 28px; }
 .community-medal-sapling { --medal-ring: #7fb08e; --medal-face: #dcefe0; --medal-ink: #25663f; }
-.community-medal-woodward { --medal-ring: #d2a53a; --medal-face: #f6e6b4; --medal-ink: #5c4600; }
+.community-medal-woodward { --medal-ring: #d2a53a; --medal-face: #f6e6b4; --medal-ink: var(--c-reward-ink); }
 .community-medal-warden { --medal-ring: #b8860b; --medal-face: #f2d57a; --medal-ink: #3f2f00; }
 
 /* Points chip: the reward mark. */
@@ -2072,16 +2416,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-mine .community-points-chip { animation: community-chip-rise 520ms ease-out; }
 @keyframes community-chip-rise { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 60% { opacity: 1; transform: translateY(-3px) scale(1.08); } 100% { transform: none; } }
 .community-chip {
-  min-height: 58px; padding: 8px 10px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px;
+  min-height: 58px; padding: 8px 10px; border: 1px solid var(--edge-neutral); border-radius: 12px;
   display: flex; align-items: center; gap: 10px; text-align: left;
-  font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.25; color: var(--ink); background: #fff; cursor: pointer;
+  font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.25; color: var(--ink); background: var(--surface); cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-chip:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
 /* The pressed fill and border are the shared press tokens (css/base.css), so a chip, a verify button and a Nearby row
    press alike. A chip is not a tile: it keeps its own small sink and takes no tile shadow. */
 .community-chip:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
-.community-chip.is-chosen { border-color: var(--tree); background: #f1f7f2; }
+.community-chip.is-chosen { border-color: var(--tree); background: var(--tint-ok); }
 .community-chip-icon {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px;
   display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1);
@@ -2098,10 +2442,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .community-mine {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
-  padding: 12px; border-radius: 12px; background: #fff; border: 1px solid rgba(var(--forest-rgb), 0.18);
+  padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid rgba(var(--forest-rgb), 0.18);
   animation: community-pop 260ms ease-out;
 }
-.community-mine-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--tree); }
+.community-mine-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--tree-fill); }
 .community-mine p, .community-badge p { margin: 0; display: grid; gap: 2px; font-size: 0.9rem; line-height: 1.3; }
 .community-mine p span, .community-badge p span { font-size: 0.82rem; color: var(--muted); font-weight: 400; }
 .community-link {
@@ -2115,7 +2459,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 .community-badge .community-icon { margin-top: 1px; }
 /* Same 30px height and 5px corner radius as the map and share icon buttons beside it. */
-.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tree); background: #e8f3ea; color: #1f4d29; font: inherit; cursor: pointer; animation: community-status-badge-in 360ms ease-out; }
+.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tree); background: #e8f3ea; color: var(--ok-ink); font: inherit; cursor: pointer; animation: community-status-badge-in 360ms ease-out; }
 .community-verified-chip svg { width: 16px; height: 16px; }
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
@@ -2127,9 +2471,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-slot:empty { display: none; }
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
 .nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
-.nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
+.nearest-community-clue { display: inline-flex; align-items: center; color: var(--ok-ink); }
 .nearest-community-clue .community-icon { width: 20px; height: 20px; }
-.nearest-community-clue-problem { color: #5c4600; }
+.nearest-community-clue-problem { color: var(--c-reward-ink); }
 .nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
 .nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -2178,14 +2522,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
 /* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
-   thin gold edge and a faint glow, the same gold as its map pin's. A pseudo-element under the row's content, like
+   hairline gold edge (the same gold as its map pin's, at a lighter weight and with no glow). A pseudo-element under the row's content, like
    the verified border, so the row's size and its own border never change; static, so reduced motion needs no
    variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
-  border: 1px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+  /* The pin's gold ("worth checking") at a lighter weight: a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
+  border: 1px solid rgba(var(--c-reward-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
@@ -2199,8 +2543,17 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* A little more room inside the gold card: wider sides always, a taller bottom once it is open (the top keeps its 12px so Verify stays within reach of its attention cue in a short window) (the far folded row stays a slim row). */
 .tree-detail .community-check.community-check-high-value { padding-left: 16px; padding-right: 16px; }
 .tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
+/* The first-location adventure's card reads like its Nearby cue: the cue's reward tint (same 0.12 as .nearest-item.is-cue),
+   the title in the reward ink and the age line under it. Scoped to the adventure card, at any tier (the far tier shows
+   the quiet toggle's title, the others the head's). The pill, the stars lead and the sentence stay off. */
+.community-check[data-adventure="1"][data-tier] {
+  background: linear-gradient(rgba(var(--c-reward-rgb), 0.12), rgba(var(--c-reward-rgb), 0.12)), var(--surface);
+}
+.community-check[data-adventure="1"] :is(.community-title, .community-quiet-title) { color: var(--c-reward-ink); }
+.community-check[data-adventure="1"] .nearest-cue-age { display: block; margin: 2px 0 0; }
 /* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
-.community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
+.community-check-high-value .community-head:not(.community-head-reported),
+.community-check[data-adventure="1"] .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
 .community-verify-note { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
 .community-points-inline { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
@@ -2216,14 +2569,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
 /* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
 @media (max-width: 359px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
-.community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
-.community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
+.community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: var(--c-reward-ink); }
+.community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: var(--tint-ok); color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
 .community-place-confirmed-marker-attention { animation: community-place-confirmed-attention 900ms ease-out 2; }
 @keyframes community-place-confirmed-attention { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 35% { box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.18); } }
-.community-verified-detail { max-height: 0; overflow: hidden; margin: 0; padding: 0 10px; border-radius: 8px; background: #e8f3ea; color: #1f4d29; font-size: 0.82rem; line-height: 1.35; opacity: 0; transition: max-height 220ms ease, margin 220ms ease, padding 220ms ease, opacity 160ms ease; }
+.community-verified-detail { max-height: 0; overflow: hidden; margin: 0; padding: 0 10px; border-radius: 8px; background: #e8f3ea; color: var(--ok-ink); font-size: 0.82rem; line-height: 1.35; opacity: 0; transition: max-height 220ms ease, margin 220ms ease, padding 220ms ease, opacity 160ms ease; }
 .community-verified-detail.is-open { max-height: 4rem; margin: 0 0 10px; padding: 8px 10px; opacity: 1; }
-.community-badge-questioned { background: var(--gold-tint); border-color: #d9a21b; color: #5c4600; }
+.community-badge-questioned { background: var(--gold-tint); border-color: #d9a21b; color: var(--c-reward-ink); }
 
 @keyframes community-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
@@ -2232,7 +2585,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* Feedback screen: add a missing tree */
 .community-new-tree {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
-  padding: 12px; border-radius: 12px; background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.18);
+  padding: 12px; border-radius: 12px; background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.18);
 }
 .community-new-icon { width: 44px; height: 44px; display: grid; place-items: center; }
 .community-new-art { width: 40px; height: 40px; }
@@ -2240,7 +2593,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-new-title { margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
 .community-add {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px;
-  font: inherit; font-weight: 800; color: #fff; background: var(--tree); cursor: pointer;
+  font: inherit; font-weight: 800; color: #fff; background: var(--tree-fill); cursor: pointer;
   box-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
 }
 .community-add .community-icon { width: 18px; height: 18px; }
@@ -2255,14 +2608,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
 .community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
-.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree); transition: width 300ms ease; }
+.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
 .community-streak { margin: 0; font-size: 0.85rem; color: var(--muted, #555); }
 .community-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
 .community-week-day { display: grid; justify-items: center; gap: 3px; font-size: 0.68rem; color: var(--muted); }
 .community-week-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.1); color: #fff; }
 .community-week-dot .community-icon { width: 16px; height: 16px; }
-.community-week-day.is-done .community-week-dot { background: var(--tree); box-shadow: none; }
+.community-week-day.is-done .community-week-dot { background: var(--tree-fill); box-shadow: none; }
 .community-week-day.is-today .community-week-label { font-weight: 800; color: var(--ink); }
 .community-week-day.is-today:not(.is-done) .community-week-dot { box-shadow: inset 0 0 0 2px var(--tree); }
 .community-streak strong { color: var(--ink); }
@@ -2271,7 +2624,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badges-count { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .community-badge-list { display: flex; gap: 10px; margin: 10px -2px 0; padding: 4px 2px 8px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
 .community-badge-item { flex: none; scroll-snap-align: start; }
-.community-badge-tile { width: 92px; min-height: 124px; padding: 10px 6px; display: grid; justify-items: center; align-content: start; gap: 6px; border-radius: var(--c-radius); border: var(--c-hairline); background: #fff; font: inherit; cursor: pointer; text-align: center; }
+.community-badge-tile { width: 92px; min-height: 124px; padding: 10px 6px; display: grid; justify-items: center; align-content: start; gap: 6px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); font: inherit; cursor: pointer; text-align: center; }
 .community-badge-tile[aria-pressed="true"] { border-color: var(--tree); box-shadow: 0 0 0 2px rgba(var(--forest-rgb), 0.25); }
 .community-badge-tile:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-badge-medal { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #8a948d; background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
@@ -2280,10 +2633,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-name { font-size: 0.74rem; font-weight: 800; line-height: 1.15; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-name { color: var(--ink); }
 .community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; }
-.community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree); }
+.community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
-.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
+.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
 .community-badge-detail[hidden] { display: none; }
 .community-badge-detail strong { color: var(--ink); }
 .community-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
@@ -2311,8 +2664,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: 40px; height: 40px; object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
-.community-filter-btn.is-active { background: var(--tree); border-color: var(--tree); color: #fff; }
+.community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: #fff; }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
 .community-log-name { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); overflow-wrap: anywhere; }
@@ -2323,9 +2676,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; }
-.community-outcome-confirmed, .community-outcome-fixed { background: #e3f1e6; color: #1f4d29; }
-.community-outcome-validated { background: #f6e7a8; color: #5c4600; }
-.community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: #6b4a00; }
+.community-outcome-confirmed, .community-outcome-fixed { background: var(--ok-bg); color: var(--ok-ink); }
+.community-outcome-validated { background: #f6e7a8; color: var(--c-reward-ink); }
+.community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: var(--warn-ink); }
 
 .community-empty { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 14px; border-radius: 12px; background: #f6f8f4; border: 1px dashed #cfd8cf; }
 .community-empty-art { width: 44px; height: 44px; flex-shrink: 0; opacity: 0.9; }
@@ -2348,7 +2701,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-intro > .community-icon { width: 18px; height: 18px; color: var(--muted); }
 .community-feedback-link {
   display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px; border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.08); background: #fff; color: var(--ink); text-decoration: none;
+  border: 1px solid var(--edge-neutral); background: var(--surface); color: var(--ink); text-decoration: none;
 }
 .community-feedback-link:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
 .community-feedback-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
@@ -2368,7 +2721,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .community-send {
   min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px;
-  font: inherit; font-weight: 800; color: #fff; background: var(--tree); cursor: pointer;
+  font: inherit; font-weight: 800; color: #fff; background: var(--tree-fill); cursor: pointer;
   box-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
 }
 .community-send:disabled { background: #b9c7be; box-shadow: none; cursor: not-allowed; }
@@ -2376,10 +2729,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .community-add-tree, .community-feedback { padding-top: 6px; margin-top: 0; }
 .community-actions { padding-bottom: 0; }
-.community-action-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: #f1f7f2; color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
+.community-action-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
 .community-action-row:hover { background: #e8f1ea; }
 .community-action-row:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-action-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--tree); }
+.community-action-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--tree-fill); }
 .community-action-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); line-height: 1.3; }
 .community-action-text strong { font-size: 0.95rem; color: var(--ink); }
 .community-action-row > .community-icon:last-child { color: var(--muted); }
@@ -2389,8 +2742,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   font-size: 0.86rem; font-weight: 700; line-height: 1.3;
 }
 .community-location .community-icon { width: 18px; height: 18px; }
-.community-location.is-good { background: #e3f1e6; color: #1f4d29; }
-.community-location.is-wait { background: var(--gold-tint); color: #6b4a00; }
+.community-location.is-good { background: var(--ok-bg); color: var(--ok-ink); }
+.community-location.is-wait { background: var(--gold-tint); color: var(--warn-ink); }
 .community-field { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 800; color: var(--ink); }
 .community-optional { font-weight: 400; color: var(--muted); }
 .community-input { min-height: 44px; resize: none; }
@@ -2399,7 +2752,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .report-issue {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .report-issue-toggle {
@@ -2479,7 +2832,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   font-weight: 800;
   color: var(--ink);
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 details.technical-details {
@@ -2564,7 +2917,7 @@ details.technical-details[open] summary::before {
   gap: 8px;
   margin-bottom: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 .nearby-heading strong {
@@ -2586,7 +2939,7 @@ dl {
   grid-template-columns: 132px 1fr;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 /* A row with no field name (detailsHtml, labels: false) gives its value the whole width. */
@@ -2614,7 +2967,7 @@ dd {
 .departures-section {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .departures-heading {
@@ -2651,7 +3004,7 @@ dd {
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 .departure-item:last-child {
@@ -2711,7 +3064,8 @@ dd {
   line-height: 1.35;
 }
 
-.source-note a {
+/* The Ledger mention link reads as part of the note: inherited colour, heavier weight. */
+.ledger-mention a {
   color: inherit;
   font-weight: 800;
 }
@@ -2732,7 +3086,7 @@ dd {
 .named-tree {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .story-list {
@@ -2746,11 +3100,6 @@ dd {
   margin: 6px 0;
 }
 
-.story-list a {
-  color: inherit;
-  font-weight: 700;
-}
-
 /* Nearby cue: a pointer on one row of the Nearby list (a tree you are really close to, a live event, the first-location
    adventure tree). The row is still the ordinary .nearest-item; it gains a gold edge and a light gold tint for as long
    as the cue is shown: the class goes with the cue (timer, tap, leaving Nearby). Attention comes from one soft light
@@ -2760,7 +3109,7 @@ dd {
 /* --cue-a is the strength of the gold edge and tint (0 to 1), so the state can ease in and out without a reflow. */
 @property --cue-a { syntax: "<number>"; inherits: true; initial-value: 1; }
 .nearest-item.is-cue, .nearest-item.is-cue:is(:hover, :active) {
-  box-shadow: var(--tile-shadow), inset 0 0 0 2px rgba(var(--c-reward-rgb), calc(0.85 * var(--cue-a)));
+  box-shadow: var(--tile-shadow), inset 0 0 0 1px rgba(var(--c-reward-rgb), calc(0.85 * var(--cue-a)));
   background: linear-gradient(rgba(var(--c-reward-rgb), calc(0.12 * var(--cue-a))), rgba(var(--c-reward-rgb), calc(0.12 * var(--cue-a)))), var(--surface);
 }
 .nearest-item.is-cue { align-items: start; position: relative; overflow: hidden; isolation: isolate; }
@@ -2825,7 +3174,7 @@ dd {
 @media (prefers-reduced-motion: reduce) {  .community-check.community-nudge-pulse { animation: none; outline: 2px solid #2f6b3a; } }
 
 /* Recovery code: back up or restore the device id that owns your points. */
-.community-recover { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line, #d9ddd0); border-radius: 12px; background: #fff; }
+.community-recover { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line, #d9ddd0); border-radius: 12px; background: var(--surface); }
 .community-recover summary { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
 .community-recover summary svg { width: 20px; height: 20px; color: #2f6b3a; }
 .community-recover-text { margin: 8px 0; color: #5b665b; font-size: .85rem; line-height: 1.4; }
@@ -2841,10 +3190,10 @@ dd {
 .community-range strong { font-size: .84rem; }
 .community-range svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 .community-range-points { justify-self: start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .7); font-weight: 600; }
-.community-range-near { border-left-color: var(--tree, #2f8a4f); background: #e3f1e6; color: #1f4d29; }
-.community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
+.community-range-near { border-left-color: var(--tree, #2f8a4f); background: var(--ok-bg); color: var(--ok-ink); }
+.community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
-.community-place-status { margin: 6px 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint, #fbf6e3); color: #6b4a00; font-size: .82rem; line-height: 1.35; }
+.community-place-status { margin: 6px 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); font-size: .82rem; line-height: 1.35; }
 .community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 5px 9px; cursor: pointer; list-style: none; }
 .community-place-status > summary::-webkit-details-marker { display: none; }
 .community-place-status-summary > .community-icon:first-child { width: 18px; height: 18px; flex: none; }
@@ -2858,6 +3207,7 @@ dd {
 .community-place-status-detail ul { margin: 0 0 8px; padding-left: 18px; }
 .community-place-status-detail li + li { margin-top: 4px; }
 .community-place-status-detail .community-link { display: inline-block; padding: 0; font-size: .78rem; }
+.community-place-status-detail .community-link.ext-link { display: inline-flex; }
 .community-local-status {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -2867,7 +3217,7 @@ dd {
   padding: 5px 9px;
   border: 1px solid rgba(var(--forest-rgb), 0.26);
   border-radius: 8px;
-  background: #f1f7f2;
+  background: var(--tint-ok);
   color: var(--action-solid);
   font-size: .82rem;
   line-height: 1.35;
@@ -2875,7 +3225,7 @@ dd {
 .community-local-status-problem {
   border-color: rgba(197, 139, 0, 0.38);
   background: var(--gold-tint, #fbf6e3);
-  color: #6b4a00;
+  color: var(--warn-ink);
 }
 .community-local-status .community-place-status-summary {
   display: flex;
@@ -2896,9 +3246,9 @@ dd {
 .community-local-status .community-place-status-copy { gap: 1px; }
 .community-local-status .community-place-status-copy strong { font-size: .8rem; }
 .community-local-status .community-place-status-copy small { font-size: .74rem; font-weight: 500; }
-.community-earned-near { color: #1f4d29; }
-.community-earned-far { color: #6b4a00; }
-.community-outcome-far { background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
+.community-earned-near { color: var(--ok-ink); }
+.community-earned-far { color: var(--warn-ink); }
+.community-outcome-far { background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); }
 
 /* A report the server refused: say why, and offer to send it again. */
 .community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 12px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
@@ -2906,11 +3256,11 @@ dd {
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
 .community-account { margin-top: 12px; }
-.community-account-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; background: #fff; }
+.community-account-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--edge-neutral); border-radius: 12px; background: var(--surface); }
 .community-account-text { margin: 0; font-size: 0.9rem; line-height: 1.4; color: var(--ink); }
 .community-account-text strong { color: var(--ink); }
 .community-account-text:has(+ a[href^="/api/auth/login"]) strong { display: block; margin-bottom: 2px; }
-.community-account-card .community-chip { background: #f1f7f2; border-color: rgba(var(--forest-rgb), 0.25); color: var(--tree); justify-self: start; width: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; font-weight: 700; text-decoration: none; }
+.community-account-card .community-chip { background: var(--tint-ok); border-color: rgba(var(--forest-rgb), 0.25); color: var(--tree); justify-self: start; width: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; font-weight: 700; text-decoration: none; }
 .community-account-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--gold-tint); font-size: 0.82rem; line-height: 1.35; color: var(--ink); }
 
 /* Sign-in as a slim banner that can be put away, then a quiet link */
@@ -2993,12 +3343,12 @@ dd {
 .community-find-reasons.is-later { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .community-find-toggle > .community-icon { transition: none; } }
 .community-empty-filter { display: block; margin-top: 12px; padding: 18px 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; color: var(--muted); }
-.community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.08); border-radius: 0; background: none; }
+.community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--edge-neutral); border-radius: 0; background: none; }
 .community-account-card .community-recover summary { font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account-compact { margin-top: 10px; }
 .community-add-actions { display: flex; gap: 8px; }
 .community-new-tree:has(.community-add-actions) { grid-template-columns: 1fr auto; }
-.community-add { min-height: 34px; padding: 0 12px; border-radius: 8px; font-size: 0.86rem; color: var(--tree); background: #fff; border: 1px solid rgba(var(--forest-rgb), 0.35); box-shadow: none; }
+.community-add { min-height: 34px; padding: 0 12px; border-radius: 8px; font-size: 0.86rem; color: var(--tree); background: var(--surface); border: 1px solid rgba(var(--forest-rgb), 0.35); box-shadow: none; }
 .community-add .community-icon { width: 16px; height: 16px; }
 .community-stats .community-icon { grid-row: 1 / span 2; align-self: start; width: 22px; height: 22px; margin: 2px 0 0; color: var(--tree); }
 .community-badges-section:has(#communityBadgesHost:empty) { display: none; }
@@ -3025,7 +3375,7 @@ dd {
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
 .community-badge-chips { gap: 6px; }
 .community-actions { margin: 12px 0; }
-.community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: #f1f7f2; overflow: hidden; }
+.community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
 .community-action-card .community-action-row:hover { background: #e8f1ea; }
 .community-action-card .community-intro { display: block; padding: 10px 14px 14px 66px; font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
@@ -3071,7 +3421,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .report-screen { display: grid; gap: 18px; padding: 4px 2px 12px; }
 .report-type-field label { display: grid; gap: 8px; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
 .report-type-field select { min-height: 48px; padding: 0 12px; }
-.report-screen .report-form { gap: 18px; padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: #fff; }
+.report-screen .report-form { gap: 18px; padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); }
 .report-screen .report-form label { gap: 8px; font-size: 0.95rem; }
 .report-screen .report-intro { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .report-screen textarea.report-textarea { min-height: 150px; padding: 12px; }
@@ -3180,7 +3530,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   padding: 0 16px;
   border: 0;
   border-radius: 10px;
-  background: var(--tree);
+  background: var(--tree-fill);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -3222,8 +3572,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --inspector-shadow-small: 0 2px 8px rgba(20, 20, 20, 0.05);
 }
 
-.inspector,
-.inspector-actions {
+.inspector {
   background: var(--panel);
   border-color: var(--border-accent);
   box-shadow: var(--inspector-shadow);
@@ -3311,8 +3660,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
 }
 
-.search-field:focus-within {
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+/* The input inside draws no ring of its own, so the field wrapper carries the shared solid
+   keyboard focus ring (see input:focus-visible in css/base.css). */
+.search-field:has(.search-number:focus-visible) {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 /* The filled #mapSearchClear is the one clear control; hide the browser's own plain cancel
@@ -3480,11 +3832,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border-color: var(--accent);
 }
 
-.inspector-filter-toggle.screen-active {
-  background: var(--current-soft);
-  color: var(--current-ink);
-}
-
 .community-check-reported,
 .report-issue {
   background: transparent;
@@ -3558,6 +3905,190 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
+/* "How to identify": a real card, not a flat row like the Check button above it. Closed, a small stack of the bark and leaf photos
+   sits left of the text and a filled green "Explore" pill closes the text; tapping a photo opens the photo viewer without opening the
+   card. Open, each of Bark and Leaf is a row with its own photo thumbnail beside its own description. Motion is gated by
+   reduced-motion and stops by itself. */
+.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
+.tree-guide-summary {
+  position: relative; display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 12px var(--tree-inset);
+  cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tree-guide-summary::-webkit-details-marker { display: none; }
+.tree-guide-summary:focus-visible { outline: 2px solid var(--forest); outline-offset: -3px; border-radius: 14px; }
+/* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
+.tree-guide-stack { order: -1; position: relative; flex: none; width: 118px; height: 98px; margin-left: 2px; }
+.tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
+/* Open, the stack's column stays reserved (so the title, hook and pill never move) but its photos are hidden: they have unstacked into the
+   rows. They are hidden the moment `open` is set and shown the moment it is removed, so a photo is never drawn twice or missing. */
+.tree-guide[open] .tree-guide-stack-photo, .tree-guide[open] .tree-guide-stack-glyph { visibility: hidden; }
+/* One shared width for the header's reserved column (stack + its margin + the gap to the text): the open rows use it too, so every
+   description starts exactly at the title's left edge. Single-photo and narrow variants keep the two in step, and no stack, no column. */
+.tree-guide { --tree-guide-lead: 134px; --tree-guide-cue-gap: 12px; --tree-guide-cue-border: 1px; }
+.tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 112px; }
+.tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
+/* The header keeps one height open or closed so the pill never moves. In practice the text (label, name, a two-line hook, and the
+   pill's reserved row) sets it: measured 140px at 375px and wider, 157px at 320px, the same for every species. The floor below is only the
+   stack's own height plus padding, so the stack can never be taller than the header, and it is held while a move runs (so a photo
+   failing mid-move cannot snap the header). Not when no photo shows. */
+.tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 122px; }
+.tree-guide-stack-photo {
+  position: absolute; display: block; width: 90px; height: 68px; object-fit: cover; box-sizing: border-box; cursor: zoom-in;
+  border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
+  transform: rotate(var(--tilt, 0deg));
+}
+.tree-guide-stack-photo[data-photo="bark"] { --tilt: -5deg; left: 0; bottom: 4px; z-index: 2; }
+.tree-guide-stack-photo[data-photo="leaf"] { --tilt: 5deg; right: 0; top: 4px; z-index: 1; }
+.tree-guide-stack-single { width: 96px; }
+@media (max-width: 359px) {
+  .tree-guide-summary { gap: 8px; }
+  .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 108px; }
+  .tree-guide { --tree-guide-lead: 104px; }
+  .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 96px; } /* a single thumbnail is still at least 72px wide */
+  .tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
+  .tree-guide-stack { width: 96px; height: 84px; margin-left: 0; }
+  .tree-guide-stack-photo { width: 72px; height: 54px; }
+  .tree-guide-stack-single { width: 88px; }
+}
+.tree-guide-stack-single .tree-guide-stack-photo { left: 3px; right: auto; top: 14px; bottom: auto; }
+/* The small enlarge glyph on the front photo (bark, or the single remaining photo when the other failed): purely visual, never a target, so the stack stays a set of photos on a toggle. */
+.tree-guide-stack .tree-guide-stack-glyph { left: 62px; right: auto; bottom: 8px; z-index: 3; pointer-events: none; }
+.tree-guide-stack-single .tree-guide-stack-glyph { left: 69px; top: 58px; bottom: auto; }
+/* The pill sits beside the text when there is room and drops to its own line, left-aligned, on a very narrow screen, so the hook is not cut. */
+/* The pill is a fixed slot: pinned to the summary's bottom-right corner, with room reserved for it under the text at every width, so
+   it never wraps, never moves and the text beside the stack does not depend on it. */
+.tree-guide-summary-row { display: block; flex: 1 1 0; min-width: 0; padding-bottom: 44px; }
+.tree-guide-summary-text { display: grid; flex: 1 1 0; min-width: 0; gap: 1px; }
+.tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
+.tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
+.tree-guide-summary-hook {
+  color: var(--muted); font-size: 0.82rem; line-height: 1.3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  min-height: calc(2 * 1.3 * 0.82rem); /* two lines always, so widening the text never changes its height */
+}
+/* The filled pill is decorative (aria-hidden): the summary itself is the control. Its CSS chevron turns over when open. The
+   min-width holds Explore and Close at one width, so the summary row never re-wraps. The body's open/close height move is run
+   from js/tree-guide.js (Web Animations), so the summary row is identical open and closed. */
+.tree-guide-toggle {
+  position: absolute; right: var(--tree-inset); bottom: 12px; display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
+  background: var(--forest-deep); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
+}
+/* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
+.tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
+/* The chevron is a centred mask drawn symmetrically about its own centre, so turning it half a turn needs no margin or offset and the
+   glyph never jumps. */
+.tree-guide-toggle::after {
+  content: ""; grid-area: 1 / 2; width: 12px; height: 12px; background: currentColor; transform: rotate(0deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+}
+/* Forced colours drop author backgrounds; the mask glyph is the only chevron, so give it a system colour that survives. */
+@media (forced-colors: active) { .tree-guide-toggle::after { forced-color-adjust: none; background: ButtonText; } }
+/* Explore and Close crossfade in the same cell: visibility flips only after the fade, so the word that shows is the one that is visible. */
+.tree-guide-toggle-close { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close { opacity: 1; visibility: visible; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle::after { transform: rotate(180deg); }
+.tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
+.tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .tree-guide-toggle::after { transition: transform 360ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+  .tree-guide-toggle > span { transition: opacity 160ms ease, visibility 0s linear 160ms; }
+  .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close, .tree-guide:not([open]) .tree-guide-toggle-open, .tree-guide-closing .tree-guide-toggle-open { transition: opacity 160ms ease, visibility 0s; }
+  .tree-guide-credits > summary::before { transition: transform 150ms ease; }
+  /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo[data-photo="bark"] { animation-delay: 120ms; }
+  .tree-guide-viewer[open] { animation: tree-guide-rise 200ms ease-out both; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-glyph { animation: tree-guide-glyph-in 240ms ease-out 480ms backwards; }
+}
+@keyframes tree-guide-glyph-in { from { opacity: 0; } to { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
+@keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
+@keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tree-guide-body { padding: 0 var(--tree-inset) 8px; }
+.tree-guide-moving .tree-guide-row-btn { will-change: transform; }
+/* Every description, thumbnail row or not, starts at the title's left edge (the card's content edge + the shared lead). */
+.tree-guide-cue:not(.tree-guide-cue-photo), .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: max(calc(var(--tree-guide-lead) - var(--tree-guide-cue-border)), var(--tree-inset)); }
+.tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
+.tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
+.tree-guide-cues { display: grid; gap: 8px; }
+.tree-guide-credits[hidden], .tree-guide-credits li[hidden] { display: none; }
+.tree-guide-credits { margin: 2px 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
+.tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
+.tree-guide-credits > summary::-webkit-details-marker { display: none; }
+.tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
+.tree-guide-credits[open] { margin-bottom: 6px; }
+.tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }
+.tree-guide-credits p { margin: 4px 0 0; }
+.tree-guide-credits a { color: inherit; text-decoration: underline; }
+/* A cue row: the photo thumbnail (a button that enlarges it) on the left, the part label and its description to its right. */
+.tree-guide-cue { display: flex; align-items: flex-start; gap: var(--tree-guide-cue-gap); padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
+.tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
+.tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
+.tree-guide-row-btn {
+  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - var(--tree-guide-cue-gap) - var(--tree-guide-cue-border)); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
+}
+.tree-guide-row-btn[hidden] { display: none; }
+.tree-guide-row-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.tree-guide-row-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
+.tree-guide-forest { margin: 8px 0 0; color: var(--ink); font-size: 0.82rem; line-height: 1.45; }
+.tree-guide-source { display: flex; align-items: center; box-sizing: border-box; min-height: 44px; margin-top: 2px; color: var(--muted); font-size: 0.72rem; text-decoration: underline; }
+.tree-guide-form { margin: 8px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+/* Links: one full-width row each, label left and external-link glyph right. */
+.tree-guide-links { display: grid; gap: 8px; margin-top: 0; }
+.tree-guide-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px var(--tree-inset);
+  border: 1px solid var(--tree-rule); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.85rem; font-weight: 600; text-decoration: none;
+}
+.tree-guide-link-icon { flex: none; color: var(--muted); }
+.tree-guide-link-find .tree-guide-link-icon { color: var(--forest-deep); } /* the in-app row is the primary action */
+.tree-guide-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+/* The photo viewer: a native modal dialog (top layer), one photo large with its own description, credit and a swap button. */
+.tree-guide-viewer {
+  box-sizing: border-box; width: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 440px); max-width: none;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; color: var(--ink);
+}
+.tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
+.tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
+/* The header stays at the top while a short screen scrolls, so Close is always reachable. The inner is a flex column (not a grid) so the sticky header's containing block is the whole scrolling content in every engine. */
+.tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: #fff; }
+.tree-guide-viewer-title { margin: 0; color: var(--forest-deep); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.tree-guide-viewer-close, .tree-guide-viewer-other {
+  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+}
+.tree-guide-viewer-close { flex: none; border: 1px solid var(--forest-deep); background: var(--forest-deep); color: #fff; }
+.tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: #fff; color: var(--forest-deep); }
+.tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-credit[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
+.tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tree-guide-viewer-unavailable { flex: none; margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
+.tree-guide-viewer-photo { flex: none; display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+/* On a short (landscape) screen the photo is height-capped well below its 4:3 box, so show all of it rather than cropping it. */
+@media (max-height: 480px) { .tree-guide-viewer-photo { object-fit: contain; background: var(--tree-card); } }
+.tree-guide-viewer-text { flex: none; margin: 0; font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
+.tree-guide-viewer-detail { flex: none; margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
+.tree-guide-viewer-detail:empty { display: none; }
+.tree-guide-viewer-credit { flex: none; margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+.tree-guide-viewer-credit-label { font-weight: 700; }
+.tree-guide-viewer-credit a { color: inherit; text-decoration: underline; }
+/* Under 360px: a wider text column (smaller row thumbnails, three hook lines) and the glyph follows the smaller front photo. */
+/* Large text (root font 24px or more, set by treeGuideSyncLargeText): let the header grow with the words rather than clip the only
+   copy of the hook; the open/close pill-equality guarantee is for normal sizes. */
+.tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }
+.tree-guide-large-text .tree-guide-summary-text { overflow-wrap: anywhere; }
+.tree-guide-large-text .tree-guide-summary-row { padding-bottom: calc(44px + 1em); }
+@media (max-width: 359px) {
+  .tree-guide-stack .tree-guide-stack-glyph { left: 46px; }
+  .tree-guide-stack.tree-guide-stack-single .tree-guide-stack-glyph { left: 51px; top: 44px; }
+  .tree-guide-summary-hook { -webkit-line-clamp: 3; line-clamp: 3; }
+  .tree-guide-toggle { padding: 0 10px; }
+  .tree-guide-summary-hook { min-height: calc(3 * 1.3 * 0.82rem); }
+}
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: #fff; border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }
@@ -3713,7 +4244,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   line-height: 1.45;
 }
 
-.place-detail > dl > .row dd a {
+.place-detail > dl > .row dd a[href^="tel:"] {
   color: var(--place-ink);
   font-weight: 650;
 }
@@ -3808,9 +4339,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One motion vocabulary for the whole block: 280 ms on the app's usual curve (COMMUNITY_CARD_MOTION_MS in js/community.js). */
 .community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-ease: cubic-bezier(0.22, 0.8, 0.24, 1); }
 .community-check { transition: padding 280ms var(--community-ease), border-color 280ms var(--community-ease), background-color 280ms var(--community-ease), box-shadow 280ms var(--community-ease); }
-.community-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s; }
-/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. */
-.community-fold-inner { min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px; }
+/* Fold motion. Opening is the base state: the height eases out softly over 400 ms, the content fades in behind the
+   moving edge (delayed) and settles up from 6 px. Closing (the folded rule below) is quicker and ease-in-out, with the
+   content gone before the edge reaches it. The section's own padding never changes at fold time. */
+.community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-fold-open: cubic-bezier(0.3, 0.55, 0.25, 1); --community-fold-close: cubic-bezier(0.4, 0, 0.2, 1); }
+.community-fold {
+  display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows 400ms var(--community-fold-open), opacity 240ms ease-out 120ms, visibility 0s;
+}
+/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. The clip's bottom
+   edge follows the revealed height (no room below it at 0fr, the full 12px once open), so no content shows past the edge. */
+.community-fold-inner {
+  min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px;
+  clip-path: inset(0 0 0 0); transition: clip-path 400ms var(--community-fold-open);
+}
+.community-body { transform: none; transition: transform 400ms var(--community-fold-open); }
 .community-slot-top:empty { display: none; }
 .tree-detail .community-slot-top > .community-check { margin: 2px 0 14px; }
 .place-detail .community-slot > .community-check { margin: 0; }
@@ -3828,7 +4371,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
-.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 280ms var(--community-ease); }
+.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 400ms var(--community-fold-open); }
+.community-quiet-toggle[aria-expanded="false"] .community-quiet-chevron { transition-duration: 260ms; transition-timing-function: var(--community-fold-close); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
 .community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
@@ -3837,8 +4381,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-check[data-tier="far"] .community-body { padding-top: 8px; }
 .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold {
   grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
+  transition: grid-template-rows 260ms var(--community-fold-close), opacity 110ms ease-in, visibility 0s linear 260ms;
 }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold-inner { clip-path: inset(0 0 12px 0); transition: clip-path 260ms var(--community-fold-close); }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-body { transform: translateY(-6px); transition: transform 260ms var(--community-fold-close); }
 
 /* The title keeps at least a readable line; when the cue would squeeze it, the cue drops to its own line. */
 .community-check .community-head { flex-wrap: wrap; row-gap: 6px; }
@@ -3846,7 +4392,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* An eyebrow above the title, the same on trees and places: it takes no height until the card is near. */
 .community-here-cue {
   display: block; width: fit-content; box-sizing: border-box; max-height: 0; margin: 0; padding: 0 10px; overflow: hidden; white-space: nowrap; opacity: 0; visibility: hidden;
-  border-radius: 999px; background: var(--tree); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.6;
+  border-radius: 999px; background: var(--tree-fill); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.6;
   transition: max-height 280ms var(--community-ease), margin 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
 }
 .community-check[data-tier="near"] .community-here-cue { max-height: 1.6em; margin-bottom: 4px; opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -3855,11 +4401,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border-color: var(--tree); background: rgba(var(--forest-rgb), 0.045);
   box-shadow: var(--inspector-shadow-small);
 }
-.community-check[data-tier="near"] .community-head-icon { color: #fff; background: var(--tree); }
+.community-check[data-tier="near"] .community-head-icon { color: #fff; background: var(--tree-fill); }
 
 .community-range-distance, .community-distance-line { display: none; margin: 2px 0 0; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 .community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="near"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
 .community-distance-line:empty { display: none !important; }
+/* A distance reads as unbroken block lines: "229 m away", then "Walk within 10 m to verify" with the locate icon. */
+.community-sub-line { display: block; white-space: nowrap; }
+.community-check .community-sub-line.community-sub-walk svg { display: inline-block; flex: none; width: 13px; height: 13px; margin: 0 4px 0 0; vertical-align: -2px; }
+/* The high-value far note holds only that walking line, which the quiet row already shows while the card is far. */
+.community-check[data-tier="far"] .community-range-walk { display: none; }
 
 /* The chip in the top row that leads down to the card. The slot's negative margin cancels the row's gap
    while it is folded away, so nothing beside it moves. 36px tall like the map and share buttons, with the
@@ -3931,14 +4482,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
-.community-instant .community-check, .community-instant .community-fold, .community-instant .community-pointer-slot,
+.community-instant .community-check, .community-instant .community-fold, .community-instant .community-fold-inner, .community-instant .community-body, .community-instant .community-pointer-slot,
 .community-instant .community-placeholder, .community-instant .community-here-cue { transition: none !important; }
 
 .community-announce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   /* !important: the far row's own rule is more specific than any plain selector here, and none may animate. */
-  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold,
+  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold, .community-check .community-fold-inner, .community-check[data-tier] .community-fold-inner, .community-check .community-body,
   .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold, .community-check .community-here-cue,
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }
@@ -3952,7 +4503,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    text: the label and the hint that says what to do stay at full contrast. */
 .community-correct[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; cursor: not-allowed; }
 .community-correct[aria-disabled="true"]:hover, .community-correct[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
-.community-correct[aria-disabled="true"] .community-chip-icon { color: #62666d; background: rgba(98, 102, 109, 0.14); }
+.community-correct[aria-disabled="true"] .community-chip-icon { color: var(--muted); background: rgba(98, 102, 109, 0.14); }
 .community-correct[aria-disabled="true"] .community-chip-label small { color: #4f535a; }
 
 /* The missing-from-here report is a full-screen modal opened from the Nearby footer. It sits outside the
@@ -4080,3 +4631,189 @@ body.nearby-missing-open { overflow: hidden; }
 .community-points-chip.is-zero .community-points-star,
 .community-points-big.is-zero .community-points-big-star,
 .community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+
+/* A tree people say has moved (js/community.js communityMovedBlockHtml): the questioned card with the two spots
+   drawn side by side, how to see the reported spot and, for a walker who can still verify it, the one primary action.
+   Nothing here moves or hides the official record. */
+.community-moved-slot:empty { display: none; }
+.community-moved.community-badge { grid-template-columns: auto minmax(0, 1fr); margin: 10px 0; }
+.community-moved-body { display: grid; gap: 10px; min-width: 0; }
+.community-moved-figure { margin: 0; padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid rgba(217, 162, 27, 0.5); }
+.community-moved-fig { display: block; width: 100%; height: auto; max-height: 150px; }
+.community-moved-fig-line { stroke: #7a5208; stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: round; }
+.community-moved-fig-listed { fill: #fff; stroke: #4a4f55; stroke-width: 2.5; }
+.community-moved-fig-reported { fill: var(--c-reward); stroke: #7a5208; stroke-width: 2.5; }
+.community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text { font-family: inherit; font-size: 11px; font-weight: 700; fill: #3b3f45; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.community-moved-fig-label.is-reported, .community-moved-fig-length { fill: var(--c-reward-ink); }
+.community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
+.community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
+.community-moved-verify { display: grid; gap: 6px; }
+.community-moved-verify-btn { justify-content: flex-start; }
+.community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
+.community-moved-verify-btn .community-moved-chip { flex: none; margin: 0; white-space: nowrap; }
+.community-moved-verify-btn[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; box-shadow: none; cursor: not-allowed; }
+.community-moved-verify-btn[aria-disabled="true"]:hover, .community-moved-verify-btn[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
+.community-moved-guide { margin: 0; font-size: 0.82rem; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.community-moved-status:empty { display: none; }
+.community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: var(--ok-ink); }
+.community-moved-reported .community-icon { flex: none; width: 20px; height: 20px; }
+/* The Nearby row of a tree at its reported spot: the row's own gold edge, strengthened (thicker, a stronger glow),
+   and the gold "+10 stars" chip in its header. The words "Reported here" are visible in the row's meta line. */
+.nearest-item.is-moved-offer:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
+  border-width: 2px; inset: -2px; box-shadow: 0 0 9px 2px rgba(var(--c-reward-halo-rgb), 0.6);
+}
+.nearest-reported-here { color: var(--c-reward-ink); font-weight: 800; }
+.nearest-community-slot .community-moved-chip { margin: 0 0 0 6px; white-space: nowrap; }
+
+.community-moved-taken { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.3; color: var(--muted, #5b6b60); }
+
+/* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
+   secondary (a plain disclosure, no border or box). */
+.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree-fill); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line:has(.community-signin-button) { display: block; }
+.community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
+.community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* Settings > Appearance: Auto / Light / Dark as one segmented radio group (44px targets). */
+.settings-segmented { margin: 0; padding: 0; border: 0; min-width: 0; }
+.settings-segmented legend { padding: 0; margin-bottom: 8px; }
+.settings-segments { display: flex; border: 1px solid var(--border-accent); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.settings-segment { position: relative; flex: 1 1 0; display: flex; cursor: pointer; }
+.settings-segment + .settings-segment { border-left: 1px solid var(--border-accent); }
+.settings-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.settings-segment span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; font-weight: 700; color: var(--ink); }
+.settings-segment input:checked + span { background: var(--tree-fill); color: #fff; }
+.settings-segment input:focus-visible + span { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: 10px; }
+
+/* ---- Dark theme (js/theme.js sets <html data-theme="dark">; the tokens are in css/base.css) ----
+   Rules whose colours were hard-coded per selector. Light values above are untouched. */
+:root[data-theme="dark"] .nearby-anchor-bar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .inspector-tools { background: rgba(28, 32, 37, 0.78); }
+:root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
+:root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
+/* The category count badge: white digits need a deep fill; --tree is a light blue in dark. */
+:root[data-theme="dark"] .rail-ico-n { background: var(--tree-fill); }
+:root[data-theme="dark"] :is(.inspector, .inspector-actions) { border-color: var(--panel-edge); }
+:root[data-theme="dark"] .close { background: #2b323a; }
+:root[data-theme="dark"] .close:hover { background: #353d46; }
+:root[data-theme="dark"] button.settings-toggle.has-update::after { border-color: var(--surface); }
+:root[data-theme="dark"] .inspector-actions > :is(button, a) { color: #dfe8f1; }
+:root[data-theme="dark"] :is(.nav-points .nav-points-body.is-zero, .community-points-chip.is-zero, .community-week-dot, .community-badge-medal) { background: var(--surface-tint); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .community-badge-medal { color: #8d99a5; }
+:root[data-theme="dark"] .settings-form > .settings-section { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25); }
+:root[data-theme="dark"] .settings-form > .settings-walking { background: linear-gradient(135deg, #22302a, #1f2a25); border-color: rgba(157, 184, 211, 0.25); }
+:root[data-theme="dark"] :is(.settings-form .settings-btn:hover:not(:disabled), .settings-btn:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] .settings-preview { border-color: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .settings-segment input:checked + span { background: var(--nav); color: #0f1613; }
+:root[data-theme="dark"] .settings-segment input:checked:focus-visible + span { outline-color: #0f1613; }
+:root[data-theme="dark"] .settings-switch input { border-color: #8d9aa5; background: #2b323a; }
+:root[data-theme="dark"] .settings-switch input::before { background: #a9b4bd; }
+:root[data-theme="dark"] .settings-switch input:checked { background: var(--tree-fill); border-color: #b9cde0; }
+:root[data-theme="dark"] .settings-switch input:checked::before { background: #fff; }
+:root[data-theme="dark"] :is(.walk-radius-range::-webkit-slider-thumb, .walk-radius-range::-moz-range-thumb) { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .report-textarea { background: var(--surface-soft); }
+:root[data-theme="dark"] :is(.report-photo-status, .report-location-pill) { color: #9fd3b3; }
+:root[data-theme="dark"] .report-offline-note { color: #f0c85a; }
+:root[data-theme="dark"] .report-status.success { color: #8fd1a5; }
+:root[data-theme="dark"] .button-ghost:hover { background: rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: #3d5469; border-color: #3d5469; }
+:root[data-theme="dark"] .walk-chip { color: #9fd3b3; }
+:root[data-theme="dark"] .walk-chip-spinner { border-top-color: #9fd3b3; }
+:root[data-theme="dark"] .walk-chip-toggle { background: #3a64a8; border-color: #3a64a8; }
+:root[data-theme="dark"] .walk-chip-toggle:hover { background: #4a76bd; border-color: #4a76bd; }
+:root[data-theme="dark"] .walk-chip-toggle--off { border-color: rgba(255, 255, 255, 0.25); }
+:root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
+:root[data-theme="dark"] .report-form { background: var(--surface-soft); }
+:root[data-theme="dark"] .settings-section-title { color: #8fd1a5; }
+:root[data-theme="dark"] .community-medal { --medal-ink: #2e3a46; }
+:root[data-theme="dark"] .community-medal-sapling { --medal-ink: #25663f; }
+:root[data-theme="dark"] .community-medal-woodward { --medal-ink: #5c4600; }
+:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] .community-check { background: var(--surface); }
+:root[data-theme="dark"] .community-verify { color: #9fd3b3; background: var(--tint-ok); }
+:root[data-theme="dark"] .community-verify:hover { background: #26382e; }
+:root[data-theme="dark"] .community-verify-copy small { color: #9db7a9; }
+:root[data-theme="dark"] :is(.community-chip:hover, .community-feedback-link:hover, .community-intro:hover, .community-action-row:hover, .community-action-card .community-action-row:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] :is(.community-verified-chip, .community-verified-detail) { background: var(--ok-bg); }
+:root[data-theme="dark"] .community-hero { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
+:root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }
+:root[data-theme="dark"] .community-empty { background: var(--surface-soft); border-color: var(--line); }
+:root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
+:root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; }
+:root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-add { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .community-send { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
+:root[data-theme="dark"] .community-recover summary svg, :root[data-theme="dark"] .community-recover-status { color: #8fd1a5; }
+:root[data-theme="dark"] .community-nudge-setting, :root[data-theme="dark"] .community-recover-text { color: var(--muted); }
+:root[data-theme="dark"] .community-range { background: var(--surface-tint); color: var(--muted); }
+:root[data-theme="dark"] .community-range-near { background: var(--ok-bg); color: var(--ok-ink); }
+:root[data-theme="dark"] .community-range-far, :root[data-theme="dark"] .community-range-none { background: var(--gold-tint); color: var(--warn-ink); }
+:root[data-theme="dark"] .community-range-points { background: rgba(0, 0, 0, 0.3); }
+:root[data-theme="dark"] .community-log-error { color: #ff8f7a; }
+:root[data-theme="dark"] .community-outcome-failed { background: rgba(255, 143, 122, 0.16); color: #ff8f7a; }
+:root[data-theme="dark"] .account-avatar { background: rgba(255, 255, 255, 0.1); }
+:root[data-theme="dark"] .report-screen .report-photo-field { background: var(--surface-soft); border-color: rgba(255, 255, 255, 0.3); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"], :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"] { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-correct[aria-disabled="true"]:active, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:active { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"] .community-chip-label small { color: var(--muted); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"] .community-chip-icon { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] .community-moved-fig-line, :root[data-theme="dark"] .community-moved-fig-reported { stroke: #e0b44a; }
+:root[data-theme="dark"] .community-moved-fig-listed { fill: var(--surface); stroke: #cfd4da; }
+:root[data-theme="dark"] :is(.community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text) { fill: #e9ecef; stroke: var(--surface); }
+:root[data-theme="dark"] .community-moved-fig-north path { stroke: #cfd4da; }
+:root[data-theme="dark"] .community-moved-fig-label.is-reported, :root[data-theme="dark"] .community-moved-fig-length { fill: var(--c-reward-ink); }
+:root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
+:root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
+:root[data-theme="dark"] .tree-guide { background: var(--surface); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] :is(.tree-guide-label, .tree-guide-part, .tree-guide-viewer-title, .tree-guide-link-find .tree-guide-link-icon) { color: #8fd1a5; }
+:root[data-theme="dark"] .tree-guide-viewer-other { color: #8fd1a5; border-color: #8fd1a5; }
+:root[data-theme="dark"] :is(.tree-guide-link, .tree-guide-viewer, .tree-guide-viewer-other) { background: var(--surface); }
+:root[data-theme="dark"] .nearest-item.is-cue::after { background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.1) 50%, transparent 65%); }
+:root[data-theme="dark"] .community-check-high-value .community-verify.community-verify-hint::before { background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.2) 50%, transparent 70%); }
+:root[data-theme="dark"] { --inspector-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 26px 60px rgba(0, 0, 0, 0.75), 0 5px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07); --inspector-shadow-small: 0 2px 8px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"] .departure-line { background: var(--surface-tint); }
+:root[data-theme="dark"] .search-field { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.3); }
+:root[data-theme="dark"] .search-results .empty { border-color: rgba(157, 184, 211, 0.45); }
+:root[data-theme="dark"] .community-hero { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .tree-facts .tree-tag dd { border-color: #55635a; background: linear-gradient(155deg, #3a4540, #2e3832); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #dce8de; }
+:root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
+:root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Dark nav bar: the selected tab is the bright --nav light-blue tile with near-black ink (about 7:1 against the bar) and a
+   heavier label, so it is not told by colour alone; unselected tabs sit back in a softer ink, and keyboard focus is one ring per tab (white, or near-black on the selected tile). */
+:root[data-theme="dark"] { --nav-active-fill: #8db4f0; --nav-active-ring: #cfe0fa; --nav-active-ink: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active .nav-label { font-weight: 800; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):not(.screen-active) { color: #b4c0cc; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible { outline: none; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible::after { border-color: #fff; }
+/* On the bright selected tile the ring is near-black: white on light blue would vanish. */
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active:focus-visible { outline-color: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle.screen-active:focus-visible::after { border-color: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { color: var(--nav-active-ink); }
+/* While the bright highlight slides to a pressed tab (280ms, 420ms on phones; js/app.js previewNavScreenActive) the dark ink must not sit on the
+   dark bar: the pressed tab keeps the soft ink and the tab the highlight is leaving drops to it at once; the arriving tab takes the
+   dark ink only after a short delay, as the highlight reaches it. */
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: background 140ms ease, color 140ms ease 140ms; }
+:root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: #b4c0cc; }
+:root[data-theme="dark"] .inspector-actions:has(> .nav-pressing:not(.screen-active)) > :is(button, a).screen-active:not(.nav-pressing) { color: #b4c0cc; transition-delay: 0s; }
+/* Reduced motion: the highlight jumps, so the ink does too. Every tab state is legible on the first frame it is shown. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="dark"] .inspector-actions > :is(button, a), :root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: none; }
+  /* A tab held pressed has the highlight under it at once, so it takes the dark ink at once too (Community's a.report-toggle included). */
+  :root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: var(--nav-active-ink); }
+}
+/* The browse banner's gold "Use my location" pill: the dark .walk-chip ink (#9fd3b3, for the pale-green chip) must not
+   reach it, or its label is ~1.1:1 on the gold fill. It keeps the primary-button ink (--cta-ink, black) in dark too. */
+:root[data-theme="dark"] .nearby-anchor-bar .walk-chip-btn { color: var(--cta-ink); }
+/* The Search screen's one-species list ("Find other beech trees" on the guide card). */
+.search-species-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.search-species-count { margin: 0 0 6px; color: var(--muted); font-size: 0.78rem; }

@@ -114,6 +114,35 @@ test.describe("Map gesture continuity", () => {
     expect(end.pointers).toBe(0);
   });
 
+  // The safety net that ends zoom gestures (a screen change under the fingers) clears the ring pinch while both
+  // fingers are still down; the finger left after one lifts must still get the dead zone.
+  test("a ring pinch cancelled early does not turn the leftover finger's drift into a free pan", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3501, -60, 0],
+      ["pointerdown", 3502, 60, 0],
+      ["pointermove", 3501, -90, 0],
+      ["pointermove", 3502, 90, 0],
+    ]);
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the ring pinch is running").toBe(true);
+    await page.evaluate(() => endAllZoomGestures());
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the safety net ended it").toBe(false);
+    await fireCanvasPointers(page, [
+      ["pointerup", 3502, 90, 0],
+      ["pointermove", 3501, -85, 5],
+      ["pointermove", 3501, -75, 10],
+    ]);
+    const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
+    expect(drift.freePan, "small drift is not a free pan").toBe(false);
+    expect(drift.dragging).toBe(false);
+    await fireCanvasPointers(page, [["pointerup", 3501, -75, 10]]);
+    expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
+  });
+
   test("after a ring pinch, the leftover finger still pans once it moves well beyond the dead zone", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
@@ -281,6 +310,11 @@ async function recordPaintedPins(page) {
       return build.apply(this, args);
     };
   });
+  // Positive control: the map is showing pins, so a forced draw must reach the recorder. An empty
+  // trace in a test then means nothing painted, not that the hook was bypassed.
+  await page.evaluate(() => requestDraw());
+  await expect.poll(() => page.evaluate(() => window.__pins.length), "the paint recorder records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__pins.length = 0; window.__markerBuilds = 0; });
 }
 
 // Samples the shared pin opacity every animation frame, so a test can see that the pins really
@@ -405,9 +439,16 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
       const containsList = (nodes) => Array.from(nodes).some((node) => node.nodeType === 1
         && (node.matches(".nearest-list") || node.querySelector(".nearest-list")));
       const collect = (records) => {
+        // One refresh may remove the old list and insert the new one in separate records (the patched body
+        // removes the stale nodes, then inserts the fresh ones), or in a single record (a body swap). Either is
+        // one replacement: count a list leaving and a list arriving in the same synchronous batch as one.
+        let removed = 0;
+        let added = 0;
         for (const record of records) {
-          if (containsList(record.removedNodes) && containsList(record.addedNodes)) window.__listReplacements += 1;
+          if (containsList(record.removedNodes)) removed += 1;
+          if (containsList(record.addedNodes)) added += 1;
         }
+        window.__listReplacements += Math.min(removed, added);
       };
       const observer = new MutationObserver(collect);
       observer.observe(els.inspectorBody, { childList: true });

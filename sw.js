@@ -5,7 +5,12 @@
 // below without needing a CACHE_NAME bump, which only ever happens in CI
 // (.github/workflows/cache-version-bump.yml) and so never fires
 // while iterating locally before a commit/push.
-const IS_DEV = self.__DEV__ === true;
+//
+// Netlify deploy previews take the same network-first path. A preview is rebuilt on every push, but the cache
+// version only bumps on main, so cache-first there would keep serving the previous push's CSS and JS. Responses
+// are still cached for offline use. Production hosts (anything but deploy-preview-*.netlify.app) are unchanged.
+const IS_DEPLOY_PREVIEW = /^deploy-preview-[^.]+\.netlify\.app$/.test((self.location && self.location.hostname) || "");
+const IS_DEV = self.__DEV__ === true || IS_DEPLOY_PREVIEW;
 
 // Imported separately so post-merge automation can change just the applicable
 // version file, rather than colliding with ordinary app and data edits in this file.
@@ -34,6 +39,7 @@ const APP_SHELL = [
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
+  "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",
   "./js/categories.js",
@@ -47,6 +53,7 @@ const APP_SHELL = [
   "./js/routing.js",
   "./js/icon-motion.js",
   "./js/renderer.js",
+  "./js/tree-guide.js",
   "./js/inspector.js",
   "./js/nav.js",
   "./js/onboarding.js",
@@ -83,16 +90,38 @@ const DATA_SHELL = [
   "./data/local-landmarks-misc.geojson",
   "./data/epping_forest_folklore_locations.json",
   "./data/business-slugs.json",
+  "./data/named-trees.json",
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",
+  "./data/local-environment-buildings.geojson",
+];
+
+// Species guide photos (js/tree-guide.js), 14 small WebP files. Fetched ahead of everything else when missing (see syncData).
+const GUIDE_PHOTO_URLS = [
+  "./data/trees/guide/beech-bark.webp",
+  "./data/trees/guide/beech-leaf.webp",
+  "./data/trees/guide/oak-bark.webp",
+  "./data/trees/guide/oak-leaf.webp",
+  "./data/trees/guide/hornbeam-bark.webp",
+  "./data/trees/guide/hornbeam-leaf.webp",
+  "./data/trees/guide/holly-bark.webp",
+  "./data/trees/guide/holly-leaf.webp",
+  "./data/trees/guide/wild-service-bark.webp",
+  "./data/trees/guide/wild-service-leaf.webp",
+  "./data/trees/guide/field-maple-bark.webp",
+  "./data/trees/guide/field-maple-leaf.webp",
+  "./data/trees/guide/ash-bark.webp",
+  "./data/trees/guide/ash-leaf.webp",
 ];
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
+  // Species guide photos first: tiny, and the sync below works through this list in order
+  ...GUIDE_PHOTO_URLS,
+
   // Large GeoJSON data
   "./data/local-roads.geojson",
-  "./data/local-environment-buildings.geojson",
 
   // Tree data chunks
   "./data/trees/chunk-lat0_lon0.json",
@@ -198,6 +227,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/landmark-telephone.png",
   "./data/icons/landmark-toilets.png",
   "./data/icons/landmark-viewpoint.png",
+  "./data/icons/ghost.png",
   "./data/icons/legends.png",
   "./data/icons/literature.png",
   "./data/icons/medicine.png",
@@ -237,7 +267,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // A forced refresh must be able to repair a partially populated data cache as well as
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
-const ALL_DATA_URLS = [...new Set([...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
+const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
 
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL
@@ -297,6 +327,12 @@ function isDataPath(pathname) {
 const DATA_SYNC_STATE_URL = "./__data-sync-state";
 const DATA_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DATA_SYNC_CONCURRENCY = 6;
+// One stalled request must not wedge the whole pass (and every later SYNC_DATA joining it).
+// Two bounds: response headers must arrive promptly, while the whole file (body download and
+// cache write included) gets a generous ceiling because the biggest data file is ~20 MB and six
+// download in parallel on what may be a slow mobile link.
+const DATA_SYNC_RESPONSE_TIMEOUT_MS = 30000;
+const DATA_SYNC_FILE_TIMEOUT_MS = 5 * 60 * 1000;
 
 function isDataSyncStateRequest(request) {
   const url = typeof request === "string" ? request : request && request.url;
@@ -463,7 +499,10 @@ async function syncData({ force = false } = {}) {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
-    const requests = [...cachedRequests, ...missingUrls];
+    // Missing guide photos first (14 small files a walker needs offline), then revalidate what is cached, then
+    // fill in the other missing files, which include the large map data.
+    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
+    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
     let next = 0;
     let changed = 0;
     let failed = 0;
@@ -472,27 +511,57 @@ async function syncData({ force = false } = {}) {
       while (next < requests.length) {
         const request = requests[next];
         next += 1;
-        try {
+        const controller = new AbortController();
+        let responseTimer;
+        let fileTimer;
+        const deadline = new Promise((_, reject) => {
+          const expire = (message) => () => {
+            controller.abort();
+            reject(new Error(message));
+          };
+          responseTimer = setTimeout(expire("data sync response timed out"), DATA_SYNC_RESPONSE_TIMEOUT_MS);
+          fileTimer = setTimeout(expire("data sync file timed out"), DATA_SYNC_FILE_TIMEOUT_MS);
+        });
+        // syncOne only reports its outcome; the counters are touched below, after the race, so an
+        // abandoned (timed-out) file that finishes late cannot change them.
+        const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
-          const fresh = await fetch(requestUrl, { cache: "no-store", headers: conditionalHeaders(cached) });
-          if (fresh.status === 304) continue;
-          if (!fresh.ok) {
-            failed += 1;
-            continue;
-          }
-          if (cached && !responseChanged(cached, fresh)) continue;
+          const fresh = await fetch(requestUrl, {
+            cache: "no-store",
+            headers: conditionalHeaders(cached),
+            signal: controller.signal,
+          });
+          clearTimeout(responseTimer);
+          if (fresh.status === 304) return "unchanged";
+          if (!fresh.ok) return "failed";
+          if (cached && !responseChanged(cached, fresh)) return "unchanged";
+          // The deadline aborted this file and counted it failed; a fetch that ignored the abort
+          // must not replace the cached copy afterwards.
+          if (controller.signal.aborted) return "failed";
           await cache.put(request, fresh.clone());
           // Only a replaced copy is new to the person. A file the cache never held (a tree chunk
           // they have not walked near yet, say) was never on their map, so filling it in is not
           // "new map data" and must not raise the restart banner -- it used to, on every partial
           // pass, which brought the banner back after each restart until the cache was complete.
-          if (cached) changed += 1;
+          return cached ? "changed" : "unchanged";
+        };
+        const work = syncOne();
+        work.catch(() => {});
+        try {
+          // The race also covers the body read inside cache.put, which the abort alone may not.
+          const outcome = await Promise.race([work, deadline]);
+          if (outcome === "changed") changed += 1;
+          else if (outcome === "failed") failed += 1;
         } catch (error) {
           failed += 1;
-          // Offline, or one file the server no longer serves -- keep the cached copy either way.
+          // Offline, timed out, or one file the server no longer serves -- keep the cached copy either way.
+        } finally {
+          clearTimeout(responseTimer);
+          clearTimeout(fileTimer);
+          deadline.catch(() => {});
         }
       }
     };
@@ -600,10 +669,16 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(event.request);
         const fromNetwork = fetch(event.request).then(async (response) => {
           if (!response.ok) return response;
-          const changed = !cached || await communityResponseChanged(cached, response);
-          const data = await response.clone().json().catch(() => null);
-          await cache.put(event.request, response.clone());
-          if (changed && data) await notifyCommunityUpdated(data);
+          // A good network response must reach the page even if bookkeeping fails (cache quota
+          // exceeded, notify error), so none of these steps may reject the returned promise.
+          try {
+            const changed = !cached || await communityResponseChanged(cached, response);
+            const data = await response.clone().json().catch(() => null);
+            await cache.put(event.request, response.clone());
+            if (changed && data) await notifyCommunityUpdated(data);
+          } catch (error) {
+            // Serve the network copy regardless.
+          }
           return response;
         });
         if (cached) {

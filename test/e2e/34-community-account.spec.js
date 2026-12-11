@@ -161,7 +161,7 @@ test.describe("Community sign-in", () => {
     const log = page.locator("#communityLog");
     release1();
     // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     await expect(hero).toHaveClass(/is-loading/);
     await expect(hero).toHaveAttribute("aria-busy", "true");
     await expect(log).toHaveClass(/is-loading/);
@@ -919,6 +919,37 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
   });
 
+  test("keyboard focus on a Send again or filter button survives a redraw of Your Finds", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 3, verified: 3, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      { id: "fresh-report-0003", kind: "place", target: "place:id:other", status: "OPEN_CONFIRMED", ts: 5000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    const redraw = () => page.evaluate(() => communityRenderContributions());
+    const filter = page.locator(".community-filter-btn[data-filter='attention']");
+    await filter.focus();
+    await redraw();
+    await expect(page.locator(".community-filter-btn[data-filter='attention']")).toBeFocused();
+    await page.evaluate(() => {
+      const local = communityReadLocal();
+      const key = Object.keys(local)[0];
+      local[key] = { ...local[key], failed: "not accepted" };
+      communityWriteLocal(local);
+    });
+    await redraw();
+    const retry = page.locator("[data-action='community-retry']").first();
+    await expect(retry).toBeVisible();
+    await retry.focus();
+    await redraw();
+    await expect(page.locator("[data-action='community-retry']").first()).toBeFocused();
+  });
+
   test("going offline just after a cached open starts leaves the remembered account drawn, not a skeleton", async ({ page }) => {
     await seedReturnVisit(page);
     await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
@@ -936,5 +967,249 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
     await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  // A page that has settled as Sam, then finds a different account while its device link is still undecided: in that
+  // window the device id is still Sam's, so no request naming a device may go out and no answer may be written.
+  const ALEX = { signedIn: true, name: "Alex Doe", account: "acct-alex" };
+  const SCORE_BODY = { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 };
+
+  async function settledAsSam(page, { links, holdList = false }) {
+    await seedReturnVisit(page);
+    const state = { me: SAM, overlay: [], calls: 0, releases: [], listGate: null, listHeld: 0 };
+    let openList = () => {};
+    state.listGate = new Promise((resolve) => { openList = resolve; });
+    state.openList = openList;
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, async (route) => {
+      if (state.meGate) await state.meGate;
+      if (state.meFails) return route.fulfill({ status: 500, body: "" });
+      return route.fulfill(json(state.me));
+    });
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      const url = new URL(route.request().url());
+      const isList = Boolean(url.searchParams.get("list"));
+      state.overlay.push({ me: url.searchParams.get("me"), list: isList });
+      if (!isList && state.holdScore) {
+        state.holdScore = false;
+        state.scoreHeld = (state.scoreHeld || 0) + 1;
+        await state.scoreGate;
+        return route.fulfill(json({ ...SCORE_BODY, points: 77 }));
+      }
+      if (isList && holdList && state.overlay.filter((r) => r.list).length === 2) {
+        state.listHeld += 1;
+        await state.listGate;
+        return route.fulfill(json({ generatedAt: 3, reports: [{ id: "sam-report-0001", kind: "place", target: "place:id:sam", status: "OPEN_CONFIRMED", ts: 4000, outcome: "confirmed" }] }));
+      }
+      return route.fulfill(json(isList ? { generatedAt: 2, reports: [] } : SCORE_BODY));
+    });
+    await page.route(LINK_URL, async (route) => {
+      if (state.me === SAM) return route.fulfill(json({ ok: true }));
+      const step = links[Math.min(state.calls, links.length - 1)];
+      state.calls += 1;
+      if (step === 409) return route.fulfill(json({ error: "taken" }, 409));
+      await new Promise((resolve) => { state.releases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    return state;
+  }
+
+  for (const [label, links] of [["its device link is held", ["hold"]], ["its first link is refused and the retry is held", [409, "hold"]]]) {
+    test(`no score or list request names a device while an account switch is undecided: ${label}`, async ({ page }) => {
+      const state = await settledAsSam(page, { links });
+      const before = state.overlay.length;
+      state.me = ALEX;
+      await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+      await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+      await page.evaluate(() => { window.__log = communityRefreshLog(); window.__score = communityRefreshScore(); });
+      // A round trip through the page: anything the two refreshes were going to send is on the wire by now.
+      await page.evaluate(() => fetch("/api/auth/me").then((r) => r.json()));
+      expect(state.overlay.slice(before)).toEqual([]);
+      state.releases.forEach((release) => release());
+      // The retry's own link is held too: let it go as it arrives.
+      await expect.poll(() => { state.releases.forEach((release) => release()); return state.overlay.length; }).toBeGreaterThan(before);
+      await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
+      const device = await page.evaluate(() => communityDeviceId());
+      const sent = state.overlay.slice(before);
+      expect(sent.length).toBe(2);
+      expect(sent.every((r) => r.me === device)).toBe(true);
+    });
+  }
+
+  test("an answer that arrives after the account changed is not written into the new account's scope", async ({ page }) => {
+    const state = await settledAsSam(page, { links: [409, "hold"], holdList: true });
+    // Sam's list is in flight (the second list request of the page; the first was the open's own).
+    await page.evaluate(() => { window.__log = communityRefreshLog(); });
+    await expect.poll(() => state.listHeld).toBe(1);
+    state.me = ALEX;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+    state.releases.forEach((release) => release());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await page.evaluate(() => window.__switch);
+    state.openList();
+    await page.evaluate(() => window.__log);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    expect(stored).not.toContain("sam-report-0001");
+  });
+
+  test("a score answer dropped after the account changed leaves no score in the new scope and does not mark it fresh", async ({ page }) => {
+    const state = await settledAsSam(page, { links: [409, "hold"] });
+    let openScore = () => {};
+    state.scoreGate = new Promise((resolve) => { openScore = resolve; });
+    state.holdScore = true;
+    await page.evaluate(() => { window.__score = communityRefreshScore(); });
+    await expect.poll(() => state.scoreHeld).toBe(1);
+    state.me = ALEX;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+    state.releases.forEach((release) => release());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await page.evaluate(() => window.__switch);
+    openScore();
+    await page.evaluate(() => window.__score);
+    const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    expect(stored).not.toContain(":77");
+    const before = state.overlay.length;
+    await page.evaluate(() => communityRefreshScore(false));
+    expect(state.overlay.length).toBe(before + 1);
+  });
+
+  test("no device-named request goes out while a later account check is in flight and then fails", async ({ page }) => {
+    const state = await settledAsSam(page, { links: ["hold"] });
+    let openMe = () => {};
+    state.meGate = new Promise((resolve) => { openMe = resolve; });
+    state.meFails = true;
+    const before = state.overlay.length;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await page.evaluate(() => { window.__log = communityRefreshLog(); window.__score = communityRefreshScore(); });
+    openMe();
+    await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
+    expect(state.overlay.slice(before)).toEqual([]);
+  });
+});
+
+// A report made while a sign-in answer is in but the device link is still undecided must wait for the decided
+// device id (here the fresh id a refused first link gives the new account), never carry the previous account's.
+test.describe("Community reports during an undecided account switch", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const ALEX = { signedIn: true, name: "Alex Doe", account: "acct-alex" };
+  const PREVIOUS_ACCOUNT = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const PREVIOUS_DEVICE = "previousaccountdevice001";
+
+  // Sam was signed in on this browser with its primary device id; Alex now signs in, the first link is refused (the
+  // browser's id belongs to Sam), so Alex's own new id is only decided once the retry is answered: held here.
+  async function holdSwitch(page) {
+    const sent = [];
+    const state = { links: [], releases: [], reports: sent };
+    await page.addInitScript(({ sam, device }) => {
+      localStorage.setItem("ff-community-device-v1", device);
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${device}|${sam.account}`);
+    }, { sam: PREVIOUS_ACCOUNT, device: PREVIOUS_DEVICE });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+    await page.route(ME_URL, (route) => route.fulfill(json(ALEX)));
+    await page.route(LINK_URL, async (route) => {
+      state.links.push(route.request().postDataJSON().deviceId);
+      if (state.links.length === 1) return route.fulfill(json({ error: "taken" }, 409));
+      await new Promise((resolve) => { state.releases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
+    await page.route("**/api/community/report", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    await page.route("**/.netlify/functions/report-missing-data", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    return state;
+  }
+
+  test("a tree check made while the device link is held is filed under the decided device id, not the previous account's", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      window.__submitted = communitySubmitReport({ kind: "tree", target: `tree:${recordNumber}`, status: "NOT_HERE", targetLat: Number(tree.latitude), targetLon: Number(tree.longitude) });
+    }, FIXTURE_TREE.recordNumber);
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    const decided = state.links[1];
+    expect(decided).not.toBe(PREVIOUS_DEVICE);
+    expect(state.reports[0].deviceId).toBe(decided);
+    // The optimistic local record is kept in the decided scope too.
+    expect(await page.evaluate((id) => Object.keys(JSON.parse(localStorage.getItem(`ff-community-local-v1:${id}`) || "{}")).length, decided)).toBeGreaterThan(0);
+  });
+
+  test("tapping Verify repeatedly while the device link is held files exactly one report", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+      window.__refresh = communityRefreshAccount();
+    }, FIXTURE_TREE.recordNumber);
+    await expect.poll(() => state.releases.length).toBe(1);
+    const verify = page.locator("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+    await expect(verify).toBeVisible();
+    await page.evaluate(() => {
+      const button = document.querySelector("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+      for (let i = 0; i < 3; i += 1) button.click();
+    });
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBeGreaterThan(0);
+    // The answered check leaves the card: the re-render is the observable end of the one report.
+    await expect(page.locator("#inspectorBody .community-check [data-action='community-report']")).toHaveCount(0);
+    await waitForFrames(page, 20);
+    expect(state.reports, "three taps file one report").toHaveLength(1);
+  });
+
+  test("a feedback report sent while the device link is held carries the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__sent = sendOrQueueReport({ reportType: "feedback", details: "held", requestId: "held-feedback-0001" }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a place report made while the device link is held is queued under the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { communityQueuePlaceLedgerReport({ id: "held-place-0001", status: "CLOSED", target: "place:id:held", lat: 51.64, lon: 0.02 }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a Restore started during the held link does not write reports into the wrong scope", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__adopted = communityAdoptServerReports("restoredcodedevice0000001"); });
+    await waitForFrames(page, 20);
+    // Nothing written under the previous account's scope while the link was undecided.
+    expect(await page.evaluate((id) => localStorage.getItem("ff-community-local-v1") !== null || localStorage.getItem(`ff-community-local-v1:${id}`) !== null, PREVIOUS_DEVICE)).toBe(false);
+    state.releases.forEach((release) => release());
+    await page.evaluate(() => window.__adopted);
   });
 });

@@ -28,6 +28,8 @@ const launchOptions = chromiumExecutablePath
 
 module.exports = defineConfig({
   testDir: "./test/e2e",
+  // Generates the gitignored /nearby/<category>/ build output once, before any worker starts.
+  globalSetup: "./test/e2e/global-setup.js",
   timeout: 60_000,
   // One worker per available core. GitHub-hosted runners have 2 vCPUs, and the CI job runs one
   // Playwright project per runner (see the `project` matrix in .github/workflows/ci.yml), so 2
@@ -39,6 +41,8 @@ module.exports = defineConfig({
   // Shard and schedule by test, not by file. With whole files as the unit, CI's --shard=N/5 put
   // the heaviest spec files together: one desktop shard ran 117 tests for 13 minutes while
   // another finished in under 3. Tests already share nothing but the on-disk build output.
+  // CI now plans its shards itself by recorded test duration (scripts/e2e-shard-plan.js); this
+  // still lets a shard's two workers split a slow spec file between them.
   fullyParallel: true,
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
@@ -118,9 +122,65 @@ module.exports = defineConfig({
       // 13 (3D tilt) is included because tilt is driven by device orientation and only
       // ever happens on a phone — the desktop profile would exercise it at a viewport
       // shape it never actually sees.
+      // 10-secondary-screen-camera is included because its pinch and touch camera refit tests are
+      // phone behaviour.
       // Every app screen snapshot file must be listed here too, or its phone baseline is never
       // taken: the location-page snapshot was silently skipped on both projects for that reason.
-      testMatch: ["**/0[12345]-*.spec.js", "**/08-onboarding.spec.js", "**/09-*.spec.js", "**/13-*.spec.js", "**/29-cookie-consent.spec.js", "**/39-permission-asks.spec.js", "**/18-*.spec.js", "**/27-*.spec.js", "**/33-community-verification.spec.js", "**/31-public-snapshots.spec.js", "**/31-location-page-snapshots.spec.js", "**/35-community-snapshots.spec.js", "**/38-screen-snapshots.spec.js", "**/40-nearby-filter-rail.spec.js", "**/41-nearby-reselect.spec.js", "**/43-plaque-sources.spec.js", "**/44-ledger-event-planning.spec.js", "**/47-detail-panel-layout.spec.js", "**/49-check-proximity.spec.js", "**/56-beta-access.spec.js", "**/58-beta-snapshots.spec.js", "**/65-admin-overview.spec.js", "**/66-admin-people-places.spec.js", "**/67-admin-map-insights.spec.js", "**/62-place-survives-reload.spec.js", "**/63-cold-relaunch-place.spec.js", "**/62-nearby-missing.spec.js", "**/65-high-value-trees.spec.js", "**/65-community-points-hud.spec.js", "**/65-search-missing.spec.js", "**/66-reduced-motion-default.spec.js", "**/66-map-free-pan.spec.js", "**/67-inspector-title-size.spec.js", "**/67-nearby-skeleton.spec.js", "**/68-settled-map-render.spec.js", "**/69-community-panel-transitions.spec.js", "**/69-beta-handoff.spec.js", "**/68-consent-touch-targets.spec.js", "**/69-consent-stage-snapshots.spec.js", "**/47-slide-out-header.spec.js"],
+      // One entry per line so concurrent PRs adding a spec do not conflict (#959).
+      testMatch: [
+        "**/0[12345]-*.spec.js",
+        "**/08-onboarding.spec.js",
+        "**/09-*.spec.js",
+        "**/10-secondary-screen-camera.spec.js",
+        "**/13-*.spec.js",
+        "**/29-cookie-consent.spec.js",
+        "**/39-permission-asks.spec.js",
+        "**/18-*.spec.js",
+        "**/27-*.spec.js",
+        "**/33-community-verification.spec.js",
+        "**/31-public-snapshots.spec.js",
+        "**/31-location-page-snapshots.spec.js",
+        "**/35-community-snapshots.spec.js",
+        "**/38-screen-snapshots.spec.js",
+        "**/40-nearby-filter-rail.spec.js",
+        "**/63-boot-deep-link-nearby.spec.js",
+        "**/45-camera-origin-ease.spec.js",
+        "**/41-nearby-reselect.spec.js",
+        "**/43-plaque-sources.spec.js",
+        "**/44-ledger-event-planning.spec.js",
+        "**/47-detail-panel-layout.spec.js",
+        "**/49-check-proximity.spec.js",
+        "**/56-beta-access.spec.js",
+        "**/58-beta-snapshots.spec.js",
+        "**/65-admin-overview.spec.js",
+        "**/66-admin-people-places.spec.js",
+        "**/67-admin-map-insights.spec.js",
+        "**/62-place-survives-reload.spec.js",
+        "**/63-cold-relaunch-place.spec.js",
+        "**/62-nearby-missing.spec.js",
+        "**/65-high-value-trees.spec.js",
+        "**/66-named-tree-story.spec.js",
+        "**/67-moved-tree-reported-spot.spec.js",
+        "**/65-community-points-hud.spec.js",
+        "**/65-search-missing.spec.js",
+        "**/66-reduced-motion-default.spec.js",
+        "**/66-map-free-pan.spec.js",
+        "**/67-inspector-title-size.spec.js",
+        "**/67-nearby-skeleton.spec.js",
+        "**/68-settled-map-render.spec.js",
+        "**/69-path-labels.spec.js",
+        "**/69-community-panel-transitions.spec.js",
+        "**/69-beta-handoff.spec.js",
+        "**/68-consent-touch-targets.spec.js",
+        "**/69-consent-stage-snapshots.spec.js",
+        "**/47-slide-out-header.spec.js",
+        "**/71-nearby-category-strip.spec.js",
+        "**/71-admin-navigation-snapshots.spec.js",
+        "**/72-tree-identification-guide.spec.js",
+        "**/90-progressive-enhancement-handoff.spec.js",
+        "**/73-appearance.spec.js",
+        "**/74-contrast-audit.spec.js",
+      ],
     },
   ],
 

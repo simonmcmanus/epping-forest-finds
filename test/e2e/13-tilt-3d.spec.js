@@ -165,6 +165,111 @@ test.describe("3D tilt view", () => {
     expect(result.rendered, "the map should be repainted at a tilted angle").toBeGreaterThan(0);
   });
 
+  test("raising the phone one degree at a time through the ease-out of flat never zooms the map back out", async ({ page }) => {
+    // Lifting the phone out of flat eases the tilt in gently; the zoom that comes with it must keep
+    // up, or the map zooms out a little just past the threshold before zooming in.
+    await tiltToSettled(page, 10);
+    let previous = (await page.evaluate(() => state.viewport.scale));
+    const ratios = [];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      const scale = await page.evaluate(() => state.viewport.scale);
+      ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
+      expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.999);
+      previous = scale;
+    }
+  });
+
+  test("the fit itself, with no hold applied, never zooms out as the phone rises through the ease-out of flat", async ({ page }, testInfo) => {
+    // The camera holds a scale inside a 2% settle tolerance, which hides a small dip in the fit it is asked for: the
+    // unfixed dip is about 2.4% on a desktop viewport (so the held-scale test above caught it there) but only about
+    // 1.1% on a phone-shaped one, inside that tolerance, so it passed on the unfixed code. So measure the fit, not the held scale: handing the camera a scale far past the fit makes
+    // resolveHeadingUpTargetScale land exactly on it, every degree.
+    const fits = [];
+    for (let beta = 10; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 3; i += 1) {
+          state.viewport.scale *= 2;
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        }
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      });
+      fits.push(await page.evaluate(() => state.viewport.scale));
+    }
+    let peak = fits[0];
+    let worstFall = 0;
+    let worstAt = 10;
+    fits.forEach((fit, i) => {
+      peak = Math.max(peak, fit);
+      if (1 - fit / peak > worstFall) { worstFall = 1 - fit / peak; worstAt = 10 + i; }
+    });
+    // What the fit still dips today (about 0.4% on a phone, 1.1% on desktop, absorbed by the camera's 2% hold) is
+    // allowed; the unfixed 1.1% on a phone and 2.4% on desktop are not.
+    const allowed = testInfo.project.name === "mobile" ? 0.007 : 0.015;
+    expect(worstFall, `fit fell ${(worstFall * 100).toFixed(2)}% below its peak at beta ${worstAt} (${fits.map(Math.round).join(" ")})`).toBeLessThan(allowed);
+    expect(fits[fits.length - 1], "and the lift does zoom in").toBeGreaterThan(fits[0] * 1.1);
+  });
+
+  test("a live compass lift zooms in as the phone rises instead of holding the zoom and then gliding", async ({ page }) => {
+    // The 13% hold that guards a walking heading against jitter must not govern a phone that is actually being
+    // lifted: with the compass events arriving, the zoom follows the pitch in small steps and never zooms out.
+    await tiltToSettled(page, 10);
+    const frames = await page.evaluate(async () => {
+      state.compassHeadingTarget = 40;
+      state.compassHeading = 40;
+      state.renderedNavigationHeading = 40;
+      const out = [];
+      const started = performance.now();
+      for (let i = 0; i < 150; i += 1) {
+        const seconds = (performance.now() - started) / 1000;
+        state.compassLastEventAt = performance.now();
+        state.tiltBetaTarget = Math.min(40, 10 + 20 * seconds); // a 1.5 second lift from 10 to 40 degrees
+        startCompassSmoothing();
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        out.push({ t: seconds, beta: state.tiltBetaSmoothed, scale: state.viewport.scale });
+        if (seconds > 3.5) break;
+      }
+      return out;
+    });
+    const start = frames[0].scale;
+    const end = frames[frames.length - 1].scale;
+    const at = (beta) => frames.find((frame) => frame.beta >= beta)?.scale ?? end;
+    let worstStep = 0;
+    let falls = 0;
+    for (let i = 1; i < frames.length; i += 1) {
+      worstStep = Math.max(worstStep, frames[i].scale / frames[i - 1].scale - 1);
+      if (frames[i].scale < frames[i - 1].scale * 0.999) falls += 1;
+    }
+    const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
+    expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
+    expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
+    // Frame length varies with machine load (the lift is timed in real seconds), so this is a loose backstop against a
+    // frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
+    expect(worstStep, "no single frame steps the zoom by a large jump").toBeLessThan(0.06);
+    expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
+  });
+
+  test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
+    // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
+    // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
+    // the degree before did, and no one degree moves it by more than the steepest the fit itself climbs.
+    await tiltToSettled(page, 10);
+    const scales = [await page.evaluate(() => state.viewport.scale)];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      scales.push(await page.evaluate(() => state.viewport.scale));
+    }
+    const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
+    const label = steps.map((step, i) => `${11 + i}:${(step * 100).toFixed(1)}%`).join(" ");
+    expect(Math.max(...steps), `largest one-degree zoom increase (${label})`).toBeLessThan(0.037);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i] - steps[i - 1], `beta=${11 + i}: the zoom does not suddenly speed up (${label})`).toBeLessThan(0.02);
+    }
+    expect(scales[scales.length - 1], "and the lift does zoom in").toBeGreaterThan(scales[0] * 1.1);
+  });
+
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {
     // The "still way too zoomed out in 3D" report, twice over. The Nearby camera frames the
     // radius circle, and the circle's behind half is never drawn in 3D (isBehindTiltHeading
@@ -971,5 +1076,154 @@ test.describe("3D tilt marker during moves between two places (phone geometry)",
       const worst = ys.reduce((acc, y) => (y < lo - tolerance || y > hi + tolerance ? Math.max(acc, Math.abs(y - (y < lo ? lo : hi))) : acc), 0);
       expect(worst, `${path}: the marker stayed between ${lo.toFixed(0)} and ${hi.toFixed(0)} (worst overshoot ${worst.toFixed(0)}px, range ${Math.min(...ys).toFixed(0)}..${Math.max(...ys).toFixed(0)})`).toBe(0);
     }
+  });
+});
+
+test.describe("3D tilt pins when the compass heading is lost", () => {
+  test.use({
+    geolocation: FOREST_LOCATION,
+    permissions: ["geolocation"],
+    contextOptions: { reducedMotion: "no-preference" },
+    viewport: { width: 393, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("pins behind the user grow back in step with the map easing north-up, with no jump at landing", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      // The camera pivot sits on the ahead/behind boundary at every heading, so its scale depends only on the
+      // influence and not on the heading turning underneath it.
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const easing = state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit === true;
+      const scales = [];
+      const started = performance.now();
+      while ((state.headingUpEntryAnim != null || scales.length < 3) && performance.now() - started < 5000) {
+        scales.push(tiltPinScale(point()));
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      }
+      scales.push(tiltPinScale(point()));
+      return { held, easing, scales };
+    });
+    expect(result.easing, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    expect(result.scales.length, "sampled while easing, then once more after landing").toBeGreaterThan(3);
+    const scales = result.scales;
+    const landed = scales[scales.length - 1];
+    const lastEasing = scales[scales.length - 2];
+    expect(landed, "pins are full size once the map has landed").toBeCloseTo(1, 5);
+    // The frame before landing is at the very end of the ease; a per-frame step that is not tied to how many
+    // frames a loaded machine managed would be flaky, so the landing step is what must stay small.
+    expect(landed - lastEasing, `pin scale on the last eased frame ${lastEasing.toFixed(3)} against ${landed.toFixed(3)} after landing`).toBeLessThan(0.08);
+    // Growing back, never collapsing further, and never overshooting full size.
+    for (let i = 1; i < scales.length; i += 1) {
+      expect(scales[i], `frame ${i} does not shrink the pins again`).toBeGreaterThanOrEqual(scales[i - 1] - 1e-6);
+      expect(scales[i]).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  });
+
+  test("pins behind the user do not collapse in one frame when the heading returns mid-way through the exit ease", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const anim = state.headingUpEntryAnim;
+      const exiting = anim != null && anim.exit === true;
+      // Stretch the exit so a frame is a small slice of it and any step at the return stands out.
+      if (anim != null) anim.duration = 6000;
+      const scales = [];
+      // Each sample also keeps the wall-clock window it was taken in: tiltPinScale reads the clock somewhere inside
+      // [before, after], so the time since the previous sample is at most after - previousBefore.
+      const times = [];
+      const sample = () => {
+        const before = performance.now();
+        scales.push(tiltPinScale(point()));
+        times.push({ before, after: performance.now() });
+      };
+      // Ease until the exit is about half way, then bring the heading back.
+      const started = performance.now();
+      while (state.headingUpEntryAnim === anim && (performance.now() - anim.startTime) / anim.duration < 0.5 && performance.now() - started < 5000) {
+        sample();
+        await nextFrame();
+      }
+      const midExit = state.headingUpEntryAnim === anim;
+      const beforeReturn = tiltPinScale(point());
+      // Sampled straight before the heading returns, so the step across the return is timed from the return itself
+      // rather than from the previous frame (the blend cannot have started any earlier).
+      sample();
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      sample();
+      const settleStart = performance.now();
+      while (scales.length < 400 && performance.now() - settleStart < 3000 && (state.headingUpEntryAnim != null || performance.now() - settleStart < 500)) {
+        await nextFrame();
+        sample();
+      }
+      return { held, exiting, midExit, beforeReturn, scales, times };
+    });
+    expect(result.exiting, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.midExit, "the heading returned while the exit ease was still running").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    // The return blends over TILT_INFLUENCE_RETURN_MS (js/tilt.js) along a smootherstep, whose steepest slope is
+    // 1.875 of the whole distance per unit of blend. Pin scale is linear in that blend, so the average rate of
+    // change between any two samples can never exceed gap * 1.875 / 400 per millisecond, however coarse the
+    // frames are. Judging the rate against the real elapsed time (not a fixed share of the gap per frame) keeps
+    // a slow frame on a loaded machine from reading as a snap, while a one-frame collapse (the whole gap in the
+    // few milliseconds around the return) is far above it. Nothing is skipped: a stalled frame has a large
+    // elapsed time and so a large allowance, and the synchronous sample straight after the return has almost none.
+    const RETURN_MS = 400;
+    const MAX_BLEND_SLOPE = 1.875;
+    const gap = result.beforeReturn - result.held;
+    expect(gap, "the exit had relaxed the pins part of the way when the heading returned").toBeGreaterThan(0.05);
+    const allowedPerMs = (gap * MAX_BLEND_SLOPE) / RETURN_MS;
+    let worstRatio = 0;
+    for (let i = 1; i < result.scales.length; i += 1) {
+      const step = Math.abs(result.scales[i] - result.scales[i - 1]);
+      const elapsed = Math.max(result.times[i].after - result.times[i - 1].before, 0);
+      // 1.25x for the clock window and float noise, plus a rounding-sized floor so identical samples never fail.
+      worstRatio = Math.max(worstRatio, (step - 1e-4) / Math.max(allowedPerMs * elapsed * 1.25, 1e-9));
+    }
+    expect(worstRatio, `pin scale moved ${worstRatio.toFixed(2)}x faster than the return blend allows (a gap of ${gap.toFixed(3)})`).toBeLessThanOrEqual(1);
   });
 });

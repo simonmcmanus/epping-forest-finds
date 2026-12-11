@@ -121,7 +121,7 @@ test.describe("Search: something missing from here, with a location", () => {
     await searchForNothing(page);
     await toggle(page).click();
     await pickPlace(page);
-    await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10 m.");
+    await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10m.");
     await send(page);
     await expect(panelStatus(page)).toContainText(/review/i);
     expect(sent).toHaveLength(1);
@@ -215,7 +215,7 @@ test.describe("Search missing snapshots", () => {
     test("snapshot: search missing form, with location", async ({ page }) => {
       await searchForNothing(page);
       await toggle(page).click();
-      await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10 m.");
+      await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10m.");
       await expect(page.locator(".nearby-missing")).toContainText("We'll send what you searched for with the report.");
       await settle(page);
       await expect(page).toHaveScreenshot("search-missing-form-with-location.png", { fullPage: false });

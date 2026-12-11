@@ -170,9 +170,14 @@ test.describe("compass reliability", () => {
     // A frame that never runs -- dropped on an app switch iOS never announced, or a callback
     // that threw -- leaves the handle set for ever and the guard becomes a "no loop at all"
     // lock: the map stops moving and only a reload brings it back.
+    //
+    // The dropped frame has to be a real one. Planting a made-up handle would leave any frame the
+    // app already queued free to run later: it calls the original draw behind the paint counter's
+    // back and cancels the recovery's frame, so nothing repaints. So queue a real frame and drop it.
     const result = await page.evaluate(async () => {
-      const wedgedHandle = 999999; // a handle naming a frame that will never run
-      state.animationFrame = wedgedHandle;
+      requestDraw(); // the app has a frame queued (a no-op if one already is)...
+      const wedgedHandle = state.animationFrame;
+      cancelAnimationFrame(wedgedHandle); // ...and it is dropped: it will never run
       state.animationFrameRequestedAt = performance.now() - (ANIMATION_FRAME_WEDGED_MS + 1000);
       state.viewportAnimationTo = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
 
@@ -302,6 +307,51 @@ test.describe("compass reliability", () => {
     expect(result.rendered).toBeNull();
   });
 
+  test("losing the compass heading turns the map back to north instead of snapping", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      state.selected = null;
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      state.renderedNavigationHeading = 90;
+      state.headingUpEntryAnim = null;
+      // The walker has moved since the app was last foregrounded and the sensor has gone quiet.
+      const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
+      state.compassLastEventAt = staleAt;
+      state.orientationLastEventAt = staleAt;
+      state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+      // The ease is timed from performance.now(), so a slow frame on a loaded runner could carry it past the
+      // first sample. Drive the clock from the test instead: it only moves when a sampled frame advances it.
+      const realNow = performance.now.bind(performance);
+      let fakeNow = realNow();
+      window.__realPerfNow = realNow;
+      window.__advanceClock = (ms) => { fakeNow += ms; };
+      performance.now = () => fakeNow;
+      recoverStalledCompass();
+    });
+    expect(await page.evaluate(() => state.compassHeading), "the heading is gone").toBeNull();
+    // The drawn heading is still part-way round on the next frames rather than already at north.
+    const seen = await page.evaluate(async () => {
+      const drawn = [];
+      try {
+        for (let i = 0; i < 40; i += 1) {
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+          drawn.push(state.renderedNavigationHeading);
+          window.__advanceClock(16);
+        }
+      } finally {
+        performance.now = window.__realPerfNow;
+      }
+      return drawn;
+    });
+    expect(seen[0], "the first frame is still near the heading it was drawn at").toBeGreaterThan(45);
+    expect(seen.some((value) => value > 0 && value < 90), "the map turns through the angles between").toBe(true);
+    const angles = seen.filter((value) => value != null);
+    expect(angles.every((value, i) => i === 0 || value <= angles[i - 1]), "it only ever turns toward north").toBe(true);
+    await expect.poll(() => page.evaluate(() => state.renderedNavigationHeading), "it lands north-up").toBeNull();
+  });
+
   test("the first heading-up activation of a session turns in from north instead of jumping to the heading", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const result = await page.evaluate(async () => {
@@ -318,4 +368,54 @@ test.describe("compass reliability", () => {
     expect(result.entryAnim, "the heading is eased in").toBe(true);
     expect(result.rendered, "the first frame is still the north-up map that was on screen").toBe(0);
   });
+});
+
+// The sensor reports where the phone's top edge points; the map must follow where the SCREEN's top
+// points. Turned sideways those differ by screen.orientation.angle. Physical scene: the user stands
+// facing east holding the phone so that the top of the screen is toward east, whichever way the
+// phone is turned. Rotated counter-clockwise to landscape (angle 90) the top edge points north;
+// rotated clockwise (angle 270) it points south. The map must show the same orientation each time.
+test.describe("compass heading while the phone is turned sideways", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const cases = [
+    { name: "portrait", angle: 0, alpha: 270, viewport: { width: 390, height: 844 } },
+    { name: "landscape rotated counter-clockwise", angle: 90, alpha: 0, viewport: { width: 844, height: 390 } },
+    { name: "landscape rotated clockwise", angle: 270, alpha: 180, viewport: { width: 844, height: 390 } },
+  ];
+
+  for (const scene of cases) {
+    test(`facing east gives the same map orientation in ${scene.name} (screen angle ${scene.angle})`, async ({ page }) => {
+      await page.addInitScript((angle) => {
+        Object.defineProperty(window.screen, "orientation", {
+          configurable: true,
+          get: () => ({ angle, type: angle === 0 ? "portrait-primary" : "landscape-primary", addEventListener() {}, removeEventListener() {} }),
+        });
+      }, scene.angle);
+      await page.setViewportSize(scene.viewport);
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await page.evaluate(() => {
+        state.compassHeadingSource = HEADING_SOURCE_NONE;
+        state.compassHeading = null;
+        state.compassHeadingTarget = null;
+        state.compassLastEventAt = null;
+        resetCompassCalibration();
+      });
+
+      const result = await page.evaluate(async (alpha) => {
+        for (let i = 0; i < 8; i += 1) {
+          window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
+            alpha, beta: 10, gamma: 0, absolute: true,
+          }));
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        }
+        return { heading: state.compassHeading, rotationOffEast: Math.abs(shortestCompassDelta(-90, navigationMapRotationDegrees())) };
+      }, scene.alpha);
+
+      expect(result.heading, "the heading is where the screen's top points, not the phone's top edge").toBeCloseTo(90, 0);
+      expect(result.rotationOffEast, "the map is turned to put east at the top of the screen").toBeLessThan(1);
+    });
+  }
 });
