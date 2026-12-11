@@ -180,6 +180,38 @@ test.describe("3D tilt view", () => {
     }
   });
 
+  test("the fit itself, with no hold applied, never zooms out as the phone rises through the ease-out of flat", async ({ page }, testInfo) => {
+    // The camera holds a scale inside a 2% settle tolerance, which hides a small dip in the fit it is asked for: the
+    // unfixed dip is about 2.4% on a desktop viewport (so the held-scale test above caught it there) but only about
+    // 1.1% on a phone-shaped one, inside that tolerance, so it passed on the unfixed code. So measure the fit, not the held scale: handing the camera a scale far past the fit makes
+    // resolveHeadingUpTargetScale land exactly on it, every degree.
+    const fits = [];
+    for (let beta = 10; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 3; i += 1) {
+          state.viewport.scale *= 2;
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        }
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      });
+      fits.push(await page.evaluate(() => state.viewport.scale));
+    }
+    let peak = fits[0];
+    let worstFall = 0;
+    let worstAt = 10;
+    fits.forEach((fit, i) => {
+      peak = Math.max(peak, fit);
+      if (1 - fit / peak > worstFall) { worstFall = 1 - fit / peak; worstAt = 10 + i; }
+    });
+    // What the fit still dips today (about 0.4% on a phone, 1.1% on desktop, absorbed by the camera's 2% hold) is
+    // allowed; the unfixed 1.1% on a phone and 2.4% on desktop are not.
+    const allowed = testInfo.project.name === "mobile" ? 0.007 : 0.015;
+    expect(worstFall, `fit fell ${(worstFall * 100).toFixed(2)}% below its peak at beta ${worstAt} (${fits.map(Math.round).join(" ")})`).toBeLessThan(allowed);
+    expect(fits[fits.length - 1], "and the lift does zoom in").toBeGreaterThan(fits[0] * 1.1);
+  });
+
   test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
     // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
     // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
