@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {listedTests, planShards} = require('../scripts/e2e-shard-plan.js');
+const {listedTests, locationDurations, planShards} = require('../scripts/e2e-shard-plan.js');
 const {durationsFromLogs} = require('../scripts/e2e-shard-durations.js');
 
 const t = (file, line, project = 'mobile') => ({file, line, project});
@@ -38,18 +38,23 @@ test('slow tests that sit together in one file are spread over the shards', () =
 
 test('tests declared on one line stay together and their recorded time counts once', () => {
   const tests = [t('loop.spec.js', 5), t('loop.spec.js', 5), t('loop.spec.js', 5), t('b.spec.js', 1), t('b.spec.js', 2)];
-  const durations = {'mobile|loop.spec.js:5': 6, 'mobile|b.spec.js:1': 3, 'mobile|b.spec.js:2': 3};
+  const durations = {'mobile|loop.spec.js:5': 6, 'mobile|b.spec.js:1': 4, 'mobile|b.spec.js:2': 4};
+  assert.equal(locationDurations(tests, durations).groups.get('loop.spec.js:5'), 6);
+  // Counted once (6 s), the loop shares a shard with neither 4 s test; counted three times (18 s)
+  // the plan would be the same, so the split itself is asserted on the planned times above.
   const plan = planShards(tests, durations, 2);
-  assert.deepEqual(plan.map(s => s.length).sort(), [1, 2]);
-  assert.ok(plan.some(s => s.length === 1 && s[0] === 'loop.spec.js:5'));
+  assert.deepEqual(plan.flat().sort(), ['b.spec.js:1', 'b.spec.js:2', 'loop.spec.js:5']);
+  assert.equal(plan.flat().filter(loc => loc === 'loop.spec.js:5').length, 1);
 });
 
-test('a test with no recorded duration counts as the median, so new tests still spread out', () => {
-  const tests = [t('known.spec.js', 1), t('known.spec.js', 2), t('known.spec.js', 3)];
-  const durations = {'mobile|known.spec.js:1': 4, 'mobile|known.spec.js:2': 4, 'mobile|known.spec.js:3': 4};
+test('a test with no recorded duration counts as the median per-test time, so new tests still spread out', () => {
+  const tests = [t('known.spec.js', 1), t('known.spec.js', 2), t('known.spec.js', 3), t('loop.spec.js', 7), t('loop.spec.js', 7)];
+  const durations = {'mobile|known.spec.js:1': 10, 'mobile|known.spec.js:2': 12, 'mobile|known.spec.js:3': 30};
+  const {groups, unknown} = locationDurations(tests, durations);
+  assert.equal(unknown, 1);
+  assert.equal(groups.get('loop.spec.js:7'), 24, 'two unknown tests on one line, 12 s (the median) each');
   for (let l = 1; l <= 9; l++) tests.push(t('new.spec.js', l));
-  const plan = planShards(tests, durations, 3);
-  for (const shard of plan) assert.equal(shard.length, 4);
+  for (const shard of planShards(tests, durations, 3)) assert.ok(shard.some(loc => loc.startsWith('new.spec.js')));
 });
 
 test('the plan is the same on every shard for the same list, whatever order the list comes in', () => {

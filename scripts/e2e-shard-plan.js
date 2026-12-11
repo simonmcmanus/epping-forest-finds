@@ -11,7 +11,8 @@
 //
 // Every shard computes the same plan from the same list, so the shards are disjoint and together
 // run every test exactly once. Tests sharing a source line (a loop that declares tests) stay
-// together, because a file:line filter selects them all.
+// together, because a file:line filter selects them all. A describe group's tests can land on
+// different shards, so no spec may rely on `serial` mode or state shared between its tests.
 //
 // CLI: node scripts/e2e-shard-plan.js <list.json> <project> <shard> <total>
 //   <list.json> is `npx playwright test --list --reporter=json` output for that project.
@@ -44,10 +45,10 @@ const median = values => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-// Returns `total` arrays of locations ("file:line"). Deterministic for the same inputs.
-function planShards(tests, durations, total) {
-  if (!Number.isInteger(total) || total < 1) throw new Error(`e2e-shard-plan: bad shard total ${total}`);
-  // A recorded duration is for the whole location (every test declared on that line).
+// The time each location ("file:line") is planned at: its recorded duration, which already covers
+// every test declared on that line, or the median per-test time for each of its tests.
+// Returns {groups: Map(location -> seconds), unknown: locations with no recorded time}.
+function locationDurations(tests, durations) {
   const counts = new Map();
   for (const t of tests) {
     const key = `${t.project}|${t.file}:${t.line}`;
@@ -57,10 +58,19 @@ function planShards(tests, durations, total) {
   const fallback = median([...counts].filter(([key]) => recorded(key) !== null)
     .map(([key, n]) => recorded(key) / n));
   const groups = new Map();
+  let unknown = 0;
   for (const [key, n] of counts) {
     const loc = key.slice(key.indexOf('|') + 1);
+    if (recorded(key) === null) unknown++;
     groups.set(loc, (groups.get(loc) || 0) + (recorded(key) ?? fallback * n));
   }
+  return {groups, unknown};
+}
+
+// Returns `total` arrays of locations ("file:line"). Deterministic for the same inputs.
+function planShards(tests, durations, total) {
+  if (!Number.isInteger(total) || total < 1) throw new Error(`e2e-shard-plan: bad shard total ${total}`);
+  const {groups} = locationDurations(tests, durations);
   const order = [...groups].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const shards = Array.from({length: total}, () => ({load: 0, locations: []}));
   for (const [loc, d] of order) {
@@ -82,6 +92,9 @@ function main(argv) {
   const tests = listedTests(JSON.parse(fs.readFileSync(listPath, 'utf8')), project);
   if (!tests.length) throw new Error(`e2e-shard-plan: no ${project} tests in ${listPath}`);
   const durations = JSON.parse(fs.readFileSync(DURATIONS, 'utf8'));
+  const {groups, unknown} = locationDurations(tests, durations);
+  // stderr, so the plan on stdout stays clean: a growing count says the timings need a refresh.
+  process.stderr.write(`e2e-shard-plan: ${project} ${groups.size} locations, ${unknown} without a recorded time\n`);
   for (const loc of planShards(tests, durations, total)[shard - 1]) {
     process.stdout.write(`test/e2e/${loc}\n`);
   }
@@ -96,4 +109,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {listedTests, planShards};
+module.exports = {listedTests, locationDurations, planShards};
