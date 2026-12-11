@@ -1225,7 +1225,16 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const projection = footprintProjection(toScreen, tilted);
       const list = markerFootprints(markers, projection.toFlat, projection.project, null, tilted);
       const headOf = item => pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
-      const centre = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length });
+      // The footprint runs from each member's ground point up to its pin head's top, so its centre is the
+      // centre of its bounding box, compared with the bounding box of the members' head boxes.
+      const boxCentre = pts => {
+        const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      };
+      const headBoxes = (member, at) => member.items.flatMap(item => {
+        const p = at(item.point), h = headOf(item);
+        return [{ x: p.x - h.halfWidth, y: p.y - h.height }, { x: p.x + h.halfWidth, y: p.y }];
+      });
       const pointInside = (pts, x, y) => {
         let on = false;
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -1249,11 +1258,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       });
       let ownOffset = 0, flatOffset = 0, spread = 0;
       for (const { marker, points } of list) {
-        const hull = centre(points);
-        // The footprint covers each pin head, so it is centred on the members' pin heads (each point
-        // lifted by half a head), not on their ground points.
-        const drawn = centre(marker.items.map(item => { const p = toScreen(item.point); return { x: p.x, y: p.y - headOf(item).height / 2 }; }));
-        const flat = centre(marker.items.map(item => { const p = worldToScreenFlat(item.point); return { x: p.x, y: p.y - headOf(item).height / 2 }; }));
+        const hull = boxCentre(points);
+        const drawn = boxCentre(headBoxes(marker, toScreen));
+        const flat = boxCentre(headBoxes(marker, worldToScreenFlat));
         ownOffset = Math.max(ownOffset, Math.hypot(hull.x - drawn.x, hull.y - drawn.y));
         flatOffset = Math.max(flatOffset, Math.hypot(hull.x - flat.x, hull.y - flat.y));
         spread = Math.max(spread, Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)));
