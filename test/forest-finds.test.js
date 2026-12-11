@@ -23186,7 +23186,9 @@ test("footprints are the hull projected through the active tilt, and still conta
 
 test("a tilted footprint is just the ground hull tilted, not stretched up by upright pin heads", () => {
   const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { userLocation: app.state.userLocation, tilt: app.state.tiltBetaSmoothed };
   const project = (p) => ({ x: p.x * 0.5 + 100, y: p.y * 0.25 + 40 });
+  try {
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.tiltBetaSmoothed = 30;
   assert.equal(app.tiltActive(), true);
@@ -23204,11 +23206,16 @@ test("a tilted footprint is just the ground hull tilted, not stretched up by upr
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
   }
   assert.equal(ground.length, 2);
-  app.state.tiltBetaSmoothed = 0;
+  } finally {
+    app.state.userLocation = saved.userLocation;
+    app.state.tiltBetaSmoothed = saved.tilt;
+  }
 });
 
 test("heading-up without a real tilt keeps the pin-head coverage in the footprint", () => {
   const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { tilt: app.state.tiltBetaSmoothed };
+  try {
   app.state.tiltBetaSmoothed = 0;
   assert.equal(app.tiltActive(), false);
   const headUp = app.markerFootprints(markers, markerScreen, p => p, null, true);
@@ -23221,6 +23228,9 @@ test("heading-up without a real tilt keeps the pin-head coverage in the footprin
           `${item.id} pin head point (${dx}, ${dy}) is inside the footprint`);
       }
     }
+  }
+  } finally {
+    app.state.tiltBetaSmoothed = saved.tilt;
   }
 });
 
