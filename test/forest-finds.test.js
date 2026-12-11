@@ -23184,6 +23184,56 @@ test("footprints are the hull projected through the active tilt, and still conta
   }
 });
 
+test("a tilted footprint is just the ground hull tilted, not stretched up by upright pin heads", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { userLocation: app.state.userLocation, tilt: app.state.tiltBetaSmoothed };
+  const project = (p) => ({ x: p.x * 0.5 + 100, y: p.y * 0.25 + 40 });
+  try {
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const ground = app.markerFootprints(markers, markerScreen, p => p, null, false);
+  const tilted = app.markerFootprints(markers, markerScreen, project, null, true);
+  const flatMap = app.markerFootprints(markers, markerScreen, project, null, false);
+  assert.equal(tilted.length, 2);
+  const topOf = points => Math.min(...points.map(p => p.y));
+  for (const { marker, points } of tilted) {
+    const tiltedGround = app.markerFootprints([marker], markerScreen, p => p, null, true)[0].points.map(project);
+    assert.ok(Math.abs(topOf(points) - topOf(tiltedGround)) < 1e-6,
+      "the tilted footprint reaches no higher than its projected ground hull");
+    const withHeads = flatMap.find(f => f.marker === marker).points;
+    assert.ok(topOf(withHeads) < topOf(points) - 5, "the flat-map footprint still rises over each pin head");
+    for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+  assert.equal(ground.length, 2);
+  } finally {
+    app.state.userLocation = saved.userLocation;
+    app.state.tiltBetaSmoothed = saved.tilt;
+  }
+});
+
+test("heading-up without a real tilt keeps the pin-head coverage in the footprint", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { tilt: app.state.tiltBetaSmoothed };
+  try {
+  app.state.tiltBetaSmoothed = 0;
+  assert.equal(app.tiltActive(), false);
+  const headUp = app.markerFootprints(markers, markerScreen, p => p, null, true);
+  assert.equal(headUp.length, 2);
+  const radius = 30 * app.pixelRatio() * app.mapEmojiScale() * 2.2 * 0.32;
+  for (const { marker, points } of headUp) {
+    for (const item of marker.items) {
+      for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2], [0, -2.2]]) {
+        assert.ok(footprintContains(points, { x: item.point.x + dx * radius, y: item.point.y + dy * radius }),
+          `${item.id} pin head point (${dx}, ${dy}) is inside the footprint`);
+      }
+    }
+  }
+  } finally {
+    app.state.tiltBetaSmoothed = saved.tilt;
+  }
+});
+
 test("footprint hulls keep the tilt projection while the heading eases", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
