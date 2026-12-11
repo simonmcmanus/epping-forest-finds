@@ -577,9 +577,10 @@ moving the real GPS fix:
   ring opens its detail and leaves the browse anchor where it was. The relocation exists for streets and
   waymarked trails: their lines are terrain, drawn right across the map, so without it a tap into
   the out-of-radius corners of the Nearby screen opened a navigation view to whichever road ran
-  through there instead of browsing that spot. Inside the ring, streets and trails do not select
-  either: on Nearby only a location pin (any distance) or a trail, water or area hit inside the ring
-  opens, and every other tap moves the browse point. Far from the forest (`isFarFromForest()`) the
+  through there instead of browsing that spot. In short, on Nearby: location pins (tree, added tree,
+  cow, landmark) select wherever they are; path/trail, water and environment hits select only inside
+  the ring and move the browse point beyond it; streets and open ground never select and always move
+  the browse point. Far from the forest (`isFarFromForest()`) the
   ring is centred on High Beach, so every location on screen opens instead (`handleMapClick`,
   `js/inspector.js`). Out-of-radius *pins* are only ever drawn when the radius filter is toggled off
   (`state.showAllOutsideRadius`) or as a fallback for a filter with nothing inside the ring; the

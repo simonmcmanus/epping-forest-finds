@@ -202,40 +202,50 @@ test.describe("Map interaction", () => {
       await page.waitForFunction(() => Boolean(state.userLocation) && state.trees.length > 0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // Put a real tree that lies beyond the ring on screen as a drawn pin: the dataset decides which
-      // trees qualify, so the target is read from the renderer's own marker layout, not guessed.
+      // Near the forest the nearest trees all lie inside the ring, and the only genuine way to draw
+      // one beyond it (a free pan) is exempt from the rule under test, so no organic out-of-ring,
+      // non-pan-reach pin exists to find. The one injection is therefore adding a real register tree
+      // beyond the ring to the drawn set at a close zoom; the test then asserts the renderer lays it
+      // out as a single-item (non-clustered) tree marker, and that a tap there resolves to that tree,
+      // before it taps it. This is not a free-panned map, so the pan-reach exemption is not in play.
       const target = await page.evaluate(() => {
         stopViewportAnimation();
-        const tree = state.trees.find((item) => item.point && isOutsideNearestArea(unprojectPoint(item.point)));
-        if (!tree) return null;
-        // Frame the tree the way a pan would, then force it to be a drawn, lone pin.
+        const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
         const scale = Math.max(state.fitScale * 8, 200000);
-        state.viewport = {
-          scale,
-          tx: els.canvas.width / 2 - tree.point.x * scale,
-          ty: els.canvas.height / 2 - tree.point.y * scale,
-        };
-        stopViewportAnimation();
-        buildNearbyIconLookup().tree.add(tree);
-        return { name: tree.name || tree.commonName || null, key: tree.id ?? tree.key ?? null };
+        const lookup = buildNearbyIconLookup();
+        const candidates = state.trees.filter((t) => t.point && isOutsideNearestArea(unprojectPoint(t.point)));
+        for (const tree of candidates.slice(0, 40)) {
+          state.viewport = { scale, tx: els.canvas.width / 2 - tree.point.x * scale, ty: els.canvas.height / 2 - tree.point.y * scale };
+          lookup.tree.add(tree);
+          const single = buildMapMarkers(lookup, worldToScreen)
+            .find((c) => c.itemType === "tree" && c.items.includes(tree));
+          if (single && single.items.length === 1) {
+            const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+            const hit = findHit(point, screenToWorld(point.x, point.y));
+            if (!findClusterHit(point) && hit?.type === "tree" && hit.item === tree && !isPanReachPin(hit)) {
+              requestDraw();
+              return { point, name: tree.name ?? null, key: tree.id ?? tree.key ?? null };
+            }
+          }
+          lookup.tree.delete(tree);
+        }
+        return null;
       });
-      expect(target, "a tree beyond the ring exists in the register").not.toBeNull();
-      await page.evaluate(() => { requestDraw(); });
-      await waitForFrames(page, 3);
+      expect(target, "a lone tree pin beyond the ring is drawn at this camera").not.toBeNull();
+      expect(target.key ?? target.name, "the target tree can be told apart from any other").not.toBeNull();
 
-      const tap = await page.evaluate(() => {
-        const tree = state.trees.find((item) => item.point && isOutsideNearestArea(unprojectPoint(item.point)));
-        const screen = worldToScreen(tree.point);
-        return { x: screen.x, y: screen.y };
-      });
       const before = await page.evaluate(() => state.nearbyAnchor);
-      await tapCanvasPoint(page, tap);
+      await tapCanvasPoint(page, target.point);
 
       const after = await page.evaluate(() => ({
         selectedType: state.selected && state.selected.type,
+        name: state.selected && state.selected.item ? state.selected.item.name ?? null : null,
+        key: state.selected && state.selected.item ? state.selected.item.id ?? state.selected.item.key ?? null : null,
         anchor: state.nearbyAnchor,
       }));
       expect(after.selectedType, "the pin beyond the ring is selected, not treated as open ground").toBe("tree");
+      expect(after.key, "and it is the tree that was tapped").toBe(target.key);
+      expect(after.name).toBe(target.name);
       expect(after.anchor, "the nearest area does not move to the tap").toEqual(before);
       await expect(page.locator("#inspectorType")).toHaveText(/tree/i);
     });
