@@ -1345,11 +1345,12 @@ test.describe("Nearby category strip motion", () => {
    */
   async function sampleMove(page, trigger) {
     await page.evaluate(() => {
-      const nav = document.querySelector("#inspectorBody .filter-rail");
-      // Looked up per frame: a redraw replaces the list node, and a held node would read as detached (top 0).
+      // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
+      const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
       const sample = (now) => {
+        const nav = rail();
         const peek = nav.querySelector(".rail-peek");
         const chip = nav.querySelector(".rail-peek .rail-chip");
         const clip = getComputedStyle(nav).clipPath;
@@ -1533,13 +1534,14 @@ test.describe("Nearby category strip motion", () => {
    */
   async function sampleRule(page, trigger) {
     await page.evaluate(() => {
-      const nav = document.querySelector("#inspectorBody .filter-rail");
-      // Looked up per frame: a redraw replaces the list node, and a held node would read as detached (top 0).
+      // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
+      const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
-      const ind = nav.querySelector(".rail-ind");
-      const strip = nav.querySelector(".rail-strip");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
       const sample = () => {
+        const nav = rail();
+        const ind = nav.querySelector(".rail-ind");
+        const strip = nav.querySelector(".rail-strip");
         const box = nav.getBoundingClientRect();
         const clip = getComputedStyle(nav).clipPath;
         const inset = clip === "none" ? 0 : Number((clip.match(/-?[\d.]+(?=px)/g) || [])[2] || 0);

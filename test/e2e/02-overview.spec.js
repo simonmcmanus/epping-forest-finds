@@ -1067,7 +1067,10 @@ test.describe("Nearby scroll position during live updates", () => {
       await waitForUiToSettle(page);
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-      await scroll.evaluate(el => { el.scrollTop = Math.min(180, el.scrollHeight - el.clientHeight); });
+      // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      const box = await scroll.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 180);
       // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
       // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
       // position the reader is left at, and must not bring the card back.
