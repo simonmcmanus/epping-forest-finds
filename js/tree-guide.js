@@ -43,8 +43,9 @@ const TREE_GUIDES = [
     latinNames: ["fagus sylvatica"],
     commonNames: ["common beech", "beech", "european beech"],
     hook: "Smooth, silver-grey bark, like an elephant's skin.",
+    forest: "Beech is one of the Forest's three dominant trees, and it takes over on the drier, better-drained, hillier ground in the north. It can grow taller than 40 metres, with a large domed crown. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Beech bark stays smooth and thin even on very old trees, with a silvery sheen and the odd crease or scar. Hornbeam looks similar at a glance, but its trunk is fluted with muscular ridges, where beech is round and smooth. Many old beeches in Epping Forest are pollards, with a gnarled crown on a smooth trunk.",
-      leaf: "Beech leaves are oval with a smooth, gently wavy edge and straight, parallel veins, and young leaves have silky hairs along the edge. Hornbeam leaves look similar but are sharply toothed and pleated. In autumn they turn copper, and many dead leaves cling on through the winter, especially on young trees." },
+      leaf: "Beech leaves are 4 to 9 cm long, oval and pointed at the tip, with a wavy edge that is not toothed. Young leaves are lime green and hairy along the edge, then darken and lose the hairs. Hornbeam leaves are a similar shape but have a finely toothed edge and a pleated look. Many dead beech leaves cling on through the winter, especially on young trees." },
     cues: [
       { part: "Bark", text: "Smooth, silver-grey 'elephant-skin' bark, often with faint horizontal creases like eyebrows." },
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
@@ -59,8 +60,9 @@ const TREE_GUIDES = [
     latinNames: ["quercus robur"],
     commonNames: ["english oak", "oak", "common oak", "pedunculate oak"],
     hook: "Acorns on long stalks, leaves on almost none: the English oak giveaway.",
+    forest: "Oak is one of the Forest's three dominant trees. It can reach 20 to 40 metres and live for over a thousand years, and it does well on the London clay in the south, often with hornbeam and a holly understorey. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Old English oak bark is grey-brown with deep, rough fissures and ridges, and gets more gnarled with age. Sweet chestnut can look similar, but its ridges often spiral around the trunk, where an oak's run more or less straight up and down.",
-      leaf: "English oak leaves have rounded lobes and a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves." },
+      leaf: "English oak leaves are around 10 cm long, with four or five deep, rounded lobes, and come out in April or May. They have a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves." },
     cues: [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
@@ -76,8 +78,9 @@ const TREE_GUIDES = [
     latinNames: ["carpinus betulus"],
     commonNames: ["hornbeam", "common hornbeam"],
     hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
-    details: { bark: "Hornbeam bark is smooth and grey, like beech, but the trunk is fluted, with muscular, sinewy ridges that often twist. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
-      leaf: "Hornbeam leaves are oval with a sharply double-toothed edge and deeply pleated, parallel veins, rather like folded paper. Beech leaves have a smooth, wavy edge. In autumn hornbeam leaves turn yellow and orange." },
+    forest: "Hornbeam is one of the Forest's three dominant trees. On the London clay in the south, hornbeam and oak woods with a holly understorey are typical, as at Bury Wood. Its timber was prized for its strength, and it can live for over 300 years. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
+      leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall." },
     cues: [
       { part: "Bark", text: "Grey bark with vertical, sinewy ridges, often twisted." },
       { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
@@ -92,6 +95,7 @@ const TREE_GUIDES = [
     latinNames: ["ilex aquifolium"],
     commonNames: ["holly", "common holly", "english holly"],
     hook: "Glossy, spiny leaves, green all year.",
+    forest: "Holly forms the understorey beneath hornbeam and oak on the London clay in the south of the Forest, as in Bury Wood. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Holly bark is smooth and grey, even on old trees, often with small bumps and patches of lichen. Because few other native trees keep glossy, spiny leaves through the winter, the leaves are the easiest way to be sure.",
       leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare." },
     cues: [
@@ -108,6 +112,7 @@ const TREE_GUIDES = [
     latinNames: ["sorbus torminalis"],
     commonNames: ["wild service tree", "wild service"],
     hook: "Looks like a maple, but isn't: pointed lobes and flaking bark.",
+    forest: "The wild service tree is native to the Forest, where it is rare. Field maple and ash are also native here. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
       leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn." },
     cues: [
@@ -124,6 +129,7 @@ const TREE_GUIDES = [
     latinNames: ["acer campestre"],
     commonNames: ["field maple"],
     hook: "Small, rounded-lobed leaves and corky bark.",
+    forest: "Field maple is native to the Forest, along with ash and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
       leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn." },
     cues: [
@@ -140,6 +146,7 @@ const TREE_GUIDES = [
     latinNames: ["fraxinus excelsior"],
     commonNames: ["ash", "common ash"],
     hook: "Feathery leaves made of many leaflets, and black buds.",
+    forest: "Ash is native to the Forest, along with field maple and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
       leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig." },
     cues: [
@@ -489,10 +496,15 @@ function treeGuideHtml(tree) {
   const form = treeGuideFormNote(tree.treeForm);
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
-  const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
+  const searchTerm = guide.name;
+  const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
+  const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
+  const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?q=${encodeURIComponent(searchTerm)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
+  const forestHtml = guide.forest ? `<p class="tree-guide-forest"><strong>In Epping Forest</strong> ${escapeHtml(guide.forest)} <a class="tree-guide-source" href="${escapeHtml(TREE_GUIDE_FOREST_TREES_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="Source: Epping Forest Heritage Trust (opens in a new tab)">Source: Epping Forest Heritage Trust</a></p>` : "";
+  const links = findOthers + guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
   // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
   // text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for screen readers.
   // The photo stack comes after the text in the markup (so the summary's text starts "How to identify <species>") and is
   // moved to the left with CSS order.
-  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span>${treeGuideStackHtml(guide)}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span>${treeGuideStackHtml(guide)}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}${forestHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }

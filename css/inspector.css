@@ -3681,6 +3681,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-row-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-row-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
+.tree-guide-forest { margin: 8px 0 0; color: var(--ink); font-size: 0.82rem; line-height: 1.45; }
+.tree-guide-source { display: inline-block; margin-top: 2px; color: var(--muted); font-size: 0.72rem; text-decoration: underline; }
 .tree-guide-form { margin: 8px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 /* Links: one full-width row each, label left and external-link glyph right. */
 .tree-guide-links { display: grid; gap: 8px; margin-top: 0; }

@@ -287,6 +287,67 @@ test.describe("How to identify card", () => {
     });
   }
 
+  test("How to identify sits under the Help verify this tree box, and opening it moves only what is below the card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const check = page.locator(".tree-detail .community-check").first();
+    await expect(check).toBeVisible();
+    const [checkBox, guideBox] = await Promise.all([check.boundingBox(), guide.boundingBox()]);
+    expect(guideBox.y, "the guide is below the community check").toBeGreaterThan(checkBox.y + checkBox.height - 1);
+    expect(guideBox.y - (checkBox.y + checkBox.height), "one 16px gap, no doubled margins").toBeLessThanOrEqual(20);
+    const offset = () => check.evaluate((el) => el.offsetTop);
+    const beforeCheck = await offset();
+    await expandGuide(guide);
+    expect(Math.abs((await offset()) - beforeCheck), "the box above does not move").toBeLessThanOrEqual(1);
+  });
+
+  test("the open card tells the walker about the species in Epping Forest, credited to the Heritage Trust, and hides it when closed", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const forest = guide.locator(".tree-guide-forest");
+    await expect(forest).toBeHidden();
+    await expandGuide(guide);
+    await expect(forest).toBeVisible();
+    await expect(forest).toContainText("In Epping Forest");
+    await expect(forest).toContainText("drier, better-drained");
+    await expect(forest).toContainText("55,000 ancient veteran trees");
+    const source = forest.getByRole("link", { name: /Epping Forest Heritage Trust/ });
+    await expect(source).toHaveAttribute("target", "_blank");
+    await expect(source).toHaveAttribute("href", /efht\.org\.uk/);
+  });
+
+  test("the first link finds other trees of the same species in the app, and Back returns to this tree", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const first = guide.locator(".tree-guide-links a").first();
+    await expect(first).toHaveText("Find other beech trees");
+    await expect(first).not.toHaveAttribute("target", /.+/);
+    await first.click();
+    await expect(page).toHaveURL(/\/nearby\/search\?q=Common%20Beech/);
+    await expect(page.locator("body")).toContainText(/Common Beech/);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+  });
+
+  test("the viewer's longer description shows under the photo and changes with See leaf", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await rowButton(guide, "bark").click();
+    const viewer = viewerOf(page);
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toContainText(/hornbeam/i);
+    const bark = await viewer.locator(".tree-guide-viewer-detail").textContent();
+    await viewer.getByRole("button", { name: "See leaf" }).click();
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toContainText("lime green");
+    expect(await viewer.locator(".tree-guide-viewer-detail").textContent()).not.toBe(bark);
+    await expect(viewer.locator(".tree-guide-viewer-live")).toContainText("lime green");
+  });
+
   test("closing reverses the unstack: the photos fly back and the stack is shown again with the card closed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -676,7 +737,7 @@ test.describe("How to identify card", () => {
       await expandGuide(guide);
       const list = guide.locator(".tree-guide-links");
       await list.scrollIntoViewIfNeeded();
-      await expect(guide.locator(".tree-guide-link")).toHaveCount(3);
+      await expect(guide.locator(".tree-guide-link")).toHaveCount(4);
       const container = await list.boundingBox();
       let previousBottom = -Infinity;
       for (const link of await guide.locator(".tree-guide-link").all()) {
@@ -867,7 +928,7 @@ test.describe("How to identify card", () => {
     await expect(guide).not.toContainText("robur, the Latin");
   });
 
-  test("the card comes after the tree facts and before the community check", async ({ page }) => {
+  test("the card comes after the tree facts and after the community check", async ({ page }) => {
     await openTree(page, BEECH);
     const order = await page.evaluate(() => {
       const article = document.querySelector("#inspectorBody .tree-detail");
@@ -880,7 +941,7 @@ test.describe("How to identify card", () => {
     expect(order.facts).toBeGreaterThanOrEqual(0);
     expect(order.guide).toBeGreaterThan(order.facts);
     expect(order.community).toBeGreaterThanOrEqual(0);
-    expect(order.guide).toBeLessThan(order.community);
+    expect(order.guide).toBeGreaterThan(order.community);
   });
 
   test("a tree whose common name disagrees with its Latin name is taught as the Latin species, with no contradiction", async ({ page }) => {

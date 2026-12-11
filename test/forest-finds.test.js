@@ -2795,6 +2795,20 @@ test("every identification guide has a bark and a leaf photo on disk, each fully
   assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
 });
 
+test("every species card tells the walker about the species in Epping Forest with a Heritage Trust source, and offers a find-others link", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const forest = queryHtmlAll(html, ".tree-guide-forest");
+    assert.equal(forest.length, 1, `${guide.key} has one In Epping Forest paragraph`);
+    assert.match(html, /In Epping Forest/);
+    assert.match(html, /Source: Epping Forest Heritage Trust/);
+    const links = queryHtmlAll(html, ".tree-guide-links a");
+    assert.match(links[0].attrs.get("href"), /^\/nearby\/search\?q=/, `${guide.key} first link searches the app`);
+    assert.equal(links[0].attrs.get("target"), undefined, "an in-app link, same tab");
+    assert.ok(guide.details.bark && guide.details.leaf, `${guide.key} has longer bark and leaf descriptions`);
+  }
+});
+
 test("the open identification card gives Bark and Leaf each a photo button beside its own description, with a closed photo credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
@@ -2838,7 +2852,9 @@ test("the open identification card gives Bark and Leaf each a photo button besid
 test("every identification guide card draws one link row per link, each opening in a new tab", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
-    const rows = queryHtmlAll(html, ".tree-guide-link");
+    const all = queryHtmlAll(html, ".tree-guide-link");
+    assert.equal(all[0].attrs.get("class").includes("tree-guide-link-find"), true, "the find-others row comes first");
+    const rows = all.slice(1);
     assert.deepEqual(rows.map((a) => a.attrs.get("href")), Array.from(guide.links, (l) => l.url), guide.key);
     assert.deepEqual(rows.map((a) => a.attrs.get("aria-label")), Array.from(guide.links, (l) => `${l.label} (opens in a new tab)`), guide.key);
   }
@@ -2846,9 +2862,9 @@ test("every identification guide card draws one link row per link, each opening 
 
 test("the identification guide opens its links in a new tab and says so to screen readers", () => {
   const html = app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus" });
-  const links = queryHtmlAll(html, "a");
+  const links = queryHtmlAll(html, "a").filter((a) => !(a.attrs.get("href") ?? "").startsWith("/"));
   assert.ok(links.some((a) => (a.attrs.get("href") ?? "").startsWith("https://www.woodlandtrust.org.uk/")), "a Woodland Trust link");
-  assert.equal(links.filter((a) => (a.attrs.get("href") ?? "").startsWith("https://efht.org.uk/")).length, 2, "the two Epping Forest Heritage Trust links");
+  assert.equal(links.filter((a) => (a.attrs.get("href") ?? "").startsWith("https://efht.org.uk/")).length, 3, "the two Epping Forest Heritage Trust links and the source credit");
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel") ?? "", /noopener/);
