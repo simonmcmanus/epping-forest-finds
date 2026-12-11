@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -802,7 +802,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.mouse.down();
     release();
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
-    await waitForFrames(page, 20);
+    // The positive signal that the refresh was tried and held back: the app's deferred-refresh retry timer fires
+    // (a new handle replaces the first) and re-arms because the card is still pressed. No frame counting.
+    await page.waitForFunction(() => {
+      if (communityRefreshRetry == null) return false;
+      window.__heldRetryFirst = window.__heldRetryFirst ?? communityRefreshRetry;
+      return communityRefreshRetry !== window.__heldRetryFirst;
+    }, null, { polling: 100 });
     await expect(card, "held back while the press is down").not.toHaveClass(/community-check-high-value/);
     await page.mouse.move(1, 1);
     await page.mouse.up();
