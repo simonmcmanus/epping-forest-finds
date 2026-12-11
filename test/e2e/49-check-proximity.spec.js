@@ -321,7 +321,7 @@ test.describe("Check card while walking up to a tree", () => {
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
       const star = await chip.locator("svg").boundingBox();
       expect(star.width).toBeGreaterThanOrEqual(14);
-      // The row stays at most three visual lines: title, then the distance line over at most two rows.
+      // The title stays on one line at both widths, over the two distance lines.
       const lines = await toggle.evaluate((el) => {
         const count = (node) => {
           const range = document.createRange();
@@ -330,8 +330,8 @@ test.describe("Check card while walking up to a tree", () => {
         };
         return { title: count(el.querySelector(".community-quiet-title")), sub: el.querySelectorAll("[data-community-sub] .community-sub-line").length || count(el.querySelector("[data-community-sub]")) };
       });
-      // Title (beside the chip), then the distance line over at most two rows; the title may wrap on the narrowest phones.
-      expect(lines.title + lines.sub).toBeLessThanOrEqual(width < 360 ? 4 : 3);
+      // One title line (the chip sits beside it, or on its own row under it on a 320 px phone) and the two distance lines.
+      expect(lines).toEqual({ title: 1, sub: 2 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
   }
@@ -1413,6 +1413,38 @@ test.describe("Tree check card chip snapshot without location", () => {
     await settleCheckCard(page);
     await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-no-location.png", { fullPage: false });
+  });
+});
+
+// The far place card and the near-tier "Help check this tree" pointer, each in its own state.
+test.describe("Check card snapshots: far place and the near pointer", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+  });
+
+  test("snapshot: place check card, far folded", async ({ page }) => {
+    await setup(page);
+    await openPlace(page);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
+    await expect(card.locator(".community-quiet-toggle")).toContainText("Help check this place");
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away \u00b7 confirm it when you visit/);
+    await settleCheckCard(page, `${CARD} .community-quiet-toggle`);
+    await expect(page).toHaveScreenshot("place-check-card-far-folded.png", { fullPage: false });
+  });
+
+  test("snapshot: tree check card, near tier pointer in the usual slot", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 5, 5);
+    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
+    await expect(page.locator(PLACEHOLDER).locator(".community-quiet-title")).toHaveText("Help check this tree");
+    await expect(page.locator(PLACEHOLDER).locator("small")).toHaveText("You're at the tree");
+    await settleCheckCard(page, PLACEHOLDER);
+    await expect(page).toHaveScreenshot("tree-check-card-near-pointer.png", { fullPage: false });
   });
 });
 

@@ -2244,14 +2244,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-subrow small { display: block; }
 /* The folded row reads title (left) and gold points chip (right) on one row, then the distance and the hint at the full copy width.
    The subrow dissolves so its chip and lines become items of the copy grid; when the title is long the title wraps, the chip stays in view. */
-.community-quiet-copy { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; container-type: inline-size; }
+.community-quiet-copy { grid-template-columns: minmax(0, 1fr) auto; column-gap: 0; align-items: center; container-type: inline-size; }
 .community-quiet-copy > .community-quiet-title { grid-column: 1; grid-row: 1; }
-.community-quiet-copy > .community-quiet-subrow > .community-high-value-lead { grid-column: 2; grid-row: 1; justify-self: end; margin: -6px 0; }
+.community-quiet-copy > .community-quiet-subrow > .community-high-value-lead { grid-column: 2; grid-row: 1; justify-self: end; margin: -6px 0 -6px 8px; }
 .community-quiet-copy > .nearest-cue-age, .community-quiet-copy > .community-quiet-subrow > small { grid-column: 1 / -1; }
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
 .community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
-/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
-@container (max-width: 239px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so a narrow title column keeps room for the chip. */
+/* Under about 200px of copy at default text size (a 320px phone; it scales with text size) the title would be squeezed to a three-line sliver beside the chip, so the chip takes its own row under the title. */
+@container (max-width: 12.4em) { .community-quiet-copy > .community-quiet-subrow > .community-high-value-lead { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin: 2px 0; } }
+@container (max-width: 14.9em) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }

@@ -663,31 +663,70 @@ test.describe("High-value trees in the Nearby list", () => {
     });
   }
 
-  test("far away at 360 px the folded gold card puts the chip on the title row and lets the lines use the full width", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
+  // Geometry of the folded far card's title row at a width; the word "stars" counts as shown only with a real box.
+  async function foldedRow(page, width) {
+    await page.setViewportSize({ width, height: 740 });
     const overlay = await mockOverlay(page);
     overlay.available = true;
     await setup(page, "/nearby#tree=r17338");
     const toggle = page.locator("#inspectorBody .community-check").first().locator(".community-quiet-toggle");
     const chip = toggle.locator(".community-high-value-lead .community-points-chip");
     await chip.scrollIntoViewIfNeeded();
-    await expect(chip).toHaveText("up to +3 stars");
-    const box = (loc) => loc.evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
-    const title = await box(toggle.locator(".community-quiet-title"));
-    const c = await box(chip);
-    const lines = toggle.locator("[data-community-sub] .community-sub-line");
-    const distance = await box(lines.nth(0));
-    const hint = await box(lines.nth(1));
-    // Same row as the title, to its right, centred on it.
-    expect(c.left).toBeGreaterThanOrEqual(title.right - 1);
-    expect(Math.abs((c.top + c.bottom) / 2 - (title.top + title.bottom) / 2)).toBeLessThanOrEqual(4);
-    // The distance and hint sit below the title row and run underneath the chip's column.
-    expect(distance.top).toBeGreaterThanOrEqual(Math.max(title.bottom, c.bottom) - 1);
-    expect(hint.top).toBeGreaterThan(distance.top);
-    expect(distance.right).toBeGreaterThan(c.left);
-    expect(await toggle.locator("[data-community-sub]").evaluate((el) => el.getBoundingClientRect().right)).toBeGreaterThanOrEqual(c.right - 1);
-    await expect(chip).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(chip).toHaveAttribute("aria-label", "up to 3 stars if you verify it");
+    return toggle.evaluate((el) => {
+      const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const titleNode = el.querySelector(".community-quiet-title");
+      const range = document.createRange();
+      range.selectNodeContents(titleNode);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+      const subLines = [...el.querySelectorAll("[data-community-sub] .community-sub-line")].map(rect);
+      return {
+        title: rect(titleNode), titleLines: lines,
+        chip: rect(el.querySelector(".community-high-value-lead .community-points-chip")),
+        word: rect(el.querySelector(".community-points-chip-word")),
+        copy: rect(el.querySelector(".community-quiet-copy")),
+        sub: subLines,
+        fits: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+  }
+
+  test("far away the folded gold card puts the chip on the title row, drops the word 'stars' only when the copy is narrow, and gives the lines the full width", async ({ page }) => {
+    const roomy = await foldedRow(page, 430);
+    expect(roomy.copy.width, "a roomy copy column").toBeGreaterThanOrEqual(240);
+    expect(roomy.word.width, "the word 'stars' is drawn").toBeGreaterThan(1);
+    expect(roomy.chip.left).toBeGreaterThanOrEqual(roomy.title.right - 1);
+    expect(Math.abs((roomy.chip.top + roomy.chip.bottom) / 2 - (roomy.title.top + roomy.title.bottom) / 2)).toBeLessThanOrEqual(4);
+    // The distance and hint start below the title row at the full copy width (their column starts where the title's does).
+    expect(roomy.sub[0].top).toBeGreaterThanOrEqual(roomy.title.bottom - 1);
+    // The chip's own height (27px) overhangs the 16px title line on both sides, never as far as the hint line.
+    expect(roomy.sub[1].top).toBeGreaterThanOrEqual(roomy.chip.bottom);
+    expect(roomy.sub[1].top).toBeGreaterThan(roomy.sub[0].top);
+    expect(Math.abs(roomy.sub[0].left - roomy.title.left)).toBeLessThanOrEqual(1);
+    expect(roomy.fits).toBe(true);
+
+    const narrow = await foldedRow(page, 320);
+    expect(narrow.copy.width, "a narrow copy column").toBeLessThan(240);
+    expect(narrow.word.width, "the word 'stars' is clipped away").toBeLessThanOrEqual(1);
+    expect(narrow.chip.width, "the chip is narrower without the word").toBeLessThan(roomy.chip.width);
+    expect(narrow.chip.right, "the chip stays inside the copy").toBeLessThanOrEqual(narrow.copy.right + 1);
+    // With under about 200px of copy the chip takes its own row under a one-line title instead of squeezing it.
+    expect(narrow.titleLines, "a one-line title").toBe(1);
+    expect(narrow.chip.top).toBeGreaterThanOrEqual(narrow.title.bottom - 1);
+    expect(narrow.sub[0].top).toBeGreaterThanOrEqual(narrow.chip.bottom - 1);
+    expect(narrow.fits).toBe(true);
+  });
+
+  test("far away at 360 px the folded gold card wraps its title to two lines and keeps the whole chip beside it", async ({ page }) => {
+    const row = await foldedRow(page, 360);
+    expect(row.titleLines, "title lines").toBe(2);
+    expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
+    expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
+    expect(row.chip.height).toBeGreaterThanOrEqual(26);
+    expect(row.word.width, "the word 'stars' is clipped on a copy column under 240px").toBeLessThanOrEqual(1);
+    expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(4);
+    expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
+    expect(row.fits).toBe(true);
   });
 
   const cardLook = (card) => card.evaluate((el) => {
@@ -978,6 +1017,36 @@ test.describe("High-value trees in the Nearby list", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded.png", { fullPage: false });
   });
+
+  for (const [width, name, title] of [[430, "roomy", "tree-detail-high-value-far-folded-roomy.png"], [360, "title wrapped", "tree-detail-high-value-far-folded-wrapped.png"]]) {
+    test(`snapshot: tree detail, high-value check card, far folded (${name})`, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      await page.setViewportSize({ width, height: 640 });
+      await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+      const overlay = await mockOverlay(page);
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "far");
+      await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
+      const lead = card.locator(".community-high-value-lead .community-points-chip");
+      await expect(lead).toHaveText("up to +3 stars");
+      await waitForUiToSettle(page);
+      await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await expect(lead).toBeInViewport({ ratio: 1 });
+      const word = await card.locator(".community-points-chip-word").evaluate((el) => el.getBoundingClientRect().width);
+      const titleLines = await card.locator(".community-quiet-title").evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+      });
+      if (width === 430) { expect(word, "the word 'stars' is drawn").toBeGreaterThan(1); expect(titleLines).toBe(1); }
+      else { expect(titleLines, "a two-line title").toBe(2); }
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(title, { fullPage: false });
+    });
+  }
 
   test("snapshot: map, high-value cluster glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
