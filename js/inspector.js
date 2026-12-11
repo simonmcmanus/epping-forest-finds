@@ -430,7 +430,7 @@ function showTreeDetails(tree, distance, label) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
-    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres} m`],
+    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres}m`],
   ];
   const tag = treeTagLabel(tree);
   const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${escapeHtml(tag ?? "No tag recorded")}</dd></div>`;
@@ -693,7 +693,7 @@ function showRailwayDetails(railway) {
   ].filter(([, value]) => value != null && value !== "");
 
   const technicalRows = [
-    ["Gauge", props.gauge ? `${props.gauge} mm` : null],
+    ["Gauge", props.gauge ? `${props.gauge}mm` : null],
     ["Electrified", props.electrified === "yes" ? "Yes" : props.electrified === "no" ? "No" : props.electrified],
     ["Voltage", props.voltage ? `${props.voltage} V` : null],
     ["Frequency", props.frequency ? `${props.frequency} Hz` : null],

@@ -6791,13 +6791,13 @@ test("escaping a missing value for HTML shows nothing, not the word undefined or
 });
 
 test("formatDistance uses metres under 1km and trims unnecessary km decimals", () => {
-  assert.equal(app.formatDistance(850), "850 m");
-  assert.equal(app.formatDistance(1500), "1.5 km");
-  assert.equal(app.formatDistance(5000), "5 km");
-  assert.equal(app.formatDistance(9940), "9.9 km");
-  assert.equal(app.formatDistance(12300), "12 km");
-  assert.equal(app.formatDistance(999.6), "1 km", "a distance that rounds up to a whole kilometre reads as kilometres");
-  assert.equal(app.formatDistance(999.4), "999 m");
+  assert.equal(app.formatDistance(850), "850m");
+  assert.equal(app.formatDistance(1500), "1.5km");
+  assert.equal(app.formatDistance(5000), "5km");
+  assert.equal(app.formatDistance(9940), "9.9km");
+  assert.equal(app.formatDistance(12300), "12km");
+  assert.equal(app.formatDistance(999.6), "1km", "a distance that rounds up to a whole kilometre reads as kilometres");
+  assert.equal(app.formatDistance(999.4), "999m");
 });
 
 test("nearby list shows tag number for trees", () => {
@@ -9372,7 +9372,7 @@ test("a missing-from-here report is filed at the walker's accurate fix with the 
     assert.match(body.locationContext.name, /\S/);
     assert.match(body.details, /^Tree missing from the Nearby list\./);
     assert.match(body.details, /Big oak by the gate/);
-    assert.match(line.textContent, /accurate to about 8 m/);
+    assert.match(line.textContent, /accurate to about 8m/);
     assert.match(status.textContent, /review/i);
   });
 });
@@ -9381,7 +9381,7 @@ test("a missing-from-here report with no accurate fix explains itself and is not
   resetData(app);
   for (const [location, expected] of [
     [null, /Turn on location/],
-    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120 m/],
+    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120m/],
   ]) {
     app.state.userLocation = location;
     const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
@@ -9426,7 +9426,7 @@ test("a missing report opened from Search attaches the location when there is a 
     await app.submitNearbyMissingReport(wrapper);
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
-    assert.match(line.textContent, /We'll include where you are now, accurate to about 8 m\./);
+    assert.match(line.textContent, /We'll include where you are now, accurate to about 8m\./);
   });
 });
 
@@ -9447,7 +9447,7 @@ test("a Tree report opened from Search still needs an accurate fix", async () =>
 
 for (const [label, accuracy, expected] of [
   ["unknown", undefined, /^Waiting for a GPS fix…$/],
-  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+  ["poor", 80, /^GPS is only accurate to 80m\. Step into the open and wait a moment\.$/],
 ]) {
   test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
     resetData(app);
@@ -17917,10 +17917,10 @@ test("a high-value tree's check card says plainly what a check earns, only while
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
-    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
+    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
     assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
@@ -18231,9 +18231,9 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away\nWalk within 10 m to verify", "the distance and the walking rule are separate lines");
-  assert.equal(tree(4), "Within 10 m. You can verify it now.");
-  assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
+  assert.equal(tree(240), "240m away\nWalk within 10m to verify", "the distance and the walking rule are separate lines");
+  assert.equal(tree(4), "Within 10m. You can verify it now.");
+  assert.equal(place(240), "240m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");
   assert.equal(place(null), "Turn on location to see how far it is");
   assert.doesNotMatch(place(240), /point/i);
@@ -22778,7 +22778,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   const html = app.communityMovedFigureHtml({ target: MOVED_TARGET, tlat: 51.66, tlon: 0.04, lat: 51.66 + 100 / 110540, lon: 0.04 });
   assert.match(html, /role="img"/);
   assert.match(html, /aria-labelledby="communityMovedFig[\w-]+-t communityMovedFig[\w-]+-d"/);
-  assert.ok(visibleTextOf(html).includes("100 m to the north"), "the description gives the distance and way");
+  assert.ok(visibleTextOf(html).includes("100m to the north"), "the description gives the distance and way");
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
@@ -22788,7 +22788,7 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     const text = visibleTextOf(html).replace(/\s+/g, " ");
     assert.ok(text.includes("Questioned by the community"));
     assert.ok(text.includes("People say this tree is at a different place from where the register has it."));
-    assert.ok(text.includes("about 120 m to the north"), text);
+    assert.ok(text.includes("about 120m to the north"), text);
     assert.ok(text.includes("2 people have reported it"));
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
@@ -22816,7 +22816,7 @@ test("a walker far from the reported spot is told to walk there, with the distan
   });
   withMovedTree(() => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
-    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01] m away/, "at the listed spot, about 120 m from the reported one");
+    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01]m away/, "at the listed spot, about 120 m from the reported one");
     assert.match(html, /community-moved-verify-btn"[^>]*aria-disabled="true"/, "the action is inert until a tap would count");
   }, { at: MOVED_LISTED });
   withMovedTree(() => {
@@ -22933,7 +22933,7 @@ test("the reported-here cue and its +10 chip appear only within 10 m of the repo
     const entry = { kind: "tree", type: "tree", item: tree, metres: 30, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude } };
     assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false, "30 m away: an ordinary row");
     assert.equal(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"), false, "no prize beyond 10 m");
-    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\d m away$/, "neutral copy with the distance");
+    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\dm away$/, "neutral copy with the distance");
   }, { at: north(30) });
   withMovedTree((tree) => {
     assert.equal(app.communityReportedLabel({ reportedHere: {}, item: tree, metres: 4 }), "Reported here");
@@ -22982,9 +22982,9 @@ test("the +10 waiting for the server stops counting when a newer overlay no long
 
 test("the guidance reuses the add-a-tree wording for a coarse fix, says nothing technical for an unknown one, and ends every line with a full stop", () => {
   const guide = (state, accuracy, metres = 4) => app.communityMovedGuideText({ state, metres }, accuracy);
-  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45 m. Step into the open and wait a moment.");
+  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45m. Step into the open and wait a moment.");
   assert.equal(guide("poor", undefined), "Waiting for your location. Step into the open and wait a moment.");
-  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300 m away.");
+  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300m away.");
   for (const line of [guide("none"), guide("near", 5), guide("far", 5, 300), guide("poor", 40), guide("poor")]) assert.match(line, /\.$/);
   assert.ok(!/GPS fix/.test([guide("poor", 40), guide("poor")].join(" ")));
 });
@@ -23080,7 +23080,7 @@ test("standing on a reported spot whose stars are gone, the Nearby row says wher
   withMovedTree((tree) => {
     const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
     assert.equal(app.communityReportedLabel(entry), "At the reported spot");
-    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
+    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40m away");
   }, { entry: movedEntry({ mv: 2 }) });
 });
 
