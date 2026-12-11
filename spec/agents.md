@@ -135,6 +135,8 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("star") and icon of the points currency; loaded before `community.js`
+- `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
+- `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)

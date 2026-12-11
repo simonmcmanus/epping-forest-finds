@@ -425,6 +425,7 @@ When an item is selected, it gets a pulsing highlight overlay:
 
 - Scale oscillates between 1.05× and 1.17× over 1.2-second cycle
 - Adjusted for zoom level (reduced pulse when zoomed out)
+- Arriving at a selected tree or place from outside adds one 0.7 s gold settle ring on the pin, drawn on the overlay canvas and stopped when done; skipped under `prefers-reduced-motion` (see Tree Details, Arrival line).
 
 ### Route Lines
 
@@ -1136,6 +1137,10 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 
 #### Tree Details
 
+- Arrival line: for a selected tree or place (not cows, streets, trails, water, events or map features) with directions on, a polite status line (`.arrival-line`, `role="status"`, gold reward accent, check icon) under the distance row says "You've found it" once the real fix is within the arrival radius (a tree's 10 m, the same reach as verifying it; a place's 40 m place reach), or "You're here" when the walker was already inside it at selection. It leaves only beyond 1.5x the radius, so GPS wobble does not flicker it. Walking in from outside also plays once per selection a one-shot settle ring on the selected pin (overlay canvas, about 0.7 s, no standing animation loop) and an arrival haptic; neither plays for "You're here", and the ring and haptic are skipped under reduced motion. The rules are pure functions in `js/arrival.js`.
+- History line: under the measurements, one quiet line "Probably already growing when <event>." names the earliest event in a small generic table (`TREE_HISTORY_EVENTS`, `js/inspector.js`) that falls at least 5 years after the tree's estimated first year; no line when there is no age estimate or no event qualifies.
+- Haptics: `appHaptic(name)` (`js/haptics.js`) is the single helper (rail, select, arrive, reward); it feature-detects `navigator.vibrate` or uses the native shell's haptics, never throws, and arrive and reward stay quiet under reduced motion.
+
 - The species appears once in the heading beside the same species artwork used on the map and Nearby list (with the generic tree icon as fallback). Tree form sits in the subtitle, for example “Veteran tree · Pollard form”, instead of a separate card. The heading is followed by a prominent straight-edged physical tag and inline recorded status. Missing/zero tags display “No tag recorded”. Tag/status labels remain available to screen readers without extra visible headings or boxes.
 - Walking distance, Maps and Share form a compact row with equal-height controls and at least 44px touch targets. The walking text and icon remain easy to read.
 - Estimated age and Girth share a compact grid. The start year follows the age on the same line when it fits, wrapping as a whole when necessary; age and “years” stay together. Comments use a matching card. Text aligns left and cards size to their content without unnecessary minimum heights. Missing fields are omitted.
@@ -1646,6 +1651,8 @@ The location gate (`#locationGate`) must work fully offline:
 ---
 
 ## Accessibility
+
+The arrival line is a polite live region (`role="status"`), present and empty before arrival so "You've found it" is announced once; the settle ring and haptics honour reduced motion.
 
 Keyboard and screen-reader support for the app shell, on top of the arrow-key/Enter navigation
 already documented for Nearby/Search result rows under Overview Content and Secondary Screens.
