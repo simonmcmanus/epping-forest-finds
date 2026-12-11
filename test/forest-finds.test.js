@@ -3345,6 +3345,32 @@ test("the limit bounce starts once when the pitch crosses the cap and the spring
   assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-6, "and rests on the cap");
 });
 
+test("a zoom that goes with the phone's pitch follows it in small steps instead of holding and then stepping", () => {
+  resetData(app);
+  app.state.compassLastEventAt = null; // sensor quiet: the fit goes straight there
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  const fit = (scale) => scale / buffer; // the raw fit that buffers down to `scale`
+
+  // Settled pitch: a 1% correction is inside the 2% settle tolerance and held.
+  app.state.tiltBetaSmoothed = 30;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.equal(app.resolveHeadingUpTargetScale(fit(1010), 1000, false, 0), 1000, "held when the pitch is not moving");
+
+  // The pitch rose a degree and the fit wants to zoom in 1%: it follows rather than waiting to cross 2%.
+  app.state.tiltBetaSmoothed = 31;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.ok(Math.abs(app.resolveHeadingUpTargetScale(fit(1010), 1000, false, 0) - 1010) < 1e-6, "follows a rising pitch in");
+
+  // The pitch rose but the fit wants a tiny zoom out: held, so lifting the phone never zooms back out.
+  app.state.headingUpScaleFitBeta = 30;
+  assert.equal(app.resolveHeadingUpTargetScale(fit(990), 1000, false, 0), 1000, "a small zoom-out as the phone rises is held");
+
+  // Lowering the phone zooms out with it, in the same small steps.
+  app.state.tiltBetaSmoothed = 29;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.ok(Math.abs(app.resolveHeadingUpTargetScale(fit(990), 1000, false, 0) - 990) < 1e-6, "follows a lowering pitch out");
+});
+
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);

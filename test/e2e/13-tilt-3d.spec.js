@@ -175,9 +175,28 @@ test.describe("3D tilt view", () => {
       await tiltToSettled(page, beta);
       const scale = await page.evaluate(() => state.viewport.scale);
       ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
-      expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.995);
+      expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.999);
       previous = scale;
     }
+  });
+
+  test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
+    // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
+    // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
+    // the degree before did, and no one degree moves it by more than the steepest the fit itself climbs.
+    await tiltToSettled(page, 10);
+    const scales = [await page.evaluate(() => state.viewport.scale)];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      scales.push(await page.evaluate(() => state.viewport.scale));
+    }
+    const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
+    const label = steps.map((step, i) => `${11 + i}:${(step * 100).toFixed(1)}%`).join(" ");
+    expect(Math.max(...steps), `largest one-degree zoom increase (${label})`).toBeLessThan(0.037);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i] - steps[i - 1], `beta=${11 + i}: the zoom does not suddenly speed up (${label})`).toBeLessThan(0.02);
+    }
+    expect(scales[scales.length - 1], "and the lift does zoom in").toBeGreaterThan(scales[0] * 1.1);
   });
 
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {

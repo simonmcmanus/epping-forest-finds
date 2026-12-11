@@ -403,6 +403,7 @@ const state = {
   // Best heading source seen so far this session -- see orientationHeadingSource().
   compassHeadingSource: HEADING_SOURCE_NONE,
   headingUpScaleEaseAt: null, // timestamp the heading-up scale ease last integrated (see resolveHeadingUpTargetScale)
+  headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
   headingUpAnchorFractionSmoothed: null, // the heading-up navigation anchor actually on screen, as a fraction of the focus rect's height -- see resolveHeadingUpAnchorFraction
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
@@ -4916,6 +4917,11 @@ const HEADING_UP_POSITION_PX_THRESHOLD = 0.5; // Ignore half-pixel translation j
 const HEADING_UP_SCALE_BUFFER_RATIO = 0.04; // keep extra off-screen room so quick heading changes do not expose unrendered edges
 const HEADING_UP_SCALE_SETTLE_RATIO = 0.02; // absorb tiny settled scale corrections as visual noise
 const HEADING_UP_SCALE_SETTLE_MIN = 1; // absolute settle tolerance for low zoom values
+// While the phone's pitch is moving, the zoom that goes with it follows the (spring-eased) pitch continuously instead of
+// holding inside the 2% settle tolerance above and then stepping across it, which read as the zoom jumping 2% to 4% every
+// couple of degrees of a lift. Still a small tolerance, so a frame that fits the same as the last one does not re-zoom.
+const HEADING_UP_SCALE_TILT_SETTLE_RATIO = 0.001;
+const HEADING_UP_SCALE_TILT_MOVING_DEG = 0.01; // pitch change between two fits that counts as the phone still moving
 const HEADING_UP_SENSOR_ACTIVE_MS = 350;
 // Rate (per second) the scale eases toward a non-urgent fit change while compass events
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
@@ -5705,7 +5711,14 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
   if (!Number.isFinite(previousScale) || previousScale <= 0) return nextScale;
-  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN, previousScale * HEADING_UP_SCALE_SETTLE_RATIO);
+  // A fit that follows the phone's pitch (it moved since the last fit, and the zoom wants to move the same way: in
+  // as the phone rises, out as it lowers) tracks it closely: see HEADING_UP_SCALE_TILT_SETTLE_RATIO. A small
+  // move the other way (the tilted fit is a touch wider than the level one just past the threshold) still holds
+  // inside the settle tolerance, so lifting the phone never zooms the map back out.
+  const pitchChange = Number.isFinite(state.headingUpScaleFitBeta) ? state.tiltBetaSmoothed - state.headingUpScaleFitBeta : 0;
+  const followsPitch = Math.abs(pitchChange) > HEADING_UP_SCALE_TILT_MOVING_DEG && (nextScale > previousScale) === (pitchChange > 0);
+  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN,
+    previousScale * (followsPitch ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
   // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
@@ -5719,6 +5732,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // off-screen while it ran. Everything short of that is eased below.
   const urgent = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO;
   if (force || urgent || !headingUpCompassSensorActive(now)) {
+    state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
