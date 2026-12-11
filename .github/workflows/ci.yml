@@ -57,10 +57,10 @@ jobs:
     # 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
     # starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
     # runners at 2 workers each (see playwright.config.js) gives every worker a full core for
-    # the same total parallelism. Each project is split into five shards so the ten
-    # resulting jobs run concurrently. Setup is about a minute of each job and the tests are
-    # the rest, so the shard count barely changes total runner time but decides how long a
-    # run takes: with three shards each one ran for 20-29 minutes, with five about 15.
+    # the same total parallelism. Each project is split into five shards, balanced by recorded
+    # test duration (see the run step), so the ten resulting jobs run concurrently. Setup is
+    # about a minute of each job and the tests are the rest, so the shard count barely changes
+    # total runner time but decides how long a run takes: three shards ran 20-29 minutes each.
     # Standard runners are free for this public repository; the constraint is the account's
     # 20 concurrent jobs, which depends on total runner time rather than the job count.
     # fail-fast is off so one shard's failure still lets the others report.
@@ -103,8 +103,19 @@ jobs:
           if [ "${{ matrix.project }}" = desktop ]; then
             files=$(ls test/e2e/*.spec.js | grep -vE '/(0[1-5]|09|13-tilt-3d|27)-')
           fi
-          npx playwright test --project=${{ matrix.project }} \
-            --grep-invert "snapshot:" --shard=${{ matrix.shard }}/5 $files
+          # Split by recorded duration, not test count: Playwright's --shard gives every shard the
+          # same number of tests in file order, which left the slow spec files together in one
+          # 22-minute shard. scripts/e2e-shard-plan.js puts each test location on the shard with
+          # the least recorded time (scripts/e2e-shard-durations.json); every shard computes the
+          # same plan from the same list, so together they run each test exactly once.
+          npx playwright test --list --reporter=json --project=${{ matrix.project }} \
+            --grep-invert "snapshot:" $files > "$RUNNER_TEMP/e2e-list.json"
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" ${{ matrix.project }} ${{ matrix.shard }} 5)
+          if [ -z "$tests" ]; then
+            echo "No tests are planned for this shard."
+            exit 0
+          fi
+          npx playwright test --project=${{ matrix.project }} --grep-invert "snapshot:" $tests
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
