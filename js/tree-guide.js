@@ -3,12 +3,16 @@
 // common name, because the register has null, mis-cased, mismatched and junk values. A tree whose species
 // cannot be resolved gets no guide at all (treeGuideHtml returns "").
 //
-// LINKS: the Woodland Trust and City of London addresses were checked over the network on 2026-12-10 (the wildlife page on 2026-12-11) and each
-// returned HTTP 200. The Woodland Trust site rejects a trailing slash, so none of these addresses may end in "/".
-// Re-check them before adding or changing any address.
+// LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
+// Trust pages were opened and read on 2026-12-11 (the pollards page explains pollard, coppice and coppard; the main-trees page profiles
+// beech, oak and hornbeam, so only those three guides link it). The Woodland Trust site rejects a trailing slash, so none of these
+// addresses may end in "/". Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
-const TREE_GUIDE_FOREST_LINK = { label: "City of London: Epping Forest wildlife", url: "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/epping-forest-wildlife" };
+// Epping Forest Heritage Trust pages, each about the Forest's own trees. The old City of London wildlife link was dropped: its
+// only tree content was one "What is a pollard?" paragraph, so it did not help a walker standing at a tree.
+const TREE_GUIDE_FOREST_TREES_LINK = { label: "Epping Forest Heritage Trust: main trees", url: "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens" };
+const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollards and coppards", url: "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards" };
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
@@ -44,7 +48,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
       { part: "Buds & fruit", text: "Long, slender, pointed copper-coloured buds. Spiky husks hold the beechnuts." },
     ],
-    links: [treeGuideWoodlandTrustLink("Beech", "common-beech"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Beech", "common-beech"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "oak",
@@ -59,7 +63,7 @@ const TREE_GUIDES = [
       { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
       { part: "Shape", text: "Many in the forest are pollards, with a knobbly crown." },
     ],
-    links: [treeGuideWoodlandTrustLink("English oak", "english-oak"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("English oak", "english-oak"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "hornbeam",
@@ -73,7 +77,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
       { part: "Buds & fruit", text: "Papery, three-lobed bracts hold the small nutlets." },
     ],
-    links: [treeGuideWoodlandTrustLink("Hornbeam", "hornbeam"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Hornbeam", "hornbeam"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "holly",
@@ -87,7 +91,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Glossy, dark leaves with spiny edges." },
       { part: "Buds & fruit", text: "Red berries, on female trees only." },
     ],
-    links: [treeGuideWoodlandTrustLink("Holly", "holly"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Holly", "holly"), TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "wild-service",
@@ -101,7 +105,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
       { part: "Buds & fruit", text: "Small brown berries with pale speckles." },
     ],
-    links: [treeGuideWoodlandTrustLink("Wild service tree", "wild-service-tree"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Wild service tree", "wild-service-tree"), TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "field-maple",
@@ -115,7 +119,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Small leaves with three to five rounded lobes." },
       { part: "Buds & fruit", text: "Paired, winged seeds that spread out flat, in a straight line." },
     ],
-    links: [treeGuideWoodlandTrustLink("Field maple", "field-maple"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Field maple", "field-maple"), TREE_GUIDE_POLLARDS_LINK],
   },
   {
     key: "ash",
@@ -129,7 +133,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
       { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'. Many ash trees are affected by ash dieback." },
     ],
-    links: [treeGuideWoodlandTrustLink("Common ash", "ash"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Common ash", "ash"), TREE_GUIDE_POLLARDS_LINK],
   },
 ];
 
@@ -139,9 +143,11 @@ function treeGuidePhotoFigureHtml(guide, kind) {
   return `<figure class="tree-guide-photo-fig" data-photo="${kind}"><img class="tree-guide-photo" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="${escapeHtml(guide.name)} ${kind}" loading="lazy" decoding="async"><figcaption class="tree-guide-photo-label" aria-hidden="true">${label}</figcaption></figure>`;
 }
 
-// The closed card's decorative thumbnail (alt="" so the summary's accessible name stays text only).
-function treeGuideThumbHtml(guide, kind) {
-  return `<img class="tree-guide-thumb tree-guide-thumb-${kind}" data-photo="${kind}" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+// One half of the closed card's photo pair. The whole hero is aria-hidden and its images have alt="" so the summary's accessible
+// name stays text only; tapping a tile opens the card (it is inside the summary) at that photo (see the click listener below).
+function treeGuideTileHtml(guide, kind) {
+  const label = kind === "bark" ? "Bark" : "Leaf";
+  return `<span class="tree-guide-tile" data-start="${kind}"><img class="tree-guide-thumb" data-photo="${kind}" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="tree-guide-tile-label">${label}</span></span>`;
 }
 
 const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
@@ -168,9 +174,11 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("error", (event) => {
     const img = event.target;
     if (img && img.matches && img.matches(".tree-guide-thumb")) {
-      img.hidden = true;
-      const fan = img.parentElement;
-      if (fan && [...fan.children].every((child) => child.hidden)) fan.hidden = true;
+      const tile = img.closest(".tree-guide-tile") || img;
+      tile.hidden = true;
+      // The surviving tile fills the width; with none left the whole hero goes and the text row is the closed card.
+      const hero = tile.parentElement;
+      if (hero && [...hero.children].every((child) => child.hidden)) hero.hidden = true;
       return;
     }
     if (!img || !img.matches || !img.matches(".tree-guide-photo")) return;
@@ -189,6 +197,9 @@ if (typeof document !== "undefined" && document.addEventListener) {
       // If the strip itself holds focus, move it to the summary first so it is not dropped to the page.
       if (active === strip) { const summary = card.querySelector(".tree-guide-summary"); if (summary && summary.focus) summary.focus(); }
       for (const attr of ["tabindex", "role", "aria-label"]) strip.removeAttribute(attr);
+      // With one photo left there is nothing to switch between.
+      const tabs = card.querySelector(".tree-guide-tabs");
+      if (tabs) { tabs.hidden = true; hidden.push(tabs); }
     }
     if (strip && [...strip.children].every((child) => child.hidden)) {
       strip.hidden = true;
@@ -200,7 +211,71 @@ if (typeof document !== "undefined" && document.addEventListener) {
       const summary = card.querySelector(".tree-guide-summary");
       if (summary && summary.focus) summary.focus();
     }
+    treeGuideSyncActive(card);
   }, true);
+
+  // The open card's photos and cues move together. Tapping a closed-card photo opens the guide at that photo; the Bark and
+  // Leaf switch scrolls the carousel; swiping it (or using the keyboard) updates the switch and highlights the matching
+  // text cue. "scroll" and "toggle" do not bubble, so both are caught in the capture phase. No inline handlers (CSP).
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || !target.closest) return;
+    const tab = target.closest(".tree-guide-tab");
+    if (tab) {
+      const card = tab.closest(".tree-guide");
+      if (card) { treeGuideShowPhoto(card, tab.dataset.showPhoto, true); treeGuideSyncActive(card, tab.dataset.showPhoto); }
+      return;
+    }
+    const tile = target.closest(".tree-guide-tile");
+    const card = tile && tile.closest(".tree-guide");
+    if (card && !card.open) card.dataset.start = tile.dataset.start;
+  });
+  document.addEventListener("toggle", (event) => {
+    const card = event.target;
+    if (!card || !card.matches || !card.matches(".tree-guide")) return;
+    const start = card.dataset.start;
+    delete card.dataset.start;
+    if (!card.open) return;
+    if (start) treeGuideShowPhoto(card, start, false);
+    treeGuideSyncActive(card, start);
+  }, true);
+  document.addEventListener("scroll", (event) => {
+    const strip = event.target;
+    if (!strip || !strip.matches || !strip.matches(".tree-guide-photos") || strip.dataset.syncing) return;
+    strip.dataset.syncing = "1";
+    requestAnimationFrame(() => {
+      delete strip.dataset.syncing;
+      const card = strip.closest(".tree-guide");
+      if (card) treeGuideSyncActive(card);
+    });
+  }, true);
+}
+
+// Scroll the carousel so the bark or leaf photo sits at the start edge. Smooth only when the person has not asked for reduced motion.
+function treeGuideShowPhoto(card, kind, smooth) {
+  const strip = card.querySelector(".tree-guide-photos");
+  const figure = strip && strip.querySelector(`.tree-guide-photo-fig[data-photo="${kind}"]`);
+  if (!strip || !figure || figure.hidden) return;
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pad = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+  const left = strip.scrollLeft + figure.getBoundingClientRect().left - strip.getBoundingClientRect().left - pad;
+  strip.scrollTo({ left, behavior: smooth && !reduce ? "smooth" : "auto" });
+}
+
+// Mark the Bark/Leaf switch and the matching text cue for the photo in view (or for forceKind while a scroll is under way).
+function treeGuideSyncActive(card, forceKind) {
+  const strip = card.querySelector(".tree-guide-photos");
+  const figures = strip ? [...strip.querySelectorAll(".tree-guide-photo-fig")].filter((figure) => !figure.hidden) : [];
+  if (!figures.length) return;
+  let kind = forceKind;
+  if (!kind) {
+    const edge = strip.getBoundingClientRect().left;
+    const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2;
+    const nearest = atEnd ? figures[figures.length - 1] : figures.reduce((best, figure) => (Math.abs(figure.getBoundingClientRect().left - edge) < Math.abs(best.getBoundingClientRect().left - edge) ? figure : best));
+    kind = nearest.dataset.photo;
+  }
+  for (const tab of card.querySelectorAll(".tree-guide-tab")) tab.setAttribute("aria-pressed", String(tab.dataset.showPhoto === kind));
+  for (const cue of card.querySelectorAll(".tree-guide-cue[data-part]")) cue.toggleAttribute("data-active", cue.dataset.part === kind);
 }
 
 function treeGuideNormalise(value) {
@@ -221,8 +296,8 @@ function treeGuideFor(commonName, latinName) {
 // One line on what the recorded form means, only for forms we can explain.
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
-  // "Coppard" is deliberately unexplained: what the register means by it is unconfirmed.
-  if (/\bcoppard\b/.test(form)) return "";
+  // Coppard, as the Epping Forest Heritage Trust explains it (the pollards page linked from every card).
+  if (/\bcoppard\b/.test(form)) return "Coppard: a ring of pollard-like trunks growing from one old coppice stump, which together count as a single tree.";
   if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
   if (/\bpollard\b/.test(form)) {
     return /\bmultistem\b/.test(form)
@@ -236,12 +311,15 @@ function treeGuideHtml(tree) {
   if (!tree) return "";
   const guide = treeGuideFor(tree.commonName, tree.latinName);
   if (!guide) return "";
-  const cues = guide.cues.map((cue) => `<li class="tree-guide-cue"><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></li>`).join("");
+  const cues = guide.cues.map((cue) => `<li class="tree-guide-cue"${/^(bark|leaf)$/i.test(cue.part) ? ` data-part="${cue.part.toLowerCase()}"${cue.part === "Bark" ? " data-active" : ""}` : ""}><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></li>`).join("");
   const form = treeGuideFormNote(tree.treeForm);
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
   const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
   // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
   // text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for screen readers.
-  return `<details class="tree-guide"><summary class="tree-guide-summary"><span class="tree-guide-fan" aria-hidden="true">${treeGuideThumbHtml(guide, "bark")}${treeGuideThumbHtml(guide, "leaf")}</span><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><div class="tree-guide-photos" role="group" aria-label="Bark and leaf photos" tabindex="0">${treeGuidePhotoFigureHtml(guide, "bark")}${treeGuidePhotoFigureHtml(guide, "leaf")}</div>${treeGuideCreditsHtml(guide)}<ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  // The photo hero comes after the text in the markup (so the summary's text starts "How to identify <species>") and is
+  // moved above it with CSS order. The Bark/Leaf switch (tabs) sits above the carousel and scrolls it.
+  const tabs = `<div class="tree-guide-tabs" role="group" aria-label="Choose a photo"><button type="button" class="tree-guide-tab" data-show-photo="bark" aria-pressed="true">Bark</button><button type="button" class="tree-guide-tab" data-show-photo="leaf" aria-pressed="false">Leaf</button></div>`;
+  return `<details class="tree-guide"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-hero" aria-hidden="true">${treeGuideTileHtml(guide, "bark")}${treeGuideTileHtml(guide, "leaf")}</span></summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${tabs}<div class="tree-guide-photos" role="group" aria-label="Bark and leaf photos" tabindex="0">${treeGuidePhotoFigureHtml(guide, "bark")}${treeGuidePhotoFigureHtml(guide, "leaf")}</div>${treeGuideCreditsHtml(guide)}<ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }

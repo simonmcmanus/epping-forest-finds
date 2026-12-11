@@ -3595,61 +3595,81 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
-/* "How to identify": a real card (not a flat row like the Check button above it). Closed, a fan of two small bark and
-   leaf photos sits left of the text; open, the photos become a swipeable carousel. Motion is gated by reduced-motion. */
-.tree-guide { margin: 14px 0 4px; border: 1px solid var(--tree-rule); border-radius: 14px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.1); overflow: hidden; }
+/* "How to identify": a real card, not a flat row like the Check button above it. Closed, a large bark | leaf photo pair leads and
+   a filled green "Explore" pill closes the text row; tapping a photo opens the guide at that photo. Open, the pair gives way to the
+   carousel with a Bark/Leaf switch and a highlighted cue. Motion is gated by reduced-motion and stops by itself. */
+.tree-guide { margin: 14px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
 .tree-guide-summary {
-  position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 64px; padding: 10px var(--tree-inset);
+  position: relative; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 10px var(--tree-inset) 12px;
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-summary::-webkit-details-marker { display: none; }
-.tree-guide-summary:active { background: var(--tile-press-bg); }
-.tree-guide-summary:focus-visible { outline: 2px solid var(--forest); outline-offset: -3px; border-radius: 12px; }
-.tree-guide-fan { position: relative; flex: none; width: 78px; height: 56px; }
-.tree-guide-fan[hidden], .tree-guide-thumb[hidden] { display: none; }
-.tree-guide-thumb {
-  position: absolute; top: 2px; width: 52px; height: 52px; object-fit: cover; box-sizing: border-box;
-  border: 2px solid #fff; border-radius: 10px; background: var(--tree-card); box-shadow: 0 1px 3px rgba(27, 65, 43, 0.28);
+.tree-guide-summary:focus-visible { outline: 2px solid var(--forest); outline-offset: -3px; border-radius: 14px; }
+.tree-guide-hero { order: -1; display: flex; gap: 6px; margin: 0 -2px; }
+.tree-guide-hero[hidden], .tree-guide-tile[hidden] { display: none; }
+.tree-guide[open] .tree-guide-hero { display: none; }
+.tree-guide-tile {
+  position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 11px;
+  background: var(--tree-card); box-shadow: inset 0 0 0 1px rgba(27, 65, 43, 0.14);
 }
-.tree-guide-thumb-bark { left: 0; z-index: 1; transform: rotate(-7deg); --fan-rot: -7deg; }
-.tree-guide-thumb-leaf { left: 24px; z-index: 2; transform: rotate(6deg); --fan-rot: 6deg; }
-.tree-guide-summary:active .tree-guide-fan { transform: scale(var(--tile-press-scale)); }
+.tree-guide-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tree-guide-tile-label {
+  position: absolute; left: 7px; bottom: 7px; padding: 1px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.94);
+  color: var(--ink); font-size: 0.74rem; font-weight: 700; line-height: 1.5; box-shadow: 0 1px 3px rgba(27, 65, 43, 0.25);
+}
+.tree-guide-summary-row { display: flex; align-items: center; gap: 12px; }
 .tree-guide-summary-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
-.tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
+.tree-guide-name { color: var(--ink); font-size: 1.02rem; line-height: 1.3; }
 .tree-guide-summary-hook {
   color: var(--muted); font-size: 0.82rem; line-height: 1.3;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
 }
 .tree-guide[open] .tree-guide-summary-hook { display: block; overflow: visible; }
-/* Decorative disclosure: a tinted green circle (::after) with a CSS-drawn down chevron (::before) over it. */
-.tree-guide-summary::after { content: ""; flex: none; width: 28px; height: 28px; border-radius: 50%; background: rgba(var(--tile-accent-rgb), 0.12); }
-.tree-guide-summary::before {
-  content: ""; position: absolute; right: calc(var(--tree-inset) + 10px); top: 50%; width: 7px; height: 7px; margin-top: -5px;
-  border-right: 2px solid var(--forest-deep); border-bottom: 2px solid var(--forest-deep); box-sizing: border-box; transform: rotate(45deg);
+/* The filled pill is decorative (aria-hidden): the summary itself is the control. Its CSS chevron turns over when open. */
+.tree-guide-toggle {
+  display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 999px;
+  background: var(--forest-deep); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
+.tree-guide-toggle::after {
+  content: ""; width: 7px; height: 7px; margin-top: -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  box-sizing: border-box; transform: rotate(45deg);
+}
+.tree-guide-toggle-close, .tree-guide[open] .tree-guide-toggle-open { display: none; }
+.tree-guide[open] .tree-guide-toggle-close { display: inline; }
+.tree-guide[open] .tree-guide-toggle::after { margin-top: 3px; transform: rotate(225deg); }
 .tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
-.tree-guide[open] > .tree-guide-summary::before { transform: translateY(4px) rotate(225deg); }
 .tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: no-preference) {
-  .tree-guide-summary::before, .tree-guide-credits > summary::before, .tree-guide-fan { transition: transform 150ms ease; }
-  /* The fan trades emphasis three times, then rests: transform and opacity only, stacking never changes. */
-  .tree-guide-thumb-leaf { animation: tree-guide-fan-leaf 1.5s ease-in-out 3 forwards; }
-  .tree-guide-thumb-bark { animation: tree-guide-fan-bark 1.5s ease-in-out 3 forwards; }
+  .tree-guide-toggle::after, .tree-guide-credits > summary::before, .tree-guide-tile { transition: transform 150ms ease; }
+  /* The photos rise in one after the other, then each drifts in and out once (about 4.3s in all) and rests. Transform and
+     opacity only. "backwards" fill, so the pressed-state scale below still applies once they have finished. */
+  .tree-guide-tile { animation: tree-guide-tile-in 420ms ease-out backwards; }
+  .tree-guide-tile + .tree-guide-tile { animation-delay: 90ms; }
+  .tree-guide-thumb { animation: tree-guide-drift 3.8s ease-in-out 450ms 1 backwards; }
+  .tree-guide-tile + .tree-guide-tile .tree-guide-thumb { animation-delay: 540ms; }
   .tree-guide[open] > .tree-guide-body { animation: tree-guide-rise 220ms ease-out both; }
   .tree-guide[open] .tree-guide-photo-fig + .tree-guide-photo-fig { animation: tree-guide-rise 220ms ease-out 70ms both; }
 }
-@keyframes tree-guide-fan-leaf {
-  0%, 40%, 100% { transform: rotate(6deg); opacity: 1; }
-  50%, 90% { transform: translate(-5px, 1px) rotate(6deg) scale(0.93); opacity: 0.8; }
-}
-@keyframes tree-guide-fan-bark {
-  0%, 40%, 100% { transform: rotate(-7deg); }
-  50%, 90% { transform: translate(-1px, -2px) rotate(-7deg) scale(1.08); }
+.tree-guide-summary:active .tree-guide-tile { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { background: var(--forest); } }
+@keyframes tree-guide-tile-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes tree-guide-drift {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.09) translate(-1.5%, -1%); }
 }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) 6px; }
 .tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
+/* Bark | Leaf switch above the carousel: scrolls it, and follows it when it is swiped. */
+.tree-guide-tabs { display: inline-flex; gap: 2px; margin: 0 0 10px; padding: 3px; border: 1px solid var(--tree-rule); border-radius: 999px; background: var(--tree-card); }
+.tree-guide-tabs[hidden] { display: none; }
+.tree-guide-tab {
+  min-width: 72px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--ink);
+  font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tree-guide-tab[aria-pressed="true"] { background: var(--forest-deep); color: #fff; }
+.tree-guide-tab:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 6px; }
 .tree-guide-photos {
@@ -3678,6 +3698,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-credits a { color: inherit; text-decoration: underline; }
 .tree-guide-cue { display: grid; gap: 0; padding: 6px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
 .tree-guide-part { color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.015em; }
+/* The cue that matches the photo in view. */
+.tree-guide-cue[data-active] { border-color: rgba(var(--tile-accent-rgb), 0.5); background: var(--tile-press-bg); box-shadow: inset 3px 0 0 rgb(var(--tile-accent-rgb)); }
+.tree-guide-cue[data-active] .tree-guide-part { color: var(--forest-deep); }
 .tree-guide-form { margin: 8px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 .tree-guide-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tree-guide-link {

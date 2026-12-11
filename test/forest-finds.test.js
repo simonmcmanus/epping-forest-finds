@@ -2751,7 +2751,16 @@ test("every identification guide links to its verified Woodland Trust page, with
     assert.equal(trust?.url, `${base}${verified[guide.key]}`, guide.key);
     for (const link of guide.links) assert.ok(!link.url.endsWith("/"), `${guide.key}: ${link.url} must not end in a slash`);
   }
-  assert.ok(app.TREE_GUIDES.every((g) => g.links.some((l) => l.url === "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/epping-forest-wildlife")));
+});
+
+test("every identification guide links the Epping Forest Heritage Trust pollards page, and the three species it profiles link its main-trees page", () => {
+  const pollards = "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards";
+  const mainTrees = "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens";
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.links.some((l) => l.url === pollards), `${guide.key} links the pollards page`);
+    assert.equal(guide.links.some((l) => l.url === mainTrees), ["beech", "oak", "hornbeam"].includes(guide.key), `${guide.key}: the main-trees page profiles only beech, oak and hornbeam`);
+    assert.ok(!guide.links.some((l) => l.url.includes("cityoflondon.gov.uk")), `${guide.key}: the generic City of London wildlife link is gone`);
+  }
 });
 
 test("every identification guide has a bark and a leaf photo on disk, each fully credited with its licence", () => {
@@ -2798,11 +2807,25 @@ test("the open identification card shows a bark and leaf photo strip, text-only 
   }
 });
 
+test("the closed identification card leads with a decorative bark and leaf photo pair, and the open card has a Bark/Leaf switch that matches the cues", () => {
+  const html = app.treeGuideHtml({ commonName: "Common Beech", latinName: "Fagus sylvatica" });
+  const hero = queryHtmlAll(html, "summary .tree-guide-hero");
+  assert.equal(hero.length, 1);
+  assert.equal(hero[0].attrs.get("aria-hidden"), "true", "the photo pair is decorative; the text is the control's name");
+  assert.deepEqual(queryHtmlAll(html, ".tree-guide-tile").map((t) => t.attrs.get("data-start")), ["bark", "leaf"]);
+  const tabs = queryHtmlAll(html, ".tree-guide-tab");
+  assert.deepEqual(tabs.map((t) => [t.attrs.get("data-show-photo"), t.attrs.get("aria-pressed")]), [["bark", "true"], ["leaf", "false"]]);
+  for (const t of tabs) assert.equal(t.attrs.get("type"), "button");
+  const cues = queryHtmlAll(html, ".tree-guide-cue");
+  assert.deepEqual(cues.filter((c) => c.attrs.has("data-part")).map((c) => c.attrs.get("data-part")), ["bark", "leaf"], "only the Bark and Leaf cues pair with a photo");
+  assert.equal(cues.filter((c) => c.attrs.has("data-active")).length, 1, "the bark cue starts highlighted, matching the first photo");
+});
+
 test("the identification guide opens its links in a new tab and says so to screen readers", () => {
   const html = app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus" });
   const links = queryHtmlAll(html, "a");
   assert.ok(links.some((a) => (a.attrs.get("href") ?? "").startsWith("https://www.woodlandtrust.org.uk/")), "a Woodland Trust link");
-  assert.ok(links.some((a) => (a.attrs.get("href") ?? "").includes("cityoflondon.gov.uk")), "the Epping Forest link");
+  assert.equal(links.filter((a) => (a.attrs.get("href") ?? "").startsWith("https://efht.org.uk/")).length, 2, "the two Epping Forest Heritage Trust links");
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel") ?? "", /noopener/);
@@ -2816,7 +2839,8 @@ test("the identification guide explains pollard and coppice forms only when the 
   assert.match(note("Veteran_Pollard"), /cut back to head height/i);
   assert.match(note("Veteran Multistem Pollard"), /several stems/i);
   assert.match(note("Veteran Coppice"), /cut near ground level/i);
-  assert.doesNotMatch(note("Veteran_Coppard"), /cut near|cut back|coppice/i, "coppard is not explained: its register meaning is unconfirmed");
+  assert.match(note("Veteran_Coppard"), /ring of pollard-like trunks.*one old coppice stump/i, "coppard is explained as the Heritage Trust describes it");
+  assert.doesNotMatch(note("Veteran_Coppard"), /cut back|cut near/i, "and is not mistaken for a plain pollard or coppice");
   assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
   assert.doesNotMatch(note(null), /cut back|cut near/i);
 });
