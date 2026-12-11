@@ -2661,12 +2661,13 @@ function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
 // than one item) with a valid hull qualifies, whatever its neighbours on screen; lone pins draw
 // none. `only` optionally limits which markers get an outline, so hulls are built only for groups
 // that will paint. On the flat map the outline also covers each member's pin head at the scale it
-// would draw as a lone pin. When `tilted` it is only the padded ground hull projected through the tilt:
+// would draw as a lone pin. While the tilt is projecting (`tilted` and `tiltActive()`) it is only the padded ground hull projected through the tilt:
 // upright head boxes over members spread in depth would stretch it up across the whole group.
 function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
-  const headOf = tilted ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, false));
+  // Heading-up without a real tilt projects nothing, so its heads still sit over their points.
+  const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
