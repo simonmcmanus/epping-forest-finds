@@ -1463,7 +1463,7 @@ test.describe("Check card snapshots: far place and the near pointer", () => {
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     await expect(card.locator(".community-quiet-toggle")).toContainText("Help check this place");
-    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away \u00b7 confirm it when you visit/);
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?\s?(m|km) away \u00b7 confirm it when you visit/);
     await settleCheckCard(page, `${CARD} .community-quiet-toggle`);
     await expect(page).toHaveScreenshot("place-check-card-far-folded.png", { fullPage: false });
   });
