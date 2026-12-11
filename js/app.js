@@ -1102,7 +1102,36 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    prepareNavScreensWhenIdle();
   }
+}
+
+// Gets the costly, state-independent-until-it-changes work behind the bottom nav's screens done while the app is
+// idle, so a tap on Search or Settings only shows the screen. Each step is a cache that checks its own inputs when
+// read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
+// One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
+// pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+let _navScreensPrepareQueued = false;
+let _navScreensPrepareRerun = false;
+function prepareNavScreensWhenIdle() {
+  if (_navScreensPrepareQueued) { _navScreensPrepareRerun = true; return; }
+  _navScreensPrepareQueued = true;
+  const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
+  const steps = [
+    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) settingsFloorMinutes(); },
+  ];
+  const next = () => {
+    const step = steps.shift();
+    if (!step) {
+      _navScreensPrepareQueued = false;
+      if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
+      return;
+    }
+    try { step(); } catch (error) { console.error(error); }
+    idle(next);
+  };
+  idle(next);
 }
 
 // --- Camera-facing GPS smoothing -------------------------------------------------------
