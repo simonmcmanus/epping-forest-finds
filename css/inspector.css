@@ -4667,6 +4667,8 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .inspector-tools { background: rgba(28, 32, 37, 0.78); }
 :root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
 :root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
+/* The category count badge: white digits need a deep fill; --tree is a light blue in dark. */
+:root[data-theme="dark"] .rail-ico-n { background: var(--tree-fill); }
 :root[data-theme="dark"] :is(.inspector, .inspector-actions) { border-color: var(--panel-edge); }
 :root[data-theme="dark"] .close { background: #2b323a; }
 :root[data-theme="dark"] .close:hover { background: #353d46; }

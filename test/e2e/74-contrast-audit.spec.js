@@ -60,7 +60,8 @@ const SCREENS = {
   "Search": async (page) => { await setup(page, "/nearby/search"); await waitForUiToSettle(page); },
   "Filters (map setup)": async (page) => {
     await setup(page);
-    await page.locator("#filterToggle").click();
+    await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await waitForUiToSettle(page);
   },
@@ -110,7 +111,8 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         await waitForUiToSettle(page);
         const consent = await auditPageContrast(page, { theme });
         await page.locator("#consentBannerAccept").click();
-        await page.locator("#filterToggle").click();
+        await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Map setup" }).click();
         await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });
         assertSkipsBounded(mergeSkips(consent.skipped, dialog.skipped));
