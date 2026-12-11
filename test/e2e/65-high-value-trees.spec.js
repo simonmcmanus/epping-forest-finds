@@ -700,7 +700,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(walk.width, "the hint spans past the copy column").toBeGreaterThan(row.copy.width);
     expect(Math.abs(walk.left - row.tile.left), "the hint starts under the shield tile").toBeLessThanOrEqual(1);
     expect(walk.left).toBeLessThan(row.title.left - 20);
-    expect(walk.top - row.sub[0].bottom, "room above the hint").toBeGreaterThanOrEqual(9);
+    expect(walk.top - row.sub[0].bottom, "room above the hint").toBeGreaterThanOrEqual(19);
     expect(row.toggle.bottom - walk.bottom, "room below the hint").toBeGreaterThanOrEqual(11);
     expect(walk.top, "below the tile").toBeGreaterThanOrEqual(row.tile.bottom - 1);
   }

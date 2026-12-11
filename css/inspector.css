@@ -2258,7 +2258,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-toggle small[data-community-sub] { grid-column: 2; }
 .community-quiet-toggle small[data-community-sub]:has(.community-sub-line) { display: contents; }
 .community-quiet-toggle .community-sub-line { grid-column: 2; }
-.community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 12px; margin-bottom: 0; }
+.community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 18px; margin-bottom: 0; }
 .community-quiet-toggle > .community-quiet-chevron { grid-column: 4; grid-row: 1 / span 2; justify-self: end; }
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
 .community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
