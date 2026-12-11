@@ -484,6 +484,77 @@ test.describe("How to identify card", () => {
     await expect(back).toHaveJSProperty("open", true);
   });
 
+  // The close announces itself at once: `open` stays true until the animation settles, so the body is made inert and the summary
+  // reports collapsed from the first frame (no timing guess: the click and the reads are in one task).
+  test("tapping close hides the body from assistive tech immediately and the card ends closed", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const during = await guide.evaluate((card) => {
+      const body = card.querySelector(".tree-guide-body");
+      const link = body.querySelector("a, button");
+      link.focus();
+      card.querySelector("summary").click();
+      return { moving: card.classList.contains("tree-guide-moving"), open: card.open, inert: body.inert, expanded: card.querySelector("summary").getAttribute("aria-expanded"), focusInSummary: document.activeElement === card.querySelector("summary") };
+    });
+    expect(during.moving, "the close animation is still playing").toBe(true);
+    expect(during.open, "the visual close has not finished").toBe(true);
+    expect(during.inert, "the body is out of the accessibility tree and focus order").toBe(true);
+    expect(during.expanded).toBe("false");
+    expect(during.focusInSummary, "focus moved out of the closing body").toBe(true);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect.poll(() => guide.evaluate((card) => `${card.querySelector(".tree-guide-body").inert}|${card.querySelector("summary").hasAttribute("aria-expanded")}`)).toBe("false|false");
+  });
+
+  test("re-opening mid-close ends open and interactive", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const mid = await guide.evaluate((card) => {
+      card.querySelector("summary").click();
+      const inertWhileClosing = card.querySelector(".tree-guide-body").inert;
+      card.querySelector("summary").click();
+      return { inertWhileClosing, inertAfterReopen: card.querySelector(".tree-guide-body").inert, expanded: card.querySelector("summary").hasAttribute("aria-expanded") };
+    });
+    expect(mid.inertWhileClosing).toBe(true);
+    expect(mid.inertAfterReopen).toBe(false);
+    expect(mid.expanded).toBe(false);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.locator(".tree-guide-body")).toHaveJSProperty("inert", false);
+    await rowButton(guide, "bark").click();
+    await expect(viewerOf(page)).toBeVisible();
+  });
+
+  test("leaving the tree mid-close slides out the card as it settles (closed), not at its pre-close height", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const ghost = await guide.evaluate((card) => new Promise((resolve) => {
+      const scroll = card.closest(".inspector-scroll");
+      card.querySelector("summary").click(); // starts the close
+      card.querySelector(".tree-guide-links a").click(); // leaves for the species screen while it is moving
+      let frames = 0;
+      const look = () => {
+        const clone = scroll.querySelector(".inspector-screen-ghost .tree-guide");
+        if (clone) { resolve({ open: clone.open, inert: clone.querySelector(".tree-guide-body").inert, style: clone.querySelector(".tree-guide-body").style.cssText }); return; }
+        frames += 1;
+        if (frames > 120) resolve(null); else requestAnimationFrame(look);
+      };
+      look();
+    }));
+    expect(ghost, "the outgoing screen slid as a ghost").not.toBeNull();
+    expect(ghost.open, "the ghost shows the settled, closed card").toBe(false);
+    expect(ghost.style, "no mid-move inline clip left on the ghost").toBe("");
+    expect(ghost.inert, "the ghost body is not left inert").toBe(false);
+  });
+
   test("the species lens caps at 30 rows with a Closest 30 of N line, and Search everything returns to plain search with the field focused", async ({ page }) => {
     await openSpeciesLens(page, { count: 45 });
     await expect(page.locator("#mapSearchResults .search-species-count")).toHaveText("Closest 30 of 45");
