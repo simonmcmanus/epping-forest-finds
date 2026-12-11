@@ -330,7 +330,8 @@ test.describe("Check card while walking up to a tree", () => {
         };
         return { title: count(el.querySelector(".community-quiet-title")), sub: el.querySelectorAll("[data-community-sub] .community-sub-line").length || count(el.querySelector("[data-community-sub]")) };
       });
-      expect(lines.title + lines.sub).toBeLessThanOrEqual(3);
+      // Title (beside the chip), then the distance line over at most two rows; the title may wrap on the narrowest phones.
+      expect(lines.title + lines.sub).toBeLessThanOrEqual(width < 360 ? 4 : 3);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
   }

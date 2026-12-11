@@ -663,6 +663,33 @@ test.describe("High-value trees in the Nearby list", () => {
     });
   }
 
+  test("far away at 360 px the folded gold card puts the chip on the title row and lets the lines use the full width", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const toggle = page.locator("#inspectorBody .community-check").first().locator(".community-quiet-toggle");
+    const chip = toggle.locator(".community-high-value-lead .community-points-chip");
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toHaveText("up to +3 stars");
+    const box = (loc) => loc.evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+    const title = await box(toggle.locator(".community-quiet-title"));
+    const c = await box(chip);
+    const lines = toggle.locator("[data-community-sub] .community-sub-line");
+    const distance = await box(lines.nth(0));
+    const hint = await box(lines.nth(1));
+    // Same row as the title, to its right, centred on it.
+    expect(c.left).toBeGreaterThanOrEqual(title.right - 1);
+    expect(Math.abs((c.top + c.bottom) / 2 - (title.top + title.bottom) / 2)).toBeLessThanOrEqual(4);
+    // The distance and hint sit below the title row and run underneath the chip's column.
+    expect(distance.top).toBeGreaterThanOrEqual(Math.max(title.bottom, c.bottom) - 1);
+    expect(hint.top).toBeGreaterThan(distance.top);
+    expect(distance.right).toBeGreaterThan(c.left);
+    expect(await toggle.locator("[data-community-sub]").evaluate((el) => el.getBoundingClientRect().right)).toBeGreaterThanOrEqual(c.right - 1);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   const cardLook = (card) => card.evaluate((el) => {
     const style = getComputedStyle(el);
     const root = getComputedStyle(document.documentElement);
