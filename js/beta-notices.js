@@ -71,6 +71,41 @@ function showSigninFailedNotice() {
   document.body.append(notice);
 }
 
+// The install step of the welcome: the last thing in the beta signup flow. Pure so it can be tested:
+// "prompt" (a captured beforeinstallprompt can be shown), "ios" (Safari has no install API, so tell the
+// person where the Share button is) or "none" (already installed, the native shell, or nothing to offer).
+const BETA_INSTALL_PROMPT_COPY = "Install the app for a shortcut on your home screen or desktop that opens full screen.";
+const BETA_INSTALL_IOS_COPY = "To add it to your Home Screen, tap the Share button, then Add to Home Screen.";
+
+function isIosDevice({ userAgent = "", platform = "", maxTouchPoints = 0 } = {}) {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return true;
+  return platform === "MacIntel" && maxTouchPoints > 1; // iPadOS reports itself as a Mac
+}
+
+function betaInstallMode({ hasPrompt = false, standalone = false, isNative = false, userAgent = "", platform = "", maxTouchPoints = 0 } = {}) {
+  if (standalone || isNative) return "none";
+  if (hasPrompt) return "prompt";
+  return isIosDevice({ userAgent, platform, maxTouchPoints }) ? "ios" : "none";
+}
+
+function betaInstallStandalone() {
+  try {
+    if (navigator.standalone === true) return true;
+    return Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  } catch { return false; }
+}
+
+function betaInstallEnvironment(hasPrompt) {
+  return {
+    hasPrompt,
+    standalone: betaInstallStandalone(),
+    isNative: typeof Native !== "undefined" && Boolean(Native.isNative),
+    userAgent: navigator.userAgent || "",
+    platform: navigator.platform || "",
+    maxTouchPoints: navigator.maxTouchPoints || 0,
+  };
+}
+
 function showBetaWelcome({ community }) {
   if (document.getElementById("betaWelcomeOverlay")) return;
   const opener = document.activeElement;
@@ -99,8 +134,35 @@ function showBetaWelcome({ community }) {
   } else {
     actions.append(gotIt);
   }
+  // Install step: a hint line under the body plus (Chromium only) a secondary button, both live.
+  const installHint = betaNoticeEl("p", "beta-welcome-hint", { id: "betaWelcomeInstallHint" });
+  const installButton = betaNoticeEl("button", "onboarding-skip-btn", { id: "betaWelcomeInstall", type: "button" });
+  installButton.textContent = "Add to your device";
+  let deferredPrompt = null;
+  const currentPrompt = () => (typeof state !== "undefined" && state && state.installPrompt) || deferredPrompt;
+  const refreshInstall = () => {
+    const mode = betaInstallMode(betaInstallEnvironment(Boolean(currentPrompt())));
+    installHint.textContent = mode === "ios" ? BETA_INSTALL_IOS_COPY : BETA_INSTALL_PROMPT_COPY;
+    // Present only when there is something to offer, so a "none" device gets the dialog unchanged.
+    if (mode === "none") installHint.remove(); else if (!installHint.isConnected) body.after(installHint);
+    if (mode !== "prompt") installButton.remove(); else if (!installButton.isConnected) actions.append(installButton);
+  };
+  const onBeforeInstallPrompt = (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    refreshInstall();
+  };
+  const onAppInstalled = () => {
+    deferredPrompt = null;
+    if (typeof state !== "undefined" && state) state.installPrompt = null;
+    installHint.remove();
+    installButton.remove();
+  };
+  window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+  window.addEventListener("appinstalled", onAppInstalled);
   card.append(close, title, body, actions);
   overlay.append(card);
+  refreshInstall();
 
   // Keeps keyboard focus inside while open, even if something outside took it.
   const onFocusIn = (event) => {
@@ -108,6 +170,8 @@ function showBetaWelcome({ community }) {
   };
   const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
+    window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.removeEventListener("appinstalled", onAppInstalled);
     document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
     // The 3D offer was held back while the welcome was up; the slot is free now.
@@ -133,6 +197,20 @@ function showBetaWelcome({ community }) {
   close.addEventListener("click", dismiss);
   gotIt.addEventListener("click", dismiss);
   overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  installButton.addEventListener("click", async () => {
+    const prompt = currentPrompt();
+    if (!prompt) { refreshInstall(); return; }
+    // One prompt per captured event: forget it first so a second tap can never reuse it.
+    deferredPrompt = null;
+    if (typeof state !== "undefined" && state) state.installPrompt = null;
+    installHint.remove();
+    installButton.remove();
+    if (document.activeElement === installButton || !overlay.contains(document.activeElement)) primary.focus();
+    try {
+      prompt.prompt();
+      await prompt.userChoice;
+    } catch (error) { console.error(error); }
+  });
   if (openCommunityButton) {
     openCommunityButton.addEventListener("click", () => {
       teardown();

@@ -717,6 +717,7 @@
 .beta-welcome-card { gap: 10px; text-align: left; }
 .beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
 .beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
+.beta-welcome-hint { margin: 0; font-size: 0.85rem; line-height: 1.4; color: var(--muted); }
 .beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .beta-welcome-actions .button { width: 100%; }
 /* Touch targets of at least 44px, scoped so onboarding's own controls keep their size. */

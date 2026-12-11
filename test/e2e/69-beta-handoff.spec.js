@@ -210,6 +210,115 @@ test.describe("beta welcome", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-no-community.png");
   });
+
+  // The install step: the last thing in the beta signup flow (Chromium prompt, iOS instructions, or nothing).
+  const IOS_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+  const IOS_COPY = "To add it to your Home Screen, tap the Share button, then Add to Home Screen.";
+  const fireInstallPrompt = (page) => page.evaluate(() => {
+    window.__installPromptCalls = 0;
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    event.prompt = () => { window.__installPromptCalls += 1; return Promise.resolve(); };
+    event.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(event);
+  });
+
+  test("install: a captured prompt shows Add to your device, which prompts once and goes away", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add to your device" })).toHaveCount(0);
+    await fireInstallPrompt(page);
+    const install = page.getByRole("button", { name: "Add to your device" });
+    await expect(install).toBeVisible();
+    await expect(dialog).toContainText("Install the app for a shortcut on your home screen or desktop that opens full screen.");
+    expect((await install.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+    await install.click();
+    await expect.poll(() => page.evaluate(() => window.__installPromptCalls)).toBe(1);
+    await expect(install).toBeHidden();
+    await expect(dialog).not.toContainText("Install the app");
+    await expect(dialog).toBeVisible();
+  });
+
+  test("install: a prompt captured before the dialog opens shows the button straight away", async ({ page }) => {
+    await seedWelcome(page);
+    await page.addInitScript(() => {
+      window.__installPromptCalls = 0;
+      const event = new Event("beforeinstallprompt", { cancelable: true });
+      event.prompt = () => { window.__installPromptCalls += 1; return Promise.resolve(); };
+      event.userChoice = Promise.resolve({ outcome: "dismissed" });
+      // The app captures it in nav.js; replay once it is listening.
+      window.addEventListener("DOMContentLoaded", () => setTimeout(() => window.dispatchEvent(event), 0));
+    });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Add to your device" })).toBeVisible();
+  });
+
+  test("install: appinstalled hides the install row", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    await fireInstallPrompt(page);
+    await expect(page.getByRole("button", { name: "Add to your device" })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(page.getByRole("button", { name: "Add to your device" })).toBeHidden();
+    await expect(page.locator("#betaWelcomeOverlay")).not.toContainText("Install the app");
+  });
+
+  test("install: an ordinary desktop browser with no prompt shows no install row", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add to your device" })).toHaveCount(0);
+    await expect(dialog).not.toContainText("Install the app");
+    await expect(dialog).not.toContainText("Add to Home Screen");
+  });
+
+  test("install: an app that is already installed shows no install row even with a prompt", async ({ page }) => {
+    await seedWelcome(page);
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (/display-mode:\s*standalone/.test(query)
+        ? { matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
+        : real(query));
+    });
+    await open(page);
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+    await expect(dialog).toBeVisible();
+    await fireInstallPrompt(page);
+    await expect(page.getByRole("button", { name: "Add to your device" })).toBeHidden();
+    await expect(dialog).not.toContainText("Install the app");
+  });
+
+  test.describe("iOS Safari", () => {
+    test.use({ userAgent: IOS_UA });
+    test("install: shows the Add to Home Screen instructions and no install button", async ({ page }) => {
+      await seedWelcome(page);
+      await open(page);
+      const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(IOS_COPY);
+      await expect(page.getByRole("button", { name: "Add to your device" })).toHaveCount(0);
+    });
+
+    test("snapshot: beta welcome, iOS add to home screen", async ({ page }) => {
+      await seedWelcome(page);
+      await open(page);
+      await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toContainText(IOS_COPY);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("beta-welcome-install-ios.png");
+    });
+  });
+
+  test("snapshot: beta welcome, with install button", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    await fireInstallPrompt(page);
+    await expect(page.getByRole("button", { name: "Add to your device" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("beta-welcome-install.png");
+  });
 });
 
 test.describe("sign-in failed notice", () => {
