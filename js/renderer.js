@@ -51,28 +51,28 @@ const MAP_PALETTE_DARK = Object.freeze({
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
   pathCasing: "rgba(8, 11, 15, 0.72)",
-  pathBridleway: "rgba(184, 146, 100, 0.94)", pathByway: "rgba(144, 136, 204, 0.94)", pathPermissive: "rgba(104, 144, 190, 0.94)",
-  pathTrail: "rgba(172, 130, 190, 0.94)", pathDefault: "rgba(116, 156, 138, 0.92)",
+  pathBridleway: "rgba(158, 126, 90, 0.92)", pathByway: "rgba(124, 118, 176, 0.92)", pathPermissive: "rgba(92, 126, 168, 0.92)",
+  pathTrail: "rgba(150, 114, 168, 0.92)", pathDefault: "rgba(88, 122, 108, 0.9)",
   labelHalo: "rgba(9, 12, 16, 0.88)", labelHaloSoft: "rgba(9, 12, 16, 0.85)",
   labelInk: "rgba(224, 231, 238, 0.95)", labelGreen: "rgba(172, 210, 178, 0.95)", labelWater: "rgba(142, 192, 238, 0.95)",
   roadCasing: "rgba(0, 0, 0, 0.4)",
-  roadMotorway: "rgba(214, 124, 104, 0.9)", roadTrunk: "rgba(212, 154, 96, 0.88)", roadPrimary: "rgba(204, 178, 108, 0.86)",
-  roadSecondary: "rgba(172, 180, 156, 0.8)", roadTertiary: "rgba(150, 162, 176, 0.72)", roadResidential: "rgba(138, 150, 164, 0.7)",
-  roadService: "rgba(116, 128, 142, 0.6)", roadAlley: "rgba(96, 108, 122, 0.44)", roadDefault: "rgba(140, 152, 166, 0.7)",
+  roadMotorway: "rgba(196, 118, 100, 0.86)", roadTrunk: "rgba(194, 146, 94, 0.82)", roadPrimary: "rgba(182, 160, 102, 0.78)",
+  roadSecondary: "rgba(140, 148, 136, 0.66)", roadTertiary: "rgba(118, 128, 142, 0.56)", roadResidential: "rgba(96, 106, 120, 0.5)",
+  roadService: "rgba(80, 90, 104, 0.45)", roadAlley: "rgba(70, 80, 94, 0.38)", roadDefault: "rgba(96, 106, 120, 0.5)",
   waterAreaFill: "rgba(44, 104, 176, 0.38)", waterAreaStroke: "rgba(88, 150, 214, 0.8)", waterLine: "rgba(94, 156, 220, 0.9)",
-  natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.3)",
+  natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.22)",
   openLandFill: "rgba(104, 136, 76, 0.16)", openLandStroke: "rgba(124, 154, 90, 0.26)",
   railStroke: "rgba(140, 150, 162, 0.82)", railCasing: "rgba(0, 0, 0, 0.45)", railTunnel: "rgba(0, 0, 0, 0.4)",
   gardenFill: "rgba(78, 130, 88, 0.15)", gardenStroke: "rgba(98, 150, 104, 0.22)",
-  buildingFill: "rgb(31, 39, 49)", buildingOutline: "rgba(60, 72, 88, 0.45)",
+  buildingFill: "rgb(28, 35, 44)", buildingOutline: "rgba(44, 54, 68, 0.3)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  walkingDim: "rgba(2, 4, 7, 0.6)", coneDim: "rgba(2, 4, 7, 0.2)",
+  walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#7fbf9c",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
-  ringEdge: "rgba(196, 226, 255, 0.95)", ringEdgeBand: "rgba(4, 6, 10, 0.6)", userLabelInk: "#eef3f8",
+  ringEdge: "rgba(196, 226, 255, 0.62)", ringEdgeBand: "rgba(4, 6, 10, 0.4)", userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -1703,10 +1703,10 @@ function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
     ctx.beginPath();
     if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
     else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-    ctx.lineWidth = 6 * dpr;
+    ctx.lineWidth = 4 * dpr;
     ctx.strokeStyle = MP.ringEdgeBand;
     ctx.stroke();
-    ctx.lineWidth = 2.2 * dpr;
+    ctx.lineWidth = 1.6 * dpr;
     ctx.strokeStyle = MP.ringEdge;
     ctx.stroke();
   }

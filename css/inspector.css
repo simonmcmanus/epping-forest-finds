@@ -4267,3 +4267,13 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-facts .tree-tag dd { border-color: #55635a; background: linear-gradient(155deg, #3a4540, #2e3832); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #dce8de; }
 :root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
 :root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Dark nav bar: the selected tab is a solid slate-blue surface with a pale ring and white ink (>= 3:1 against the bar and
+   the unselected tabs); unselected tabs sit back in a softer ink, and keyboard focus is a white ring clear of the fill. */
+:root[data-theme="dark"] { --nav-active-fill: #56749a; --nav-active-ring: #b9cde0; --nav-active-ink: #fff; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):not(.screen-active) { color: #b4c0cc; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { color: var(--nav-active-ink); }
+/* The browse banner's gold "Use my location" pill: the dark .walk-chip ink (#9fd3b3, for the pale-green chip) must not
+   reach it, or its label is ~1.1:1 on the gold fill. It keeps the primary-button ink (--cta-ink, black) in dark too. */
+:root[data-theme="dark"] .nearby-anchor-bar .walk-chip-btn { color: var(--cta-ink); }
