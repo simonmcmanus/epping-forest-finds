@@ -2193,6 +2193,8 @@ function isOutsideNearestArea(lonLat) {
 // is set *before* goToInitialView() so its single re-fit already frames the tapped spot,
 // rather than fitting the old origin and then animating a second time.
 function focusNearbyOnMapPoint(lonLat, worldPoint) {
+  // A deliberate map tap that refocuses Nearby leaves a failed-boot error, like a Nearby re-tap does.
+  _bootFailureShown = false;
   endFreePan();
   // Defensive reset: state.clusterZoomed should already be false by the time any tap lands
   // (focusNearbyOnClusterGroup clears it itself, synchronously, before its own camera ease

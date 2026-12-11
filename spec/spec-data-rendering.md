@@ -1541,7 +1541,7 @@ reader's own input during the static hold is applied at once, see below, so that
   place stays on screen as it was, and the "Could not fully load map data" message appears only in an otherwise empty
   panel (any other `app.html` route). That error stays until the reader navigates: later arrivals (walker data, a
   location fix) that ask Nearby to render do not replace it (`selectOverview()` skips while it is showing; the Nearby
-  button, the back arrow or another screen clears it). Snapshot: "Nearby, map data failed" (static index, list retained).
+  button, the back arrow, a map tap that refocuses Nearby or another screen clears it). Snapshot: "Nearby, map data failed" (static index, list retained).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
   "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
 

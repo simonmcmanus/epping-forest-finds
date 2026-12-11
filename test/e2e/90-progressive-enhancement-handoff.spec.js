@@ -168,6 +168,26 @@ test.describe("progressive enhancement handoff", () => {
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
   });
 
+  test("after a failed boot a tap on the map leaves the error and shows Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBootOnce(page);
+    await page.goto("/settings");
+    await bootFailureHandled(page);
+    await page.waitForFunction(() => window.__bootErrorShown === true);
+    // A location fix (boot died before asking for one): the tap then moves the browse anchor.
+    await page.evaluate(() => {
+      const latitude = 51.6465, longitude = 0.0558;
+      state.userLocation = { latitude, longitude, accuracy: 10, point: projectLonLat(longitude, latitude) };
+    });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
   test("after a failed boot the Nearby button still takes the reader to Nearby", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
