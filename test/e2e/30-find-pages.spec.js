@@ -831,3 +831,45 @@ test.describe("generated find/nearby pages", () => {
     });
   });
 });
+
+// Bare /nearby's static rail is drawn unfolded (so links work without JavaScript) and a head script folds it before
+// first paint, unless the reader unfolded the rail on this device. Either way the list must not move at boot.
+test.describe("bare /nearby static rail handoff", () => {
+  const RAIL_KEY = "forest-finds-rail-collapsed-v2";
+  const listTop = (page) => page.evaluate(() => Math.round(document.querySelector(".nearest-list").getBoundingClientRect().top));
+
+  for (const [label, stored, folded] of [["first visit", null, true], ["a reader who unfolded the rail", "0", false]]) {
+    test(`${label}: the list does not move when the app boots over the static page`, async ({ page }) => {
+      await page.addInitScript(([key, value]) => {
+        if (value === null) window.__ffFirstVisitRail = true;
+        else localStorage.setItem(key, value);
+      }, [RAIL_KEY, stored]);
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      // First the page as served: the app's scripts held back, so only the static markup, CSS and head script act.
+      await page.route("**/js/app.js", (route) => route.abort());
+      await page.goto("/nearby");
+      await expect(page.locator(".filter-rail.nearby-category-nav")).toBeVisible();
+      const early = await listTop(page);
+      expect(await page.locator(".filter-rail .rail-summary").isVisible(), "the static page draws the bar when folded").toBe(folded);
+      await page.unroute("**/js/app.js");
+      await gotoAndWaitForMap(page, "/nearby");
+      await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
+      await waitForUiToSettle(page);
+      expect(await listTop(page), "the list is where the static page had it").toBe(early);
+      expect(await page.locator(".filter-rail .rail-summary").isVisible(), folded ? "the booted rail starts folded" : "the unfolded rail stays unfolded").toBe(folded);
+    });
+  }
+
+  test.describe("JavaScript off", () => {
+    test.use({ javaScriptEnabled: false });
+    test("the category links are visible", async ({ page }) => {
+      await page.goto("/nearby");
+      const links = page.locator(".filter-rail .rail-ico");
+      expect(await links.count()).toBeGreaterThan(3);
+      await expect(links.first()).toBeVisible();
+      await expect(page.locator(".filter-rail .rail-summary")).toBeHidden();
+    });
+  });
+});
+

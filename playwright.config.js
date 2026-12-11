@@ -179,6 +179,8 @@ module.exports = defineConfig({
         "**/71-admin-navigation-snapshots.spec.js",
         "**/72-tree-identification-guide.spec.js",
         "**/90-progressive-enhancement-handoff.spec.js",
+        "**/73-appearance.spec.js",
+        "**/74-contrast-audit.spec.js",
       ],
     },
   ],

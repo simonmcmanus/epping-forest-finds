@@ -224,6 +224,14 @@ function settingsFormHtml() {
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
+    <section class="settings-section settings-appearance">
+      <h3 class="settings-section-title">Appearance</h3>
+      <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
+        <legend class="settings-label">Colour theme</legend>
+        <div class="settings-segments">${appearanceOptionsHtml()}</div>
+      </fieldset>
+      <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+    </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Map setup</h3>
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
@@ -270,6 +278,28 @@ function settingsFormHtml() {
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
   </div>`;
+}
+
+// Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
+// the arrow keys move between them and the screen reader hears "Auto, 1 of 3".
+const APPEARANCE_OPTIONS = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
+
+function appearanceChoice() {
+  return typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.choice() : "auto";
+}
+
+function appearanceOptionsHtml() {
+  const chosen = appearanceChoice();
+  return APPEARANCE_OPTIONS.map(([value, label]) =>
+    `<label class="settings-segment"><input type="radio" name="settingsAppearance" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
+}
+
+function setupSettingsAppearanceRow() {
+  for (const input of document.querySelectorAll('input[name="settingsAppearance"]')) {
+    input.addEventListener("change", () => {
+      if (input.checked && typeof ForestFindsTheme !== "undefined") ForestFindsTheme.set(input.value);
+    });
+  }
 }
 
 // The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
@@ -435,6 +465,7 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsAppearanceRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();

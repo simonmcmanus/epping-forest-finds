@@ -319,7 +319,7 @@ test.describe("Nearby loading hold", () => {
 
   test("snapshot: Nearby, loading skeleton, rail folded", async ({ page }) => {
     await prepare(page);
-    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v1", "1"));
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "1"));
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
     await expect(page.locator("#inspectorBody .nearby-skel-rail.is-collapsed")).toBeVisible();

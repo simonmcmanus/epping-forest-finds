@@ -218,7 +218,7 @@ test.describe("Nearby category strip", () => {
         chip: box(document.querySelector("#inspectorBody .rail-chip")),
       };
     });
-    expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 2);
+    expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 1.5);
     expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
     expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
     expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
@@ -1528,18 +1528,27 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
-   * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
+   * The rail's bottom rule rides the list through a move: in every step its painted position is the same distance
    * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
-   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
-   * the rail still animates against the first frame at rest, which must not differ (nothing pops when the move ends).
+   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last step
+   * the rail still animates against the first step at rest, which must not differ (nothing pops when the move ends).
+   *
+   * The document timeline is frozen (DevTools playback rate 0) before the trigger, so the app runs its real path: the
+   * rail gets its real start time and a follower that arrives while that is pending takes the real handoff. Once the
+   * handoff has settled every animation must be running on the rail's own start time; then the test advances the
+   * timeline itself in fixed steps and samples at each, instead of at whatever frames the browser happens to paint.
    */
+  // Known limitation: followRailMove's pending-start branch only differs by a one-frame quantisation offset, which a controlled clock cannot show.
   async function sampleRule(page, trigger) {
+    const STEP_MS = 10;
+    const client = await page.context().newCDPSession(page);
+    await client.send("Animation.enable");
     await page.evaluate(() => {
-      // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
+      // Looked up per step: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
-      const sample = () => {
+      window.__ruleSample = () => {
         const nav = rail();
         const ind = nav.querySelector(".rail-ind");
         const strip = nav.querySelector(".rail-strip");
@@ -1557,15 +1566,42 @@ test.describe("Nearby category strip motion", () => {
           strip: strip.getBoundingClientRect().bottom,
         };
       };
-      window.__rule = [sample()];
-      window.__ruleOn = true;
-      const tick = () => { window.__rule.push(sample()); if (window.__ruleOn) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
+      window.__rule = [window.__ruleSample()];
     });
-    await trigger();
+    try {
+      await client.send("Animation.setPlaybackRate", { playbackRate: 0 });
+      await trigger();
+      // The rail's own animation has its real start time, then a few frames let any follower that joined it settle.
+      await page.waitForFunction(() => {
+        const move = document.querySelector("#inspectorBody .filter-rail").getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+        return move && move.startTime != null;
+      });
+      await waitForFrames(page, 3);
+      const stuck = await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true })
+        .filter((anim) => anim.playState !== "running" || anim.startTime == null).length);
+      expect(stuck, "every animation of the move is running on a start time once the redraw has settled").toBe(0);
+      await page.evaluate((step) => {
+        const anims = document.querySelector("#inspectorBody").getAnimations({ subtree: true });
+        if (anims.length === 0) throw new Error("no animation was running to sample");
+        const base = anims.map((anim) => anim.currentTime);
+        const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime));
+        for (let t = 0; t < end; t += step) {
+          anims.forEach((anim, i) => { anim.currentTime = base[i] + t; });
+          window.__rule.push(window.__ruleSample());
+        }
+      }, STEP_MS);
+    } finally {
+      try {
+        await client.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      } finally {
+        await client.detach().catch(() => {});
+      }
+    }
+    // The timeline's clock jumps when the playback rate is restored, so the animations are finished rather than left to run out.
+    await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
-    return page.evaluate(() => { window.__ruleOn = false; return window.__rule; });
+    return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
 
   function expectRuleRides(samples) {
@@ -1597,17 +1633,35 @@ test.describe("Nearby category strip motion", () => {
       const move = () => rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
       const tick = () => {
         if (!move()) return requestAnimationFrame(tick);
-        // A task after that frame was handed on, the way a fetch or a fix lands: the rail's start time is still unset.
-        setTimeout(() => {
-          window.__railWasPending = move().startTime == null;
-          state.walkingDistanceMinutes += 5;
-          selectOverview();
-          resolve();
-        }, 0);
+        // Redrawn in the frame that created the move, before the rail has a start time.
+        window.__railWasPending = move().startTime == null;
+        state.walkingDistanceMinutes += 5;
+        selectOverview();
+        resolve();
       };
       requestAnimationFrame(tick);
     })));
     expect(await page.evaluate(() => window.__railWasPending), "the redraw landed before the rail's move had a start time").toBe(true);
+    expectRuleRides(samples);
+  });
+
+  test("a list refresh landing part way through a card's close puts the new list at the same point of the glide as the rail", async ({ page }) => {
+    await openCardSettled(page, "food");
+    // The clock is frozen by sampleRule, so the move can be taken to its middle before the redraw lands: the new list's
+    // glide has to join at the rail's point in the run, not start again from the top.
+    const samples = await sampleRule(page, () => page.evaluate(() => new Promise((resolve) => {
+      document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+      const rail = document.querySelector("#inspectorBody .filter-rail");
+      const move = () => rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+      const tick = () => {
+        if (!move() || move().startTime == null) return requestAnimationFrame(tick);
+        document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => { anim.currentTime = 150; });
+        state.walkingDistanceMinutes += 5;
+        selectOverview();
+        resolve();
+      };
+      requestAnimationFrame(tick);
+    })));
     expectRuleRides(samples);
   });
 
@@ -1746,6 +1800,44 @@ test.describe("Nearby category strip motion", () => {
     await page.evaluate(() => document.querySelector("#inspectorBody .rail-fold").click());
     await noRailAnimation(page);
     expect(await anchoring(page), "after a replaced move").toBe("auto");
+  });
+
+  // Scrolled, the rail is stuck below the grab area and the gap above it is painted by the rail itself. A move clips
+  // the rail back to its extent, so that gap must stay painted: no list row may show above or through the band.
+  test("scrolled, no list content shows above the rail while it folds, unfolds or closes a card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 600; });
+    await waitForUiToSettle(page);
+    const gap = await page.evaluate(() => {
+      const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
+      const top = box.top;
+      const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
+      return { x: box.left + 24, y: top, width: box.width - 48, height: railTop - top - 1 };
+    });
+    expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
+    const atRest = await page.screenshot({ clip: gap });
+    const seek = (progress) => page.evaluate((p) => {
+      document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => {
+        a.pause();
+        a.currentTime = a.effect.getComputedTiming().endTime * p;
+      });
+    }, progress);
+    const probe = async (label, start) => {
+      await start();
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
+      for (const progress of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        await seek(progress);
+        const frame = await page.screenshot({ clip: gap });
+        expect(frame.equals(atRest), `${label}: the gap above the rail at ${progress * 100}% of the move shows list content`).toBe(true);
+      }
+      await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => a.finish()));
+      await noRailAnimation(page);
+      await waitForUiToSettle(page);
+    };
+    await probe("opening a card", () => icon(page, "food").click());
+    await probe("closing the card", () => page.locator("#inspectorBody .rail-peek-x").click());
+    await probe("folding", () => fold(page).click());
+    await probe("unfolding", () => fold(page).click());
   });
 
   test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
@@ -1936,7 +2028,7 @@ test.describe("Nearby category strip motion", () => {
 
 // The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. The chevron that
 // does it ends the strip row, and the folded bar is that same single row. Map setup is in Settings.
-const FOLD_KEY = "forest-finds-rail-collapsed-v1";
+const FOLD_KEY = "forest-finds-rail-collapsed-v2";
 const fold = (page) => page.locator("#inspectorBody .rail-fold");
 const summary = (page) => page.locator("#inspectorBody .rail-summary");
 
@@ -2110,11 +2202,13 @@ test.describe("Nearby category rail fold", () => {
         apply(target, self, args) { if (String(args[0]).includes("rail-collapsed")) failing(); return Reflect.apply(target, self, args); },
       });
     });
+    await firstVisit(page);
     await setup(page, "/nearby");
-    await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
   test("the loading skeleton is the height of the rail the reader will get, folded or not", async ({ page }) => {
@@ -2133,6 +2227,68 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await waitForUiToSettle(page);
     expect(await skeletonHeight()).toBe(await railHeight(page));
+  });
+
+  /** The first-visit default: the specs' helper otherwise starts every device with the rail unfolded. */
+  async function firstVisit(page) {
+    await page.addInitScript(() => { window.__ffFirstVisitRail = true; });
+  }
+
+  test("a first visit shows the folded bar, not the icon row", async ({ page }) => {
+    await firstVisit(page);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(summary(page)).toBeVisible();
+    await expect(icon(page, "nature")).toBeHidden();
+  });
+
+  test("a device that stored the old unfolded default still starts folded", async ({ page }) => {
+    await firstVisit(page);
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v1", "0"));
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+  });
+
+  test("unfolding the rail is remembered across a reload", async ({ page }) => {
+    await firstVisit(page);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+    await page.reload();
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+  });
+
+  test("the History group is drawn with the blue plaque icon, in the rail and in its card", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const plaque = await page.evaluate(() => appIconHtml("blue-plaques").match(/src="([^"]+)"/)[1]);
+    await expect(icon(page, "history").locator("img.app-icon")).toHaveAttribute("src", plaque);
+    await openCardSettled(page, "history");
+    await expect(page.locator("#inspectorBody .rail-peek-title img.app-icon")).toHaveAttribute("src", plaque);
+  });
+
+  test("group icons fill about 70% of their disc and a card's chip icons are 22px", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const glyph = await page.evaluate(() => {
+      const disc = document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"] .rail-ico-disc');
+      const img = disc.querySelector("img.app-icon");
+      return img.getBoundingClientRect().width / disc.getBoundingClientRect().width;
+    });
+    expect(glyph).toBeGreaterThan(0.68);
+    expect(glyph).toBeLessThan(0.72);
+    await openCardSettled(page, "history");
+    const chipIcon = await page.evaluate(() => Math.round(document.querySelector("#inspectorBody .rail-chip img.app-icon").getBoundingClientRect().width));
+    expect(chipIcon).toBe(22);
+    const first = await page.locator("#inspectorBody .rail-chip").first().boundingBox();
+    expect(first.height, "the chip keeps its tap height").toBeGreaterThanOrEqual(36);
   });
 
   test("a /nearby/<group>/ arrival unfolds the rail to show its card, and the remembered fold applies again on plain Nearby", async ({ page }) => {
@@ -2413,10 +2569,10 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(on.weight, "never bold").toBe(off.weight);
     expect(on.weight).toBe("400");
     expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
-    expect(parseFloat(on.iconWidth), "the icon is as big as the circle").toBeCloseTo(on.circleWidth, 0);
+    expect(parseFloat(on.iconWidth), "the icon is 22px, bigger than the 16px circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
-      expect(state.circleWidth, "the circle is sized by the icon, not a literal").toBeCloseTo(parseFloat(state.iconWidth), 0);
+      expect(state.circleWidth, "the circle scales with the icon (16:22), not a literal").toBeCloseTo(parseFloat(state.iconWidth) * 16 / 22, 0);
       expect(state.height, "a chip is at least its min-height").toBeGreaterThanOrEqual(state.minHeight - 0.5);
       expect(state.height, "and a one-line chip stays close to it").toBeLessThanOrEqual(state.minHeight * 1.1);
       expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
@@ -2450,5 +2606,150 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(off.ring).toBe("none");
     expect(on.bg).not.toBe(off.bg);
     expect(on.ring).not.toBe("none");
+  });
+});
+
+// The walking-radius pill ("5 min" / "All") is the Nearby panel header's trailing control, not part of the list.
+test.describe("Nearby radius pill in the panel header", () => {
+  const pill = (page) => page.locator(".inspector-title-section [data-action='toggle-radius']");
+  const tag = (page) => page.evaluate(() => {
+    const el = document.querySelector(".inspector-title-section [data-action='toggle-radius']");
+    const icon = el && el.querySelector("img, svg");
+    const pin = document.querySelector("#inspectorTitleEmoji img");
+    window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
+    return Boolean(el && icon && pin);
+  });
+  const sameNodes = (page) => page.evaluate(() => ({
+    pill: window.__pill === document.querySelector(".inspector-title-section [data-action='toggle-radius']") && window.__pill.isConnected,
+    icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
+    pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
+  }));
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  test("the pill sits in the Nearby panel header, not in the list, and tapping it still toggles the radius", async ({ page }) => {
+    await expect(pill(page)).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
+    await expect(page.locator("#inspectorType")).toContainText("walk");
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#inspectorType")).not.toContainText("walk");
+    // Focus order: the header pill comes before the rail's first icon.
+    await pill(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#inspectorBody .rail-ico").first()).toBeFocused();
+  });
+
+  test("other screens' headers carry no pill", async ({ page }) => {
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+  });
+
+  test("the pill is gone on a place screen and back on Nearby after Back", async ({ page }) => {
+    await expect(pill(page)).toBeVisible();
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(pill(page)).toBeVisible();
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("the pill's tap area is at least 44px tall without making the pill bigger, and does not steal taps from the rail below", async ({ page }) => {
+    // A cue can have scrolled the header out of view; measure with the header showing.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+    const box = await pill(page).boundingBox();
+    expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
+    const cx = box.x + box.width / 2;
+    const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
+    const bottom = box.y + box.height;
+    expect(await isPill(cx, bottom - 43), "a point 43px above the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 47), "the area stops short of 47px").toBe(false);
+    // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
+    const railTop = (await rail(page).boundingBox()).y;
+    expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
+    const ico = await page.locator("#inspectorBody .rail-ico").first().boundingBox();
+    const topHit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".rail-ico"), [ico.x + ico.width / 2, ico.y + 1]);
+    expect(topHit, "the rail's first icon takes a tap at its top edge").toBe(true);
+  });
+
+  test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
+    expect(await tag(page)).toBe(true);
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await chip(page, "cafes").click();
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a sub-category toggle").toEqual({ pill: true, icon: true, pin: true });
+    await chip(page, "pubs").click();
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a second toggle").toEqual({ pill: true, icon: true, pin: true });
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    expect(await sameNodes(page), "after the radius toggle").toEqual({ pill: true, icon: true, pin: true });
+    const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
+    await expect.poll(() => walkOn(page, context)).not.toBe(previous);
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
+  });
+
+  for (const [label, size, bigText] of [["320px", { width: 320, height: 640 }, false], ["390px", { width: 390, height: 700 }, false], ["390px at double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+    test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
+      await page.setViewportSize(size);
+      if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      await waitForUiToSettle(page);
+      const box = await page.evaluate(() => {
+        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth,
+          pad: (() => { const cs = getComputedStyle(document.querySelector(".inspector-title-section")); return { r: parseFloat(cs.paddingRight), b: parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) }; })() };
+      });
+      expect(box.pill.r).toBeLessThanOrEqual(box.head.r + 0.5);
+      expect(box.pill.r).toBeLessThanOrEqual(box.vw + 0.5);
+      expect(box.pill.t).toBeGreaterThanOrEqual(box.head.t - 0.5);
+      expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
+      // Bottom-right corner of the header's content box.
+      expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
+      expect(Math.abs(box.pill.b - (box.head.b - box.pad.b)), "pill's bottom at the header's content bottom").toBeLessThanOrEqual(2);
+      expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
+      for (const text of [box.type, box.title]) expect(text.r, "text ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+    });
+  }
+
+  test("snapshot: Nearby header, walking radius on", async ({ page }) => {
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-on.png");
+  });
+
+  test("snapshot: Nearby header, walking radius off (All)", async ({ page }) => {
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-off.png");
+  });
+});
+
+// Nothing to measure from: the header carries no pill, only the title and subtitle.
+test.describe("Nearby header without a location", () => {
+  test.use({ permissions: [] });
+
+  test("the header has no radius pill", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.userLocation)).toBeNull();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
   });
 });

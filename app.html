@@ -22,6 +22,8 @@
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#24382f">
+  <!-- Blocking on purpose: puts the resolved light/dark theme on <html> before the first paint. -->
+  <script src="js/theme.js"></script>
   <title>Nearby | Epping Forest Finds</title>
   <!-- The map itself. The public front door is the marketing homepage at /
        (index.html); this page is reached from there, and during the closed
@@ -221,6 +223,8 @@
                 <h2 id="inspectorTitle">Epping Forest Finds</h2>
                 <p id="inspectorType" class="type"></p>
               </div>
+              <!-- Nearby's walking-radius pill (js/inspector.js syncHeaderRadiusPill); empty everywhere else. -->
+              <span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>
               <span id="compassArrow" class="title-compass-arrow" aria-label="Direction to selected location" hidden>↑</span>
               <!-- Community, signed in: Sign out sits in the same corner (js/community.js communityApplyHeader). -->
               <a id="communitySignOut" class="community-signout" href="/api/auth/logout?return=/community" hidden>Sign out</a>

@@ -877,7 +877,7 @@ function nearbySkeletonHtml() {
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -1062,7 +1062,7 @@ function selectOverview(animate = false) {
   // The arrow is live whenever the browser back button has an app screen to return to, not only
   // when a browse anchor was moved: a /nearby/<slug>/ link tapped from another landing is a
   // Nearby-to-Nearby step with no anchor of its own, and it still has to be undoable here.
-  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1073,6 +1073,8 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   if (nearbySkeletonHolding()) {
+    // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
+    syncHeaderRadiusPill("");
     paintNearbyHold(animate);
     railPatchPending = false;
     return;
@@ -1083,11 +1085,9 @@ function selectOverview(animate = false) {
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml);
 
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
-    const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
-    walkTimeEl.textContent = nearestSummary.match(/<span class="walk-time">([^<]*)<\/span>/)?.[1] ?? "";
-    return;
-  }
+  syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
+  // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -1113,9 +1113,26 @@ function selectOverview(animate = false) {
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
 }
 
-// The list's identity for "did anything change": its markup without the live walk-time chips.
+// The list's identity for "did anything change".
 function overviewListKeyOf(listHtml) {
-  return listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  return listHtml;
+}
+
+// The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
+// change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
+// aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
+function syncHeaderRadiusPill(chipHtml) {
+  const host = document.getElementById("inspectorHeaderAction");
+  if (!host || typeof host.replaceChildren !== "function") return;
+  if (!chipHtml) {
+    host.replaceChildren();
+    host.hidden = true;
+    return;
+  }
+  const next = document.createElement("div");
+  next.innerHTML = chipHtml;
+  morphChildren(host, next);
+  host.hidden = false;
 }
 
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
@@ -1180,6 +1197,8 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
+// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
+const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
 // Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
@@ -1484,7 +1503,7 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
   const x1 = hold - target;
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    const railAnim = nav.animate([{ clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x0}px 0)` }, { clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
@@ -1649,7 +1668,7 @@ function syncRailFold(nav, fresh, { animate }) {
   const anims = [];
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    const railAnim = nav.animate([{ clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x0}px 0)` }, { clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
@@ -2106,7 +2125,7 @@ function drawInspectorIconMotion(motion) {
   return true;
 }
 
-function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false }) {
+function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
@@ -2133,6 +2152,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   }
 
   els.inspector.classList.remove("nearby-overview");
+  // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
+  if (!preserveHeaderAction) syncHeaderRadiusPill("");
 
   // Apply chrome updates
   // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
