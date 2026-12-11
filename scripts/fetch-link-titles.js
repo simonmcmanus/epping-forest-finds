@@ -34,13 +34,15 @@ const SMALL_WORDS = new Set(["a", "an", "and", "at", "by", "for", "in", "of", "o
 // WW2) unless they are common small words, and the first word is always capitalised.
 function titleCase(text) {
   let first = true;
-  return text.replace(/[A-Za-z0-9]+/g, (word) => {
-    const isFirst = first;
+  return text.replace(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu, (word, offset) => {
+    // The first word, and the first word of a subtitle after a colon or dash, is capitalised.
+    const isStart = first || /(?::|[–—]|\s-)\s*$/.test(text.slice(0, offset));
     first = false;
-    const letters = (word.match(/[A-Za-z]/g) || []).length;
+    const letters = (word.match(/\p{L}/gu) || []).length;
     const lower = word.toLowerCase();
-    if (letters >= 4 && !/\d/.test(word)) return lower[0].toUpperCase() + lower.slice(1);
-    if (SMALL_WORDS.has(lower)) return isFirst ? lower[0].toUpperCase() + lower.slice(1) : lower;
+    const cap = lower[0].toUpperCase() + lower.slice(1);
+    if (letters >= 4 && !/\d/.test(word)) return cap;
+    if (SMALL_WORDS.has(lower)) return isStart ? cap : lower;
     return word;
   });
 }
@@ -50,8 +52,8 @@ function cleanTitle(raw) {
   if (typeof raw !== "string") return null;
   let title = decodeEntities(raw).replace(/\s+/g, " ").trim();
   if (!title || BAD_TITLE.test(title)) return null;
-  const letters = title.match(/[A-Za-z]/g) || [];
-  if (letters.length >= 3 && !/[a-z]/.test(title)) title = titleCase(title);
+  const letters = title.match(/\p{L}/gu) || [];
+  if (letters.length >= 3 && !/\p{Ll}/u.test(title)) title = titleCase(title);
   return title;
 }
 

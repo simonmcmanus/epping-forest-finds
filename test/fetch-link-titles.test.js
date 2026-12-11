@@ -40,3 +40,13 @@ test("collectUrls gathers sources, source_links and external link URLs once", ()
   ] });
   assert.deepEqual([...urls].sort(), ["https://a.test/", "https://b.test/", "https://c.test/"]);
 });
+
+test("cleanTitle keeps apostrophes inside words, handles accents and capitalises subtitles", () => {
+  assert.equal(cleanTitle("TURPIN'S CAVE"), "Turpin's Cave");
+  assert.equal(cleanTitle("TURPIN\u2019S CAVE"), "Turpin\u2019s Cave");
+  assert.equal(cleanTitle("CAF\u00c9 ROYAL"), "Caf\u00e9 Royal");
+  assert.equal(cleanTitle("HISTORY: A GUIDE"), "History: A Guide");
+  assert.equal(cleanTitle("HISTORY - A GUIDE"), "History - A Guide");
+  assert.equal(cleanTitle("HISTORY \u2013 THE GUIDE"), "History \u2013 The Guide");
+  assert.equal(cleanTitle("GHOSTS OF THE FOREST"), "Ghosts of the Forest");
+});
