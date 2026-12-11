@@ -162,7 +162,7 @@ test.describe("Location and GPS — happy path", () => {
             if (Math.hypot(raw.x - marker.screenPt.x, raw.y - marker.screenPt.y) < 30 * dpr) continue;
             treeAdventureTargetItem = tree;
             treeAdventureHighlightStart();
-            return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y) };
+            return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y), dpr };
           }
           const c = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
           const v = state.viewport;
@@ -179,7 +179,8 @@ test.describe("Location and GPS — happy path", () => {
       }, { x, y });
       const isGold = (c) => c.a > 200 && c.r > c.b + 60 && c.g > c.b + 40;
       // The highlight is centred on the group's pointer tip, not left floating at the tree's own point.
-      await expect.poll(async () => isGold(await sample(spot))).toBe(true);
+      // Sampled a few px below the tip, away from the pin the overlay paints over the disc.
+      await expect.poll(async () => isGold(await sample({ x: spot.x, y: spot.y + Math.round(7 * spot.dpr) }))).toBe(true);
       expect(isGold(await sample({ x: spot.rawX, y: spot.rawY })), "no disc left floating at the tree's own point").toBe(false);
     });
 
