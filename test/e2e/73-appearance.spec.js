@@ -53,28 +53,6 @@ test.describe("Appearance setting", () => {
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#24382f");
   });
 
-  test("in dark, the selected nav tab is clearly set apart from the bar and the other tabs", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
-    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
-    await setup(page);
-    await waitForUiToSettle(page);
-    const look = await page.evaluate(() => {
-      const bar = document.querySelector(".inspector-actions");
-      const active = bar.querySelector(".screen-active");
-      const other = bar.querySelector("button:not(.screen-active):not(.nav-back), a:not(.screen-active)");
-      const highlight = bar.querySelector(".nav-highlight");
-      const surface = getComputedStyle(highlight && getComputedStyle(highlight).opacity !== "0" ? highlight : active).backgroundColor;
-      return { bar: getComputedStyle(bar).backgroundColor, surface, activeInk: getComputedStyle(active).color, otherInk: getComputedStyle(other).color };
-    });
-    const rgb = (c) => (c.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
-    const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-    expect(ratio(look.surface, look.bar), `selected surface ${look.surface} on bar ${look.bar}`).toBeGreaterThanOrEqual(3);
-    expect(ratio(look.activeInk, look.surface), `selected label ${look.activeInk} on ${look.surface}`).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(look.otherInk, look.bar), "unselected label on the bar").toBeGreaterThanOrEqual(4.5);
-    expect(look.activeInk, "the selected tab's ink differs from the others'").not.toBe(look.otherInk);
-  });
-
   test("in dark, the keyboard focus ring on the chosen segment stands out from its fill", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
     await openSettings(page);

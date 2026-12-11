@@ -13,8 +13,10 @@
 // Thresholds: 4.5:1 for normal text; 3:1 for large text (>= 24px, or >= 18.66px at weight 700 or more).
 
 /** Runs in the page. Returns { failures: string[], judged: number, skipped: Record<string, number> }. */
-function auditInPage({ scopeSelector, baseBackground }) {
+function auditInPage({ scopeSelector, grounds }) {
   const parse = (c) => {
+    const hex = /^#([0-9a-f]{6})$/i.exec(c.trim());
+    if (hex) { const n = parseInt(hex[1], 16); return [n >> 16, (n >> 8) & 255, n & 255, 1]; }
     const m = c.match(/-?[\d.]+/g);
     if (!m || m.length < 3) return null;
     // color-mix() and friends resolve to color(srgb r g b / a) with 0..1 channels.
@@ -40,13 +42,16 @@ function auditInPage({ scopeSelector, baseBackground }) {
     const chain = [];
     for (let e = el; e; e = e.parentElement) chain.push(e);
     chain.reverse();
-    let layers = [parse(baseBackground)];
+    let layers = grounds.map(parse);
     for (const e of chain) {
       const cs = getComputedStyle(e);
       const image = cs.backgroundImage;
       if (image && image !== "none") {
         if (/url\(/.test(image) && !/gradient/.test(image)) return null;
-        const stops = (image.match(/rgba?\([^)]*\)/g) || []).map(parse).filter(Boolean);
+        // getComputedStyle serialises every gradient stop as rgb()/rgba()/color(srgb ...) (hex and named colours never
+        // survive), so those are the forms read; a gradient with none readable is reported as skipped, not ignored.
+        const stops = (image.match(/(?:rgba?|color)\([^)]*\)/g) || []).map(parse).filter(Boolean);
+        if (/gradient/.test(image) && !stops.length) return "unparsed";
         if (stops.length) {
           const base = parse(cs.backgroundColor);
           layers = layers.flatMap((under) => {
@@ -92,6 +97,7 @@ function auditInPage({ scopeSelector, baseBackground }) {
     const cs = getComputedStyle(el);
     if (cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color && /rgba?\(/.test(cs.webkitTextFillColor) && parse(cs.webkitTextFillColor)[3] === 0) { skip("transparent text fill (gradient text)"); continue; }
     const backs = backgroundsOf(el);
+    if (backs === "unparsed") { skip("gradient with no readable colour stop"); continue; }
     if (!backs) { skip("text over an image background"); continue; }
     const fg = parse(cs.color);
     if (!fg) continue;
@@ -114,8 +120,7 @@ function auditInPage({ scopeSelector, baseBackground }) {
 }
 
 /**
- * Audit the current screen of `page`. `theme` only picks the colour the page itself paints on (the map canvas ground
- * behind translucent panels): the canvas ground's lighter gradient stop.
+ * Audit the current screen of `page`. `theme` picks which map palette's ground gradient sits behind translucent panels.
  * @returns {Promise<{ failures: string[], judged: number, skipped: Record<string, number> }>}
  */
 async function auditPageContrast(page, { scopeSelector = "", theme = "light" } = {}) {
@@ -124,8 +129,9 @@ async function auditPageContrast(page, { scopeSelector = "", theme = "light" } =
     const finite = () => document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
     for (let i = 0; i < 5 && finite().length; i += 1) await Promise.all(finite().map((a) => a.finished.catch(() => {})));
   });
-  const baseBackground = theme === "dark" ? "rgb(17, 22, 29)" : "rgb(237, 242, 233)";
-  return page.evaluate(`(${auditInPage.toString()})(${JSON.stringify({ scopeSelector, baseBackground })})`);
+  // The ground behind translucent panels is the map canvas's gradient: both stops are judged, read from the live palette.
+  const grounds = await page.evaluate((t) => { const p = t === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT; return [p.baseFrom, p.baseTo]; }, theme);
+  return page.evaluate(`(${auditInPage.toString()})(${JSON.stringify({ scopeSelector, grounds })})`);
 }
 
 /** WCAG ratio between two "r, g, b" / css colour strings, in node (for assertions on values read from the page). */
