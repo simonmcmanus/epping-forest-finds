@@ -215,8 +215,11 @@ textarea:focus-visible,
   transform: translateY(0) scale(0.985);
 }
 
-.install {
+.install[hidden] {
   display: none;
+}
+
+.install {
   background: #f3d36b;
   color: #1f271f;
 }

@@ -158,7 +158,7 @@ calendar icon.
 - First screen is the map.
 - App title: `Forest Finds`.
 - Inspector supports overview mode and selected-detail mode.
-- Install button appears when `beforeinstallprompt` is available.
+- Install button appears when `beforeinstallprompt` is available and the app is not already installed (hidden in a standalone window and in the native shell); tapping it opens the browser prompt, and it hides again once the prompt is used or `appinstalled` fires. With it hidden, the Nearby tools row collapses (`.tools-empty`).
 - The installed app is named "Epping Forest Finds" on the home screen (manifest `name` and `short_name`; `apple-mobile-web-app-title` for iOS, whose Add to Home Screen otherwise defaults to the page title). Its icon is the homepage's oak leaf on a gold tile (see "Generated app icon assets" in `spec-icons.md`).
 - Search is available from the inspector's main navigation (see "Search Screen").
 - Mobile layout keeps controls compact and avoids overflow.

@@ -1019,20 +1019,36 @@ function setupPwa() {
     });
   }
 
-  if (els.installButton) {
-    els.installButton.hidden = true;
-  }
+  // The button shows only while the browser is offering installation: beforeinstallprompt has
+  // fired, the prompt is unused, and this is an ordinary browser tab (not an installed or native app).
+  const runsAsApp = () => Native.isNative
+    || (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
+    || window.navigator.standalone === true;
+  const syncInstallButton = () => {
+    if (els.installButton) els.installButton.hidden = !state.installPrompt || runsAsApp();
+    syncInspectorToolsVisibility();
+  };
+  syncInstallButton();
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     state.installPrompt = event;
+    syncInstallButton();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.installPrompt = null;
+    syncInstallButton();
   });
 
   if (els.installButton) els.installButton.addEventListener("click", async () => {
-    if (!state.installPrompt) return;
-    state.installPrompt.prompt();
-    await state.installPrompt.userChoice;
+    const prompt = state.installPrompt;
+    if (!prompt) return;
+    // A browser prompt can be used once, whatever the visitor answers.
     state.installPrompt = null;
+    syncInstallButton();
+    prompt.prompt();
+    try { await prompt.userChoice; } catch (error) { /* dismissed or unsupported: nothing to report */ }
   });
 }
 
