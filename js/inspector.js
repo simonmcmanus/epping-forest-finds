@@ -2066,6 +2066,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (captureSnapshot) {
     const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const screen = scroll && scroll.querySelector(".inspector-screen");
+    // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+    if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
     _transitionSnapshot = screen ? screen.cloneNode(true) : null;
     // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
     // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids

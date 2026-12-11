@@ -450,6 +450,24 @@ function treeGuideHoldInstant(card) {
   requestAnimationFrame(() => requestAnimationFrame(() => treeGuideHoldEnd(hold, owner)));
 }
 
+// While a card closes, `open` stays true until the animation settles, so the body is hidden from assistive tech and focus (inert) and the
+// summary reports collapsed from the first frame; a re-open mid-close restores both. Focus inside the body moves to the summary.
+function treeGuideSetClosing(card, closing) {
+  const body = card.querySelector(":scope > .tree-guide-body");
+  const summary = card.querySelector(":scope > summary");
+  if (body) {
+    if (closing && body.contains(document.activeElement) && summary) summary.focus({ preventScroll: true });
+    body.inert = closing;
+  }
+  if (summary) { if (closing) summary.setAttribute("aria-expanded", "false"); else summary.removeAttribute("aria-expanded"); }
+}
+
+// Finishes a running open/close move at once, so what is drawn (and cloned, for the screen slide) is the settled end state.
+function treeGuideSettle(root) {
+  if (!root || !root.querySelectorAll) return;
+  for (const card of root.querySelectorAll(".tree-guide")) if (card.treeGuideMove && card.treeGuideMove.settle) card.treeGuideMove.settle();
+}
+
 function treeGuideToggleAnimated(card) {
   if (!card || !card.matches || !card.matches(".tree-guide")) return false;
   const body = card.querySelector(":scope > .tree-guide-body");
@@ -460,6 +478,7 @@ function treeGuideToggleAnimated(card) {
     // A click mid-move reverses every animation from where it is, so nothing snaps and open stays in step with what is drawn.
     running.target = !running.target;
     card.classList.toggle("tree-guide-closing", !running.target);
+    treeGuideSetClosing(card, !running.target);
     running.pending = running.anims.length;
     for (const animation of running.anims) animation.reverse();
     return true;
@@ -469,6 +488,7 @@ function treeGuideToggleAnimated(card) {
   card.classList.add("tree-guide-moving");
   card.classList.toggle("tree-guide-closing", !opening);
   if (opening) card.open = true;
+  else treeGuideSetClosing(card, true);
   // A first-visit entrance animation still running on the stack photos would give a tilted, offset start: finish it before reading.
   const entrance = card.querySelector(":scope > summary .tree-guide-stack");
   if (entrance && entrance.getAnimations) for (const running of entrance.getAnimations({ subtree: true })) running.finish();
@@ -550,6 +570,7 @@ function treeGuideToggleAnimated(card) {
     if (move.done) return;
     move.done = true;
     if (!move.target) card.open = false;
+    treeGuideSetClosing(card, false);
     move.spacerEnd = move.target ? spacerStart : spacerStart + outer; // a close keeps the extent until the settle scroll has landed
     for (const animation of anims) animation.cancel();
     card.classList.remove("tree-guide-moving", "tree-guide-closing");
@@ -561,10 +582,12 @@ function treeGuideToggleAnimated(card) {
   move.abort = () => {
     if (move.done) return;
     move.done = true;
+    treeGuideSetClosing(card, false);
     for (const animation of anims) animation.cancel();
     card.treeGuideMove = null;
     if (move.hold) treeGuideHoldEnd(move.hold, move);
   };
+  move.settle = settle;
   for (const animation of anims) animation.onfinish = () => { move.pending -= 1; if (move.pending <= 0) settle(); };
   return true;
 }
