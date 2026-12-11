@@ -5,7 +5,7 @@
 // text (selected vs unselected nav tab and Appearance segment, focus ring vs fill) at 3:1, and the map canvas palette
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
-const { setup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
 const { auditPageContrast, contrastOver } = require("./contrast-audit");
 
 /**
@@ -60,7 +60,7 @@ const SCREENS = {
   "Search": async (page) => { await setup(page, "/nearby/search"); await waitForUiToSettle(page); },
   "Filters (map setup)": async (page) => {
     await setup(page);
-    await page.locator("#filterToggle").click();
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await waitForUiToSettle(page);
   },
@@ -110,7 +110,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         await waitForUiToSettle(page);
         const consent = await auditPageContrast(page, { theme });
         await page.locator("#consentBannerAccept").click();
-        await page.locator("#filterToggle").click();
+        await openMapSetup(page);
         await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });
         assertSkipsBounded(mergeSkips(consent.skipped, dialog.skipped));

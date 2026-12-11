@@ -10,6 +10,9 @@
   --ink: #1f2226;
   --muted: #62666d;
   --line: #cdcac4;
+  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
+  --chip-outline: #8a8e94;
+  --chip-outline-hover: #5d6167;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;
@@ -40,6 +43,7 @@
   /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
+  --forest-deep: #205b3c; /* dark green for small text and glyphs on pale cards (at least 4.5:1) */
   /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
      green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));

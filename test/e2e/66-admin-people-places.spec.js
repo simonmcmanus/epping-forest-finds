@@ -60,7 +60,7 @@ test.describe("Admin People", () => {
     const cells = await a.locator("td").allInnerTexts();
     expect(cells.slice(0, 3)).toEqual(["1 day ago", "2", "2"]);
     expect(cells[3]).toMatch(/^\d+ min$|^\d h \d+ min$/); // time in app
-    expect(cells[4]).toMatch(/^\d\.\d km$/);
+    expect(cells[4]).toMatch(/^\d\.\dkm$/);
     await expect(a.locator("td").nth(5)).toHaveText("2"); // taps
     await expect(a.locator("td").nth(6)).toContainText("1 / 1");
     await expect(page.locator("#adminPeopleTable tbody tr", { hasText: "bbbbbbbb" }).locator(".pp-beta")).toHaveText("Beta");
@@ -182,7 +182,7 @@ test.describe("Admin person profile", () => {
     await expect(kpi("Walks")).toHaveText("2");
     await expect(kpi("Taps")).toHaveText("2");
     await expect(kpi("Journeys arrived / started")).toHaveText("1 / 1");
-    await expect(kpi("Distance")).toHaveText(/^\d\.\d km$/);
+    await expect(kpi("Distance")).toHaveText(/^\d\.\dkm$/);
     await expect(kpi("Time in app")).toHaveText(/min/);
   });
 

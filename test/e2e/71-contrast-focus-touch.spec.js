@@ -17,7 +17,8 @@ test.describe("Touch targets and legend contrast", () => {
 
   test("the first-run card's close button has a 44px hit area", async ({ page }) => {
     await setup(page);
-    await page.locator("#filterToggle").click();
+    await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Map setup" }).click();
     const close = page.locator("#onboardingOverlay .onboarding-close");
     await expect(close).toBeVisible();
     const box = await close.boundingBox();
@@ -69,24 +70,6 @@ test.describe("Touch targets and legend contrast", () => {
     });
     const now = Number(await handle.getAttribute("aria-valuenow"));
     expect(Math.abs(now - real)).toBeLessThanOrEqual(1);
-  });
-
-  test("the Map setup button takes taps over its whole box, including its top edge under the drag handle's grab area", async ({ page }) => {
-    await setup(page);
-    await waitForUiToSettle(page);
-    const toggle = page.locator("#filterToggle");
-    await expect(toggle).toBeVisible();
-    const box = await toggle.boundingBox();
-    const cx = box.x + box.width / 2;
-    for (const y of [box.y + 2, box.y + box.height / 2]) {
-      const hit = await page.evaluate(({ x, y }) => {
-        const el = document.elementFromPoint(x, y);
-        return !!el && !!el.closest("#filterToggle");
-      }, { x: cx, y });
-      expect(hit, `the toggle receives a tap at y=${Math.round(y)}`).toBe(true);
-    }
-    await page.mouse.click(cx, box.y + 2);
-    await expect(page.locator("#onboardingOverlay")).toBeVisible();
   });
 
   test("the Community sign-out button takes taps over its whole box, including its top edge under the drag handle's grab area", async ({ page }) => {

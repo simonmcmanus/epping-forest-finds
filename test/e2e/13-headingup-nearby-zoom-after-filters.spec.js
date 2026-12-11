@@ -1,8 +1,8 @@
 // @ts-check
-// Heading-up on a phone with location and compass (issue #60): opening Filters and tapping Nearby straight
+// Heading-up on a phone with location and compass (issue #60): opening Map setup and tapping Nearby straight
 // away, or after closing it, brings the tight nearby foraging framing back and it stays there.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -45,10 +45,10 @@ function expectSameZoom(actual, expected, label) {
   expect(Math.abs(actual - expected) / expected, label).toBeLessThan(0.02);
 }
 
-test("heading-up: returning to Nearby from Filters re-fits the tight nearby zoom", async ({ page }) => {
+test("heading-up: returning to Nearby from Map setup re-fits the tight nearby zoom", async ({ page }) => {
   const nearbyScale = await enterHeadingUpNearby(page);
 
-  await page.click("#filterToggle");
+  await openMapSetup(page);
   await expect(page.locator("#onboardingOverlay")).toBeVisible();
   await waitForCameraStill(page);
   await page.keyboard.press("Escape");
@@ -56,16 +56,16 @@ test("heading-up: returning to Nearby from Filters re-fits the tight nearby zoom
   await page.click("#nearbyToggle");
   await waitForCameraStill(page);
 
-  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after Filters matches the first Nearby framing");
+  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after Map setup matches the first Nearby framing");
 });
 
-test("heading-up: tapping Nearby straight after opening Filters keeps the tight nearby zoom", async ({ page }) => {
+test("heading-up: tapping Nearby straight after opening Map setup keeps the tight nearby zoom", async ({ page }) => {
   const nearbyScale = await enterHeadingUpNearby(page);
 
-  await page.evaluate(() => document.getElementById("filterToggle").click());
+  await openMapSetup(page);
   await page.waitForTimeout(150);
   await page.evaluate(() => document.getElementById("nearbyToggle").click());
   await waitForCameraStill(page);
 
-  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after a quick Filters visit matches the first Nearby framing");
+  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after a quick Map setup visit matches the first Nearby framing");
 });

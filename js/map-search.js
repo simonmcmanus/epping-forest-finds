@@ -31,15 +31,28 @@ const SEARCH_RANK_TOKENS = 4;
 // Mary's" has to be findable as "st marys", "Cafe" has to find "Café", and a tree tag has
 // to answer to "EF 1234" or "ef-1234". Apostrophes are dropped rather than turned into a
 // space, so "marys" stays one word; everything else becomes a word break.
+const NORMALIZE_SEARCH_CACHE = new Map();
+const NORMALIZE_SEARCH_CACHE_MAX = 20000;
+
 function normalizeSearchText(value) {
   if (value === null || value === undefined) return "";
-  return String(value)
+  const isString = typeof value === "string";
+  if (isString) {
+    const hit = NORMALIZE_SEARCH_CACHE.get(value);
+    if (hit !== undefined) return hit;
+  }
+  const result = String(value)
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/['\u2019]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+  if (isString) {
+    if (NORMALIZE_SEARCH_CACHE.size >= NORMALIZE_SEARCH_CACHE_MAX) NORMALIZE_SEARCH_CACHE.clear();
+    NORMALIZE_SEARCH_CACHE.set(value, result);
+  }
+  return result;
 }
 
 function searchQueryTokens(needle) {
@@ -415,7 +428,68 @@ function searchExamplesHtml() {
   return `<ul class="search-examples" aria-label="Example searches">${items}</ul>`;
 }
 
+function searchResultItemsHtml(results) {
+  return results.map((result) => {
+    const position = searchResultLatLon(result.type, result.item);
+    const walkChip = walkInfoHtml(result.metres);
+    const typeLabel = searchResultTypeLabel(result.type, result.item);
+    const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
+    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
+      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
+      <div class="nearest-content">
+        <div class="nearest-header">
+          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
+        </div>
+        <div class="nearest-footer">
+          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
+        </div>
+      </div>
+    </button></li>`;
+  }).join("");
+}
+
+// The Search screen's species lens (?species=<guide key>): every tree of that species, nearest first, with no same-name cap (the
+// generic search keeps a few rows per name, which would collapse thousands of beeches into three). Capped only by the list length.
+function searchSpeciesResults(key) {
+  return treeGuideSpeciesTrees(key)
+    .map((item) => ({ type: "tree", item, key: searchResultKey("tree", item), metres: searchResultDistance("tree", item) }))
+    .filter((entry) => entry.key)
+    .sort((a, b) => (Number.isFinite(a.metres) ? a.metres : Infinity) - (Number.isFinite(b.metres) ? b.metres : Infinity))
+}
+
+function searchSpeciesName(guide) {
+  return guide.name.replace(/^(Common|English) /, "").replace(/ Tree$/, "");
+}
+
+function searchSpeciesHtml(key) {
+  const guide = treeGuideByKey(key);
+  const loading = treesOrPlacesLoading();
+  const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  const all = searchSpeciesResults(key);
+  const results = all.slice(0, SEARCH_RESULT_LIMIT);
+  updateSearchHighlight(results);
+  const name = searchSpeciesName(guide);
+  const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees near you</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
+  if (!results.length) return `${loadingHtml}${heading}${loading ? "" : `<p class="empty">No ${escapeHtml(name.toLowerCase())} trees found.</p>`}`;
+  const count = all.length > results.length ? `Closest ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
+  return `${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
+}
+
+function setSearchSpecies(key) {
+  const next = key && treeGuideByKey(key) ? key : "";
+  if (state.searchSpecies === next) return;
+  state.searchSpecies = next;
+  if (next) state.searchQuery = "";
+  syncLiveQueryStringForScreen();
+  renderSearchResults();
+  const input = document.getElementById("mapSearchInput");
+  if (input && next) input.value = "";
+}
+
 function searchResultsHtml(query) {
+  if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
   const loading = treesOrPlacesLoading();
@@ -437,25 +511,7 @@ function searchResultsHtml(query) {
     return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
   }
 
-  const itemsHtml = results.map((result) => {
-    const position = searchResultLatLon(result.type, result.item);
-    const walkChip = walkInfoHtml(result.metres);
-    const typeLabel = searchResultTypeLabel(result.type, result.item);
-    const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
-      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
-      </div>
-    </button></li>`;
-  }).join("");
+  const itemsHtml = searchResultItemsHtml(results);
 
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
@@ -533,9 +589,6 @@ function openSearchScreen() {
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
   setNavScreenActive(els.searchToggle);
-  // Hides the inline filter toggle next to the Nearby/Filters heading -- Filters is reached
-  // from Nearby, not from Search, which deliberately ignores the active filters regardless.
-  updateFilterUi();
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Search";
   els.inspectorType.textContent = "Find anything on the map";
@@ -553,9 +606,17 @@ let _searchRenderFrame = null;
 
 function setSearchQuery(value) {
   const next = String(value ?? "");
+  if (next && state.searchSpecies) state.searchSpecies = ""; // typing leaves the one-species list
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();
+  // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
+  // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
+  // final query. Cancelling here, not only in that render, matters on a slow phone: its frame can land after the
+  // timer, which would then fly to the old query's matches although the field is already cleared, whitespace or
+  // under SEARCH_MIN_QUERY_LENGTH.
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
   if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
   _searchRenderFrame = requestAnimationFrame(() => {
     _searchRenderFrame = null;
