@@ -4698,12 +4698,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-chip-toggle--off { border-color: rgba(255, 255, 255, 0.25); }
 :root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
-:root[data-theme="dark"] .rail-pill::before { background: var(--surface-tint); }
-:root[data-theme="dark"] .rail-pill:hover { background: var(--surface-tint); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
-:root[data-theme="dark"] .rail-pill.is-on { border-color: #5a6773; color: var(--ink); }
-:root[data-theme="dark"] .rail-pill.is-on:hover::before { background: #3a444e; }
-:root[data-theme="dark"] .rail-count { background: rgba(96, 184, 129, 0.2); }
-:root[data-theme="dark"] .rail-count.is-off { color: #9aa5b1; }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .settings-section-title { color: #8fd1a5; }
@@ -4748,6 +4742,10 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-moved-fig-label.is-reported, :root[data-theme="dark"] .community-moved-fig-length { fill: var(--c-reward-ink); }
 :root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
 :root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
+:root[data-theme="dark"] .tree-guide { background: var(--surface); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] :is(.tree-guide-label, .tree-guide-part, .tree-guide-viewer-title, .tree-guide-link-find .tree-guide-link-icon) { color: #8fd1a5; }
+:root[data-theme="dark"] .tree-guide-viewer-other { color: #8fd1a5; border-color: #8fd1a5; }
+:root[data-theme="dark"] :is(.tree-guide-link, .tree-guide-viewer, .tree-guide-viewer-other) { background: var(--surface); }
 :root[data-theme="dark"] .nearest-item.is-cue::after { background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.1) 50%, transparent 65%); }
 :root[data-theme="dark"] .community-check-high-value .community-verify.community-verify-hint::before { background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.2) 50%, transparent 70%); }
 :root[data-theme="dark"] { --inspector-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 26px 60px rgba(0, 0, 0, 0.75), 0 5px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07); --inspector-shadow-small: 0 2px 8px rgba(0, 0, 0, 0.35); }
