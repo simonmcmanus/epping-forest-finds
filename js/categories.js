@@ -37,7 +37,7 @@ const FILTER_GROUPS = [
   {
     key: "history",
     label: "History",
-    icon: "history",
+    icon: "blue-plaques",
     subfilters: [
       { key: "historic", label: "Historic sites", icon: "historic", title: "historic sites" },
       { key: "plaques", label: "Plaques", icon: "blue-plaques", title: "plaques" },

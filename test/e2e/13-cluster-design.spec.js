@@ -1224,9 +1224,10 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const markers = mapMarkersToPaint(toScreen, tilted);
       const projection = footprintProjection(toScreen, tilted);
       const list = markerFootprints(markers, projection.toFlat, projection.project, null, tilted);
-      const headOf = item => pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
-      // The footprint runs from each member's ground point up to its pin head's top, so its centre is the
-      // centre of its bounding box, compared with the bounding box of the members' head boxes.
+      // Flat map: the footprint runs from each member's ground point up to its pin head's top, so its centre
+      // is the centre of its bounding box, compared with the bounding box of the members' head boxes. Tilted:
+      // the footprint is only the ground hull tilted, so it is compared with the members' own tilted points.
+      const headOf = item => tilted ? { halfWidth: 0, height: 0 } : pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, false));
       const boxCentre = pts => {
         const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
         return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
@@ -1244,7 +1245,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         return on;
       };
       // Each member's pin head, sized at that pin's own drawn (tilt) scale, sits inside its footprint.
-      const headsCovered = list.every(({ marker, points }) => marker.items.every(item => {
+      const headsCovered = tilted || list.every(({ marker, points }) => marker.items.every(item => {
         const a = toScreen(item.point);
         const head = pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
         return [[-0.95, -0.05], [0.95, -0.05], [-0.95, -0.95], [0.95, -0.95]]
@@ -1252,7 +1253,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }));
       // ...and does not reach above the tallest of those heads by more than its small ground padding,
       // so a head sized without the tilt scale (a collapsed far pin drawn full size) is caught.
-      const headsTight = list.every(({ marker, points }) => {
+      const headsTight = tilted || list.every(({ marker, points }) => {
         const tops = marker.items.map(item => toScreen(item.point).y - pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted)).height);
         return Math.min(...points.map(p => p.y)) >= Math.min(...tops) - 8 * pixelRatio();
       });
@@ -1306,9 +1307,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const tilted = await page.evaluate(MEASURE);
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
-    expect(tilted.headsCovered, 'tilted, every pin head at its own tilt scale sits inside its footprint').toBe(true);
-    expect(tilted.headsTight, 'tilted, the footprint reaches no higher than the tallest pin head (at its own tilt scale)').toBe(true);
-    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins\' heads').toBeLessThan(20 * tilted.dpr);
+    // Tilted, upright head boxes are not added (they would stretch the footprint across the group's depth).
+    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted ground points').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });
 

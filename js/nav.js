@@ -1500,6 +1500,18 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
+  // The walking-radius pill lives in the panel header (#inspectorHeaderAction), outside the body.
+  const headerAction = document.getElementById("inspectorHeaderAction");
+  if (headerAction) {
+    headerAction.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-action='toggle-radius']")) return;
+      state.showAllOutsideRadius = !state.showAllOutsideRadius;
+      selectOverview();
+      ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+      requestDraw();
+    });
+  }
+
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
   // can land outside the visible scroll area with nothing on screen to show it moved at all.
@@ -1656,14 +1668,6 @@ function setupSearchAndNavHandlers() {
       else if (railAct === "fold") toggleRailCollapsed();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
-      return;
-    }
-    const radiusToggle = event.target.closest("[data-action='toggle-radius']");
-    if (radiusToggle) {
-      state.showAllOutsideRadius = !state.showAllOutsideRadius;
-      selectOverview();
-      ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-      requestDraw();
       return;
     }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
