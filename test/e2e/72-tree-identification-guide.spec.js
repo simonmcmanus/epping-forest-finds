@@ -38,6 +38,32 @@ const rowOf = (guide, kind) => guide.locator(`.tree-guide-cue[data-part="${kind}
 const rowButton = (guide, kind) => guide.locator(`.tree-guide-row-btn[data-photo="${kind}"]`);
 const viewerOf = (page) => page.locator(".tree-guide-viewer");
 
+// The scroll hold works on the card's nearest scrolling ancestor.
+const scrollerTopOf = (guide) => guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el.scrollTop; return 0; });
+// Resolves once the scroller has not moved for 6 frames in a row (no sleeps).
+const scrollerStill = (guide) => guide.evaluate((card) => new Promise((resolve) => {
+  let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+  let last = -1; let same = 0;
+  const tick = () => { if (el.scrollTop === last) same += 1; else { same = 0; last = el.scrollTop; } if (same >= 6) resolve(true); else requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}));
+const noAnimations = (guide) => expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+// Marks the scroller with a known inline overflow-anchor (so a restore is visible) and returns nothing; the scroller is kept on window.
+function markScroller(guide) {
+  return guide.evaluate((card) => { let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement; el.style.overflowAnchor = "auto"; window.__scroller = el; return el.scrollHeight - el.clientHeight; });
+}
+// Once every hold has let go: no spacer, the original inline overflow-anchor, and the scroller still scrolls.
+async function expectScrollerReleased(page) {
+  await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
+  expect(await page.evaluate(() => window.__scroller.style.overflowAnchor), "inline overflow-anchor is back to what it was").toBe("auto");
+  const moved = await page.evaluate(async () => {
+    const el = window.__scroller; el.scrollTop = 0; await new Promise((r) => requestAnimationFrame(r));
+    el.scrollTop = 40; await new Promise((r) => requestAnimationFrame(r));
+    return el.scrollTop;
+  });
+  expect(moved, "the scroller still scrolls").toBeGreaterThan(0);
+}
+
 async function viewerShows(page, title, text) {
   const viewer = viewerOf(page);
   await expect(viewer).toBeVisible();
@@ -577,45 +603,152 @@ test.describe("How to identify card", () => {
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide);
-      const scrollerTop = () => guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el.scrollTop; return 0; });
       const track = (frames) => sampleEvery(page,
         () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
         () => { const card = document.querySelector(".tree-detail .tree-guide"); let top = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { top = el.scrollTop; break; } const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); return { top, pill: [p.x, p.y], moving: card.classList.contains("tree-guide-moving") }; }, frames, 16);
       // open in the middle of the scroller
       await guide.evaluate((card) => card.scrollIntoView({ block: "center", behavior: "instant" }));
-      await expect.poll(async () => { const a = await scrollerTop(); await page.waitForTimeout(60); return a === (await scrollerTop()); }).toBe(true);
+      await scrollerStill(guide);
       await waitForUiToSettle(page);
       const openFrames = await track(34);
       expect(Math.max(...openFrames.map((f) => f.top)) - Math.min(...openFrames.map((f) => f.top)), "scrollTop during open").toBeLessThanOrEqual(1);
       openFrames.forEach((f) => { expect(Math.abs(f.pill[1] - openFrames[0].pill[1]), "pill on screen during open").toBeLessThanOrEqual(1); });
-      await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-      // close with the open card's end at the end of the scroller
-      await guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { el.scrollTop = el.scrollHeight; break; } });
+      await noAnimations(guide);
+      // close with the open card's end at the end of the scroller: the content gets shorter than the scroll position
+      await markScroller(guide);
+      const before = await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; return { top: el.scrollTop, scrollable: el.scrollHeight - el.clientHeight }; });
+      expect(before.scrollable, "the scroller is scrollable at the end of an open card").toBeGreaterThan(40);
+      expect(before.top, "and scrolled to its end").toBeGreaterThan(40);
       const closeFrames = await track(30);
       const during = closeFrames.filter((f) => f.moving);
       expect(during.length, "frames caught inside the move").toBeGreaterThan(2);
       expect(Math.max(...during.map((f) => f.top)) - Math.min(...during.map((f) => f.top)), "scrollTop during the close move").toBeLessThanOrEqual(1);
       during.forEach((f) => { expect(Math.abs(f.pill[1] - during[0].pill[1]), "pill on screen during the close move").toBeLessThanOrEqual(1); });
       await expect(guide).toHaveJSProperty("open", false);
-      // the held extent is given back once the one settle has landed
-      await expect.poll(() => guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el.querySelectorAll(".tree-guide-scroll-hold").length; return 0; }), { timeout: 3000 }).toBe(0);
-      expect(await scrollerTop()).toBeGreaterThanOrEqual(0);
+      // the one settle really happens: the shorter content pulls the scroll position back, and then the held extent is given back
+      await expectScrollerReleased(page);
+      await noAnimations(guide);
+      expect(await page.evaluate(() => window.__scroller.scrollTop), "the settle scroll moved the scroller back").toBeLessThan(before.top - 20);
     });
   }
+
+  test("opening and then closing mid-open, with the card at the end of the scroll, never moves the pill or steps the scroll position", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await waitForUiToSettle(page);
+    await markScroller(guide);
+    await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; });
+    await scrollerStill(guide);
+    const frames = await sampleEvery(page,
+      () => { window.__n = 0; document.querySelector(".tree-detail .tree-guide > summary").click(); },
+      () => { window.__n += 1; const card = document.querySelector(".tree-detail .tree-guide"); if (window.__n === 6) card.querySelector("summary").click(); const el = window.__scroller; const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); return { top: el.scrollTop, pill: p.y, moving: card.classList.contains("tree-guide-moving") }; }, 40, 16);
+    const during = frames.filter((f) => f.moving);
+    expect(during.length, "frames caught inside the moves").toBeGreaterThan(6);
+    during.forEach((f) => { expect(Math.abs(f.pill - during[0].pill), "pill on screen").toBeLessThanOrEqual(1); });
+    for (let i = 1; i < during.length; i += 1) expect(Math.abs(during[i].top - during[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(1);
+    await expect(guide).toHaveJSProperty("open", false);
+    await noAnimations(guide);
+    await expectScrollerReleased(page);
+  });
+
+  test("closing at the end of the scroll and opening again during the settle scroll gives the scroller back untouched", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await waitForUiToSettle(page);
+    await expandGuide(guide);
+    await noAnimations(guide);
+    const scrollable = await markScroller(guide);
+    expect(scrollable, "scrollable").toBeGreaterThan(40);
+    await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; });
+    await scrollerStill(guide);
+    const caught = await page.evaluate(() => new Promise((resolve) => {
+      const card = document.querySelector(".tree-detail .tree-guide");
+      card.querySelector("summary").click();
+      let frames = 0;
+      const tick = () => {
+        frames += 1;
+        const settling = !card.classList.contains("tree-guide-moving") && window.__scroller.querySelector(".tree-guide-scroll-hold");
+        if (settling) { card.querySelector("summary").click(); resolve(true); } else if (frames > 120) resolve(false); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(caught, "the settle scroll was running when the card was tapped again").toBe(true);
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    await expectScrollerReleased(page);
+  });
+
+  test("the inspector body being replaced in the middle of a close puts the scroller right again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await waitForUiToSettle(page);
+    await expandGuide(guide);
+    await noAnimations(guide);
+    const scrollable = await markScroller(guide);
+    expect(scrollable, "scrollable").toBeGreaterThan(40);
+    await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; });
+    await scrollerStill(guide);
+    const replaced = await page.evaluate(() => new Promise((resolve) => {
+      const card = document.querySelector(".tree-detail .tree-guide");
+      card.querySelector("summary").click();
+      let frames = 0;
+      const tick = () => {
+        frames += 1;
+        if (card.classList.contains("tree-guide-moving") && frames > 3) { const next = document.createElement("div"); next.style.height = "2000px"; document.getElementById("inspectorBody").replaceChildren(next); resolve(true); } else if (frames > 60) resolve(false); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(replaced, "the body was replaced during the move").toBe(true);
+    await expectScrollerReleased(page);
+  });
 
   test("the chevron turns about its own centre and the Explore and Close words crossfade in one place", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     const pill = guide.locator("> summary .tree-guide-toggle");
-    const centre = () => pill.evaluate((el) => { const a = getComputedStyle(el, "::after"); const card = el.closest(".tree-guide").getBoundingClientRect(); const words = [...el.querySelectorAll("span")].map((w) => { const b = w.getBoundingClientRect(); return [Math.round((b.x - card.x) * 10) / 10, Math.round((b.y - card.y) * 10) / 10]; }); return { transform: a.transform, margin: a.marginTop, words }; });
-    const closed = await centre();
-    await guide.locator("> summary").click();
+    const read = () => pill.evaluate((el) => {
+      const a = getComputedStyle(el, "::after");
+      const card = el.closest(".tree-guide").getBoundingClientRect();
+      const spans = [...el.querySelectorAll("span")];
+      const m = new DOMMatrix(a.transform === "none" ? undefined : a.transform);
+      return { angle: Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10, origin: a.transformOrigin, size: [a.width, a.height], margin: a.marginTop,
+        words: spans.map((w) => { const b = w.getBoundingClientRect(); return [Math.round((b.x - card.x) * 10) / 10, Math.round((b.y - card.y) * 10) / 10]; }),
+        opacity: spans.map((w) => Number(getComputedStyle(w).opacity)) };
+    });
+    const closed = await read();
+    await noAnimations(guide);
+    // Tap, then freeze every running animation halfway through and read the pill at that instant.
+    const mid = await pill.evaluate((el) => {
+      // tap and freeze in one task, so a slow machine cannot let the 160ms crossfade finish first
+      el.closest(".tree-guide").querySelector("summary").click();
+      const mine = document.getAnimations().filter((a) => { const t = a.effect?.target; return t && el.contains(t) || t === el; });
+      mine.forEach((a) => { a.pause(); const d = a.effect.getComputedTiming(); a.currentTime = (d.delay || 0) + (d.duration || 0) / 2; });
+      return mine.length;
+    });
+    expect(mid, "the chevron and the two words are animating").toBeGreaterThanOrEqual(2);
+    const half = await read();
+    expect(half.angle, "the chevron is part-way round").toBeGreaterThan(5);
+    expect(half.angle, "and not yet past the far end").toBeLessThan(200);
+    expect(half.origin, "it turns about its own centre").toBe(`${parseFloat(half.size[0]) / 2}px ${parseFloat(half.size[1]) / 2}px`);
+    expect(half.margin, "no margin change").toBe(closed.margin);
+    expect(half.words, "both words stay in the same place mid-turn").toEqual(closed.words);
+    expect(Math.min(...half.opacity), "mid-crossfade neither word is fully gone or fully there").toBeGreaterThan(0);
+    expect(Math.max(...half.opacity), "mid-crossfade neither word is fully there").toBeLessThan(1);
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
     await expect(guide).toHaveJSProperty("open", true);
-    await expect.poll(() => pill.evaluate((el) => getComputedStyle(el, "::after").transform)).not.toBe(closed.transform);
-    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-    await page.waitForTimeout(450);
-    const open = await centre();
+    await noAnimations(guide);
+    const open = await read();
+    expect(open.angle).toBeGreaterThan(170);
     expect(open.margin, "no margin change").toBe(closed.margin);
     expect(open.words, "both words stay in the same place").toEqual(closed.words);
   });
@@ -1236,6 +1369,34 @@ test.describe("How to identify card", () => {
       expect(edges.thumb.right, "and ends before the text column").toBeLessThanOrEqual(edges.title);
       expect(Math.abs(edges.thumb.width / edges.thumb.height - 4 / 3), "4:3 photos").toBeLessThan(0.03);
     });
+  }
+
+  for (const width of [320, 390]) {
+    for (const scenario of ["both photos", "one photo", "no photo"]) {
+      test(`${scenario}: the rows line up as documented and every thumbnail is at least 72x54 at ${width}px`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setViewportSize({ width, height: 900 });
+        if (scenario === "one photo") await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+        if (scenario === "no photo") await page.route("**/*.webp", (route) => route.abort("failed"));
+        await openTree(page, BEECH);
+        const guide = page.locator(".tree-detail .tree-guide");
+        if (scenario !== "both photos") await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(scenario === "one photo" ? 1 : 0);
+        await expandGuide(guide);
+        const m = await guide.evaluate((card) => {
+          const left = (el) => el.getBoundingClientRect().left;
+          return { title: left(card.querySelector(".tree-guide-name")), texts: [...card.querySelectorAll(".tree-guide-cue-text")].map(left), thumbs: [...card.querySelectorAll(".tree-guide-row-btn")].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }) };
+        });
+        expect(m.thumbs.length, "thumbnails").toBe({ "both photos": 2, "one photo": 1, "no photo": 0 }[scenario]);
+        m.thumbs.forEach(([w, h]) => { expect(w, "thumbnail width").toBeGreaterThanOrEqual(72); expect(h, "thumbnail height").toBeGreaterThanOrEqual(54); });
+        if (scenario === "no photo") {
+          // no column to line up with, so the rows keep their ordinary inset: a little right of the title, as the spec says
+          m.texts.forEach((x, i) => { expect(x - m.title, `description ${i} is right of the title`).toBeGreaterThanOrEqual(0); expect(x - m.title, `description ${i} by no more than the inset and cue gap`).toBeLessThanOrEqual(16); });
+        } else {
+          // the rows with a thumbnail start exactly at the title; the text-only rows (Buds & fruit...) also do
+          m.texts.forEach((x, i) => expect(Math.abs(x - m.title), `description ${i} aligns with the title`).toBeLessThanOrEqual(1));
+        }
+      });
+    }
   }
 
   test("the photo credits summary stays 44px tall and the first link row follows it closely", async ({ page }) => {

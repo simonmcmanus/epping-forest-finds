@@ -3590,7 +3590,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide[open] .tree-guide-stack-photo, .tree-guide[open] .tree-guide-stack-glyph { visibility: hidden; }
 /* One shared width for the header's reserved column (stack + its margin + the gap to the text): the open rows use it too, so every
    description starts exactly at the title's left edge. Single-photo and narrow variants keep the two in step, and no stack, no column. */
-.tree-guide { --tree-guide-lead: 134px; }
+.tree-guide { --tree-guide-lead: 134px; --tree-guide-cue-gap: 12px; --tree-guide-cue-border: 1px; }
 .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 112px; }
 .tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
 /* The header keeps one height open or closed so the pill never moves. In practice the text (label, name, a two-line hook, and the
@@ -3610,11 +3610,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-summary { gap: 8px; }
   .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 108px; }
   .tree-guide { --tree-guide-lead: 104px; }
-  .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 88px; }
+  .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 96px; } /* a single thumbnail is still at least 72px wide */
   .tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
   .tree-guide-stack { width: 96px; height: 84px; margin-left: 0; }
   .tree-guide-stack-photo { width: 72px; height: 54px; }
-  .tree-guide-stack-single { width: 80px; }
+  .tree-guide-stack-single { width: 88px; }
 }
 .tree-guide-stack-single .tree-guide-stack-photo { left: 3px; right: auto; top: 14px; bottom: auto; }
 /* The small enlarge glyph on the front photo (bark, or the single remaining photo when the other failed): purely visual, never a target, so the stack stays a set of photos on a toggle. */
@@ -3645,9 +3645,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    glyph never jumps. */
 .tree-guide-toggle::after {
   content: ""; grid-area: 1 / 2; width: 12px; height: 12px; background: currentColor; transform: rotate(0deg);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
 }
+/* Forced colours drop author backgrounds; the mask glyph is the only chevron, so give it a system colour that survives. */
+@media (forced-colors: active) { .tree-guide-toggle::after { forced-color-adjust: none; background: ButtonText; } }
 /* Explore and Close crossfade in the same cell: visibility flips only after the fade, so the word that shows is the one that is visible. */
 .tree-guide-toggle-close { opacity: 0; visibility: hidden; }
 .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { opacity: 0; visibility: hidden; }
@@ -3672,9 +3674,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) 8px; }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
-.tree-guide { overflow-anchor: none; } /* nothing in the card may nudge the scroller while it moves */
 /* Every description, thumbnail row or not, starts at the title's left edge (the card's content edge + the shared lead). */
-.tree-guide-cue:not(.tree-guide-cue-photo), .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: max(calc(var(--tree-guide-lead) - 1px), var(--tree-inset)); }
+.tree-guide-cue:not(.tree-guide-cue-photo), .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: max(calc(var(--tree-guide-lead) - var(--tree-guide-cue-border)), var(--tree-inset)); }
 .tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 8px; }
@@ -3688,11 +3689,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-credits p { margin: 4px 0 0; }
 .tree-guide-credits a { color: inherit; text-decoration: underline; }
 /* A cue row: the photo thumbnail (a button that enlarges it) on the left, the part label and its description to its right. */
-.tree-guide-cue { display: flex; align-items: flex-start; gap: 12px; padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
+.tree-guide-cue { display: flex; align-items: flex-start; gap: var(--tree-guide-cue-gap); padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
 .tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
 .tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
 .tree-guide-row-btn {
-  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - 13px); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - var(--tree-guide-cue-gap) - var(--tree-guide-cue-border)); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
   background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-row-btn[hidden] { display: none; }
