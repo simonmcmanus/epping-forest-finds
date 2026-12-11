@@ -3,7 +3,7 @@
 //  - fix: a feedback / bug report issue is closed as completed -> 1 point
 //  - placeConfirmed: a report that a business is wrong is closed as completed after review -> 3 points
 // Pure checks live here; runValidation() wires them to the register, the report ledger and GitHub.
-const { validateReport, normalizeTag, distanceMetres, REWARD_POINTS } = require("./community-consensus");
+const { validateReport, isNear, normalizeTag, distanceMetres, REWARD_POINTS } = require("./community-consensus");
 const { rebuildComputed } = require("./community-computed");
 const { loadLedger } = require("./community-ledger");
 
@@ -22,6 +22,9 @@ function validateAgainstRegister(reports, register, cutoff) {
   for (const r of reports) {
     if (validateReport(r)) continue;
     if (r.kind !== "tree" || !(r.ts <= cutoff)) continue;
+    // A report earns the register reward only if it counts as a check: made from beside the tree (and, for a
+    // moved or new tree, with a usable fix). A far or location-less report is feedback, not evidence.
+    if (!isNear(r)) continue;
     let reason = null;
     if (r.status === "NEW_TREE") {
       if (register.hasTag(normalizeTag(r.tagNumber))) reason = "its tag is now in the register";
