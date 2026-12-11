@@ -170,9 +170,14 @@ test.describe("compass reliability", () => {
     // A frame that never runs -- dropped on an app switch iOS never announced, or a callback
     // that threw -- leaves the handle set for ever and the guard becomes a "no loop at all"
     // lock: the map stops moving and only a reload brings it back.
+    //
+    // The dropped frame has to be a real one. Planting a made-up handle would leave any frame the
+    // app already queued free to run later: it calls the original draw behind the paint counter's
+    // back and cancels the recovery's frame, so nothing repaints. So queue a real frame and drop it.
     const result = await page.evaluate(async () => {
-      const wedgedHandle = 999999; // a handle naming a frame that will never run
-      state.animationFrame = wedgedHandle;
+      requestDraw(); // the app has a frame queued (a no-op if one already is)...
+      const wedgedHandle = state.animationFrame;
+      cancelAnimationFrame(wedgedHandle); // ...and it is dropped: it will never run
       state.animationFrameRequestedAt = performance.now() - (ANIMATION_FRAME_WEDGED_MS + 1000);
       state.viewportAnimationTo = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
 

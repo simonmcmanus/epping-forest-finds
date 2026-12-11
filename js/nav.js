@@ -96,10 +96,46 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
+// stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
+// Coming back needs only to be inside the edge.
+const ON_MAP_LEAVE_MARGIN_METRES = 60;
+
+// The fix the gate is judged from: the latest one the device delivered. Between fixes the smoothing glide
+// eases state.userLocation towards it, and the gate must not change mid-glide without a recentre.
+function gateFixPoint() {
+  const raw = state.rawUserLocation;
+  if (state.locationGlide && raw && raw.point) return raw.point;
+  return state.userLocation && state.userLocation.point;
+}
+
+// The one on-map judgement for a point, used by every path that sets state.userInMapArea. A visitor who was
+// guided (state.guidingSeen) stays on the map until the point is ON_MAP_LEAVE_MARGIN_METRES past its edge.
+function pointOnMap(point) {
+  if (!point) return false;
+  if (pointInsideBounds(point, state.bounds)) return true;
+  if (state.guidingSeen !== true || !state.bounds) return false;
+  const metresPerDegree = 111320 * Math.cos(unprojectPoint(point).latitude * Math.PI / 180);
+  return pointInsideBounds(point, state.bounds, ON_MAP_LEAVE_MARGIN_METRES / metresPerDegree);
+}
+
+// True when a real fix lies on the map. Judged from the fix and state.bounds directly, so it is current
+// whatever last moved either (a fix, the bounds landing after the fix); state.userInMapArea is the same value
+// cached for the renderer and set by every fix path (updateFarFromForest, js/app.js, is the one that recentres).
+function visitorOnMap() {
+  return hasRealLocation() && pointOnMap(gateFixPoint());
+}
+
+// True when a real fix lies outside the map. Off the map a picked place is only focused.
+function visitorOffMap() {
+  return hasRealLocation() && !visitorOnMap();
+}
+
 // Whether the app may give directions (route line, compass arrow, walk chip, keep-awake): needs a
-// real fix that is also within walking reach of the forest.
+// real fix that is on the map. Off the map a picked place is only focused: no route, no compass
+// turn, no High Beach framing. (The far-from-the-forest notice is a separate, distance-based flag.)
 function canGuideToPlaces() {
-  return hasRealLocation() && !state.farFromForest;
+  return visitorOnMap();
 }
 
 // DEFAULT_LOCATION as a location object, for Nearby while the visitor is far from the forest.
@@ -2103,9 +2139,11 @@ function updateNearbyAnchorBar() {
 
 // The Nearby view's "nearest area" is the walking-radius ring drawn around nearbyOrigin().
 // Everything the view is about -- the list, the highlighted locations -- lives inside it, so a tap beyond it reads as "show me what's over there", never as "navigate to
-// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap whatever it
-// landed on: streets and waymarked trails are drawn right across the map and would otherwise
-// keep opening a navigation view from the far corners of the Nearby screen.
+// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap unless it landed
+// on a location pin (tree, added tree, cow, landmark), which still selects: open ground, streets,
+// and trail/water/environment hits all move the view, because streets and waymarked trails are
+// drawn right across the map and would otherwise keep opening a navigation view from the far
+// corners of the Nearby screen.
 function isOutsideNearestArea(lonLat) {
   const origin = nearbyOrigin();
   if (!origin) return false;
@@ -2114,8 +2152,9 @@ function isOutsideNearestArea(lonLat) {
 }
 
 // Called from handleMapClick (js/inspector.js) whenever a map tap should move the Nearby view
-// rather than select something: a tap on open ground anywhere, or any tap at all outside the
-// nearest area (above). The tapped spot becomes the Nearby view's browse origin -- the walking
+// rather than select something: a tap on open ground anywhere, or a tap outside the nearest
+// area (above) that is not on a location pin -- pins there select instead. The tapped spot becomes the
+// Nearby view's browse origin -- the walking
 // radius is redrawn around it and the nearby list re-reads from it, without touching the real
 // GPS fix. An open-ground tap relocates at any distance, including inside the current radius.
 //
