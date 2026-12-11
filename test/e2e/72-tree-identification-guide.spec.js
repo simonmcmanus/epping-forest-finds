@@ -551,7 +551,7 @@ test.describe("How to identify card", () => {
       await tapStackPhoto(guide, "bark");
       const viewer = viewerOf(page);
       await expect(viewer).toBeVisible();
-      const other = viewer.getByRole("button", { name: /^See/ });
+      const other = viewer.getByRole("button", { name: /^See/ }).last(); // the lower of the two "See ..." buttons
       await other.scrollIntoViewIfNeeded();
       await expect(other).toBeInViewport();
       await expect(viewer.getByRole("button", { name: "Close" })).toBeInViewport();
@@ -1634,12 +1634,14 @@ test.describe("How to identify card", () => {
     await expect(rowOf(guide, "leaf")).toBeVisible();
     await rowButton(guide, "bark").click();
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    await expect(viewerOf(page).getByRole("button", { name: /^See/ })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See leaf" })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
     await page.keyboard.press("Escape");
     await guide.locator("> summary .tree-guide-name").click();
     await expect(guide).toHaveJSProperty("open", false);
     await tapStackPhoto(guide, "bark");
-    await expect(viewerOf(page).getByRole("button", { name: /^See/ })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See leaf" })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expandGuide(guide);
     await guide.locator("details.tree-guide-credits > summary").click();
@@ -1654,7 +1656,8 @@ test.describe("How to identify card", () => {
     await expect(stackPhoto(guide, "bark")).toBeHidden();
     await tapStackPhoto(guide, "leaf");
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
-    await expect(viewerOf(page).getByRole("button", { name: /^See/ })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See bark" })).toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
   });
 
   test("when both photos fail there is no stack, the rows are text only, and the card still opens", async ({ page }) => {
@@ -1751,7 +1754,7 @@ test.describe("How to identify card", () => {
           const left = (el) => el.getBoundingClientRect().left;
           return { title: left(card.querySelector(".tree-guide-name")), texts: [...card.querySelectorAll(".tree-guide-cue-text")].map(left), thumbs: [...card.querySelectorAll(".tree-guide-row-btn")].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }) };
         });
-        expect(m.thumbs.length, "thumbnails").toBe({ "both photos": 2, "one photo": 1, "no photo": 0 }[scenario]);
+        expect(m.thumbs.length, "thumbnails").toBe({ "both photos": 3, "one photo": 2, "no photo": 0 }[scenario]);
         m.thumbs.forEach(([w, h]) => { expect(w, "thumbnail width").toBeGreaterThanOrEqual(72); expect(h, "thumbnail height").toBeGreaterThanOrEqual(54); });
         if (scenario === "no photo") {
           // no column to line up with, so the rows keep their ordinary inset: a little right of the title, as the spec says
