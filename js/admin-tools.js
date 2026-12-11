@@ -123,7 +123,7 @@
   }
 
   function formatDistance(m) {
-    return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+    return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(2)}km`;
   }
 
   // Time frame choices: value is the `days` query value; 24 hours is one day.

@@ -549,7 +549,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   until Tree is chosen. Details start pre-filled with the search text, taken once when it opens (typing in Search
   behind it changes nothing), and a line says *We'll send what you searched for with the report.* **Place and
   Something else need no GPS**: they send without a fix, with `location` attached only when there is a good one;
-  the line says *We'll include where you are now, accurate to about N m.* or *You don't need to be there. Say where
+  the line says *We'll include where you are now, accurate to about Nm.* or *You don't need to be there. Say where
   it is in the details.* The report is still `missing-from-nearby`, its details read *Place missing, searched
   for “query”.* plus any note, and its `locationContext` is `{ type: "search", name: query }`. **The query is not a
   note:** Details text equal to the query (or cleared) adds nothing to the details and, for a Tree, sends no
@@ -558,7 +558,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the Nearby rules** (tag required, unusable or known tag refused, accurate fix within 30 m required); with
   location off or denied the location line and the failure say *Trees need you to be standing at the tree. Choose
   Place if you're not there.*, while a fix that is still arriving or too poor keeps the live guidance (*Waiting for
-  a GPS fix…*, *GPS is only accurate to N m. Step into the open and wait a moment.*)
+  a GPS fix…*, *GPS is only accurate to Nm. Step into the open and wait a moment.*)
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
 - A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
@@ -733,6 +733,8 @@ If enriched named-tree data exists, include:
 ### Place details
 
 Show place name/category/address/contact/source and appropriate emoji by type.
+
+External links share one style (`externalLinkHtml` in `js/shared.js`, `.ext-link`): the place's website, its Sources and External links lists, and the community "View reports" and "Privacy & Terms" links. Each is underlined text in the place ink colour with a small decorative arrow, opens in a new tab and says so to screen readers. The icon-only Open in Maps button keeps its own markup and tokens. The links stay inline so they wrap inside a sentence; the community links (View reports, the moved-place Open in Maps) keep the community link colour. The moved-place Open in Maps link is one of these links too. Phone numbers stay `tel:` links.
 
 ### Cow details
 

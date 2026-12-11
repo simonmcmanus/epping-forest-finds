@@ -387,7 +387,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
 // --- Badges and streaks: derived on the device from the score and the local log, nothing stored ---
 // Thresholds are the only configuration (documented in docs/community-points.md).
 const COMMUNITY_BADGES = [
-  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10 m.", test: (m) => m.verified >= 1 },
+  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
   { id: "ten-checks", name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
   { id: "fifty-checks", name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
   { id: "second-opinion", name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
@@ -616,7 +616,7 @@ const COMMUNITY_MOVED_COPY = {
   atSpot: "You're at the reported spot. You can verify it now.",
   noLocation: "Turn on location, then walk to the reported spot to verify it.",
   waitingLocation: "Waiting for your location. Step into the open and wait a moment.",
-  poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)} m. Step into the open and wait a moment.`,
+  poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)}m. Step into the open and wait a moment.`,
   walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away.`,
   spotAway: (metres) => `Reported spot, ${formatDistance(metres)} away`,
   atSpotNoStars: "At the reported spot",
@@ -910,7 +910,7 @@ function communityMovedBlockHtml(target) {
         <figure class="community-moved-figure">${communityMovedFigureHtml(moved)}</figure>
         <div class="community-moved-links">
           <button type="button" class="community-link community-moved-see" data-action="community-see-moved" data-target="${escapeHtml(moved.target)}">${escapeHtml(COMMUNITY_MOVED_COPY.seeSpot)}</button>
-          <a class="community-link community-moved-maps" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noreferrer">${escapeHtml(COMMUNITY_MOVED_COPY.openMaps)}</a>
+          ${externalLinkHtml(mapsUrl, COMMUNITY_MOVED_COPY.openMaps, { className: "community-link community-moved-maps" })}
         </div>
         ${communityMovedActionHtml(moved)}
       </div>
@@ -1576,9 +1576,9 @@ function communityPointsChipFor(status, rangeState, highValue = "", payout = hig
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
 function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
-    if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
+    if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES}m of this tree`;
     if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
-    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES} m to earn ${POINTS_CURRENCY.plural}.`;
+    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES}m to earn ${POINTS_CURRENCY.plural}.`;
   }
   return communityPointsText(status, rangeState, adventure, highValue, payout);
 }
@@ -1643,7 +1643,7 @@ function communityCorrectionHint() {
   const fix = communityCurrentFix();
   if (fix.ok) return COMMUNITY_MOVED_CHOICE.hint;
   if (fix.reason === "none") return "Turn on location, then stand next to the tree";
-  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)} m)`;
+  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)}m)`;
   return "Waiting for a more accurate GPS fix";
 }
 
@@ -1740,7 +1740,7 @@ function communityInitialTier(target, lat, lon, kind) {
 function communityDistanceText(metres, kind = "place") {
   if (!Number.isFinite(metres)) return "";
   if (kind !== "tree") return `${formatDistance(metres)} away`;
-  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES} m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES} m to verify`;
+  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to verify`;
 }
 
 // The supporting line of the far row. Verifying works from anywhere; only a tree's point needs closeness.
@@ -3208,11 +3208,11 @@ function communityUpdateAddTreeState() {
   const messages = {
     none: "Turn on location, then stand right next to the tree.",
     unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`,
+    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
   };
   status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
   status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)} m</span>`
+    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
     : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
   const tag = (document.getElementById("communityTagInput") || {}).value || "";
   submit.disabled = !(fix.ok && tag.trim());
@@ -3284,7 +3284,7 @@ async function communitySubmitNewTree() {
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).
 // Keep the wording in step with "Where reports go" in terms.html (#community-reports).
 function communityPublicNoticeHtml() {
-  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. <a href="/terms.html#community-reports" target="_blank" rel="noopener">Privacy &amp; Terms</a></p>`;
+  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
 }
 
 // --- Add a missing place: a form like "Add a missing tree", filed as a place-check issue for review ---
@@ -3322,11 +3322,11 @@ function communityUpdateAddPlaceState() {
   const messages = {
     none: "Turn on location, then stand at the place.",
     unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`,
+    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
   };
   status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
   status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)} m</span>`
+    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
     : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
   const name = (document.getElementById("communityPlaceName") || {}).value || "";
   submit.disabled = !(fix.ok && name.trim());
@@ -3461,7 +3461,7 @@ function communityPlaceIssueStatusHtml(key, found) {
     : `<p>The community has raised ${escapeHtml(count)} about this place.</p>`;
   return `<details class="community-place-status community-place-issues">
       <summary class="community-place-status-summary">${communityIcon("alert")}<span class="community-place-status-copy"><strong>Community reports</strong><small>${escapeHtml(`${count} · ${openText}`)}</small></span>${communityIcon("chevron")}</summary>
-      <div class="community-place-status-detail">${reportsHtml}<a class="community-link" href="${escapeHtml(communityPlaceIssuesUrl(key))}" target="_blank" rel="noopener">View reports</a></div>
+      <div class="community-place-status-detail">${reportsHtml}${externalLinkHtml(communityPlaceIssuesUrl(key), "View reports", { className: "community-link" })}</div>
     </details>`;
 }
 
@@ -4107,7 +4107,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = `A place report earns ${POINTS_CURRENCY.plural} only once it is confirmed.`; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
-    none = `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns ${communityPointsPhrase(0)}.`;
+    none = `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so it earns ${communityPointsPhrase(0)}.`;
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
@@ -4128,7 +4128,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
-    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, paid ? P.adventure : P.verify]);
+    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`, paid ? P.adventure : P.verify]);
     if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
   } else if (entry.status === "NEW_TREE") {

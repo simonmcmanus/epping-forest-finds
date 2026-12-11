@@ -502,18 +502,18 @@ function nearbyMissingFromSearch(root) {
 
 function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree(), search = false) {
   if (search && !tree) {
-    if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+    if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))}m.`;
     return "You don't need to be there. Say where it is in the details.";
   }
   if (search && !fix.ok && fix.reason === "none") return "Trees need you to be standing at the tree. Choose Place if you're not there.";
   if (fix.ok) {
     const m = Math.max(1, Math.round(fix.accuracy));
     return tree
-      ? `We take this report from where you are standing, accurate to about ${m} m.`
-      : `We'll use your current location, accurate to about ${m} m.`;
+      ? `We take this report from where you are standing, accurate to about ${m}m.`
+      : `We'll use your current location, accurate to about ${m}m.`;
   }
   if (fix.reason === "unknown") return "Waiting for a GPS fix…";
-  if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`;
+  if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`;
   return "Turn on location and stand where it is missing, then try again.";
 }
 

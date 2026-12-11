@@ -279,13 +279,28 @@ const TREE_SPECIES_ICON_TOKENS = [
 
 // --- Tag normalization ---
 
+// Called for every tag of every place on load, over a small vocabulary, so results are memoised.
+// Only strings are cached (the bound keeps free-text input from growing it without limit).
+const NORMALIZE_TAG_CACHE = new Map();
+const NORMALIZE_TAG_CACHE_MAX = 5000;
+
 function normalizeTag(value) {
-  return String(value || "")
+  const isString = typeof value === "string";
+  if (isString) {
+    const hit = NORMALIZE_TAG_CACHE.get(value);
+    if (hit !== undefined) return hit;
+  }
+  const result = String(value || "")
     .trim()
     .toLowerCase()
     .replaceAll("&", " and ")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+  if (isString) {
+    if (NORMALIZE_TAG_CACHE.size >= NORMALIZE_TAG_CACHE_MAX) NORMALIZE_TAG_CACHE.clear();
+    NORMALIZE_TAG_CACHE.set(value, result);
+  }
+  return result;
 }
 
 function addExpandedTag(set, value) {
@@ -806,7 +821,18 @@ function isCampsiteCategory(place) {
   );
 }
 
+// Every blue plaque belongs to the Plaques chip alone. Its tags (medicine,
+// art, education...) describe the person or building it marks, so they must
+// not list it under, or label it as, a topic chip. Amenity, transport and
+// event keys are unaffected.
+const BLUE_PLAQUE_EXCLUDED_FILTER_KEYS = new Set([
+  "historic", "monuments", "history_general", "ww2", "royal", "social_history",
+  "celebrity_association", "science", "education", "medicine", "literature",
+  "theatre", "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
+]);
+
 function matchesPlaceFilter(place, filterKey) {
+  if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey) && isBluePlaqueCategory(place)) return false;
   switch (filterKey) {
     case "events": return isEventCategory(place);
     case "pubs": return isPubCategory(place);

@@ -292,7 +292,7 @@ test("build-time rules expose the runtime tree identity and display helpers", ()
     { latitude: rules.DEFAULT_LOCATION.latitude, longitude: rules.DEFAULT_LOCATION.longitude },
     { latitude: 51.667591, longitude: 0.037454 }
   );
-  assert.equal(rules.formatDistance(1500), "1.5 km");
+  assert.equal(rules.formatDistance(1500), "1.5km");
   assert.equal(rules.walkingDistanceToMetres(30), 2500);
   assert.equal(rules.formatWalkingRadius(0.25), "15 sec");
   assert.equal(rules.distanceMetres(51, 0, 51, 0), 0);
@@ -324,7 +324,7 @@ test("renderPage's trees/ponds-streams/nature pages show a real nearest-item lis
   const waterHtml = renderPage(waterPage, APP_HTML, enrichment);
   assert.match(waterHtml, /class="nearest-item" href="\/nearby\/ponds-streams\/#water=way%2F1"/);
   assert.match(waterHtml, /<span class="nearest-name">Aldersbrook<\/span>/);
-  assert.match(waterHtml, /class="walk-chip">\d+ m · < 1 min/, "the live walk chip's distance and time");
+  assert.match(waterHtml, /class="walk-chip">\d+m · < 1 min/, "the live walk chip's distance and time");
   assert.match(waterHtml, /<span class="nearest-meta">.*Ponds &amp; streams/, "the footer names the place's type, as the live row does");
   assert.ok(!waterHtml.includes("/nearby/trees/#tree="), "the water-only page never pulls in trees");
 

@@ -31,15 +31,28 @@ const SEARCH_RANK_TOKENS = 4;
 // Mary's" has to be findable as "st marys", "Cafe" has to find "Café", and a tree tag has
 // to answer to "EF 1234" or "ef-1234". Apostrophes are dropped rather than turned into a
 // space, so "marys" stays one word; everything else becomes a word break.
+const NORMALIZE_SEARCH_CACHE = new Map();
+const NORMALIZE_SEARCH_CACHE_MAX = 20000;
+
 function normalizeSearchText(value) {
   if (value === null || value === undefined) return "";
-  return String(value)
+  const isString = typeof value === "string";
+  if (isString) {
+    const hit = NORMALIZE_SEARCH_CACHE.get(value);
+    if (hit !== undefined) return hit;
+  }
+  const result = String(value)
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/['\u2019]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+  if (isString) {
+    if (NORMALIZE_SEARCH_CACHE.size >= NORMALIZE_SEARCH_CACHE_MAX) NORMALIZE_SEARCH_CACHE.clear();
+    NORMALIZE_SEARCH_CACHE.set(value, result);
+  }
+  return result;
 }
 
 function searchQueryTokens(needle) {
@@ -553,6 +566,13 @@ function setSearchQuery(value) {
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();
+  // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
+  // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
+  // final query. Cancelling here, not only in that render, matters on a slow phone: its frame can land after the
+  // timer, which would then fly to the old query's matches although the field is already cleared, whitespace or
+  // under SEARCH_MIN_QUERY_LENGTH.
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
   if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
   _searchRenderFrame = requestAnimationFrame(() => {
     _searchRenderFrame = null;

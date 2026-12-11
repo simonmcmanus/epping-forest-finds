@@ -2584,7 +2584,28 @@ function navHighlightPosition(current) {
     nav.style.setProperty("--nav-highlight-height", `${nextPosition.height}px`);
     nav._navHighlightPosition = nextPosition;
   }
+  nav._navHighlightTarget = current;
   nav.classList.add("nav-has-highlight");
+}
+
+// setNavScreenActive runs many times while the app boots, usually re-asserting the tab that is
+// already highlighted. Measuring forces a layout each time, so a repeat for the tab the highlight
+// already sits on is coalesced into one measurement on the next frame (a different tab, or the
+// first highlight, still measures immediately).
+function navHighlightPositionCoalesced(current) {
+  const nav = current?.closest(".inspector-actions");
+  if (!nav) return;
+  if (nav._navHighlightTarget !== current || !nav.classList.contains("nav-has-highlight")
+    || typeof requestAnimationFrame !== "function") {
+    navHighlightPosition(current);
+    return;
+  }
+  if (nav._navHighlightFrame) return;
+  nav._navHighlightFrame = requestAnimationFrame(() => {
+    nav._navHighlightFrame = 0;
+    const active = nav.querySelector(":scope > .screen-active");
+    if (active) navHighlightPosition(active);
+  });
 }
 
 function previewNavScreenActive(current) {
@@ -2613,7 +2634,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
     if (previewTarget !== current) {
-      navHighlightPosition(current);
+      navHighlightPositionCoalesced(current);
     } else if (!current.classList.contains("nav-pressing")) {
       current.classList.add("nav-pressing");
     }

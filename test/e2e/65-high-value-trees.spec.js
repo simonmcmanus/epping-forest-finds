@@ -662,7 +662,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await sentence.scrollIntoViewIfNeeded();
       await expect(sentence).toBeVisible();
       // The quiet row above already says how far it is and to walk within 10 m, so the bottom note adds nothing.
-      await expect(toggle.locator("[data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
+      await expect(toggle.locator("[data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10m to verify");
       await expect(card.locator(".community-range")).toBeHidden();
     });
   }
@@ -873,7 +873,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveClass(/community-check-high-value/);
       await expect(card).toContainText(words);
       await expect(card).toHaveAttribute("data-tier", "near");
-      await expect(card.locator(".community-range")).toContainText("You're within 10 m of this tree");
+      await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(name, { fullPage: false });
@@ -1154,7 +1154,7 @@ test.describe("High-value trees in the Nearby list", () => {
       const card = page.locator("#inspectorBody .community-check").first();
       await expect(card).toHaveClass(/community-check-high-value/);
       await card.locator(".community-quiet-toggle").click();
-      await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
+      await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
       await expect(card.locator(".community-verify-note")).toBeVisible();
       await card.locator(".community-verify-note").scrollIntoViewIfNeeded();
       await waitForUiToSettle(page);

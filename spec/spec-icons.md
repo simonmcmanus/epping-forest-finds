@@ -397,6 +397,10 @@ The `plaques` bronze plate is drawn but not currently reached: every plaque in
 the dataset is a blue one, and `blue_plaques` wins ahead of it. It is the
 right pin for the first green or black plaque the weekly ledger adds.
 
+A blue plaque is matched only by `plaques` and `blue_plaques`, never by a topic filter
+(`matchesPlaceFilter` guards this), so a plaque tagged `medicine` or `art` is no longer
+listed or labelled under "Medical sites" or "Art"; the topic fallbacks below never apply to it.
+
 A third cause was quieter still. `royal`, `celebrity_association`, `science`,
 `politics` and `social_history` are topics a folklore place carries, and no
 filter chip offers any of them, so nothing ever reached `crown`, `celebrities`,
