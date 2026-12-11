@@ -868,6 +868,8 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   settingsAccountHtml,
   submitReportForm,
+  reportContentSignature,
+  getOrCreateReportRequestId,
   submitLocationIssueReport,
   submitNearbyMissingReport,
   nearbyMissingFormHtml,
@@ -947,6 +949,7 @@ globalThis.__forestFindsTest = {
   COMMUNITY_BADGES,
   communityRelativeDay,
   communityPointsChipFor,
+  communityCardNoteKind,
   communityNudgeDecision,
   communityNudgeShow,
   invalidateOverviewListKey,
@@ -1047,6 +1050,7 @@ globalThis.__forestFindsTest = {
   communityPointsText,
   communityRangeNoteText,
   communityTreeHighValue,
+  communityTreeConfirmed,
   communitySelectedTreeHighValue,
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
@@ -3755,6 +3759,16 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   assertElementText(app.overviewNearestHtml(), "h3#nearbyResultsHeading", "Pubs & bars nearby", "empty-result branch names the results");
 
   app.location.pathname = "/";
+});
+
+test("Nearby tells the reader to choose a category from the rail above when no list filter is on", () => {
+  resetData(app);
+  app.state.overviewFilters = ["not-a-list-filter"];
+  app.state.userLocation = makePoint(app, 51.9, 0.9);
+  const html = app.overviewNearestHtml();
+  assertHasElement(html, "nav.filter-rail", "the rail the copy points at is on screen");
+  assertShowsText(html, "Choose a category above to list nearby items.");
+  assertLacksText(html, "Add Trees, Cows");
 });
 
 test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
@@ -9090,6 +9104,33 @@ test("report submission includes the app version", async () => {
     await app.submitReportForm();
     assert.ok(sent[1].body.appVersion, "falls back to the built-in version before the worker has reported one");
   });
+});
+
+test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
+  resetData(app);
+  const details = app.documentStub.getElementById("reportDetails");
+  const refused = { ok: false, status: 400, json: async () => ({ error: "Try again" }) };
+  await withReportNetwork(app, refused, async (sent) => {
+    details.value = "The gate is broken";
+    await app.submitReportForm();
+    await app.submitReportForm();
+    details.value = "The gate is broken at the north end";
+    await app.submitReportForm();
+    assert.equal(sent.length, 3);
+    assert.equal(sent[1].body.requestId, sent[0].body.requestId, "an identical retry dedupes on the same id");
+    assert.notEqual(sent[2].body.requestId, sent[0].body.requestId, "edits must not be answered as a duplicate");
+  });
+});
+
+test("the remembered feedback content is a short hash, never the photo itself", () => {
+  const photo = { dataUrl: `data:image/jpeg;base64,${"A".repeat(200000)}` };
+  const sig = app.reportContentSignature("Gate broken", photo);
+  const id = app.getOrCreateReportRequestId(sig);
+  const store = app.localStorage;
+  const contentKey = "forest-finds-report-request-id-v1-content";
+  assert.ok(store.getItem(contentKey) && store.getItem(contentKey).length < 32, "a short value is stored");
+  assert.equal(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", photo)), id, "identical content keeps the id");
+  assert.notEqual(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", null)), id, "different content gets a new id");
 });
 
 test("a submitted report's issue URL renders as a real clickable link, not plain text", () => {
@@ -16773,14 +16814,80 @@ test("one device repeating a report still counts as one voice", () => {
 
 test("a verified tree scores 1 star, and 1 more when another device independently confirms it", () => {
   const first = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" })]);
-  assert.equal(first.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 1);
+  assert.equal(first.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 2, "the first check of a tree earns the first-check star too");
   const both = communityConsensus.computeCommunityState([
     communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
     communityReport({ deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
   ]);
-  assert.equal(both.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 2);
+  assert.equal(both.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 3);
   assert.equal(both.scores["device-bbbb_padpadpadpadpadpadpadpad"].points, 2);
   assert.equal(both.overlay["tree:1"].s, "confirmed");
+});
+
+test("only the first near verify of a tree earns the first-check star, once, and never from far away", () => {
+  const A = "device-aaaa_padpadpadpadpadpadpadpad";
+  const B = "device-bbbb_padpadpadpadpadpadpadpad";
+  const C = "device-cccc_padpadpadpadpadpadpadpad";
+  const P = communityPointsConfig.POINTS;
+  // Order in the ledger does not matter: the earliest report by time wins.
+  const two = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: B, ts: 2000 }),
+    communityReport({ deviceId: A, ts: 1000 }),
+  ]);
+  assert.equal(two.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck);
+  assert.equal(two.scores[B].points, P.verify + P.verifyConfirmed, "a later verifier gets no first-check star");
+  assert.equal(two.scores[A].verified, 1);
+  assert.equal(two.scores[A].confirmed, 1);
+  // A tie in time is broken by report id.
+  const tie = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, id: "report-zzzz", ts: 5 }),
+    communityReport({ deviceId: B, id: "report-aaaa", ts: 5 }),
+  ]);
+  assert.equal(tie.scores[B].points, P.verify + P.verifyConfirmed + P.firstCheck);
+  assert.equal(tie.scores[A].points, P.verify + P.verifyConfirmed);
+  // A far report is no check at all: the next near verify is the first.
+  const far = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000, lat: 51.65, lon: 0.02 }),
+    communityReport({ deviceId: B, ts: 2000 }),
+  ]);
+  assert.equal(far.scores[A].points, 0);
+  assert.equal(far.scores[B].points, P.verify + P.firstCheck);
+  // The same person repeating, or a third person, never creates a second first.
+  const repeat = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000 }),
+    communityReport({ deviceId: A, ts: 3000 }),
+    communityReport({ deviceId: C, ts: 4000 }),
+  ]);
+  assert.equal(repeat.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck);
+  assert.equal(repeat.scores[C].points, P.verify + P.verifyConfirmed);
+  // A problem report is not a check.
+  const question = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, status: "NOT_HERE", ts: 1000 }),
+    communityReport({ deviceId: B, ts: 2000 }),
+  ]);
+  assert.equal(question.scores[B].points, P.verify + P.firstCheck);
+});
+
+test("the first-check star stays with the earliest verifier when they verify again or later change their mind", () => {
+  const A = "device-aaaa_padpadpadpadpadpadpadpad";
+  const C = "device-cccc_padpadpadpadpadpadpadpad";
+  const P = communityPointsConfig.POINTS;
+  // A verifies, C verifies, A verifies again: the star is still A's, not C's.
+  const again = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000 }),
+    communityReport({ deviceId: C, ts: 2000 }),
+    communityReport({ deviceId: A, ts: 3000 }),
+  ]);
+  assert.equal(again.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck, "a repeat verify keeps the star with the first checker");
+  assert.equal(again.scores[C].points, P.verify + P.verifyConfirmed, "a later verifier never takes it");
+  // A verifies, C verifies, then A flips to a problem report: A keeps the star, C does not gain it.
+  const flip = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: A, ts: 1000 }),
+    communityReport({ deviceId: C, ts: 2000 }),
+    communityReport({ deviceId: A, status: "NOT_HERE", ts: 3000 }),
+  ]);
+  assert.equal(flip.scores[A].points, P.firstCheck, "the star was earned by the first check and stays");
+  assert.equal(flip.scores[C].points, P.verify, "the later verifier is not promoted to first");
 });
 
 test("the first verified nearby-tree adventure earns a one-time 10-point bonus", () => {
@@ -16793,7 +16900,7 @@ test("the first verified nearby-tree adventure earns a one-time 10-point bonus",
     communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad", target: "tree:2", targetLat: 51.641, lat: 51.641, adventure: true }),
   ], [], null, { adventureTargets });
   const scores = first.scores["device-aaaa_padpadpadpadpadpadpadpad"];
-  assert.equal(scores.points, communityPointsConfig.POINTS.adventure + communityPointsConfig.POINTS.verify);
+  assert.equal(scores.points, communityPointsConfig.POINTS.adventure + communityPointsConfig.POINTS.verify + 2 * communityPointsConfig.POINTS.firstCheck);
   assert.equal(scores.verified, 2);
 });
 
@@ -16801,14 +16908,14 @@ test("an adventure bonus requires a registered veteran tree target", () => {
   const state = communityConsensus.computeCommunityState([
     communityReport({ target: "tree:999999", adventure: true }),
   ], [], null, { adventureTargets: new Map([["tree:1", { lat: 51.64, lon: 0.01 }]]) });
-  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.firstCheck);
 });
 
 test("an adventure bonus fails closed when register targets are unavailable", () => {
   const state = communityConsensus.computeCommunityState([
     communityReport({ target: "tree:999999", targetLat: 51.64, targetLon: 0.01, adventure: true }),
   ]);
-  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.firstCheck);
 });
 
 test("conflicting reports are held for review rather than shown", () => {
@@ -16961,7 +17068,7 @@ test("every point value comes from the one configuration file", () => {
   const verify = communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" });
   const second = communityReport({ deviceId: "device-bbbb_padpadpadpadpadpadpadpad" });
   const state = communityConsensus.computeCommunityState([verify, second]);
-  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed + communityPointsConfig.POINTS.firstCheck);
   assert.equal(communityConsensus.REWARD_POINTS.register, communityPointsConfig.POINTS.register);
 });
 
@@ -17012,7 +17119,7 @@ test("a rebuild stores each person's score in a small shard that one lookup can 
   const computed = await communityComputed.rebuildComputed(store);
   assert.equal(computed.scores, undefined, "the snapshot itself no longer carries every score");
   const score = await communityComputed.loadScore(store, "device-aaaa_padpadpadpadpadpadpadpad");
-  assert.equal(score.points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
+  assert.equal(score.points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed + communityPointsConfig.POINTS.firstCheck);
   assert.equal((await communityComputed.loadScore(store, "device-nobody_padpadpadpadpadpadpadpad")).points, 0);
   assert.match(communityComputed.scoreShard("device-aaaa_padpadpadpadpadpadpadpad"), /^[0-9a-f]{2}$/);
 });
@@ -17069,7 +17176,7 @@ test("a deletion rebuild succeeds and preserves known adventure awards during a 
     });
     assert.deepEqual(computed.adventureReports, [report.id]);
   } finally { console.warn = warn; }
-  assert.equal((await communityComputed.loadScore(store, report.deviceId)).points, communityPointsConfig.POINTS.adventure);
+  assert.equal((await communityComputed.loadScore(store, report.deviceId)).points, communityPointsConfig.POINTS.adventure + communityPointsConfig.POINTS.firstCheck);
 });
 
 test("in production a request serves an old snapshot, however old, instead of rebuilding inline", async () => {
@@ -17545,6 +17652,60 @@ test("high-value trees follow the shared overlay and this device's own reports, 
   assert.equal(app.communityTreeHighValue(null), "");
 });
 
+test("only a tree the community has confirmed is picked out as confirmed, and only once the overlay has arrived", () => {
+  const trees = ["910031", "910032", "910033", "910034"].map((recordNumber) => hvTree(recordNumber));
+  const confirmed = () => trees.map((tree) => app.communityTreeConfirmed(tree));
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, { "tree:910032": { s: "confirmed", n: 2, t: 1 } });
+    assert.deepEqual(confirmed(), [false, false, false, false], "an overlay that has not arrived says nothing");
+    setCommunityOverlay(5, {
+      "tree:910032": { s: "confirmed", n: 2, t: 1 },
+      "tree:910033": { s: "verified", n: 1, t: 1 },
+      "tree:910034": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(confirmed(), [false, true, false, false], "only the tree two people agree on");
+    setCommunityOverlay(6, { "tree:910032": { s: "verified", n: 1, t: 1 } });
+    assert.deepEqual(confirmed(), [false, false, false, false], "a fresh overlay is read at once");
+  } finally {
+    setCommunityOverlay(0, {});
+  }
+  assert.equal(app.communityTreeConfirmed(null), false);
+});
+
+test("the confirmed cue skips the adventure tree's unselected pin, never meets a gold cue, and follows the Community switch", () => {
+  const [plain, adventure] = ["910041", "910042"].map((recordNumber) => hvTree(recordNumber));
+  const savedActive = app.localStorage.getItem("ff-tree-adventure-active-v1");
+  const savedFeatures = app.localStorage.getItem("ff-features-v1");
+  const restore = (key, value) => (value === null ? app.localStorage.removeItem(key) : app.localStorage.setItem(key, value));
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, {
+      "tree:910041": { s: "confirmed", n: 2, t: 1 },
+      "tree:910042": { s: "confirmed", n: 2, t: 1 },
+    });
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:910042", status: "active" }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeConfirmed(plain), true);
+    assert.equal(app.communityTreeConfirmed(adventure), false, "the first-location tree's unselected pin stays plain");
+    assert.equal(app.communityTreeConfirmed(adventure, true), true, "its selected pin may carry the rim");
+    for (const tree of [plain, adventure]) {
+      assert.equal(Boolean(app.communityTreeHighValue(tree)) && app.communityTreeConfirmed(tree), false, "no pin carries both cues");
+      assert.equal(Boolean(app.communitySelectedTreeHighValue(tree)) && app.communityTreeConfirmed(tree, true), false, "nor a selected pin");
+    }
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeConfirmed(plain), false, "with Community off nothing is picked out");
+    assert.equal(app.communityTreeConfirmed(plain, true), false);
+  } finally {
+    restore("ff-tree-adventure-active-v1", savedActive);
+    restore("ff-features-v1", savedFeatures);
+    app.communityHighValueChanged();
+    setCommunityOverlay(0, {});
+  }
+});
+
 test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
   const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
   const savedLocation = app.state.userLocation;
@@ -17625,7 +17786,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Earn one star. Two once another person confirms."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Be the first to check this tree: earn two stars. One more once another person confirms."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
     assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."));
@@ -17640,12 +17801,12 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
     assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "Earn one star. Two once another person confirms.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Earn one star. Two once another person confirms.");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
     assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
-    assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
+    assert.ok(never.includes('aria-label="up to 3 stars if you verify it"') && never.includes(">up to +3<"), "the folded row shows only the most a check could earn");
     assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
     assert.ok(!/<small[^>]*>[^<]*once another person confirms/.test(never), "no sentence in the folded row");
@@ -17653,15 +17814,21 @@ test("a high-value tree's check card says plainly what a check earns, only while
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>one star<\/span>/.test(never), "the star sits beside the points in the sentence");
+    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two stars<\/span>/.test(never), "the star sits beside the points in the sentence");
     assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 star from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
     assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "You'll get 0 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 stars from this adventure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 stars from this adventure", "an unchecked adventure tree also pays the first-check star");
+    // Whatever pays the first-check star says so, with no gold cue, but never on a tree this device reported or the adventure tree.
+    assert.equal(app.communityCardNoteKind("tree:930001", false, {}, ""), "unchecked");
+    assert.equal(app.communityCardNoteKind("tree:930001", true, {}, ""), "");
+    assert.equal(app.communityCardNoteKind("tree:930001", false, { "tree:930001": true }, ""), "");
+    assert.equal(app.communityCardNoteKind("tree:930002", false, {}, ""), "", "a tree one person verified has no first check to earn");
     assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "second")), "+2");
-    assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "unchecked")), "+1");
+    assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "unchecked")), "+2");
     assertElementText(app.communityPointsChipFor("VERIFIED", "far", "second"), ".is-zero", "+0");
     assert.ok(!app.communityPlaceSectionHtml({ name: "A pub", latitude: 51.66, longitude: 0.04 }).includes("community-check-high-value"), "places never");
   } finally {
@@ -17892,7 +18059,8 @@ test("a verify of a tree another person had already verified adds both points at
     const points = (key) => app.communityPendingScore({ [key]: local[key] }, 0).points;
     assert.equal(points("tree:960030"), 2, "verified once before: the confirmation point is already certain");
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
-    assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
+    assert.equal(points("tree:960032"), 2, "unchecked: the verify point and the first-check star");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000, first: true } }, 0).points, 2);
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
@@ -17979,7 +18147,7 @@ test("a tree report only counts when it was made close to the tree, and says so 
   assert.equal(state.scores["device-bbbb_padpadpadpadpadpadpadpad"].points, 0, "a far report earns nothing");
   assert.equal(state.scores["device-cccc_padpadpadpadpadpadpadpad"].points, 0, "a report with no position earns nothing");
   assert.equal(state.scores["device-bbbb_padpadpadpadpadpadpadpad"].reports, 1, "but it is still counted as a report");
-  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify, "the close report earns its point, and the far one does not confirm it");
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.firstCheck, "the close report earns its point, and the far one does not confirm it");
 });
 
 // --- Place checks go to GitHub issues for manual review (netlify/functions/report-missing-data.js) ---
@@ -18988,6 +19156,7 @@ test("register records are found by position in the public tree chunks, and a fa
 test("optimistic points mirror the server's configured values for a verify and a new tree", () => {
   assert.equal(app.COMMUNITY_POINTS.verify, communityPointsConfig.POINTS.verify);
   assert.equal(app.COMMUNITY_POINTS.verifyConfirmed, communityPointsConfig.POINTS.verifyConfirmed);
+  assert.equal(app.COMMUNITY_POINTS.firstCheck, communityPointsConfig.POINTS.firstCheck);
   assert.equal(app.COMMUNITY_POINTS.newTree, communityPointsConfig.POINTS.newTree);
   assert.equal(app.COMMUNITY_POINTS.adventure, communityPointsConfig.POINTS.adventure);
 });
@@ -19869,6 +20038,19 @@ test("a check earns what the total rose by, never less than nothing", () => {
   assert.equal(app.pointsHudDelta(null, 5), 0, "an unknown total earns nothing");
   assert.equal(app.pointsHudDelta(4, undefined), 0);
   assert.equal(app.pointsHudDelta(4, NaN), 0);
+});
+
+test("a two-star count-up steps through the middle number, only climbs, never overshoots and ends on the target", () => {
+  for (const [from, to] of [[0, 2], [6, 8], [8, 10]]) {
+    const count = app.pointsHudCountStart(from, to, 1000, 450);
+    const seen = [];
+    for (let ms = 0; ms <= 600; ms += 1) seen.push(app.pointsHudCountValue(count, 1000 + ms));
+    assert.equal(seen[0], from, `${from} to ${to} starts where it was`);
+    assert.equal(seen[seen.length - 1], to, `${from} to ${to} ends exactly on the target`);
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), `${from} to ${to} only climbs`);
+    assert.ok(seen.every((v) => v >= from && v <= to), `${from} to ${to} never overshoots`);
+    assert.deepEqual([...new Set(seen)], [from, from + 1, to], `${from} to ${to} passes through the middle number`);
+  }
 });
 
 test("the count-up only climbs, lands on its target, and a lower total arriving mid-count waits for the count to end", () => {
@@ -21285,9 +21467,10 @@ test("Outbox carries on with the other queued reports when a response body never
   ], "the accepted report is treated as sent, and a later flush still works");
 });
 
-// Picking a place out of an expanded group keeps the group's other members on the map, dimmed
-// (spec-data-rendering.md "A place picked from an expanded group stays one of the group"). Real functions throughout: a group tap, a
-// list pick or map tap, the history stub's Back, and the renderer's own lookup and hit test.
+// Picking a place out of an expanded group hides the group's other members: nothing but the selected
+// place is drawn or tappable (spec-data-rendering.md "A place picked from an expanded group"). Real
+// functions throughout: a group tap, a list pick or map tap, the history stub's Back, and the
+// renderer's own lookup and hit test.
 function siblingGroupFixture() {
   resetData(app);
   resetRouter(app);
@@ -21307,25 +21490,47 @@ function lookupTrees() {
   return [...app.activeIconLookup().tree].map((tree) => tree.id).sort().join(",");
 }
 
-test("a place picked from the list keeps its group's other members on the map, and they leave with the selection", () => {
+test("a place picked from the list hides its group's other members, and the group comes back with Back", () => {
   const { trees, outsider, key } = siblingGroupFixture();
   const group = { itemType: "tree", items: trees };
   app.focusNearbyOnClusterGroup(group);
   app.focusOverviewItem("tree", key(trees[1]));
   assert.equal(app.state.selected.item, trees[1]);
-  assert.equal(lookupTrees(), "sib1,sib3", "the other members stay, the selected place is drawn by the selection itself");
+  assert.equal(lookupTrees(), "", "no other member is drawn; the selected place is drawn by the selection itself");
+  assert.equal(app.markerOpacityFor("tree", trees[0]), 1, "tree pins never dim");
   assert.equal(app.state.selectionTransition.outgoingIconLookup, null, "nothing fades out, so the camera move has nothing to wait for");
 
   app.history.back();
   assert.equal(app.state.selected, null);
-  assert.equal(app.state.selectionCluster, null, "Back drops the dimmed members; the group itself is restored");
-  assert.equal(lookupTrees(), "sib1,sib2,sib3");
+  assert.equal(app.state.selectionCluster, null);
+  assert.equal(lookupTrees(), "sib1,sib2,sib3", "Back restores the expanded group");
 
   app.focusOverviewItem("tree", key(trees[0]));
-  assert.equal(lookupTrees(), "sib2,sib3");
+  assert.equal(lookupTrees(), "");
   app.focusOverviewItem("tree", key(outsider));
   assert.equal(lookupTrees(), "", "a place outside the group ends the group context");
   assert.equal(app.state.selectionCluster, null);
+});
+
+test("a landmark picked from an expanded group leaves its group mates at zero opacity", () => {
+  resetData(app);
+  resetRouter(app);
+  const mk = (id, lat, lon) => ({ id, name: id, ...makePoint(app, lat, lon) });
+  const [a, b, c] = [mk("la", 51.65, 0.05), mk("lb", 51.6504, 0.05), mk("lc", 51.65, 0.0507)];
+  const outsider = mk("lout", 51.654, 0.058);
+  app.state.landmarks.push(a, b, c, outsider);
+  const group = { itemType: "landmark", items: [a, b, c] };
+  app.state.selected = { type: "landmark", item: a };
+  app.state.selectionCluster = group;
+  try {
+    assert.equal(app.markerOpacityFor("landmark", a), 1, "the picked place is fully drawn");
+    assert.equal(app.markerOpacityFor("landmark", b), 0, "a group mate is not drawn");
+    assert.equal(app.markerOpacityFor("landmark", c), 0);
+    assert.equal(app.markerOpacityFor("landmark", outsider), 0.45, "places outside the group keep the ordinary selection dimming");
+  } finally {
+    app.state.selected = null;
+    app.state.selectionCluster = null;
+  }
 });
 
 test("a place picked with nothing expanded behaves as before: the other pins give way", () => {
@@ -21336,7 +21541,7 @@ test("a place picked with nothing expanded behaves as before: the other pins giv
   assert.ok(app.state.selectionTransition.outgoingIconLookup, "the outgoing pins still fade, so the move still waits for them");
 });
 
-test("tapping a dimmed sibling selects it and keeps the group; the selected place's own pin wins an overlap", () => {
+test("the other members of a picked group are not tappable, and the selected place's own pin still is", () => {
   const { trees, key } = siblingGroupFixture();
   app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
   app.focusOverviewItem("tree", key(trees[0]));
@@ -21345,26 +21550,13 @@ test("tapping a dimmed sibling selects it and keeps the group; the selected plac
   app.state.selectionTransition.mapHeld = false;
   const scale = 400000;
   app.state.viewport = { scale, tx: 500 - trees[0].point.x * scale, ty: 400 - trees[0].point.y * scale };
-  const group = app.state.selectionCluster;
-  assert.ok(group);
 
   const siblingTap = pinTapPoint(app, trees[2].point);
-  assert.equal(app.findHit(siblingTap, app.screenToWorld(siblingTap.x, siblingTap.y)).item, trees[2], "a dimmed sibling is hit-tested");
+  assert.notEqual(app.findHit(siblingTap, app.screenToWorld(siblingTap.x, siblingTap.y)).item, trees[2], "a hidden member is not hit-tested");
+  const ownTap = pinTapPoint(app, trees[0].point);
+  assert.equal(app.findHit(ownTap, app.screenToWorld(ownTap.x, ownTap.y)).item, trees[0], "the selected place keeps its own taps");
   tapMap(app, siblingTap);
-  assert.equal(app.state.selected.item, trees[2]);
-  assert.equal(app.state.selectionCluster, group, "stepping to a sibling keeps the group context");
-  assert.equal(lookupTrees(), "sib1,sib2");
-  assert.equal(app.state.selectionTransition.outgoingIconLookup, null);
-
-  // A sibling standing on the selected place's own pin must not take the tap.
-  const original = trees[1].point;
-  try {
-    trees[1].point = { ...trees[2].point };
-    const overlapTap = pinTapPoint(app, trees[2].point);
-    assert.equal(app.findHit(overlapTap, app.screenToWorld(overlapTap.x, overlapTap.y)).item, trees[2]);
-  } finally {
-    trees[1].point = original;
-  }
+  assert.notEqual(app.state.selected && app.state.selected.item, trees[2], "tapping where a member was does not select it");
 });
 
 test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the group", () => {
@@ -21377,7 +21569,7 @@ test("a pin outside the group is not tappable while a group place is selected, a
   const open = { x: 40, y: 40 };
   tapMap(app, open);
   assert.equal(app.state.selected, null);
-  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again, no dimmed members");
+  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again");
 });
 
 // Cross-file invariant: the cow proxy refuses any centre but the app's own (netlify/functions/cows.js).

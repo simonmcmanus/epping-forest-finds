@@ -15,10 +15,13 @@ workflow merges a PR. The owner merges by hand.
 3. **Mark ready.** Once local review and local validation are complete, the PR is marked ready.
 4. **CI on the ready head.** `.github/workflows/ci.yml` triggers on `ready_for_review` and on every
    push to a ready PR. Its unit, E2E and visual-snapshot jobs skip while the PR is a draft.
-5. **Ready gate.** `.github/workflows/ready-gate.yml` runs on `ready_for_review`. It waits for the
-   required checks to finish (up to 40 minutes, `READY_GATE_WAIT_SECONDS` overrides the window), then
-   evaluates them with `scripts/ready-gate.js`. Any missing, pending or failed required check returns
-   the PR to draft and names the blockers.
+5. **Ready gate.** `.github/workflows/ready-gate.yml` runs each time a CI run on a ready
+   same-repository PR completes (`workflow_run`; skipped draft runs and cancelled, superseded runs
+   start no job). It reads the live head's check runs once and evaluates them with
+   `scripts/ready-gate.js`. A required check still queued or running means CI has not finished, so it
+   leaves the PR alone; that run's completion starts the guard again. A failed required check, or one
+   missing after CI finished on the live head, returns the PR to draft and names the blockers. It
+   never waits inside the job, so it holds no runner slot while CI runs.
 6. **Merge.** The owner reviews the preview and the green gate, then merges by hand. No workflow
    merges or arms auto-merge. The `verified` label has no workflow effect and may be used as the
    owner's personal sign-off.

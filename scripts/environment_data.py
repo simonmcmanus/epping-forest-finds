@@ -44,6 +44,21 @@ def environment_feature(feature):
     return _with_geometry(feature, drop_null_properties(feature.get("properties")), ENV_DECIMALS)
 
 
+def line_feature(feature):
+    """First-load road/path shape: null properties omitted, coordinates rounded to 6 dp."""
+    return _with_geometry(feature, drop_null_properties(feature.get("properties")), ENV_DECIMALS)
+
+
+def reshape_line_file(path):
+    """Rewrite a roads/paths GeoJSON file in place in the shipped shape, keeping feature order and the header."""
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    header = {key: value for key, value in data.items() if key != "features"}
+    features = [line_feature(f) for f in data.get("features", [])]
+    write_feature_lines(path, {**header, "features": features})
+    return features
+
+
 def building_feature(feature):
     props = feature.get("properties") or {}
     kept = {key: props[key] for key in BUILDING_PROPERTY_KEYS if props.get(key) is not None}
@@ -83,5 +98,9 @@ def reshape_existing(environment_path):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--lines":
+        for name in sys.argv[2:]:
+            print(f"{name}: {len(reshape_line_file(name))} features")
+        sys.exit(0)
     kept, dropped = reshape_existing(sys.argv[1] if len(sys.argv) > 1 else "data/local-environment.geojson")
     print(f"Kept {len(kept)} environment features; dropped {len(dropped)} buildings")

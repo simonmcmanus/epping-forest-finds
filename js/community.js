@@ -353,7 +353,7 @@ function communityReadScore() {
 // include it. Reports made from too far away or refused never count.
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
 const COMMUNITY_POINTS = {
-  verify: 1, adventure: 10, verifyConfirmed: 1, newTree: 1, newTreeSecondFinder: 3,
+  verify: 1, adventure: 10, verifyConfirmed: 1, firstCheck: 1, newTree: 1, newTreeSecondFinder: 3,
   correction: 2, register: 10, fix: 1, placeConfirmed: 3, movedConfirm: 10,
 };
 
@@ -369,6 +369,8 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
+      // The overlay showed the tree unchecked when this was made (see communitySubmitReport): the first check bonus.
+      if (entry.first) pending.points += COMMUNITY_POINTS.firstCheck;
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
       pending.points += COMMUNITY_POINTS.newTree;
@@ -495,6 +497,7 @@ function communityPointsHudSync() {
 // `sourceEl` is the button that was pressed: when the report earns points, the "+N" chip flies from it to the
 // nav's points total (js/points-hud.js). The celebration is fire-and-forget and never holds this up.
 async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false, sourceEl = null }) {
+  await communityWhenDeviceDecided(); // never stamp or file a report under an undecided device id
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const real = typeof hasRealLocation === "function" && hasRealLocation();
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
@@ -543,9 +546,11 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
     && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
+  // A verify of a tree the overlay shows with no entry at all is the first check, which pays the first-check star too.
+  const first = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0 && !priorEntry;
   // A confirmation at a reported spot whose paid places are taken is saved but promises no stars.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
-  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
+  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(first ? { first: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshStatusSlots();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
@@ -564,8 +569,9 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
 // can never mark the visible report "Couldn't send". `place` is { target, lat, lon } for a listed place;
 // without a target it is a missing place (NEW_PLACE, positioned at the reporter's fix). MOVED needs the new
 // position and the form has none, so it stays an issue only.
-function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
+async function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
   if (status === "OPEN_CONFIRMED" || status === "MOVED") return;
+  await communityWhenDeviceDecided();
   const here = typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
   const fixLat = here ? Number(here.latitude.toFixed(6)) : undefined;
   const fixLon = here ? Number(here.longitude.toFixed(6)) : undefined;
@@ -956,7 +962,12 @@ function communityUpdateMovedBlocks() {
   });
 }
 
-async function communityHandleMovedVerify(button, event) {
+function communityHandleMovedVerify(button, event) {
+  const wrap = button.closest("[data-moved-verify]");
+  return communityOnce(`moved:${wrap && wrap.dataset.target}`, () => communityHandleMovedVerifyNow(button, event));
+}
+
+async function communityHandleMovedVerifyNow(button, event) {
   const wrap = button.closest("[data-moved-verify]");
   const moved = wrap && communityMovedReports().find((m) => m.target === wrap.dataset.target);
   if (!moved) return;
@@ -1164,7 +1175,8 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
 function communityPayoutKind(target) {
   if (!target || !(communityOverlay.generatedAt > 0)) return "";
   const entry = communityOverlay.entries && communityOverlay.entries[target];
-  return entry && (entry.s === "verified" || entry.s === "confirmed") ? "second" : "";
+  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check star
+  return entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
 }
 
 // The map asks this for up to 60 pins every frame and reading this device's reports parses storage, so the
@@ -1177,7 +1189,7 @@ function communityPayoutKind(target) {
 const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
 
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, adventure: null, newUser: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
+  return { enabled: null, local: null, adventure: null, newUser: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), confirmed: new WeakMap(), openConfirmed: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
@@ -1300,6 +1312,32 @@ function communitySelectedTreeHighValue(tree) {
     kinds.set(tree, kind);
   }
   return kind === "moved" ? "" : kind;
+}
+
+// The quiet opposite of the high-value cue: a register tree the community has confirmed (two or more agreeing
+// verifies: overlay entry `s: "confirmed"`). Pure of position and of this device's reports. Never without Community on
+// and a loaded overlay (absence of data says nothing), and never on the first-location adventure tree's unselected pin (`selected` lifts that, as for the gold cue).
+// A confirmed entry is neither moved nor questioned and never carries a gold cue (those need an unchecked or verified-once
+// entry), so `s === "confirmed"` alone keeps the two cues apart. Memoised by tree object like the kinds above (forgotten in communityHighValueChanged), so the draw loop reads no storage.
+function communityTreeConfirmed(tree, selected = false) {
+  if (!tree) return false;
+  const memo = communityHighValueMemo;
+  const cache = selected ? memo.openConfirmed : memo.confirmed;
+  let confirmed = cache.get(tree);
+  if (confirmed === undefined) {
+    const target = communityTreeTarget(tree);
+    const entry = communityOverlay.entries && target ? communityOverlay.entries[target] : undefined;
+    confirmed = false;
+    if (entry && entry.s === "confirmed" && communityOverlay.generatedAt > 0 && communityEnabled()) {
+      if (!selected && memo.adventure === null) {
+        const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
+        memo.adventure = active && active.target ? active.target : "";
+      }
+      confirmed = selected || memo.adventure !== target;
+    }
+    cache.set(tree, confirmed);
+  }
+  return confirmed;
 }
 
 // Something the answer depends on changed: forget what was worked out and repaint the map, so a glow
@@ -1472,13 +1510,15 @@ function communityPointsPhrase(n) {
 
 // What a verify earns right away. A tree one other person has already verified pays the confirmation point at
 // once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
+// A tree nobody has checked ("first") pays the verify point plus the first-check star.
 function communityVerifyPoints(payout = "") {
-  return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
+  return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0) + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // The most a check on a high-value tree could earn: the verify point plus the confirmation point.
-function communityMaxVerifyPoints() {
-  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
+// A tree nobody has checked adds the first-check star.
+function communityMaxVerifyPoints(highValue = "") {
+  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed + (highValue === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // Small point counts in words for the card's plain sentences ("one point", "two points"); larger ones stay digits.
@@ -1498,8 +1538,8 @@ function communityHighValueNote(highValue, tier = "", html = false) {
 function communityHighValueNoteText(highValue) {
   // One short line for every tier: where the walker stands is said by the range line, so this only says what verifying is worth.
   if (highValue === "unchecked") {
-    const [more] = communityPointsWords(communityMaxVerifyPoints()).split(" ");
-    return `Earn ${communityPointsWords(COMMUNITY_POINTS.verify)}. ${more[0].toUpperCase()}${more.slice(1)} once another person confirms.`;
+    const [more] = communityPointsWords(COMMUNITY_POINTS.verifyConfirmed).split(" ");
+    return `Be the first to check this tree: earn ${communityPointsWords(communityVerifyPoints("first"))}. ${more[0].toUpperCase()}${more.slice(1)} more once another person confirms.`;
   }
   if (highValue === "second") return `Checked by one person. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
   if (highValue === "confirmed") return `Already verified. You can still earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
@@ -1511,6 +1551,8 @@ function communityHighValueNoteText(highValue) {
 function communityCardNoteKind(target, adventure, local, highValue) {
   if (adventure || (local && local[target])) return "";
   if (highValue) return highValue;
+  // Whatever pays the first-check star says so, even beyond the walking radius or with the gold cue off.
+  if (communityPayoutKind(target) === "first") return "unchecked";
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
@@ -1519,15 +1561,15 @@ function communityCardNoteKind(target, adventure, local, highValue) {
 // except for a tree others have already confirmed (it pays two but carries no cue).
 function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
   if (rangeState !== "near") return `You'll get ${pointsCurrencyPhrase(0)} from this check`;
-  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure)} from this adventure`;
+  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))} from this adventure`;
   if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
-  return `You'll get up to ${communityPointsPhrase(2)} from this check`;
+  return `You'll get up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)} from this check`;
 }
 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
 function communityPointsChipFor(status, rangeState, highValue = "", payout = highValue) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(2, { upTo: true });
+  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
 }
 
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
@@ -1659,6 +1701,7 @@ const COMMUNITY_NEAR_EXIT_MARGIN_METRES = 8;  // once at the location, stay ther
 const COMMUNITY_CARD_MOTION_MS = 280;
 const COMMUNITY_CARD_EASE = "cubic-bezier(0.22, 0.8, 0.24, 1)";
 const COMMUNITY_CARD_IDLE_MS = 8000;           // focus left on Verify by a tap stops blocking a move after this long untouched
+const COMMUNITY_CARD_PRESS_HOLD_MAX_MS = 30000;   // a press with no release seen stops freezing the card after this
 const COMMUNITY_CARD_PRESS_QUIET_MS = 1500;   // a press on the card or its pointers freezes its position this long
 const COMMUNITY_HINT_GAP_MS = 30000;          // the verify cue replays at most this often
 const COMMUNITY_NUDGE_PULSE_MS = 2600;
@@ -1742,7 +1785,7 @@ function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false
 // It leads the sub-row so it can float to the right of the first line of the distance reason (css/inspector.css).
 function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
-  const max = communityMaxVerifyPoints();
+  const max = communityMaxVerifyPoints(highValue);
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
   return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
 }
@@ -1923,6 +1966,9 @@ function communityCardBusy(section, answered = false) {
   if (!answered && section.dataset.more === "1") return true;
   const now = Date.now();
   if (now - Number(section.dataset.pressAt || 0) < COMMUNITY_CARD_PRESS_QUIET_MS) return true;
+  // A press still held (pointerdown seen, no pointerup yet) freezes the card however long it lasts; a release that
+  // was never seen cannot freeze it for ever.
+  if (section.dataset.pressing && now - Number(section.dataset.pressing) < COMMUNITY_CARD_PRESS_HOLD_MAX_MS) return true;
   const active = document.activeElement;
   if (!active || active === document.body) return false;
   const article = section.closest(".tree-detail, .place-detail");
@@ -1938,6 +1984,8 @@ function communityCardBusy(section, answered = false) {
 // -1 when only an event (focus leaving, the alternatives folding) can end it.
 function communityBusyRetryDelay(section) {
   const now = Date.now();
+  // Held: the release wakes this up again (see the pointerup listener).
+  if (section.dataset.pressing && now - Number(section.dataset.pressing) < COMMUNITY_CARD_PRESS_HOLD_MAX_MS) return -1;
   const press = COMMUNITY_CARD_PRESS_QUIET_MS - (now - Number(section.dataset.pressAt || 0));
   if (press > 0) return press + 50;
   const active = document.activeElement;
@@ -2432,6 +2480,7 @@ function communityHintMaybePlay() {
   setTimeout(rest, 3600);
 }
 
+let communityPress = null; // the press in progress on a check card: { section, from }
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("click", (event) => {
     const el = event.target;
@@ -2449,8 +2498,26 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const section = pointer
       ? (pointer.closest(".tree-detail, .place-detail") || document).querySelector(".community-check")
       : el.closest(".community-check");
-    if (section) { section.dataset.pressAt = String(Date.now()); section.dataset.touchAt = section.dataset.pressAt; }
+    if (section) {
+      section.dataset.pressAt = String(Date.now());
+      section.dataset.touchAt = section.dataset.pressAt;
+      section.dataset.pressing = section.dataset.pressAt;
+      communityPress = { section, from: el };
+    }
   }, true);
+  // The release ends the hold and starts the quiet window afresh; a promotion that fell due meanwhile waits for it.
+  const endPress = (event) => {
+    const press = communityPress;
+    if (!press) return;
+    communityPress = null;
+    const { section, from } = press;
+    delete section.dataset.pressing;
+    section.dataset.pressAt = String(Date.now());
+    section.dataset.touchAt = section.dataset.pressAt;
+    communitySchedulePresentation(COMMUNITY_CARD_PRESS_QUIET_MS + 50);
+  };
+  document.addEventListener("pointerup", endPress, true);
+  document.addEventListener("pointercancel", endPress, true);
   // Keyboard use of the card or a pointer is the same kind of interaction as a press.
   document.addEventListener("keydown", (event) => {
     const el = event.target;
@@ -2553,10 +2620,50 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   row.classList.remove("is-just-verified", "is-just-reported");
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
+  communityRewardWatch(target, cls);
   // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
     if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
   }, 1200);
+}
+
+// The Nearby list can be rebuilt while a reward is playing (a GPS or heading reorder, hydration after the slide).
+// The rebuilt row for the same tree or place gets the reward class back for the rest of the window, so the
+// celebration is not lost. It ends with the window, or earlier when the row's own animation ends.
+const COMMUNITY_REWARD_WINDOW_MS = 2400;
+let communityRewardActive = null; // { target, cls, until, observer, timer }
+function communityRewardStop() {
+  if (!communityRewardActive) return;
+  communityRewardActive.observer.disconnect();
+  clearTimeout(communityRewardActive.timer);
+  communityRewardActive = null;
+}
+// The window is over: a row still wearing the reward with nothing animating (reduced motion's static border) rests.
+function communityRewardExpire() {
+  const active = communityRewardActive;
+  communityRewardStop();
+  if (!active) return;
+  const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
+  const row = slot && slot.closest(".nearest-item");
+  if (row && !row.getAnimations({ subtree: true }).length) row.classList.remove(active.cls);
+}
+function communityRewardWatch(target, cls) {
+  communityRewardStop();
+  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
+  const reapply = () => {
+    const active = communityRewardActive;
+    if (!active) return;
+    if (Date.now() >= active.until) { communityRewardExpire(); return; }
+    if ((typeof state !== "undefined" && (state.selected || state.filterScreenOpen || state.searchScreenOpen))) { communityRewardStop(); return; }
+    const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
+    const row = slot && slot.closest(".nearest-item");
+    if (!row || row.classList.contains(active.cls)) return;
+    row.classList.add(active.cls);
+  };
+  const observer = new MutationObserver(reapply);
+  observer.observe(document.body, { childList: true, subtree: true });
+  const window_ = communityReducedMotion() ? 1200 : COMMUNITY_REWARD_WINDOW_MS;
+  communityRewardActive = { target, cls, until: Date.now() + window_, observer, timer: setTimeout(communityRewardExpire, window_) };
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -2565,13 +2672,29 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const row = event.target;
     if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
     row.classList.remove("is-just-verified", "is-just-reported");
+    communityRewardStop(); // the celebration played out: a later rebuild must not start it again
   };
   document.addEventListener("animationend", endReward);
   document.addEventListener("animationcancel", endReward);
 }
 
 // `event` is the click itself: detail 0 is a keyboard or assistive-technology activation, 1 or more a pointer click.
-async function communityHandleChoice(button, event) {
+// One answer per target and action at a time: filing waits on the device id (up to seconds during an account
+// switch), and repeated taps meanwhile must not file duplicate reports.
+const communityInFlight = new Set();
+async function communityOnce(key, run) {
+  if (communityInFlight.has(key)) return;
+  communityInFlight.add(key);
+  try { return await run(); } finally { communityInFlight.delete(key); }
+}
+
+function communityHandleChoice(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`tree:${section.dataset.communityTarget}:${button.dataset.status}`, () => communityHandleChoiceNow(button, event));
+}
+
+async function communityHandleChoiceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const hadFocus = section.contains(document.activeElement);
@@ -2733,6 +2856,10 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
+  // The reports are written into whichever scope is current when the answer arrives, so that scope must be the one
+  // the Restore was started in and must be decided: a sign-in switch in between would put them in the wrong place.
+  await communityWhenDeviceDecided();
+  const scope = communityRequestScope();
   const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
@@ -2743,6 +2870,8 @@ async function communityAdoptServerReports(deviceId) {
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
+  await communityWhenDeviceDecided();
+  if (communityRequestScope() !== scope) return null; // the scope changed while the reports were being fetched
   communityWriteLocal({ ...local, ...communityReadLocal() });
   communityRefreshStatusSlots();
   return Object.keys(local).length;
@@ -2756,6 +2885,7 @@ async function communityRestore() {
   if (!navigator.onLine) return say("Connect to the internet to restore your progress.");
   try {
     const adopted = await communityAdoptServerReports(code);
+    if (adopted === null) return say("Your sign-in changed while restoring. Please try again.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
@@ -3220,7 +3350,11 @@ function communityCancelAddPlace() {
   communitySetReportType("feedback");
 }
 
-async function communitySubmitNewPlace() {
+function communitySubmitNewPlace() {
+  return communityOnce("new-place", communitySubmitNewPlaceNow);
+}
+
+async function communitySubmitNewPlaceNow() {
   const statusEl = document.getElementById("communityAddPlaceStatus");
   const say = (text) => { if (statusEl) statusEl.textContent = text; };
   const name = ((document.getElementById("communityPlaceName") || {}).value || "").trim();
@@ -3239,6 +3373,7 @@ async function communitySubmitNewPlace() {
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   const key = `new:${lat.toFixed(5)},${lon.toFixed(5)}`;
+  await communityWhenDeviceDecided();
   const id = communityRandomId();
   const local = communityReadLocal();
   local[key] = { id, status: "NEW_PLACE", ts: Date.now(), kind: "place", name, lat, lon };
@@ -3422,6 +3557,7 @@ function communityRefreshPlaceConfirmation(target) {
 }
 
 async function communitySubmitPlace(section, status, note, photo = null) {
+  await communityWhenDeviceDecided();
   const target = section.dataset.communityTarget;
   const lat = Number(section.dataset.lat);
   const lon = Number(section.dataset.lon);
@@ -3455,7 +3591,13 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-async function communityHandlePlaceChoice(button, event) {
+function communityHandlePlaceChoice(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`place:${section.dataset.communityTarget}:${button.dataset.status}`, () => communityHandlePlaceChoiceNow(button, event));
+}
+
+async function communityHandlePlaceChoiceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const status = button.dataset.status;
@@ -3484,7 +3626,13 @@ async function communityHandlePlaceChoice(button, event) {
   if (input) input.focus();
 }
 
-async function communitySendPlace(button, event) {
+function communitySendPlace(button, event) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  return communityOnce(`place:${section.dataset.communityTarget}:${section.dataset.pending}`, () => communitySendPlaceNow(button, event));
+}
+
+async function communitySendPlaceNow(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const choice = COMMUNITY_PLACE_CHOICES.find((c) => c.status === section.dataset.pending);
@@ -4525,6 +4673,17 @@ async function communityWhenIdentityKnown() {
   if (!communityIdentitySettled || communityAccountInflight || communityAccountSwitching) await communityRefreshAccount();
   const known = communityReadAccount();
   return !(communityIdentityFailed && known && known.signedIn);
+}
+
+// For a report the user has just made. While a sign-in answer is in but the device link is undecided (or an
+// identity refresh is still running), the device id is the previous account's: a report stamped now would be filed
+// under the wrong person and written into the wrong scope. The report waits for the refresh to end (it is bounded by
+// its own 6 s timeouts, and never throws), then reads the decided id. Nothing is waited for in the ordinary case.
+async function communityWhenDeviceDecided() {
+  while (communityAccountInflight || communityAccountSwitching) {
+    if (!communityAccountInflight) break; // switching with no refresh running cannot happen; never spin
+    await communityAccountInflight.catch(() => {});
+  }
 }
 
 async function communityPostLink(deviceId) {

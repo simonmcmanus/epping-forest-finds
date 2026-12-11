@@ -362,6 +362,15 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   animation: map-setup-arrow-nudge 1.2s ease-in-out infinite;
 }
 
+/* Desktop: the category rail is in the inspector column to the right of this card, so the arrow leans
+   down-right toward it instead of pointing at the map. `rotate` is its own property, so the nudge
+   animation's transform is untouched. */
+@media (min-width: 761px) {
+  .consent-banner-map-setup-arrow {
+    rotate: -50deg;
+  }
+}
+
 @keyframes consent-banner-close-bounce {
   0% { opacity: 0; transform: rotate(-14deg) scale(0.72); }
   55% { opacity: 1; transform: rotate(8deg) scale(1.16); }

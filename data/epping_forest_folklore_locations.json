@@ -2278,7 +2278,6 @@
         "accuracy": "gps_precise"
       },
       "location_precision": "gps_precise",
-      "location_description": "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF",
       "story": "Actor, director and playwright Ken Campbell lived here.",
       "notable_people": [
         {
@@ -2533,7 +2532,6 @@
       },
       "location_precision": "geocoded_address",
       "address": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
-      "location_description": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "story": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2574,7 +2572,6 @@
       },
       "location_precision": "geocoded_address",
       "address": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
-      "location_description": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
       "story": "Lexicographer and naturalist Robert Hunter lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2615,7 +2612,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Loughton Park Hotel / Collins Court, 107 High Road, Loughton IG10 4JB",
-      "location_description": "Loughton Park Hotel / Collins Court, 107 High Road, Loughton IG10 4JB",
       "story": "Music hall artiste José Collins is commemorated here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2662,7 +2658,6 @@
       },
       "location_precision": "gps_precise",
       "address": "96 Goldings Road, Loughton IG10 2QN",
-      "location_description": "96 Goldings Road, Loughton IG10 2QN",
       "story": "Short-story writer W. W. Jacobs lived near this site.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2710,7 +2705,6 @@
       },
       "location_precision": "geocoded_address",
       "address": "9 Woodbury Hill, Loughton IG10 1JB",
-      "location_description": "9 Woodbury Hill, Loughton IG10 1JB",
       "story": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2751,7 +2745,6 @@
       },
       "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
-      "location_description": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2792,7 +2785,6 @@
       },
       "location_precision": "gps_precise",
       "address": "169 High Road, Loughton IG10 4LF",
-      "location_description": "169 High Road, Loughton IG10 4LF",
       "story": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2839,7 +2831,6 @@
       },
       "location_precision": "gps_precise",
       "address": "8 Lower Park Road, Loughton IG10 4NA",
-      "location_description": "8 Lower Park Road, Loughton IG10 4NA",
       "story": "Artist John Strevens lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2886,7 +2877,6 @@
       },
       "location_precision": "gps_precise",
       "address": "33 The Avenue, Loughton IG10 4PX",
-      "location_description": "33 The Avenue, Loughton IG10 4PX",
       "story": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2933,7 +2923,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Roding Valley High School, Alderton Hill, Loughton IG10 3JA",
-      "location_description": "Roding Valley High School, Alderton Hill, Loughton IG10 3JA",
       "story": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -2980,7 +2969,6 @@
       },
       "location_precision": "gps_precise",
       "address": "164 Torrington Drive, Loughton IG10 3TD",
-      "location_description": "164 Torrington Drive, Loughton IG10 3TD",
       "story": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3027,7 +3015,6 @@
       },
       "location_precision": "gps_precise",
       "address": "70 High Road, Loughton IG10 4QU",
-      "location_description": "70 High Road, Loughton IG10 4QU",
       "story": "Author and Japanese art writer Arthur Morrison lived near this site.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3074,7 +3061,6 @@
       },
       "location_precision": "gps_precise",
       "address": "11 Wallers Hoppett, Loughton IG10 1SP",
-      "location_description": "11 Wallers Hoppett, Loughton IG10 1SP",
       "story": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3121,7 +3107,6 @@
       },
       "location_precision": "gps_precise",
       "address": "97 High Road, Loughton IG10 4JD",
-      "location_description": "97 High Road, Loughton IG10 4JD",
       "story": "Government actuary John Finlaison lived near this site.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3168,7 +3153,6 @@
       },
       "location_precision": "mapped_plaque_point",
       "address": "116 Forest Road, Loughton IG10 1EQ",
-      "location_description": "116 Forest Road, Loughton IG10 1EQ",
       "story": "Poet George Barker was born here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3218,7 +3202,6 @@
       },
       "location_precision": "gps_precise",
       "address": "47 Poundfield Road, Loughton IG10 3JN",
-      "location_description": "47 Poundfield Road, Loughton IG10 3JN",
       "story": "Cockleshell Hero William Sparks lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3265,7 +3248,6 @@
       },
       "location_precision": "gps_precise",
       "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
-      "location_description": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
       "story": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3312,7 +3294,6 @@
       },
       "location_precision": "gps_precise",
       "address": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
-      "location_description": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
       "story": "Architect James Cubitt lived and died here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3359,7 +3340,6 @@
       },
       "location_precision": "gps_precise",
       "address": "49 Forest View Road, Loughton IG10 4DY",
-      "location_description": "49 Forest View Road, Loughton IG10 4DY",
       "story": "Palaeontologist and geologist S. H. Warren lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3406,7 +3386,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Meads, 77 Church Hill, Loughton IG10 1QP",
-      "location_description": "Meads, 77 Church Hill, Loughton IG10 1QP",
       "story": "Medical psychologist Millais Culpin lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3453,7 +3432,6 @@
       },
       "location_precision": "gps_precise",
       "address": "22 Brooklyn Avenue, Loughton IG10 1BL",
-      "location_description": "22 Brooklyn Avenue, Loughton IG10 1BL",
       "story": "England football manager Ron Greenwood lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3500,7 +3478,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Goldings, Clays Lane, Loughton IG10 2RZ",
-      "location_description": "Goldings, Clays Lane, Loughton IG10 2RZ",
       "story": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3547,7 +3524,6 @@
       },
       "location_precision": "gps_precise",
       "address": "43 Barncroft Close, Loughton IG10 3EU",
-      "location_description": "43 Barncroft Close, Loughton IG10 3EU",
       "story": "Pianist Gladys Mills lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3594,7 +3570,6 @@
       },
       "location_precision": "gps_precise",
       "address": "83 Baldwins Hill, Loughton IG10 1SN",
-      "location_description": "83 Baldwins Hill, Loughton IG10 1SN",
       "story": "Doctor and horticulturist Fred Stoker lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3641,7 +3616,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Loughton Lodge, Steeds Way, Loughton IG10 1HX",
-      "location_description": "Loughton Lodge, Steeds Way, Loughton IG10 1HX",
       "story": "Royal mistress Mary Anne Clarke lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3682,7 +3656,6 @@
       },
       "location_precision": "gps_precise",
       "address": "3 Spareleaze Hill, Loughton IG10 1BS",
-      "location_description": "3 Spareleaze Hill, Loughton IG10 1BS",
       "story": "Suffragette Ethel Haslam lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3729,7 +3702,6 @@
       },
       "location_precision": "gps_precise",
       "address": "The Hollies, 11 Albion Hill, Loughton IG10 4RA",
-      "location_description": "The Hollies, 11 Albion Hill, Loughton IG10 4RA",
       "story": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3776,7 +3748,6 @@
       },
       "location_precision": "gps_precise",
       "address": "47 Spareleaze Hill, Loughton IG10 1BS",
-      "location_description": "47 Spareleaze Hill, Loughton IG10 1BS",
       "story": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3823,7 +3794,6 @@
       },
       "location_precision": "gps_precise",
       "address": "28 Roding Road, Loughton IG10 3ED",
-      "location_description": "28 Roding Road, Loughton IG10 3ED",
       "story": "Author Donald W Gillingham lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3870,7 +3840,6 @@
       },
       "location_precision": "gps_precise",
       "address": "41 The Uplands, Loughton IG10 1NQ",
-      "location_description": "41 The Uplands, Loughton IG10 1NQ",
       "story": "Architect Sir Frank Baines lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3917,7 +3886,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Woodcroft School, Whitakers Way, Loughton IG10 1SQ",
-      "location_description": "Woodcroft School, Whitakers Way, Loughton IG10 1SQ",
       "story": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -3965,7 +3933,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Elm Cottage, Debden Road, Loughton IG10 2NY",
-      "location_description": "Elm Cottage, Debden Road, Loughton IG10 2NY",
       "story": "Artist William Brown Macdougall and author Margaret Armour lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4013,7 +3980,6 @@
       },
       "location_precision": "gps_precise",
       "address": "1 Connaught Avenue, Loughton IG10 4DP",
-      "location_description": "1 Connaught Avenue, Loughton IG10 4DP",
       "story": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4060,7 +4026,6 @@
       },
       "location_precision": "gps_precise",
       "address": "6 Queens Road, Loughton IG10 1RS",
-      "location_description": "6 Queens Road, Loughton IG10 1RS",
       "story": "Urdu scholar Ralph Russell lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4107,7 +4072,6 @@
       },
       "location_precision": "gps_precise",
       "address": "East 15 Acting School, Hatfields, Rectory Lane, Loughton IG10 3RY",
-      "location_description": "East 15 Acting School, Hatfields, Rectory Lane, Loughton IG10 3RY",
       "story": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4154,7 +4118,6 @@
       },
       "location_precision": "gps_precise",
       "address": "45 Millsmead Way, Loughton IG10 1LR",
-      "location_description": "45 Millsmead Way, Loughton IG10 1LR",
       "story": "Crime novelist Ruth Rendell lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4201,7 +4164,6 @@
       },
       "location_precision": "geocoded_address",
       "address": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
-      "location_description": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "story": "Home of the former Loughton Bus Garage, 1923-1953.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4242,7 +4204,6 @@
       },
       "location_precision": "gps_precise",
       "address": "91 Staples Road, Loughton IG10 1HR",
-      "location_description": "91 Staples Road, Loughton IG10 1HR",
       "story": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4289,7 +4250,6 @@
       },
       "location_precision": "gps_precise",
       "address": "29 The Crescent, Loughton IG10 4PY",
-      "location_description": "29 The Crescent, Loughton IG10 4PY",
       "story": "Trade unionist Lionel Lord Murray lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4336,7 +4296,6 @@
       },
       "location_precision": "gps_precise",
       "address": "The Loughton Club, 8 Station Road, Loughton IG10 4NX",
-      "location_description": "The Loughton Club, 8 Station Road, Loughton IG10 4NX",
       "story": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4383,7 +4342,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "44 Hemnall Street, Epping",
-      "location_description": "44 Hemnall Street, Epping",
       "story": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4424,7 +4382,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Buttercross Lane, Epping",
-      "location_description": "Buttercross Lane, Epping",
       "story": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4465,7 +4422,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Marks & Spencer, High Street, Epping",
-      "location_description": "Marks & Spencer, High Street, Epping",
       "story": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4506,7 +4462,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "1 Theydon Grove, Epping",
-      "location_description": "1 Theydon Grove, Epping",
       "story": "The Silley family are commemorated as kind land donors.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4547,7 +4502,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "45 High Street, Epping",
-      "location_description": "45 High Street, Epping",
       "story": "Historian and author Sidney Hills is commemorated at 45 High Street.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4588,7 +4542,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Old Court House, Hemnall Street, Epping",
-      "location_description": "Old Court House, Hemnall Street, Epping",
       "story": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4629,7 +4582,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Epping Water Tower, High Street, Epping",
-      "location_description": "Epping Water Tower, High Street, Epping",
       "story": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4670,7 +4622,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Epping",
-      "location_description": "Epping",
       "story": "Brambly Hedge author Jill Barklem is commemorated by Epping Town Council.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4711,7 +4662,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Aves Optometrist, High Street, Epping",
-      "location_description": "Aves Optometrist, High Street, Epping",
       "story": "Epping's Charter Market is commemorated on the High Street.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4752,7 +4702,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Ernest Wythes House, Hemnall Street, Epping",
-      "location_description": "Ernest Wythes House, Hemnall Street, Epping",
       "story": "Ernest Wythes is commemorated at Ernest Wythes House.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4793,7 +4742,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "St Margaret's Hospital, Epping",
-      "location_description": "St Margaret's Hospital, Epping",
       "story": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
       "plaque": {
         "scheme_or_authority": "Epping Town Council blue plaques",
@@ -4835,7 +4783,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Elm House site, Walthamstow / Waltham Forest",
-      "location_description": "Elm House site, Walthamstow / Waltham Forest",
       "story": "Plaque marking the birthplace site of William Morris.",
       "plaque": {
         "scheme_or_authority": "Waltham Forest blue plaques",
@@ -4876,7 +4823,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Waltham Forest",
-      "location_description": "Waltham Forest",
       "story": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
       "plaque": {
         "scheme_or_authority": "Waltham Forest blue plaques",
@@ -4917,7 +4863,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Buckhurst Hill",
-      "location_description": "Buckhurst Hill",
       "story": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
       "plaque": {
         "scheme_or_authority": "Buckhurst Hill heritage plaques",
@@ -5794,7 +5739,6 @@
       },
       "location_precision": "gps_precise",
       "address": "47/49 Baldwins Hill, Loughton IG10 1SF",
-      "location_description": "47/49 Baldwins Hill, Loughton IG10 1SF",
       "story": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -5843,7 +5787,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Staples Road Junior School, Staples Road, Loughton IG10 1HR",
-      "location_description": "Staples Road Junior School, Staples Road, Loughton IG10 1HR",
       "story": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -5941,7 +5884,6 @@
       },
       "location_precision": "mapped_plaque_point",
       "address": "19 York Hill, Loughton IG10 1RL",
-      "location_description": "19 York Hill, Loughton IG10 1RL",
       "story": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6038,7 +5980,6 @@
       },
       "location_precision": "gps_precise",
       "address": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
-      "location_description": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
       "story": "Millican Dalton (1867-?), known as the Professor of Adventure, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6087,7 +6028,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "8 Connaught Avenue, Loughton IG10 4DP",
-      "location_description": "8 Connaught Avenue, Loughton IG10 4DP",
       "story": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6129,7 +6069,6 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "62 The Uplands, Loughton IG10 1NH",
-      "location_description": "62 The Uplands, Loughton IG10 1NH",
       "story": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6172,7 +6111,6 @@
       },
       "location_precision": "mapped_plaque_point",
       "address": "19 York Hill, Loughton IG10 1RL",
-      "location_description": "19 York Hill, Loughton IG10 1RL",
       "story": "Diana Kennedy née Southwood (1923-2022), celebrated Mexicanist and food writer, was born here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6219,7 +6157,6 @@
       },
       "location_precision": "gps_precise",
       "address": "91 Staples Road, Loughton IG10 1HR",
-      "location_description": "91 Staples Road, Loughton IG10 1HR",
       "story": "Barbara Harmer (1953-2011), the first woman supersonic airline pilot, was born here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6267,7 +6204,6 @@
       },
       "location_precision": "gps_precise",
       "address": "37 Jessel Drive, Loughton, Essex",
-      "location_description": "37 Jessel Drive, Loughton, Essex",
       "story": "Author and journalist Peter Abrahams (1919-2017) lived here.",
       "notable_people": [
         {
