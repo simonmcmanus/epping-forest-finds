@@ -2910,10 +2910,8 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
   for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
-  const stackGlyph = queryHtmlAll(html, "summary .tree-guide-stack svg");
-  assert.equal(stackGlyph.length, 1, "one enlarge glyph on the closed stack");
-  assert.equal(stackGlyph[0].attrs.get("aria-hidden"), "true");
-  assert.equal(["button", "a", "[tabindex]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack svg").length, 0, "no enlarge glyph on the closed stack: it only toggles the card");
+  assert.equal(["button", "a", "[tabindex]", "[role]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
   const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
   assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf", "fruit"], "Bark, Leaf and Buds & fruit rows carry a photo, Shape does not");
   const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
