@@ -1287,6 +1287,14 @@ themselves. They are pure functions of a normalised place â€” no state, no DOM â
 report's map inventory (`scripts/report/map-inventory.js`, see `spec-weekly-report.md`) counts
 places using the app's own rules rather than a second copy of them that could drift.
 
+Every blue plaque belongs to the History > Plaques chip alone. `matchesPlaceFilter` returns
+true for `plaques` (and the pin-priority key `blue_plaques`) and false for every topic chip
+(Historic sites, Monuments, WWII, Churches, Education, Medical sites, Campsites, Legends,
+Literature, Film & TV, Art and the chipless topic keys), whatever subject tags the plaque
+also carries. A plaque tagged `medicine` is therefore not listed under, counted in, or
+labelled "Medical sites"; it reads "Plaques" and keeps the blue roundel. Amenity, transport
+and event keys are unaffected.
+
 Behavior:
 - Multi-select within and across groups
 - Group header click enables/disables all subfilters in group

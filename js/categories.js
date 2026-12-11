@@ -816,7 +816,18 @@ function isCampsiteCategory(place) {
   );
 }
 
+// Every blue plaque belongs to the Plaques chip alone. Its tags (medicine,
+// art, education...) describe the person or building it marks, so they must
+// not list it under, or label it as, a topic chip. Amenity, transport and
+// event keys are unaffected.
+const BLUE_PLAQUE_EXCLUDED_FILTER_KEYS = new Set([
+  "historic", "monuments", "history_general", "ww2", "royal", "social_history",
+  "celebrity_association", "science", "education", "medicine", "literature",
+  "theatre", "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
+]);
+
 function matchesPlaceFilter(place, filterKey) {
+  if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey) && isBluePlaqueCategory(place)) return false;
   switch (filterKey) {
     case "events": return isEventCategory(place);
     case "pubs": return isPubCategory(place);

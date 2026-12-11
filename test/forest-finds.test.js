@@ -773,6 +773,7 @@ globalThis.__forestFindsTest = {
   iconPath,
   appIconHtml,
   matchesPlaceFilter,
+  normalizeFolkloreLocations,
   getTransportType,
   placePrimaryFilterKey,
   placeIconSlug,
@@ -5162,6 +5163,69 @@ test("the Nearby list shows a place the same pin the map draws for it", () => {
       `${place.category} should be listed with the same ${slug} pin the map draws`
     );
   }
+});
+
+// A real folklore record, run through the same classification the loader uses.
+function folkloreBluePlaque(name, topicCategory) {
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "folklore-bp-test", name: `Blue Plaque: ${name}`,
+    category: ["blue plaque", "heritage plaque", "Loughton Town Council blue plaques", topicCategory],
+    coordinates: { latitude: 51.65171, longitude: 0.05642 },
+    story: "A plaque.",
+  }] });
+  return place;
+}
+
+test("a blue plaque is listed under the Plaques chip only, never under a topic chip", () => {
+  // Oriolet's plaque is tagged medicine, so it turned up under "Medical sites" and was
+  // labelled "Medical sites". Every blue plaque belongs to Plaques alone.
+  const { matchesPlaceFilter, placeLabelFilterKey } = app;
+  const topicChips = [
+    "historic", "monuments", "history_general", "ww2", "royal", "social_history",
+    "celebrity_association", "science", "education", "medicine", "literature", "theatre",
+    "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
+  ];
+  for (const topic of ["medicine", "education", "art", "literature", "ww2", "church", "science", "politics", "theatre", "film_tv", "monument", "legend"]) {
+    const plaque = folkloreBluePlaque("Someone Notable", topic);
+    assert.equal(matchesPlaceFilter(plaque, "plaques"), true, `${topic} plaque is on Plaques`);
+    assert.equal(matchesPlaceFilter(plaque, "blue_plaques"), true, `${topic} plaque keeps the blue_plaques pin key`);
+    for (const chip of topicChips) {
+      assert.equal(matchesPlaceFilter(plaque, chip), false, `${topic} blue plaque must not be under ${chip}`);
+    }
+    assert.equal(placeLabelFilterKey(plaque), "plaques", `${topic} plaque is labelled Plaques`);
+    assert.equal(app.placeIconSlug(plaque), "blue-plaques", `${topic} plaque still draws the roundel`);
+    // A topic chip added to the History, Locations or Stories groups later is covered here too.
+    for (const group of app.FILTER_GROUPS.filter((g) => ["history", "locations", "stories"].includes(g.key))) {
+      for (const sub of group.subfilters) {
+        if (sub.key === "plaques") continue;
+        assert.equal(matchesPlaceFilter(plaque, sub.key), false, `${topic} blue plaque must not be under the ${sub.label} chip`);
+      }
+    }
+  }
+
+  const clinic = { category: "clinic", categoryTags: ["medicine"] };
+  assert.equal(matchesPlaceFilter(clinic, "medicine"), true, "a non-plaque medical place is still Medical sites");
+});
+
+test("the Nearby list shows a medicine-tagged blue plaque under Plaques, not Medical sites", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.userLocation = makePoint(app, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(app, 0.001, 0) };
+  const clinic = { id: "clinic-1", name: "Forest Clinic", category: "clinic", categoryTags: ["medicine"], ...makePoint(app, 0.002, 0) };
+  app.state.landmarks.push(plaque, clinic);
+
+  app.setOverviewFilters(["medicine"], { persist: false });
+  let html = app.overviewNearestHtml();
+  assertLacksText(html, "Oriolet", "the plaque is not listed under Medical sites");
+  assertShowsText(html, "Forest Clinic", "a real medical place still is");
+
+  app.setOverviewFilters(["plaques"], { persist: false });
+  html = app.overviewNearestHtml();
+  assertShowsText(html, "Oriolet", "the plaque is listed under Plaques");
+  assertShowsText(html, "Plaques", "and labelled Plaques");
+  assertLacksText(html, "Medical sites", "never labelled Medical sites");
+  app.setOverviewFilters([]);
 });
 
 test("a blue plaque draws as a plaque rather than whatever topic it is also tagged with", () => {
