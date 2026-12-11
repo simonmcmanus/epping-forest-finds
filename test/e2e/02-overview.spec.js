@@ -4,6 +4,10 @@ const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, sett
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+// A real step to a new place, about 67m north. The app eases a fix that lands within four times its accuracy of the last one
+// (40m for these fixes) as walking wander, and does not redraw the list for it; the fix before this one is only seconds old
+// when a test moves on, so a smaller step is sometimes eased and the list never changes. Past that it lands at once.
+const LOCATION_STEP_DEGREES = 0.0006;
 
 // Fires trusted-enough PointerEvents directly at the map canvas to drive the pinch handlers in
 // js/nav.js. setPointerCapture/releasePointerCapture throw for a synthetic (non-active) pointer
@@ -1079,7 +1083,7 @@ test.describe("Nearby scroll position during live updates", () => {
       const position = await scroll.evaluate(el => el.scrollTop);
       expect(position, "the reader is scrolled down").toBeGreaterThan(0);
       const previousList = await page.locator("#inspectorBody").innerHTML();
-      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + LOCATION_STEP_DEGREES });
       await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeCloseTo(position, 0);
@@ -1102,7 +1106,7 @@ test.describe("Nearby scroll position during live updates", () => {
     await waitForUiToSettle(page);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
     const previousList = await page.locator("#inspectorBody").innerHTML();
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + LOCATION_STEP_DEGREES });
     await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
