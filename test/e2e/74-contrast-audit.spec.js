@@ -220,6 +220,20 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     }
   });
 
+  test("dark: the nav bar card and the panel share one border colour and width", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    const edge = (selector) => page.locator(selector).first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { colour: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle };
+    });
+    const panel = await edge("#inspector");
+    const nav = await edge(".inspector-actions");
+    expect(panel.style).toBe("solid");
+    expect(nav, "nav bar border equals the panel's").toEqual(panel);
+  });
+
   test.describe("dark nav focus", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
   test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
