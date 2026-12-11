@@ -1799,7 +1799,6 @@ The full routing model — the URL for each screen, history entries, back/forwar
     takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the same 1.5px green inset ring. An icon is on when any of its
     subcategories is shown and the reader has narrowed (see Everything); a selected disc has a `--tile-press-bg` tint,
     a 1.5px `--verified-green` inset ring and the count badge, and an unselected disc is a full-colour glyph with no fill or ring. A count badge (`.rail-ico-n`, at least 16px, ringed in the band's colour; it grows with the text size, so the digit never clips at 200% text, and the digit clips its own line so a font with tall metrics adds no overflow)
-    In dark, the turned-on chip's tick is the dark ink `#0f1613` on the `--verified-green` disc (at least 3:1; white is ~2.4:1), the count badge digit is the same dark ink, and the chip's hover outline and the current Nearby link's hover keep the dark palette (`--verified-green` outline, `--tree-fill` fill), never the light `#245d3e`.
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
@@ -1831,7 +1830,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
     `--forest`, `--tree`); chip outlines (`#8a8e94` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
     its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle after them at the chip's end (`.rail-chip-check`, defined once as
-    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
+    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips In dark, the turned-on chip's tick is the dark ink `#0f1613` on the `--verified-green` disc (at least 3:1; white is ~2.4:1), the count badge digit is the same dark ink, and the chip's hover outline and the current Nearby link's hover keep the dark palette (`--verified-green` outline, `--tree-fill` fill), never the light `#245d3e`.
     are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 16px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
