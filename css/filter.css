@@ -131,3 +131,8 @@
     animation: none;
   }
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .filter-count { background: rgba(28, 32, 37, 0.92); }
+:root[data-theme="dark"] .filter-toggle.active:not(.screen-active) .filter-count { color: #14202c; }
+:root[data-theme="dark"] .legend .dot { border-color: var(--surface); }
