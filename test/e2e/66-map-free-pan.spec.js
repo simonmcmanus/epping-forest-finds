@@ -2426,7 +2426,14 @@ test.describe("Free pan on a selected place", () => {
 
   test("far from the forest there is no route, so the way back is the plain Recentre map icon", async ({ page }) => {
     const box = await openSelectedPlace(page);
-    await page.evaluate(() => { state.farFromForest = true; });
+    // Walk the real fix off the map (Trafalgar Square): a place is then only focused, with no route to return to.
+    await page.evaluate(() => {
+      const previous = state.userLocation.point;
+      applyLocationFix({ coords: { latitude: 51.508, longitude: -0.1281, accuracy: 10 } }, { preserveSelection: true });
+      updateFarFromForest(51.508, -0.1281, previous);
+    });
+    await expect.poll(() => page.evaluate(() => state.farFromForest && !state.userInMapArea)).toBe(true);
+    await waitForUiToSettle(page);
     await dragMap(page, box, -140, -90);
     const icon = page.getByRole("button", { name: "Recentre map" });
     await expect(icon).toBeVisible();
