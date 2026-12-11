@@ -972,6 +972,11 @@ globalThis.__forestFindsTest = {
   arrivalStep,
   arrivalLineText,
   arrivalRadiusMetres,
+  syncArrival,
+  arrivalFixAccurateEnough,
+  arrivalPulseActive,
+  arrivalAnnouncer,
+  Native,
   COMMUNITY_PLACE_NEAR_METRES,
   treeHistoryLine,
   treeHistoryStartYear,
@@ -23955,6 +23960,177 @@ test("haptics: a named tick vibrates, does nothing where vibrate is missing or t
     delete nav.vibrate;
     assert.doesNotThrow(() => app.appHaptic("select"));
   } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
+});
+
+// --- syncArrival: the arrival state machine as the app drives it (select, fix, deselect) ---
+function arrivalRig() {
+  resetData(app);
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const buzzes = [];
+  nav.vibrate = (pattern) => { buzzes.push(pattern); return true; };
+  app.windowStub.matchMedia = () => ({ matches: false });
+  app.state.arrival = null;
+  app.state.selected = null;
+  app.state.rawUserLocation = null;
+  app.state.locationGlide = null;
+  return {
+    buzzes,
+    walker(latitude, longitude, accuracy) {
+      withRealFix(app, latitude, longitude);
+      app.state.userLocation.accuracy = accuracy;
+      app.syncArrival();
+    },
+    select(type, item) { app.state.selected = { type, item }; app.syncArrival(); },
+    restore() {
+      app.state.selected = null;
+      app.syncArrival();
+      if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+      if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+    },
+    text() { return app.arrivalLineText(app.state.arrival && app.state.arrival.step); },
+    announced() { return app.arrivalAnnouncer().textContent; },
+  };
+}
+const ARRIVAL_LAT = 51.6437884;
+const northOf = (metres) => ARRIVAL_LAT + metres / 111320;
+
+test("arrival sync: select, arrive, deselect, select another tree, re-select leaves no stale line and no running pulse", () => {
+  const rig = arrivalRig();
+  try {
+    const treeA = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    const treeB = { id: "b", ...makePoint(app, northOf(500), 0.0236671) };
+    rig.walker(northOf(40), 0.0236671, 5);
+    assert.ok(app.arrivalAnnouncer(), "the announcer exists before any arrival");
+    assert.equal(rig.announced(), "");
+    rig.select("tree", treeA);
+    assert.equal(rig.text(), "");
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.announced(), "You've arrived", "announced once on arrival");
+    assert.equal(rig.buzzes.length, 1, "one arrival haptic");
+    assert.equal(app.arrivalPulseActive(), true, "the settle ring is running");
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1, "a later fix does not replay the moment");
+    app.state.selected = null;
+    app.syncArrival();
+    assert.equal(app.state.arrival, null);
+    assert.equal(rig.announced(), "", "the announcer is cleared on deselect");
+    assert.equal(app.arrivalPulseActive(), false, "no pulse after deselect");
+    rig.select("tree", treeB);
+    assert.equal(rig.text(), "", "another tree far away carries no line");
+    rig.select("tree", treeA);
+    assert.equal(rig.text(), "You're here", "re-selecting the tree you stand at starts a fresh selection");
+    assert.equal(rig.buzzes.length, 1, "and plays no second haptic");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: losing the location, or going far from the forest or off the map, clears the line", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    app.state.userLocation = null;
+    app.syncArrival();
+    assert.equal(rig.text(), "", "directions need a real fix, so losing it clears the line");
+    assert.equal(rig.announced(), "");
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.text(), "You're here", "a fix back on the spot is a fresh 'You're here'");
+    app.state.bounds = { minX: 0, maxX: 0.0001, minY: 0, maxY: 0.0001 };
+    app.syncArrival();
+    assert.equal(rig.text(), "", "a fix off the map has no directions and no line");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walker with directions off never do", () => {
+  const rig = arrivalRig();
+  try {
+    const place = { name: "Church", category: "Church", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.walker(northOf(100), 0.0236671, 5);
+    rig.select("landmark", place);
+    assert.equal(rig.text(), "");
+    rig.walker(northOf(35), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "35m is inside a place's 40m reach");
+    assert.equal(rig.announced(), "You've arrived");
+    rig.select("cow", { id: "c", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    assert.equal(app.state.arrival, null, "a cow never arrives");
+    assert.equal(rig.announced(), "");
+    rig.select("landmark", { ...place, dataSource: "event" });
+    assert.equal(app.state.arrival, null, "an event never arrives");
+    rig.select("landmark", place);
+    assert.equal(rig.text(), "You're here");
+    app.state.userLocation = null;
+    app.state.bounds = null;
+    app.syncArrival();
+    assert.equal(app.state.arrival, null, "directions off: no arrival");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: reduced motion keeps the line but plays no pulse or haptic", () => {
+  const rig = arrivalRig();
+  try {
+    app.windowStub.matchMedia = () => ({ matches: true });
+    rig.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0);
+    assert.equal(app.arrivalPulseActive(), false);
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: a coarse fix shows the line but does not celebrate, and an unreported accuracy still does", () => {
+  assert.equal(app.arrivalFixAccurateEnough(25), true);
+  assert.equal(app.arrivalFixAccurateEnough(26), false);
+  assert.equal(app.arrivalFixAccurateEnough(undefined), true);
+  assert.equal(app.arrivalFixAccurateEnough(NaN), true);
+  const rig = arrivalRig();
+  try {
+    rig.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig.walker(northOf(40), 0.0236671, 60);
+    rig.walker(northOf(6), 0.0236671, 60);
+    assert.equal(rig.text(), "You've arrived", "the line follows the radius, like Verify");
+    assert.equal(rig.buzzes.length, 0, "no haptic from a 60m-accurate fix");
+    assert.equal(app.arrivalPulseActive(), false);
+  } finally { rig.restore(); }
+  const rig2 = arrivalRig();
+  try {
+    rig2.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig2.walker(northOf(40), 0.0236671, undefined);
+    rig2.walker(northOf(6), 0.0236671, undefined);
+    assert.equal(rig2.buzzes.length, 1, "unknown accuracy keeps today's behaviour");
+  } finally { rig2.restore(); }
+});
+
+test("haptics: in the native shell a tick with no native mapping falls through to vibrate", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const realNative = { isNative: app.Native.isNative, haptics: app.Native.haptics };
+  const calls = [];
+  const native = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    app.windowStub.matchMedia = () => ({ matches: false });
+    app.Native.isNative = true;
+    app.Native.haptics = { select: () => native.push("select"), arrive: () => native.push("arrive") };
+    app.appHaptic("select");
+    app.appHaptic("arrive");
+    assert.deepEqual(native, ["select", "arrive"], "mapped ticks use the native impact");
+    assert.equal(calls.length, 0, "and do not also vibrate");
+    app.appHaptic("rail");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 2, "rail and reward have no native impact, so they vibrate");
+  } finally {
+    app.Native.isNative = realNative.isNative;
+    app.Native.haptics = realNative.haptics;
     if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
     if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
   }

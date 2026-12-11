@@ -22,8 +22,11 @@ function appHaptic(name) {
     if (tick.celebration && typeof window !== "undefined" && window.matchMedia
       && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
     if (typeof Native !== "undefined" && Native && Native.isNative && Native.haptics) {
-      if (tick.native && typeof Native.haptics[tick.native] === "function") Native.haptics[tick.native]();
-      return Boolean(tick.native);
+      if (tick.native && typeof Native.haptics[tick.native] === "function") {
+        Native.haptics[tick.native]();
+        return true;
+      }
+      // No native impact for this tick (rail, reward): fall through to the web vibration.
     }
     if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return false;
     navigator.vibrate(tick.ms);

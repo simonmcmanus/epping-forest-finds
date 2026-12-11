@@ -1137,7 +1137,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 
 #### Tree Details
 
-- Arrival line: for a selected tree or place (not cows, streets, trails, water, events or map features) with directions on, a polite status line (`.arrival-line`, `role="status"`, gold reward accent, check icon) under the distance row says "You've arrived" once the real fix is within the arrival radius (a tree's 10 m, the same reach as verifying it; a place's 40 m place reach), or "You're here" when the walker was already inside it at selection. It leaves only beyond 1.5x the radius, so GPS wobble does not flicker it. Walking in from outside also plays once per selection a one-shot settle ring on the selected pin (overlay canvas, about 0.7 s, no standing animation loop) and an arrival haptic; neither plays for "You're here", and the ring and haptic are skipped under reduced motion. The rules are pure functions in `js/arrival.js`.
+- Arrival line: for a selected tree or place (not cows, streets, trails, water, events or map features) with directions on, a status line (`.arrival-line`, announced through `#arrivalAnnounce`, see Accessibility, gold reward accent, check icon) under the distance row says "You've arrived" once the real fix is within the arrival radius (a tree's 10 m, the same reach as verifying it; a place's 40 m place reach), or "You're here" when the walker was already inside it at selection. It leaves only beyond 1.5x the radius, so GPS wobble does not flicker it. Walking in from outside also plays once per selection a one-shot settle ring on the selected pin (overlay canvas, about 0.7 s, no standing animation loop) and an arrival haptic; neither plays for "You're here", and the ring and haptic are skipped under reduced motion and when the fix reports an accuracy worse than 25 m (the line itself still follows the arrival radius, like Verify). The rules are pure functions in `js/arrival.js`.
 - History line: under the measurements, one quiet line "Probably already growing when <event>." names the earliest event in a small generic table (`TREE_HISTORY_EVENTS`, `js/inspector.js`) that falls at least 5 years after the tree's estimated first year; no line when there is no age estimate or no event qualifies.
 - Haptics: `appHaptic(name)` (`js/haptics.js`) is the single helper (rail, select, arrive, reward); it feature-detects `navigator.vibrate` or uses the native shell's haptics, never throws, and arrive and reward stay quiet under reduced motion.
 
@@ -1652,7 +1652,7 @@ The location gate (`#locationGate`) must work fully offline:
 
 ## Accessibility
 
-The arrival line is a polite live region (`role="status"`), present and empty before arrival so "You've arrived" is announced once; the settle ring and haptics honour reduced motion.
+The arrival line (`.arrival-line`) is plain visible text, always rendered and collapsed to nothing while empty (never `display:none`). What a screen reader hears is a separate visually hidden polite announcer (`#arrivalAnnounce`, `role="status"`, appended to the body empty on the first arrival sync, so it is in the accessibility tree before arrival). It is written once when the walker arrives and cleared when the line goes or the selection changes, so a re-render of the same selection or a later fix never re-announces. The settle ring and haptics honour reduced motion.
 
 Keyboard and screen-reader support for the app shell, on top of the arrow-key/Enter navigation
 already documented for Nearby/Search result rows under Overview Content and Secondary Screens.

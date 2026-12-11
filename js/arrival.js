@@ -123,7 +123,38 @@ function arrivalLineInnerHtml() {
   return text ? `${typeof communityIcon === "function" ? communityIcon("check", "community-icon arrival-line-icon") : ""}<span>${escapeHtml(text)}</span>` : "";
 }
 
-// Always rendered (empty until arrival) so the polite live region exists before its text arrives and is announced once.
+// The visible line is plain (not a live region): it is always rendered, empty until arrival, so a re-render of the
+// same selection restores its text without a second announcement. What a screen reader hears is the separate
+// visually hidden announcer below, written once per arrival.
 function arrivalSlotHtml() {
-  return `<p class="arrival-line" data-live-field="arrival" role="status" aria-live="polite">${arrivalLineInnerHtml()}</p>`;
+  return `<p class="arrival-line" data-live-field="arrival">${arrivalLineInnerHtml()}</p>`;
+}
+
+const ARRIVAL_ANNOUNCER_ID = "arrivalAnnounce";
+// The persistent polite live region (same visually hidden style as the Community and points announcers). It exists
+// empty from the first sync, so it is in the accessibility tree before its text arrives.
+function arrivalAnnouncer() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") return null;
+  let el = document.getElementById(ARRIVAL_ANNOUNCER_ID);
+  if (!el && document.body && typeof document.createElement === "function") {
+    el = document.createElement("div");
+    el.id = ARRIVAL_ANNOUNCER_ID;
+    el.className = "community-announce";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function arrivalAnnounce(text) {
+  const el = arrivalAnnouncer();
+  if (el) el.textContent = text || "";
+}
+
+// The one-shot celebration (pulse and haptic) needs a fix that can be trusted to the walker's spot: a reported
+// accuracy of 25 m or better. An unreported accuracy is trusted, as before.
+const ARRIVAL_CELEBRATE_MAX_ACCURACY_METRES = 25;
+function arrivalFixAccurateEnough(accuracy) {
+  return !Number.isFinite(accuracy) || accuracy <= ARRIVAL_CELEBRATE_MAX_ACCURACY_METRES;
 }

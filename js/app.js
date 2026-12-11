@@ -7979,28 +7979,39 @@ function arrivalMetresTo(item) {
 }
 
 function syncArrival() {
+  arrivalAnnouncer();
   const kind = canGuideToPlaces() ? arrivalKindFor(state.selected) : "";
   if (!kind) {
     if (state.arrival) {
       state.arrival = null;
       arrivalPulseStop();
+      arrivalAnnounce("");
       paintArrivalLine();
     }
     return;
   }
   const item = state.selected.item;
   if (!state.arrival || state.arrival.item !== item) {
-    if (state.arrival) arrivalPulseStop();
+    if (state.arrival) { arrivalPulseStop(); arrivalAnnounce(""); }
     state.arrival = { item, kind, step: null };
   }
   const before = state.arrival.step;
   const next = arrivalStep(before, arrivalMetresTo(item), kind);
   state.arrival.step = next;
-  if (next.fire) {
+  if (next.fire && arrivalFixAccurateEnough(arrivalFixAccuracy())) {
     appHaptic("arrive");
     arrivalPulseStart(item);
   }
-  if (arrivalLineText(before) !== arrivalLineText(next)) paintArrivalLine();
+  if (arrivalLineText(before) !== arrivalLineText(next)) {
+    if (!(before && before.here) && next.here) arrivalAnnounce(arrivalLineText(next));
+    else if (!next.here) arrivalAnnounce("");
+    paintArrivalLine();
+  }
+}
+
+function arrivalFixAccuracy() {
+  const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
+  return fix ? Number(fix.accuracy) : NaN;
 }
 
 // Puts the arrival line into the open detail's slot, and lets the check card stop repeating "you're near".
