@@ -1021,6 +1021,8 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   if (nearbySkeletonHolding()) {
+    // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
+    syncHeaderRadiusPill("");
     paintNearbyHold(animate);
     railPatchPending = false;
     return;

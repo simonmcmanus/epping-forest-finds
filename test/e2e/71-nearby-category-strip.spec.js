@@ -2600,6 +2600,31 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 
+  test("the pill is gone on a place screen and back on Nearby after Back", async ({ page }) => {
+    await expect(pill(page)).toBeVisible();
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(pill(page)).toBeVisible();
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
+    const box = await pill(page).boundingBox();
+    expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (const dy of [-21, 21]) {
+      const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-action='toggle-radius']"), [cx, cy + dy]);
+      expect(hit, `a point ${Math.abs(dy)}px ${dy < 0 ? "above" : "below"} the pill's centre is the pill`).toBe(true);
+    }
+    const outside = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-action='toggle-radius']"), [cx, cy + 30]);
+    expect(outside, "the area stops short of 60px").toBe(false);
+  });
+
   test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
     expect(await tag(page)).toBe(true);
     await icon(page, "food").click();
@@ -2646,5 +2671,20 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(pill(page)).toContainText("All");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-off.png");
+  });
+});
+
+// Nothing to measure from: the header carries no pill, only the title and subtitle.
+test.describe("Nearby header without a location", () => {
+  test.use({ permissions: [] });
+
+  test("the header has no radius pill", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.userLocation)).toBeNull();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
   });
 });
