@@ -1186,7 +1186,14 @@ function followRailMove(nav, frames, timing, anims, railAnim) {
       // Sharing its start time (not copying its current time) keeps them in step through the frame the copy lands in.
       if (started) {
         if (railAnim.startTime != null) anim.startTime = railAnim.startTime;
-        else if (railAnim.currentTime != null) anim.currentTime = railAnim.currentTime;
+        else {
+          // The rail's own start is still pending (the redraw landed before its first frame). Copying its current time
+          // would start this copy a frame after the rail for the whole move, so hold it at the rail's point and share
+          // the rail's start time the moment the rail has one.
+          anim.pause();
+          anim.currentTime = railAnim.currentTime || 0;
+          railAnim.ready.then(() => { if (anim.playState !== "idle" && railAnim.startTime != null) anim.startTime = railAnim.startTime; }, () => {});
+        }
       }
       followed.add(el);
       anims.push(anim);

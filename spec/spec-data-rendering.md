@@ -1870,7 +1870,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     returns to what opened it if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
     `followRailMove()` gives the new nodes the same translation sharing the rail's own animation start time (the one clock a
-    refresh never replaces, so they are in step in the very next frame), so the list never steps. Interrupting a move
+    refresh never replaces, so they are in step in the very next frame; if the refresh lands before the rail's own first frame, the new nodes are held at the start and take its start time the moment it has one, so they never trail it by a frame), so the list never steps. Interrupting a move
     carries on from where the reader sees it: a group tapped while another group's card is still opening starts the
     indicator's slide from where it was seen (read before the interrupted move is finished, since finishing puts it on the
     new icon), and a card opened while a wrapped strip is still unfolding carries the unfold's hidden extent into the card move.

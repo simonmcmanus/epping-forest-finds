@@ -1784,6 +1784,9 @@ textarea.report-textarea {
 
 .rail-n-val {
   grid-area: 1 / 1;
+  /* Cut at its own 1em line: a font whose ascent and descent exceed it (a fallback on a phone or a CI runner) would
+     otherwise count its empty line-gap as overflow of the badge, so the badge would read as cut off. Digits sit well inside. */
+  overflow: clip;
 }
 
 /* The one open-icon indicator: JS places it under the open icon and slides it between icons. */

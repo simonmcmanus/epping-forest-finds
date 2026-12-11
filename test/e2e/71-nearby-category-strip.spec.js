@@ -296,6 +296,9 @@ test.describe("Nearby category strip", () => {
     for (const bigText of [false, true]) {
       await page.setViewportSize({ width: 360, height: 800 });
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      // The bigger text reflows the sheet; let that and any scroll it causes finish before reading or toggling the card.
+      await waitForUiToSettle(page);
+      await waitForFrames(page, 3);
       if (!(await card(page).count())) await icon(page, "food").click();
       await expect(card(page)).toBeVisible();
       await waitForUiToSettle(page);
@@ -480,11 +483,16 @@ test.describe("Nearby category strip", () => {
     expect(Math.abs(normal.nW - normal.nH), "a pill or circle at default size").toBeLessThan(8);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await waitForUiToSettle(page);
+    await waitForFrames(page, 3);
     const big = await measure();
     expect(big.clipped, "the digit is not cut off at 200% text").toBe(false);
     expect(big.nH, "the badge grows with the text").toBeGreaterThan(normal.nH * 1.5);
     expect(big.xW, "the close circle grows with the text").toBeGreaterThan(normal.xW * 1.5);
     expect(big.xW).toBeGreaterThanOrEqual(28);
+    // A font with tall metrics (a phone or runner fallback) must not make the badge read as cut off either.
+    await page.addStyleTag({ content: "#inspectorBody .rail-ico-n { font-family: 'JetBrains Mono', 'Loma', 'WenQuanYi Zen Hei', monospace !important; }" });
+    await waitForUiToSettle(page);
+    expect((await measure()).clipped, "the digit is not cut off in a font with tall metrics").toBe(false);
   });
 
   test("the strip wraps instead of clipping when the sheet is too narrow for seven targets, the chevron staying last", async ({ page }) => {
@@ -1116,12 +1124,12 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
     // Each frame: how far through the move the rail's own clock is, and how far through the distance the list is.
     await page.evaluate(() => {
-      const list = document.querySelector("#inspectorBody .nearest-list");
+      const list = () => document.querySelector("#inspectorBody .nearest-list");
       const nav = document.querySelector("#inspectorBody .filter-rail");
-      window.__run = { top: [list.getBoundingClientRect().top], clock: [0], on: true };
+      window.__run = { top: [list().getBoundingClientRect().top], clock: [0], on: true };
       const tick = () => {
         const anim = nav.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
-        window.__run.top.push(list.getBoundingClientRect().top);
+        window.__run.top.push(list().getBoundingClientRect().top);
         window.__run.clock.push(anim ? anim.currentTime / anim.effect.getTiming().duration : 1);
         if (window.__run.on) requestAnimationFrame(tick);
       };
@@ -1136,7 +1144,11 @@ test.describe("Nearby category strip motion", () => {
     const distance = start - end;
     expect(distance, "the card gave its room back").toBeGreaterThan(0);
     const done = top.map((t) => (start - t) / distance);
-    const halfway = done.filter((_, i) => clock[i] >= 0.5 && clock[i] < 1)[0];
+    // The share at exactly half time, read between the two frames either side of it: a loaded runner drops frames, so the
+    // first frame past half time can already be near the end.
+    const after = clock.findIndex((c) => c >= 0.5);
+    const before = after - 1;
+    const halfway = clock[after] > clock[before] ? done[before] + (done[after] - done[before]) * ((0.5 - clock[before]) / (clock[after] - clock[before])) : done[after];
     // A hard ease-out has already covered nearly all of the way by half time and then creeps, which reads as a snap and a stall.
     expect(halfway, "share of the distance covered at half time").toBeLessThanOrEqual(0.9);
     const steps = top.slice(1).map((t, i) => Math.abs(t - top[i]));
@@ -1152,7 +1164,8 @@ test.describe("Nearby category strip motion", () => {
   async function sampleMove(page, trigger) {
     await page.evaluate(() => {
       const nav = document.querySelector("#inspectorBody .filter-rail");
-      const list = document.querySelector("#inspectorBody .nearest-list");
+      // Looked up per frame: a redraw replaces the list node, and a held node would read as detached (top 0).
+      const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
       const sample = (now) => {
         const peek = nav.querySelector(".rail-peek");
@@ -1162,7 +1175,7 @@ test.describe("Nearby category strip motion", () => {
         const anim = nav.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
         const transform = peek ? getComputedStyle(peek).transform : "none";
         const edge = nav.getBoundingClientRect().bottom - inset;
-        const top = list.getBoundingClientRect().top;
+        const top = list().getBoundingClientRect().top;
         return {
           at: now,
           progress: anim ? anim.currentTime / anim.effect.getTiming().duration : 1,
@@ -1338,7 +1351,8 @@ test.describe("Nearby category strip motion", () => {
   async function sampleRule(page, trigger) {
     await page.evaluate(() => {
       const nav = document.querySelector("#inspectorBody .filter-rail");
-      const list = document.querySelector("#inspectorBody .nearest-list");
+      // Looked up per frame: a redraw replaces the list node, and a held node would read as detached (top 0).
+      const list = () => document.querySelector("#inspectorBody .nearest-list");
       const ind = nav.querySelector(".rail-ind");
       const strip = nav.querySelector(".rail-strip");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
@@ -1351,7 +1365,7 @@ test.describe("Nearby category strip motion", () => {
         const rule = hasPseudoRule ? box.bottom + lift(nav, "::after") : box.bottom;
         return {
           moving: nav.getAnimations({ subtree: true }).length > 0,
-          gap: list.getBoundingClientRect().top - rule,
+          gap: list().getBoundingClientRect().top - rule,
           hiddenBy: rule - (box.bottom - inset),
           indicator: ind ? ind.getBoundingClientRect().top : 0,
           strip: strip.getBoundingClientRect().bottom,
@@ -1385,6 +1399,18 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
+  });
+
+  test("a list refresh landing while a card closes leaves the rule on the list and the list gliding on", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    // The app redraws the list whenever late data or a fix arrives, and replaces its node: here a new radius redraws it mid-close.
+    const samples = await sampleRule(page, async () => {
+      await icon(page, "food").click();
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
+      await page.evaluate(() => { state.walkingDistanceMinutes += 5; selectOverview(); });
+    });
+    expectRuleRides(samples);
   });
 
   test("opening a card keeps the rail's bottom rule visible and moving with the list, including the spring overshoot", async ({ page }) => {
