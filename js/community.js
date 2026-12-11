@@ -2608,7 +2608,7 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === target);
   const row = slot && slot.closest(".nearest-item");
   if (keyboard) {
-    // The screen the keyboard user was on is gone: land on the row, or failing that the Nearby heading.
+    // The screen the keyboard user was on is gone: land on the row, or failing that the panel heading (`#inspectorTitle`).
     const heading = document.getElementById("inspectorTitle");
     if (row) row.focus({ preventScroll: true });
     else if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }

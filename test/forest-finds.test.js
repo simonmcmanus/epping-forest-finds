@@ -21694,7 +21694,7 @@ test("a check tapped between the account answer and the end of the link waits fo
     // so the check is not filed under A's device and nothing flies into a nav that is mid-switch.
     let saved = null;
     const submitting = fx.submit({ target: "tree:1", status: "VERIFIED" }).then((entry) => { saved = entry; return entry; });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); // let every already-resolved promise run
     assert.equal(saved, null, "the check waits while the link is in flight");
     assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
@@ -21703,6 +21703,7 @@ test("a check tapped between the account answer and the end of the link waits fo
     const entry = await submitting;
     assert.equal(entry.status, "VERIFIED", "the check is saved as always, once the device is decided");
     fx.settle();
+    assert.ok(fx.chips().length + fx.animations.length > 0, "the deferred check is celebrated once the link has ended");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
   });
 });
@@ -23375,7 +23376,7 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
         if (/(?:\btest|\bdescribe|\bstep)(?:\.\w+)*\(\s*$/.test(line.slice(0, at))) continue;
         if (inputArgs.some(([s0, e0]) => at >= s0 && at < e0)) continue;
         if (fill && at > fill.index) continue;
-        if (/\bstyle\s*:\s*$/.test(line.slice(0, at))) continue;
+        if (/\bstyle\s*:\s*$/.test(line.slice(0, at)) && /Object\.assign\(|createElement/.test(line.slice(0, at))) continue;
         flagged = true;
       }
       if (!flagged) return;
