@@ -678,7 +678,11 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toBeVisible();
     await guide.scrollIntoViewIfNeeded();
-    await waitForGuidePhotos(guide.locator("> summary img:visible"));
+    // The failed leaf photo stays in the markup but hidden, so wait only on the visible (bark) thumb.
+    await expect.poll(() => guide.locator("> summary img").evaluateAll((imgs) => {
+      const shown = imgs.filter((img) => /** @type {HTMLElement} */ (img).offsetParent !== null);
+      return shown.length > 0 && shown.every((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0);
+    })).toBe(true);
     await expect(guide.locator("> summary .tree-guide-tile:visible")).toHaveCount(1);
     await expect(guide.locator("> summary")).toBeInViewport();
     await waitForUiToSettle(page);
@@ -686,7 +690,7 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-one-photo.png", { fullPage: false });
     await expandGuide(guide);
     await expect(guide.locator(".tree-guide-tabs")).toBeHidden();
-    await guide.locator(".tree-guide-photos, .tree-guide-photo-fig:visible").first().scrollIntoViewIfNeeded();
+    await guide.locator(".tree-guide-photos").scrollIntoViewIfNeeded();
     await expect(guide.getByRole("img", { name: "Common Beech bark" })).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

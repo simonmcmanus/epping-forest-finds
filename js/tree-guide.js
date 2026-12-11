@@ -252,6 +252,17 @@ if (typeof document !== "undefined" && document.addEventListener) {
       if (card) treeGuideSyncActive(card);
     });
   }, true);
+  // The person's own swipe, wheel or arrow keys on the strip take over from a pending tab scroll, so the switch follows their photo at once.
+  const release = (event) => {
+    const strip = event.target && event.target.closest ? event.target.closest(".tree-guide-photos") : null;
+    if (strip && strip.dataset.goingTo) {
+      delete strip.dataset.goingTo;
+      clearTimeout(strip.treeGuideTimer);
+    }
+  };
+  document.addEventListener("touchstart", release, { capture: true, passive: true });
+  document.addEventListener("wheel", release, { capture: true, passive: true });
+  document.addEventListener("keydown", release, true);
 }
 
 // Scroll the carousel so the bark or leaf photo sits at the start edge. Smooth only when the person has not asked for reduced motion.
@@ -264,7 +275,7 @@ function treeGuideShowPhoto(card, kind, smooth) {
   const left = strip.scrollLeft + figure.getBoundingClientRect().left - strip.getBoundingClientRect().left - pad;
   if (smooth && !reduce) {
     // While the animated scroll runs, scroll events would see the old photo still nearest and flip the switch back. Hold the
-    // target until the scroll has had time to finish (the timeout also frees it if the person swipes meanwhile).
+    // target until the scroll has had time to finish (a swipe during that short hold is picked up when it ends).
     strip.dataset.goingTo = kind;
     clearTimeout(strip.treeGuideTimer);
     strip.treeGuideTimer = setTimeout(() => {
