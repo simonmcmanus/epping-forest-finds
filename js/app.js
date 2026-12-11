@@ -485,7 +485,7 @@ const state = {
   clusterZoomed: false,
   clusterExpanded: null,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
-  // selected so the group's other members can stay on the map, dimmed (selectionSiblingLookup, js/renderer.js).
+  // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the
   // selection is replaced from outside the group or ends.
   selectionCluster: null,
@@ -1114,7 +1114,36 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    prepareNavScreensWhenIdle();
   }
+}
+
+// Gets the costly, state-independent-until-it-changes work behind the bottom nav's screens done while the app is
+// idle, so a tap on Search or Settings only shows the screen. Each step is a cache that checks its own inputs when
+// read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
+// One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
+// pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+let _navScreensPrepareQueued = false;
+let _navScreensPrepareRerun = false;
+function prepareNavScreensWhenIdle() {
+  if (_navScreensPrepareQueued) { _navScreensPrepareRerun = true; return; }
+  _navScreensPrepareQueued = true;
+  const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
+  const steps = [
+    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) settingsFloorMinutes(); },
+  ];
+  const next = () => {
+    const step = steps.shift();
+    if (!step) {
+      _navScreensPrepareQueued = false;
+      if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
+      return;
+    }
+    try { step(); } catch (error) { console.error(error); }
+    idle(next);
+  };
+  idle(next);
 }
 
 // --- Camera-facing GPS smoothing -------------------------------------------------------
@@ -5159,8 +5188,8 @@ function startCameraOriginTransition() {
   const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
     || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
-  // A pick from an expanded group keeps its members on the map, so there is no outgoing set to fade
-  // and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
+  // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
+  // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving
     && !state.selectionCluster
