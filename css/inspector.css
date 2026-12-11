@@ -3699,9 +3699,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; color: var(--ink);
 }
 .tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
-.tree-guide-viewer-inner { display: grid; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
-/* The header stays at the top while a short screen scrolls, so Close is always reachable. */
-.tree-guide-viewer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: #fff; }
+.tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
+/* The header stays at the top while a short screen scrolls, so Close is always reachable. The inner is a flex column (not a grid) so the sticky header's containing block is the whole scrolling content in every engine. */
+.tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: #fff; }
 .tree-guide-viewer-title { margin: 0; color: var(--forest-deep); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
 .tree-guide-viewer-close, .tree-guide-viewer-other {
   box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
@@ -3711,14 +3711,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-credit[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
 .tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tree-guide-viewer-unavailable { margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
-.tree-guide-viewer-photo { display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+.tree-guide-viewer-unavailable { flex: none; margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
+.tree-guide-viewer-photo { flex: none; display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
 /* On a short (landscape) screen the photo is height-capped well below its 4:3 box, so show all of it rather than cropping it. */
 @media (max-height: 480px) { .tree-guide-viewer-photo { object-fit: contain; background: var(--tree-card); } }
-.tree-guide-viewer-text { margin: 0; font-size: 0.95rem; line-height: 1.4; }
-.tree-guide-viewer-detail { margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
+.tree-guide-viewer-text { flex: none; margin: 0; font-size: 0.95rem; line-height: 1.4; }
+.tree-guide-viewer-detail { flex: none; margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
 .tree-guide-viewer-detail:empty { display: none; }
-.tree-guide-viewer-credit { margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+.tree-guide-viewer-credit { flex: none; margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
 .tree-guide-viewer-credit-label { font-weight: 700; }
 .tree-guide-viewer-credit a { color: inherit; text-decoration: underline; }
 /* Under 360px: a wider text column (smaller row thumbnails, three hook lines) and the glyph follows the smaller front photo. */

@@ -659,18 +659,18 @@ test.describe("How to identify card", () => {
     expect(g?.x ?? 0).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0) / 2);
   });
 
-  for (const [w, h, failBoth] of [[667, 375, false], [320, 568, true]]) {
-    test(`at ${w}x${h}${failBoth ? " with the photo failed" : ""} Close stays visible at the top of the viewer when it is scrolled to the bottom`, async ({ page }) => {
+  for (const [w, h, failBark] of [[667, 375, false], [320, 568, true]]) {
+    test(`at ${w}x${h}${failBark ? " with the photo failed" : ""} Close stays visible at the top of the viewer when it is scrolled to the bottom`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
-      if (failBoth) await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+      if (failBark) await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
       await page.emulateMedia({ reducedMotion: "reduce" });
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
       await guide.scrollIntoViewIfNeeded();
-      await (failBoth ? rowButton(guide, "leaf") : stackPhoto(guide, "bark")).dispatchEvent("click");
+      await (failBark ? rowButton(guide, "leaf") : stackPhoto(guide, "bark")).dispatchEvent("click");
       const viewer = viewerOf(page);
       await expect(viewer).toBeVisible();
-      if (failBoth) {
+      if (failBark) {
         // Large text so the content is taller than the screen.
         await page.addStyleTag({ content: ".tree-guide-viewer { font-size: 28px; } .tree-guide-viewer * { font-size: inherit !important; }" });
       }
@@ -696,11 +696,24 @@ test.describe("How to identify card", () => {
     await stackPhoto(guide, "bark").dispatchEvent("click");
     const photo = viewerOf(page).getByRole("img", { name: "Common Beech bark" });
     await waitForGuidePhotos(viewerOf(page));
-    await expect(photo).toHaveCSS("object-fit", "contain");
-    // The photo is fitted inside its box, never zoomed in past its own width.
-    const m = await photo.evaluate((img) => { const i = /** @type {HTMLImageElement} */ (img); const r = i.getBoundingClientRect(); return { boxH: r.height, boxW: r.width, natW: i.naturalWidth, natH: i.naturalHeight }; });
+    // How the browser really paints the image: scale it the way its computed object-fit does, then compare with its box.
+    const m = await photo.evaluate((img) => {
+      const i = /** @type {HTMLImageElement} */ (img);
+      const r = i.getBoundingClientRect();
+      const cs = getComputedStyle(i);
+      const bx = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+      const by = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+      const boxW = r.width - bx;
+      const boxH = r.height - by;
+      const pick = cs.objectFit === "cover" ? Math.max : Math.min;
+      const scale = pick(boxW / i.naturalWidth, boxH / i.naturalHeight);
+      return { boxW, boxH, paintedW: i.naturalWidth * scale, paintedH: i.naturalHeight * scale, natW: i.naturalWidth, natH: i.naturalHeight };
+    });
+    expect(m.natW, "the photo loaded").toBeGreaterThan(0);
     expect(m.boxH, "height capped").toBeLessThanOrEqual(375 * 0.4 + 1);
-    expect(m.natW / m.natH).toBeGreaterThan(0);
+    expect(m.boxW / m.boxH, "the box is wider than the photo, so cropping is possible").toBeGreaterThan(m.natW / m.natH);
+    expect(m.paintedH, "the whole photo height is shown").toBeLessThanOrEqual(m.boxH + 0.5);
+    expect(m.paintedW, "the whole photo width is shown").toBeLessThanOrEqual(m.boxW + 0.5);
   });
 
   test("a screen reader is told Photo unavailable. when the open viewer's photo fails, and the live region is empty before that", async ({ page }) => {
