@@ -546,9 +546,6 @@ function openSearchScreen() {
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
   setNavScreenActive(els.searchToggle);
-  // Hides the inline filter toggle next to the Nearby/Filters heading -- Filters is reached
-  // from Nearby, not from Search, which deliberately ignores the active filters regardless.
-  updateFilterUi();
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Search";
   els.inspectorType.textContent = "Find anything on the map";
@@ -569,6 +566,13 @@ function setSearchQuery(value) {
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();
+  // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
+  // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
+  // final query. Cancelling here, not only in that render, matters on a slow phone: its frame can land after the
+  // timer, which would then fly to the old query's matches although the field is already cleared, whitespace or
+  // under SEARCH_MIN_QUERY_LENGTH.
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
   if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
   _searchRenderFrame = requestAnimationFrame(() => {
     _searchRenderFrame = null;

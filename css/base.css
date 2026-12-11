@@ -8,6 +8,9 @@
   --ink: #1f2226;
   --muted: #62666d;
   --line: #cdcac4;
+  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
+  --chip-outline: #8a8e94;
+  --chip-outline-hover: #5d6167;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;

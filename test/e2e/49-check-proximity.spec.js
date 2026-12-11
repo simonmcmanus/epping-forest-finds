@@ -42,7 +42,7 @@ async function expectDistanceLines(sub, distance) {
   const lines = sub.locator(".community-sub-line");
   await expect(lines).toHaveCount(2);
   await expect(lines.nth(0)).toHaveText(distance);
-  await expect(lines.nth(1)).toHaveText("Walk within 10 m to verify");
+  await expect(lines.nth(1)).toHaveText("Walk within 10m to verify");
   const boxes = await lines.evaluateAll((els) => els.map((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -115,7 +115,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
     // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
-    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
+    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -275,12 +275,12 @@ test.describe("Check card while walking up to a tree", () => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
-    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    await expectDistanceLines(card.locator(".community-quiet-toggle [data-community-sub]"), /^\d+(\.\d)? (m|km) away$/);
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away/);
+    await expectDistanceLines(card.locator(".community-quiet-toggle [data-community-sub]"), /^\d+(\.\d)?(m|km) away$/);
     await expect(card.locator(".community-quiet-toggle")).not.toContainText("Stand next to it");
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
-    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^1[12]\d m away$/);
+    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^1[12]\dm away$/);
   });
 
   for (const width of [320, 390]) {
@@ -315,7 +315,7 @@ test.describe("Check card while walking up to a tree", () => {
     const toggle = card.locator(".community-quiet-toggle");
     await expect(toggle.locator("[data-community-sub] .community-sub-walk svg")).toHaveCount(1);
     await expect(toggle.locator("[data-community-sub] .community-sub-line").first().locator("svg")).toHaveCount(0);
-    await expect(toggle).toHaveAccessibleName(/m away Walk within 10 m to verify/);
+    await expect(toggle).toHaveAccessibleName(/m away Walk within 10m to verify/);
     await toggle.click();
     await expect(card.locator(".community-verify")).toBeVisible();
     // Nothing is left at the bottom to repeat the distance, and the verify sentence is short.
@@ -327,7 +327,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(card.locator(".community-range")).toContainText("You're within 10 m of this tree");
+    await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
     await expect(card.locator(".community-range")).toBeVisible();
   });
 
@@ -337,7 +337,7 @@ test.describe("Check card while walking up to a tree", () => {
       await setup(page, TREE_HASH);
       const card = page.locator(CARD);
       const toggle = card.locator(".community-quiet-toggle");
-      await expectDistanceLines(toggle.locator("[data-community-sub]"), /^\d+(\.\d)? (m|km) away$/);
+      await expectDistanceLines(toggle.locator("[data-community-sub]"), /^\d+(\.\d)?(m|km) away$/);
       await expect(toggle).not.toContainText("Stand next to it");
       const chip = toggle.locator(".community-points-chip");
       await expect(chip).toBeVisible();
@@ -370,17 +370,17 @@ test.describe("Check card while walking up to a tree", () => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await walkTo(page, context, 60);
-    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^\d+ m away$/);
+    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^\d+m away$/);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(card.locator("[data-community-distance]:visible")).toHaveText("Within 10 m. You can verify it now.");
+    await expect(card.locator("[data-community-distance]:visible")).toHaveText("Within 10m. You can verify it now.");
   });
 
   test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
-    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away/);
     // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
     // as a chip beside the distance reason.
     await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +3 stars");
@@ -390,7 +390,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(page.locator(USUAL_CARD)).toHaveCount(1);
     await expect(card.locator(".community-verify")).toBeVisible();
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away/);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\dm away/);
     await expect(card.locator("[data-community-distance]:visible")).toHaveCount(1);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(card.locator(".community-verify-hint")).toHaveCount(0);
@@ -398,7 +398,7 @@ test.describe("Check card while walking up to a tree", () => {
     // The distance updates in place on the next fix, without re-creating the card.
     await page.evaluate(() => { document.querySelector("#inspectorBody .community-check").dataset.probe = "same-node"; });
     await walkTo(page, context, 90);
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/(8|9)\d m away/);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/(8|9)\dm away/);
     await expect(card).toHaveAttribute("data-probe", "same-node");
 
     await walkTo(page, context, 5);
@@ -752,15 +752,15 @@ test.describe("Place check by proximity", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText("Help check this place");
-    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away \u00b7 confirm it when you visit/);
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away \u00b7 confirm it when you visit/);
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/point|\bstars?\b/i);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(page.locator(POINTER)).toHaveAccessibleName(/check this place/i);
 
     await walkTo(page, context, 100);
     await expect(card).toHaveAttribute("data-tier", "approaching");
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/^\d+ m away$/);
-    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|\bstars?\b|10 m/i);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/^\d+m away$/);
+    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|\bstars?\b|10m/i);
     await expect(card.locator("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']")).toBeVisible();
 
     // 30 m is outside a tree's 10 m zone but inside a place's 40 m one.
@@ -1170,7 +1170,7 @@ test.describe("Check chip and near cue layout on phones", () => {
           await walkTo(page, context, metres);
           await page.waitForFunction((wantKm) => {
             const pill = document.querySelector('#inspectorBody [data-live-field="distance"]');
-            return pill && (wantKm ? /km/ : /\d+ m\b/).test(pill.textContent);
+            return pill && (wantKm ? /km/ : /\d+m\b/).test(pill.textContent);
           }, km);
           await waitForUiToSettle(page);
           const withChip = await topRowOneLine(page);
@@ -1399,7 +1399,7 @@ test.describe("Tree check card chip snapshots", () => {
     await openMore(page);
     await expect(page.locator(CHIP)).toBeVisible();
     await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator(`${CHIP} small`)).toHaveText("Waiting for a more accurate GPS fix (now 120 m)");
+    await expect(page.locator(`${CHIP} small`)).toHaveText("Waiting for a more accurate GPS fix (now 120m)");
     await settleCheckCard(page);
     await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-poor-fix.png", { fullPage: false });

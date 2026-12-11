@@ -1050,27 +1050,6 @@ function setupUiZoomLock() {
   }, { passive: false });
 }
 
-function showFilterHintIfFirstVisit() {
-  try {
-    if (localStorage.getItem(FILTER_HINT_KEY)) return;
-    localStorage.setItem(FILTER_HINT_KEY, "1");
-  } catch {}
-  setTimeout(() => {
-    pulseFilterSetupButton();
-  }, 20_000);
-}
-
-function pulseFilterSetupButton() {
-  const button = els.filterToggle;
-  if (!button || button.hidden) return;
-  button.classList.remove("filter-toggle-hint");
-  void button.offsetWidth;
-  button.classList.add("filter-toggle-hint");
-  button.addEventListener("animationend", () => {
-    button.classList.remove("filter-toggle-hint");
-  }, { once: true });
-}
-
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
@@ -1081,14 +1060,15 @@ function setupInteractions() {
   setupInspectorDragResize();
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
-  setupRailLongPress();
+  setupRailPressGuards();
+  setupRailScrollClose();
   setupMapCanvasHandlers();
 }
 
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle, els.filterToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", () => {
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
@@ -1186,7 +1166,6 @@ function clearReportKeyboardInset() {
 }
 
 function setupResizeHandler() {
-  updateFilterUi();
   window.addEventListener("resize", refreshStageLayout);
 }
 
@@ -1280,16 +1259,6 @@ function shakeInspectorSheet() {
 }
 
 function setupFilterPanelHandlers() {
-  els.filterToggle.addEventListener("click", () => {
-    if (els.filterToggle.classList.contains("screen-active") && !els.inspector.classList.contains("minimized")) {
-      shakeInspectorSheet();
-      return;
-    }
-    // The filter overlay makes no camera move of its own, so the expand must not re-centre on a selection.
-    springInspectorBack({ reframe: false });
-    openFiltersScreen();
-  });
-
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -1306,11 +1275,11 @@ function setupFilterPanelHandlers() {
         // A landing re-tap on the open sheet still takes the full return, but without the slide.
         if (!els.inspector.classList.contains("minimized")) {
           shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false });
+          goToInitialView(true, { enterAnimated: false, closeCard: true });
           return;
         }
       }
-      goToInitialView();
+      goToInitialView(true, { closeCard: true });
     });
   }
 
@@ -1394,58 +1363,99 @@ function handleNearestListArrowKey(event) {
   }
 }
 
-// Holding a Nearby filter-rail pill for RAIL_LONG_PRESS_MS opens the map setup dialog at that pill's
-// category (openFilterSetup in js/app.js), so a reader can change a category's subcategories
-// without tapping through the whole dialog. The hold is cancelled once the finger drifts, so
-// scrolling the rail never opens it, and the click a completed hold would send is swallowed, so the
-// pill is not also toggled. The Everything pill has no category and keeps its plain tap.
-const RAIL_LONG_PRESS_MS = 450;
-const RAIL_LONG_PRESS_SLOP_PX = 10;
-const railLongPress = { timer: null, x: 0, y: 0, swallowClick: false };
-
-function cancelRailLongPress() {
-  if (railLongPress.timer !== null) clearTimeout(railLongPress.timer);
-  railLongPress.timer = null;
-}
-
-function setupRailLongPress() {
-  const railPillSelector = ".filter-rail button[data-rail-key]";
-  // The rail is inside #inspectorBody, which is replaced whole on each screen change, so it is
-  // bound by delegation.
-  els.inspectorBody.addEventListener("pointerdown", (event) => {
-    cancelRailLongPress();
-    railLongPress.swallowClick = false;
-    const pill = event.target.closest?.(railPillSelector);
-    if (!pill || event.button > 0) return;
-    const groupKey = railPillGroupKey(pill.dataset.railKey);
-    if (!groupKey) return;
-    railLongPress.x = event.clientX;
-    railLongPress.y = event.clientY;
-    railLongPress.timer = setTimeout(() => {
-      railLongPress.timer = null;
-      railLongPress.swallowClick = true;
-      if (typeof navigator.vibrate === "function") navigator.vibrate(12);
-      openCategorySetup(groupKey);
-    }, RAIL_LONG_PRESS_MS);
-  });
-  els.inspectorBody.addEventListener("pointermove", (event) => {
-    if (railLongPress.timer === null) return;
-    if (Math.hypot(event.clientX - railLongPress.x, event.clientY - railLongPress.y) > RAIL_LONG_PRESS_SLOP_PX) {
-      cancelRailLongPress();
-    }
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    els.inspectorBody.addEventListener(type, cancelRailLongPress);
-  }
-  // A held pill should not open the phone's own long-press menu or start a text selection. The CSS
-  // covers the browsers that honour it; cancelling selectstart also stops a selection from starting
-  // on a pill in any browser, so the press selects nothing.
+// A press on anything in the rail must not start a text selection or the phone's own long-press menu. The CSS
+// covers the browsers that honour it; cancelling these two events covers the rest.
+function setupRailPressGuards() {
+  const railControlSelector = ".filter-rail button";
   els.inspectorBody.addEventListener("contextmenu", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
   els.inspectorBody.addEventListener("selectstart", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
+}
+
+// The reader scrolling the list down on purpose closes the open card, so it does not sit over the rows being
+// read. Only the reader's own scrolling counts: a scroll event is read as theirs when a wheel, touch, scrollbar
+// drag or scroll key has just happened (RAIL_SCROLL_INTENT_MS). The browser scrolling a focused chip into view,
+// scroll anchoring and late layout shifts have no such input, so they never close the card. Hysteresis: it takes
+// a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
+// settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
+// inside the card goes to its icon.
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const RAIL_SCROLL_CLOSE_RUN_PX = 12;
+const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_SCROLL_INTENT_MS = 600;
+// A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
+// event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
+const RAIL_SCROLL_HOLD_MAX_MS = 3000;
+const RAIL_FOCUS_FREEZE_MS = 400;
+const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
+
+function setupRailScrollClose() {
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (!scroller) return;
+  railScroll.lastTop = scroller.scrollTop;
+  const markIntent = () => { railScroll.intentUntil = performance.now() + RAIL_SCROLL_INTENT_MS; };
+  const hold = () => { railScroll.holdUntil = performance.now() + RAIL_SCROLL_HOLD_MAX_MS; markIntent(); };
+  const release = () => { railScroll.holdUntil = 0; markIntent(); };
+  const onScroller = (event) => event.target instanceof Node && scroller.contains(event.target);
+
+  scroller.addEventListener("wheel", markIntent, { passive: true });
+  // Touch state follows the fingers still down, read from the event itself rather than counted, and is heard on
+  // the document so an end that bubbles from a node since replaced still lands when it does arrive.
+  const touch = (event) => {
+    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : performance.now() < railScroll.holdUntil) hold(); }
+    else if (railScroll.holdUntil > 0) release();
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    document.addEventListener(type, touch, { passive: true, capture: true });
+  }
+  // A press on the scroller itself (not on something inside it) is the scrollbar being dragged or clicked.
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.target !== scroller || event.pointerType === "touch") return;
+    hold();
+    const done = () => {
+      window.removeEventListener("pointerup", done, true);
+      window.removeEventListener("pointercancel", done, true);
+      release();
+    };
+    window.addEventListener("pointerup", done, true);
+    window.addEventListener("pointercancel", done, true);
+  }, { passive: true });
+  // Scroll keys scroll the list only when focus is not on the card or the rail, or in something being typed in.
+  document.addEventListener("keydown", (event) => {
+    if (!RAIL_SCROLL_KEYS.has(event.key)) return;
+    const target = event.target;
+    if (target?.closest?.(".filter-rail, .rail-peek, input, textarea, select, [contenteditable]")) return;
+    markIntent();
+  }, { passive: true });
+  // Focus moving inside the rail makes the browser scroll the chip into view: that is not the reader scrolling.
+  els.inspectorBody.addEventListener("focusin", (event) => {
+    if (!event.target.closest?.(".filter-rail, .rail-peek")) return;
+    railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
+    railScroll.intentUntil = 0;
+    railScroll.holdUntil = 0;
+  }, { passive: true });
+
+  scroller.addEventListener("scroll", () => {
+    const top = scroller.scrollTop;
+    const delta = top - railScroll.lastTop;
+    railScroll.lastTop = top;
+    const now = performance.now();
+    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+      railScroll.run = 0;
+      return;
+    }
+    if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
+    railScroll.run += delta;
+    if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
+      railScroll.run = 0;
+      closeRailPeek({ always: false });
+      railScroll.lastTop = scroller.scrollTop;
+    }
+  }, { passive: true });
 }
 
 function setupSearchAndNavHandlers() {
@@ -1483,6 +1493,12 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("keydown", (event) => {
+    // Escape inside the rail closes the open card and puts focus back on its icon.
+    if (event.key === "Escape" && event.target.closest?.(".filter-rail") && nearbyRailGroup()) {
+      event.preventDefault();
+      closeRailPeek();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       handleNearestListArrowKey(event);
       return;
@@ -1602,14 +1618,17 @@ function setupSearchAndNavHandlers() {
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
-    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
-    // toggle; leave static anchors to the ordinary internal-link handler below, including
-    // modified clicks that should open the link in a new tab.
-    const railPill = event.target.closest("button[data-rail-key]");
-    if (railPill) {
-      // A completed hold has already opened the dialog; its click must not also toggle the pill.
-      if (railLongPress.swallowClick) { railLongPress.swallowClick = false; return; }
-      toggleRailFilter(railPill.dataset.railKey);
+    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
+    // anchors to the ordinary internal-link handler below, including modified clicks that should open
+    // the link in a new tab.
+    const railControl = event.target.closest(".filter-rail button");
+    if (railControl) {
+      const { railKey, railSub, railAct } = railControl.dataset;
+      if (railSub) toggleRailSubfilter(railSub);
+      else if (railAct === "peek-close") closeRailPeek();
+      else if (railAct === "fold") toggleRailCollapsed();
+      // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
+      else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
     const radiusToggle = event.target.closest("[data-action='toggle-radius']");
@@ -3948,7 +3967,7 @@ function nearbyRetap() {
     return;
   }
   shakeInspectorSheet();
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit();
   exitClusterExpansion({ forgetInHistory: true });
   state.clusterZoomed = false;
   railPatchPending = true;
@@ -3998,7 +4017,7 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -4028,7 +4047,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Returning to Nearby through the main navigation or an ordinary route should read the rail
   // level from the destination path again. A rail tap itself never calls this function, so its
   // group/subcategory level remains stable while the query string is rewritten.
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit({ closeCard });
   // A /nearby/<slug> page's single category is that page's own lens, not a preference the reader
   // chose -- the Nearby nav button is "take me to the real Nearby", so it puts their actual
   // filters back rather than carrying that category over (see setOverviewFilters' persist:false

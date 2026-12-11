@@ -2,7 +2,7 @@
 // A reader who shrinks the panel to see more of the map gets it back at its default size as soon as
 // they pick a place or change screen, so what they chose is never left behind a sliver of panel.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { setup, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 test.use({
   geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 },
@@ -278,7 +278,7 @@ test.describe("Panel and camera move together", () => {
     const defaultHeight = await heightOf(page);
     await shrinkPanel(page);
     await watchCamera(page);
-    await page.locator("#filterToggle").click();
+    await openMapSetup(page);
     await expectDefaultSize(page, defaultHeight);
     await waitForUiToSettle(page);
     const moves = await page.evaluate(() => ({ atEnd: window.__movesAtPanelEnd, total: window.__cameraMoves.length }));

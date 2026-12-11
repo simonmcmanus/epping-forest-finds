@@ -2,13 +2,12 @@
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
 const { openStore, putIfNew, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { validateReport } = require("./lib/community-consensus");
-const { checkRateLimit, configuredCommunityLimits, clientIp } = require("./lib/report-rate-limit");
+const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
 
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
-const MAX_REPORTS_PER_DEVICE_PER_DAY = 200;
 
 function respond(statusCode, body) {
   return {
@@ -38,6 +37,19 @@ async function ensureMine(store, stored, deviceId) {
     if (!mine.some((m) => m && m.id === stored.id)) mine.push(entry);
     return mine.slice(-MINE_LOG_MAX);
   });
+}
+
+// Today's count documents, one per scope: the device, its linked account and the (hashed) client IP.
+// An empty account or IP has no key, so it is skipped rather than pooling every unknown caller.
+function dailyCaps(event, deviceId, link) {
+  const day = new Date().toISOString().slice(0, 10);
+  const limits = configuredCommunityDailyLimits();
+  const ip = clientIp(event);
+  const account = link && link.account ? String(link.account) : "";
+  const caps = [{ key: `devices/${deviceId}-${day}`, max: limits.perDevice }];
+  if (account) caps.push({ key: `accounts/${dailyKeyHash(account)}-${day}`, max: limits.perAccount });
+  if (ip) caps.push({ key: `ips/${dailyKeyHash(ip)}-${day}`, max: limits.perIp });
+  return caps;
 }
 
 exports.handler = async (event) => {
@@ -80,10 +92,24 @@ exports.handler = async (event) => {
     return respond(200, { ok: true, duplicate: true });
   }
 
+  // Cheap daily caps (device, account, IP), each a small count document so we never list every report. The check
+  // is a cheap early refusal and runs before the hourly counters are touched, so a refused request burns no hourly
+  // allowance; the authoritative count is incremented after the report is stored.
+  const link = await store.get(`devicelink/${report.deviceId}`);
+  const caps = dailyCaps(event, report.deviceId, link);
+  for (const { key: capKey, max } of caps) {
+    const day = (await store.get(capKey)) || { n: 0 };
+    if (day.n >= max) {
+      const now = new Date();
+      const refused = respond(429, { error: "Too many reports today" });
+      refused.headers["Retry-After"] = String(Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000)));
+      return refused;
+    }
+  }
+
   // The device id is chosen by the caller, so it cannot prove a second report is from a second person.
   // Cap what one network and the whole site can add per hour, so fresh ids cannot be minted without
   // limit to confirm, question or farm points (lib/report-rate-limit.js).
-  const link = await store.get(`devicelink/${report.deviceId}`);
   const limited = await checkRateLimit(store, { ip: clientIp(event), deviceId: report.deviceId, account: link && link.account ? link.account : "", limits: configuredCommunityLimits(), key: "community-report-rate" });
   if (!limited.ok && limited.unavailable) {
     const unavailable = respond(503, { error: "Reports cannot be accepted right now. Please try again in a little while." });
@@ -96,11 +122,6 @@ exports.handler = async (event) => {
     return refused;
   }
 
-  // Cheap per-device cap, counted from the device's own index so we never list every report. The check
-  // is a cheap early refusal; the authoritative count below is incremented atomically.
-  const dayKey = `devices/${report.deviceId}-${new Date().toISOString().slice(0, 10)}`;
-  const day = (await store.get(dayKey)) || { n: 0 };
-  if (day.n >= MAX_REPORTS_PER_DEVICE_PER_DAY) return respond(429, { error: "Too many reports today" });
   // The photo of the tree tag is kept for the review. It is stored privately and never published: a tree
   // report is not a public issue (spec/spec-community.md). Saved after the duplicate check, so a retry
   // does not store a second copy; a storage failure is a 503, so the outbox sends the report again.
@@ -115,7 +136,7 @@ exports.handler = async (event) => {
     await ensureMine(store, (await store.get(key)) || report, report.deviceId);
     return respond(200, { ok: true, duplicate: true });
   }
-  await updateKey(store, dayKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
+  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
   await ensureMine(store, report, report.deviceId);
   return respond(200, { ok: true });
 };

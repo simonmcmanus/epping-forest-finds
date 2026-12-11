@@ -19,8 +19,34 @@ function tiltActive() {
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
+// Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
+// TILT_TUNING_LIMITS). Each getter is the shipped constant unless the switch named that value, so the default
+// behaviour is exactly the constants'.
+function tiltTuningFromSearch(search) {
+  const tuning = {};
+  const param = new URLSearchParams(search || "").get("tilt");
+  if (!param) return tuning;
+  for (const pair of param.split(",")) {
+    const [key, raw] = pair.split(":");
+    const limits = Object.prototype.hasOwnProperty.call(TILT_TUNING_LIMITS, key) ? TILT_TUNING_LIMITS[key] : null;
+    if (!limits || raw == null || !/^-?\d+(\.\d+)?$/.test(raw.trim())) continue;
+    tuning[key] = Math.min(limits[1], Math.max(limits[0], Number(raw)));
+  }
+  return tuning;
+}
+
+function tiltTuned(key, fallback) {
+  const value = state.tiltTuning && state.tiltTuning[key];
+  return Number.isFinite(value) ? value : fallback;
+}
+
+// The camera angle the gentle tilt reaches at its cap.
+function tiltGentleRotateXMax() {
+  return tiltTuned("cap", TILT_GENTLE_ROTATEX_MAX);
+}
+
 function tiltBetaMaxDeg() {
-  return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
+  return state.map3dEnabled ? TILT_BETA_MAX : tiltTuned("beta", TILT_GENTLE_BETA_MAX);
 }
 
 // The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap, as one S-curve.
@@ -31,7 +57,7 @@ function tiltBetaMaxDeg() {
 function tiltEaseIntoLimit(t, easeIn = true) {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
-  const a = easeIn ? TILT_EASE_IN_END : 0;
+  const a = easeIn ? tiltTuned("ease", TILT_EASE_IN_END) : 0;
   const c = TILT_LIMIT_EASE_START;
   const k = 1 / (1 - a / 2); // normalises the curve to reach exactly 1 at t = 1
   if (a > 0 && t <= a) return k * t * t / (2 * a);
@@ -64,6 +90,63 @@ function tiltAdvanceLimitBounce(previousBeta, nextBeta, dt) {
   }
 }
 
+// One step of the phone-pitch filter: a critically damped spring (the exact closed-form solution, so the
+// result is the same at any frame rate) on the smoothed pitch, with the speed it is moving at kept in
+// state.tiltBetaVelocity. The tilt therefore eases its speed in from rest and out into the target, not only its
+// angle. It never carries past the target (a target that stops short ends the move there, with no speed left)
+// and stays within 0-90 degrees, so the limit bounce (tiltAdvanceLimitBounce) is the only overshoot there is.
+function tiltBetaSpringStep(position, velocity, target, dt, omega) {
+  const e0 = position - target;
+  // A critically damped spring overshoots when it is already moving towards the target faster than omega * gap
+  // (a target that stops short of a moving pitch, or a reversal that lands just ahead of it). Rather than cutting
+  // the speed to zero, stiffen the spring for this step to omega' = speed / gap: the same exact solution, with the
+  // speed carried over (no cliff) and decaying so the position runs up to the target without crossing it.
+  let w = omega;
+  if (e0 !== 0 && velocity * e0 < 0 && Math.abs(velocity) > omega * Math.abs(e0)) w = Math.abs(velocity) / Math.abs(e0);
+  const k = velocity + w * e0;
+  const decay = Math.exp(-w * dt);
+  let nextPosition = target + (e0 + k * dt) * decay;
+  let nextVelocity = (velocity - w * k * dt) * decay;
+  if (e0 * (nextPosition - target) < 0) { // only possible through rounding
+    nextPosition = target;
+    nextVelocity = 0;
+  }
+  if (nextPosition < 0 || nextPosition > 90) {
+    nextPosition = nextPosition < 0 ? 0 : 90;
+    nextVelocity = 0;
+  }
+  return { position: nextPosition, velocity: nextVelocity };
+}
+
+// Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
+// Returns the pitch before the step.
+function tiltAdvanceBeta(dt) {
+  const previousBeta = state.tiltBetaSmoothed;
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, state.tiltBetaTarget, dt,
+    tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
+  state.tiltBetaSmoothed = step.position;
+  state.tiltBetaVelocity = step.velocity;
+  tiltAdvanceLimitBounce(previousBeta, step.position, dt);
+  return previousBeta;
+}
+
+// True while the pitch filter still has work: short of its target, or still moving. This one pair of bounds starts,
+// continues and rests the loop (the compass loop, and draw() waking it), so nothing can restart a loop that has
+// just rested.
+function tiltBetaInMotion() {
+  return Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= TILT_BETA_REST_GAP_DEG
+    || Math.abs(state.tiltBetaVelocity) >= TILT_BETA_REST_SPEED_DEG;
+}
+
+// The loop has decided the pitch is at rest: close the (under 0.1 degree, so under about 0.15 degrees of rotateX)
+// residual gap and drop the speed, so every restart check is false afterwards. Returns whether the pitch moved.
+function tiltBetaRest() {
+  const moved = state.tiltBetaSmoothed !== state.tiltBetaTarget;
+  state.tiltBetaSmoothed = state.tiltBetaTarget;
+  state.tiltBetaVelocity = 0;
+  return moved;
+}
+
 // The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
 // ease-in out of flat that the camera angle has (but keeps the ease into the cap): the tilted fit is a
 // little wider than the level frame at the same zoom, so the zoom-in has to start building as soon as the
@@ -72,14 +155,14 @@ function tiltFitZoomFraction() {
   if (!tiltActive()) return 0;
   const betaMax = tiltBetaMaxDeg();
   const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
 }
 
 function tiltRotateXDeg() {
   if (!tiltActive()) return 0;
   const betaMax = tiltBetaMaxDeg();
   const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t)
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t)
     + tiltLimitBounceDeg();
 }
 
@@ -338,8 +421,9 @@ function tiltRotatedHeadingOffset(worldPoint) {
 //
 // Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
 // tiltActive(), and blended in by tiltInfluence()
-// (0 at TILT_BETA_THRESHOLD, ramping to 1 by TILT_BETA_MAX — the same active-tilt range
-// as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
+// (0 at TILT_BETA_THRESHOLD, 1 at TILT_BETA_MAX, along the same eased pitch curve (tiltEaseIntoLimit) as the camera
+// angle, normalised by TILT_BETA_MAX rather than by a tuned or gentle limit, so `?tilt=beta` does not retune it;
+// full 3D only: it returns 0 unless map3dEnabled, so it is inert in the shipped gentle tilt) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
 // them toward minimum size near max tilt, instead of hitting minimum collapse the instant
 // tilt engages and sitting there for nearly the whole active-tilt range. Because the ramp's
@@ -357,7 +441,9 @@ function tiltInfluence() {
     _tiltReturnBlend = null;
     return 0;
   }
-  const ramp = clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  // The same eased pitch curve the camera angle follows (tiltEaseIntoLimit), so pins do not start shrinking
+  // while the view is still almost level; 0 at the threshold and 1 at the cap, as the linear ramp was.
+  const ramp = tiltEaseIntoLimit(clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1));
   const now = performance.now();
   // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
   // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind

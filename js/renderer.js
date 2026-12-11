@@ -426,7 +426,7 @@ function drawFrame() {
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
   // nudge if an orientation frame arrived while the page was resuming.
   if (typeof startCompassSmoothing === "function"
-      && Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) > 0.05) {
+      && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
@@ -526,10 +526,28 @@ function drawOverlay() {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
   }
+  // The first-location highlight is anchored to the pin that holds its tree, so it is built from
+  // the markers the map paints (the overlay's own set when it draws the pins).
+  // Only built when the overlay draws the pins or a highlight needs them: on the flat map with no
+  // cue nothing here reads the markers, and the overlay repaints every frame while a cue pulses.
+  const needsMarkers = useOverlayForPins || (typeof treeAdventureHighlight === "function" && Boolean(treeAdventureHighlight()));
+  const paintedMarkers = !needsMarkers ? null
+    : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
+  const highlightedMarker = drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
+  if (highlightedMarker && !useOverlayForPins && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
+    // The flat map's pins are on the canvas below this one, so the disc would sit over its own pin.
+    // Paint just that pin again here, over the disc. drawMapMarkers records what it paints for the
+    // "You" label to steer clear of, so keep the main pass's record rather than replacing it with
+    // this one-pin list. Only while the pins are fully opaque: a second, translucent copy over the
+    // main canvas's would add opacity, so during a fade the pin stays under the disc.
+    const mainPassSpecs = _drawnMarkerSpecs;
+    drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
+    _drawnMarkerSpecs = mainPassSpecs;
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
-    drawMapMarkers(ctx, mapMarkersToPaint(toScreen, true), toScreen, true);
+    drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
   drawFilterTransitionPins(ctx, toScreen);
@@ -538,7 +556,6 @@ function drawOverlay() {
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
-  drawAdventureHighlight(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
@@ -676,17 +693,39 @@ function drawMovedReports(ctx, toScreen) {
 // a gold disc with a dark-gold ring (colour and shape, so it never relies on hue alone) that
 // breathes gently. treeAdventureHighlight() (js/adventure.js) says which tree, and its phase
 // (0..1) drives the pulse; with reduced motion the phase stays at 0, a static highlight.
-function drawAdventureHighlight(ctx, toScreen) {
-  if (typeof treeAdventureHighlight !== "function") return;
+//
+// The disc is anchored to the pointer tip of the pin that holds the tree (its own pin, or the
+// cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
+// before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
+// pin keeps its own ground point.
+function adventureHighlightMarker(markers, item, tilted) {
+  // No pin is painted while the shared pin fade is out or the selection hides them.
+  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted) || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return null;
+  const dpr = pixelRatio();
+  for (const marker of markers) {
+    if (!marker.items || !marker.items.includes(item)) continue;
+    const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
+    return near ? marker : null;
+  }
+  return null;
+}
+
+// Returns the marker the disc is anchored to (null when it is at the tree's own point), so the
+// caller can put that pin back over the disc where the pins are on a different canvas.
+function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
+  if (typeof treeAdventureHighlight !== "function") return null;
   const highlight = treeAdventureHighlight();
-  if (!highlight || !highlight.item || !highlight.item.point) return;
+  if (!highlight || !highlight.item || !highlight.item.point) return null;
   if (!toScreen) toScreen = worldToScreen;
-  const p = toScreen(highlight.item.point);
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const marker = adventureHighlightMarker(markers, highlight.item, tilted);
+  // The disc follows the pin's own screen point (the projection the pin is painted with, on either
+  // canvas), so the two can never drift apart; with no pin it marks the tree's own point.
+  const p = marker ? marker.screenPt : toScreen(highlight.item.point);
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
   const h = state.canvasLogicalHeight;
-  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return;
+  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
   ctx.save();
   ctx.beginPath();
@@ -708,6 +747,7 @@ function drawAdventureHighlight(ctx, toScreen) {
   ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+  return marker;
 }
 
 // Marks state.nearbyAnchor (the Nearby view's browse point, set by tapping open ground -- see
@@ -2569,15 +2609,29 @@ function footprintConvexHull(points) {
   return footprintHullHalf(sorted).slice(0, -1).concat(footprintHullHalf(sorted.slice().reverse()).slice(0, -1));
 }
 
-// The padded hull of one group's own members: positions in the flat ground plane (`toFlat`), padded
-// with rounded corners, then projected through the active tilt (`project`). Coincident members give
-// a small round shape, collinear ones a capsule. Null when any point crosses the near-camera clip.
-function groupFootprintPoints(items, toFlat, project, padding) {
+// A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
+// 2.3R above the point, where R is 0.32 of the drawn pin size. `scale` is the pin's drawn zoom scale.
+function pinHeadExtent(dpr, scale) {
+  const radius = MAP_PNG_ICON_SIZE * dpr * scale * MAP_ICON_SCALE_UNSELECTED * 0.32;
+  return { halfWidth: radius * 1.2, height: radius * 2.3 };
+}
+
+// The footprint of one group's own members: positions in the flat ground plane (`toFlat`), padded
+// with rounded corners, then projected through the active tilt (`project`). The members' pin heads
+// stand upright on screen above their points, so the head box of each member (`headOf(item)`, a
+// { halfWidth, height } or null) is added in screen space and the whole is hulled again; no member
+// pin then sits outside the footprint. Coincident members give a small round shape, collinear ones
+// a capsule. Null when any point crosses the near-camera clip.
+function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
   const points = [];
+  const anchors = [];
   for (const item of items) {
     if (!item.point) continue;
     const p = toFlat(item.point);
-    if (Number.isFinite(p.x) && Number.isFinite(p.y)) points.push(p);
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      points.push(p);
+      if (headOf) anchors.push({ item, anchor: project(p) });
+    }
   }
   const padded = [];
   for (const p of footprintConvexHull(points)) {
@@ -2586,22 +2640,37 @@ function groupFootprintPoints(items, toFlat, project, padding) {
       padded.push({ x: p.x + Math.cos(angle) * padding, y: p.y + Math.sin(angle) * padding });
     }
   }
-  const projected = footprintConvexHull(padded).map(project);
+  let projected = footprintConvexHull(padded).map(project);
   if (projected.length < 3 || projected.some(p => !p)) return null;
+  if (headOf) {
+    const corners = [];
+    for (const { item, anchor } of anchors) {
+      const head = headOf(item);
+      if (!head || !anchor) continue;
+      corners.push({ x: anchor.x - head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x + head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x - head.halfWidth, y: anchor.y },
+        { x: anchor.x + head.halfWidth, y: anchor.y });
+    }
+    if (corners.length) projected = footprintConvexHull(projected.concat(corners));
+  }
   return projected;
 }
 
 // Which group markers draw a footprint, and its outline: [{ marker, points }]. Every group (more
 // than one item) with a valid hull qualifies, whatever its neighbours on screen; lone pins draw
 // none. `only` optionally limits which markers get an outline, so hulls are built only for groups
-// that will paint.
-function markerFootprints(markers, toFlat, project = p => p, only = null) {
-  const padding = FOOTPRINT_PADDING_CSS_PX * pixelRatio();
+// that will paint. The outline also covers each member's pin head at the scale it would draw as a
+// lone pin (`tilted` applies the tilt's pin scale).
+function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
+  const dpr = pixelRatio();
+  const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
+  const headOf = item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const points = groupFootprintPoints(marker.items, toFlat, project, padding);
+    const points = groupFootprintPoints(marker.items, toFlat, project, padding, headOf);
     if (points) result.push({ marker, points });
   }
   return result;
@@ -3227,7 +3296,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   }
   if (only.size === 0) return;
   const { toFlat, project } = footprintProjection(toScreen, tilted);
-  const footprints = markerFootprints(markers, toFlat, project, only);
+  const footprints = markerFootprints(markers, toFlat, project, only, tilted);
   if (!footprints.length) return;
   const dpr = pixelRatio();
   ctx.save();

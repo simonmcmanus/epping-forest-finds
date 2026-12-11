@@ -143,6 +143,85 @@ test.describe("Location and GPS — happy path", () => {
       await expect.poll(async () => (await sample(spot.halo)).a).toBe(0);
     });
 
+    test("the veteran tree adventure highlight stays joined to the pin pointer when its tree is grouped", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.addInitScript(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
+      await gotoAndWaitForMap(page);
+      await page.evaluate(() => { els.consentBanner.hidden = true; });
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
+      // Name a tree that the map draws inside a group, with the group's pointer tip well away from
+      // the tree's own point, as in the report. Marker items are the tree records themselves.
+      const spot = await page.evaluate(async () => {
+        const dpr = pixelRatio();
+        for (let i = 0; i < 6; i += 1) {
+          for (const marker of mapMarkersToPaint(worldToScreen, false)) {
+            if (marker.items.length < 2) continue;
+            const tree = marker.items.find((item) => item.point && activeIconLookup().tree.has(item));
+            if (!tree) continue;
+            const raw = worldToScreen(tree.point);
+            if (Math.hypot(raw.x - marker.screenPt.x, raw.y - marker.screenPt.y) < 30 * dpr) continue;
+            treeAdventureTargetItem = tree;
+            treeAdventureHighlightStart();
+            return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y), dpr };
+          }
+          const c = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+          const v = state.viewport;
+          v.tx = c.x - (c.x - v.tx) * 0.8; v.ty = c.y - (c.y - v.ty) * 0.8; v.scale *= 0.8;
+          draw();
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        }
+        return null;
+      });
+      expect(spot, "no tree was drawn inside a group away from its own point").not.toBeNull();
+      const sample = ({ x, y }) => page.evaluate(({ x, y }) => {
+        const d = els.overlayCanvas.getContext("2d").getImageData(x, y, 1, 1).data;
+        return { r: d[0], g: d[1], b: d[2], a: d[3] };
+      }, { x, y });
+      const isGold = (c) => c.a > 200 && c.r > c.b + 60 && c.g > c.b + 40;
+      // The highlight is centred on the group's pointer tip, not left floating at the tree's own point.
+      // Sampled a few px below the tip, away from the pin the overlay paints over the disc.
+      await expect.poll(async () => isGold(await sample({ x: spot.x, y: spot.y + Math.round(7 * spot.dpr) }))).toBe(true);
+      expect(isGold(await sample({ x: spot.rawX, y: spot.rawY })), "no disc left floating at the tree's own point").toBe(false);
+    });
+
+    test.describe("pin over highlight", () => {
+      test.use({ deviceScaleFactor: 2 });
+      test("the veteran tree adventure highlight sits behind its pin, centred on the pointer tip", async ({ page }, testInfo) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.addInitScript(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
+        await gotoAndWaitForMap(page);
+        await page.evaluate(() => { els.consentBanner.hidden = true; });
+        await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
+        // Name a tree the map draws as a lone pin, well inside the canvas.
+        const spot = await page.evaluate(() => {
+          const dpr = pixelRatio();
+          const marker = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
+            && m.items[0].point && m.screenPt.y > 80 * dpr && m.screenPt.y < state.canvasLogicalHeight * 0.5
+            && m.screenPt.x > 60 * dpr && m.screenPt.x < state.canvasLogicalWidth - 60 * dpr);
+          if (!marker) return null;
+          treeAdventureTargetItem = marker.items[0];
+          treeAdventureHighlightStart();
+          return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), dpr };
+        });
+        expect(spot, "no lone tree pin to name").not.toBeNull();
+        const sample = (dx, dy) => page.evaluate(({ x, y }) => {
+          const d = els.overlayCanvas.getContext("2d").getImageData(x, y, 1, 1).data;
+          return { r: d[0], g: d[1], b: d[2], a: d[3] };
+        }, { x: spot.x + Math.round(dx * spot.dpr), y: spot.y + Math.round(dy * spot.dpr) });
+        const isGold = (c) => c.a > 200 && c.r > c.b + 60 && c.g > c.b + 40;
+        // The disc is painted: below the tip, away from the pin, it is gold.
+        await expect.poll(async () => isGold(await sample(0, 7))).toBe(true);
+        // The pin body, just above the tip and inside the disc, covers it rather than showing gold through.
+        expect(isGold(await sample(0, -4)), "the pin body is above the disc").toBe(false);
+        expect(isGold(await sample(0, -8)), "the pin body is above the disc").toBe(false);
+        await waitForUiToSettle(page);
+        const box = { x: Math.max(0, spot.x / spot.dpr - 40), y: Math.max(0, spot.y / spot.dpr - 70), width: 80, height: 110 };
+        const crop = testInfo.outputPath("highlight-behind-pin.png");
+        await page.screenshot({ path: crop, clip: box });
+        await testInfo.attach("highlight-behind-pin", { path: crop, contentType: "image/png" });
+      });
+    });
+
     test("the veteran tree adventure highlight stays still with reduced motion", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       // The notice from the normal load may already be open: reload with reduced motion set so it
@@ -1186,6 +1265,9 @@ test.describe("a slow first fix on launch", () => {
   test("the 3D prompt follows the first-run card once it is answered, without a location", async ({ page }) => {
     await mockCowApi(page);
     await stubIosMotion(page, { locationChoice: null });
+    // A first visit with nothing left to ask has no first-run card (the 3D offer then simply shows), so leave usage
+    // analytics unanswered: that question is the first-run card this test answers.
+    await page.addInitScript(() => localStorage.removeItem("ff-track-v1"));
     await page.goto("/nearby");
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
     const card = page.locator("#consentBanner");

@@ -122,6 +122,8 @@ module.exports = defineConfig({
       // 13 (3D tilt) is included because tilt is driven by device orientation and only
       // ever happens on a phone — the desktop profile would exercise it at a viewport
       // shape it never actually sees.
+      // 10-secondary-screen-camera is included because its pinch and touch camera refit tests are
+      // phone behaviour.
       // Every app screen snapshot file must be listed here too, or its phone baseline is never
       // taken: the location-page snapshot was silently skipped on both projects for that reason.
       // One entry per line so concurrent PRs adding a spec do not conflict (#959).
@@ -129,6 +131,7 @@ module.exports = defineConfig({
         "**/0[12345]-*.spec.js",
         "**/08-onboarding.spec.js",
         "**/09-*.spec.js",
+        "**/10-secondary-screen-camera.spec.js",
         "**/13-*.spec.js",
         "**/29-cookie-consent.spec.js",
         "**/39-permission-asks.spec.js",
@@ -156,6 +159,7 @@ module.exports = defineConfig({
         "**/63-cold-relaunch-place.spec.js",
         "**/62-nearby-missing.spec.js",
         "**/65-high-value-trees.spec.js",
+        "**/66-named-tree-story.spec.js",
         "**/67-moved-tree-reported-spot.spec.js",
         "**/65-community-points-hud.spec.js",
         "**/65-search-missing.spec.js",
@@ -170,6 +174,7 @@ module.exports = defineConfig({
         "**/68-consent-touch-targets.spec.js",
         "**/69-consent-stage-snapshots.spec.js",
         "**/47-slide-out-header.spec.js",
+        "**/71-nearby-category-strip.spec.js",
         "**/71-admin-navigation-snapshots.spec.js",
         "**/90-progressive-enhancement-handoff.spec.js",
       ],

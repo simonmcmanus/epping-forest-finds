@@ -7,6 +7,7 @@ const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
+const COMMUNITY_STARS_PAID_KEY = "ff-community-stars-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
 const COMMUNITY_ACCOUNT_KEY = "ff-community-account-v1";
@@ -369,8 +370,8 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
-      // The overlay showed the tree unchecked when this was made (see communitySubmitReport): the first check bonus.
-      if (entry.first) pending.points += COMMUNITY_POINTS.firstCheck;
+      // Not the first-check star: the overlay can be an hour old and two walkers can both see a tree unchecked, so
+      // only the server knows who was first. The running total rises when it answers; it never has to fall.
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
       pending.points += COMMUNITY_POINTS.newTree;
@@ -387,7 +388,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
 // --- Badges and streaks: derived on the device from the score and the local log, nothing stored ---
 // Thresholds are the only configuration (documented in docs/community-points.md).
 const COMMUNITY_BADGES = [
-  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10 m.", test: (m) => m.verified >= 1 },
+  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
   { id: "ten-checks", name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
   { id: "fifty-checks", name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
   { id: "second-opinion", name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
@@ -546,11 +547,9 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
     && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
-  // A verify of a tree the overlay shows with no entry at all is the first check, which pays the first-check star too.
-  const first = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0 && !priorEntry;
   // A confirmation at a reported spot whose paid places are taken is saved but promises no stars.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
-  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(first ? { first: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
+  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshStatusSlots();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
@@ -616,7 +615,7 @@ const COMMUNITY_MOVED_COPY = {
   atSpot: "You're at the reported spot. You can verify it now.",
   noLocation: "Turn on location, then walk to the reported spot to verify it.",
   waitingLocation: "Waiting for your location. Step into the open and wait a moment.",
-  poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)} m. Step into the open and wait a moment.`,
+  poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)}m. Step into the open and wait a moment.`,
   walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away.`,
   spotAway: (metres) => `Reported spot, ${formatDistance(metres)} away`,
   atSpotNoStars: "At the reported spot",
@@ -1576,9 +1575,9 @@ function communityPointsChipFor(status, rangeState, highValue = "", payout = hig
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
 function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
-    if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
+    if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES}m of this tree`;
     if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
-    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES} m to earn ${POINTS_CURRENCY.plural}.`;
+    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES}m to earn ${POINTS_CURRENCY.plural}.`;
   }
   return communityPointsText(status, rangeState, adventure, highValue, payout);
 }
@@ -1643,7 +1642,7 @@ function communityCorrectionHint() {
   const fix = communityCurrentFix();
   if (fix.ok) return COMMUNITY_MOVED_CHOICE.hint;
   if (fix.reason === "none") return "Turn on location, then stand next to the tree";
-  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)} m)`;
+  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)}m)`;
   return "Waiting for a more accurate GPS fix";
 }
 
@@ -1740,7 +1739,7 @@ function communityInitialTier(target, lat, lon, kind) {
 function communityDistanceText(metres, kind = "place") {
   if (!Number.isFinite(metres)) return "";
   if (kind !== "tree") return `${formatDistance(metres)} away`;
-  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES} m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES} m to verify`;
+  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to verify`;
 }
 
 // The supporting line of the far row. Verifying works from anywhere; only a tree's point needs closeness.
@@ -2891,6 +2890,7 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
+    localStorage.removeItem(COMMUNITY_STARS_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
@@ -3208,11 +3208,11 @@ function communityUpdateAddTreeState() {
   const messages = {
     none: "Turn on location, then stand right next to the tree.",
     unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`,
+    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
   };
   status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
   status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)} m</span>`
+    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
     : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
   const tag = (document.getElementById("communityTagInput") || {}).value || "";
   submit.disabled = !(fix.ok && tag.trim());
@@ -3322,11 +3322,11 @@ function communityUpdateAddPlaceState() {
   const messages = {
     none: "Turn on location, then stand at the place.",
     unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`,
+    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
   };
   status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
   status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)} m</span>`
+    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
     : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
   const name = (document.getElementById("communityPlaceName") || {}).value || "";
   submit.disabled = !(fix.ok && name.trim());
@@ -3878,6 +3878,15 @@ function communityReadAdventurePaid() {
   try { return new Set(JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY))) || []); } catch { return new Set(); }
 }
 
+// What the server paid beyond the base point, per report: `{ first, confirmed, superseded }` sets of report ids, or null until a
+// list from a server that says so has been stored (an older snapshot, or nothing fetched yet).
+function communityReadStarsPaid() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_STARS_PAID_KEY)));
+    return stored && Array.isArray(stored.first) && Array.isArray(stored.confirmed) ? { first: new Set(stored.first), confirmed: new Set(stored.confirmed), superseded: new Set(stored.superseded || []) } : null;
+  } catch { return null; }
+}
+
 // False until the first list has been stored: an empty paid set before that means "not fetched", not "none paid".
 function communityAdventurePaidKnown() {
   try { return localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)) !== null; } catch { return false; }
@@ -4083,7 +4092,7 @@ const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFE
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
 // may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
-function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "") {
+function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "", starsPaid = null) {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
@@ -4093,7 +4102,14 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   let final = false;
   let atLeast = false;
   const kind = entry.kind === "feedback" || entry.kind === "place" ? entry.kind : "tree";
-  const done = ["confirmed", "validated", "fixed"].includes(outcome);
+  // The server's own record of the first-check and confirmation stars for this report, when it has answered with one
+  // (null: it has not, and the outcome is read the older way). Its answer is the row's total.
+  const serverSaid = Boolean(starsPaid && known);
+  const firstPaid = serverSaid && starsPaid.first.has(entry.id);
+  const confirmPaid = serverSaid && starsPaid.confirmed.has(entry.id);
+  // Another device on the same account reported on this tree later; only that report scores (the first-check star apart).
+  const superseded = serverSaid && starsPaid.superseded.has(entry.id);
+  const firstLine = ["First to check this tree", P.firstCheck];
   if (outcome === "waiting") {
     none = `Still waiting to send. ${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} are counted once it is sent.`;
   } else if (entry.failed || outcome === "failed") {
@@ -4107,7 +4123,16 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = `A place report earns ${POINTS_CURRENCY.plural} only once it is confirmed.`; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
-    none = `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns ${communityPointsPhrase(0)}.`;
+    // The first-check star can still sit on this row (an earlier near check on the tree, since replaced by this far one).
+    none = firstPaid
+      ? `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so this report earned nothing itself. The ${POINTS_CURRENCY.singular} below is from your earlier check.`
+      : `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so it earns ${communityPointsPhrase(0)}.`;
+    final = true;
+  } else if (superseded && kind === "tree") {
+    // A register reward is paid per device and report, so it can still reach this older report (outcome "validated").
+    none = outcome === "validated"
+      ? `A later report on this tree from your account counts instead, so this check itself adds no ${POINTS_CURRENCY.plural}.`
+      : `A later report on this tree from your account counts instead, so this one adds no ${POINTS_CURRENCY.plural} of its own.`;
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
@@ -4128,12 +4153,14 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
-    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, paid ? P.adventure : P.verify]);
-    if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
+    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`, paid ? P.adventure : P.verify]);
+    if (firstPaid) earned.push(firstLine);
+    if (serverSaid ? confirmPaid : outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
   } else if (entry.status === "NEW_TREE") {
     earned.push(["Added a missing tree", P.newTree]);
-    if (outcome === "confirmed") earned.push(["A second person found the same tree", P.newTreeSecondFinder]);
+    if (serverSaid ? confirmPaid : outcome === "confirmed") earned.push(["A second person found the same tree", P.newTreeSecondFinder]);
+    else if (serverSaid && outcome === "validated") { /* the server paid what it paid; nothing may be hiding in the total */ }
     else if (outcome === "validated") maybe.push(["A second person found the same tree", P.newTreeSecondFinder]);
     else later.push(["A second person finds the same tree", P.newTreeSecondFinder]);
   } else if (outcome === "confirmed") {
@@ -4145,6 +4172,9 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     none = `A "${name}" report earns ${communityPointsPhrase(P.correction)} once another walker agrees.`;
     later.push(["Another walker agrees with your report", P.correction]);
   }
+  // The first-check star belongs to the person's first verify of a tree, and stays with them if they later changed their
+  // mind, so it can sit on a row whose latest report is a problem report (or a far one); it is already there on a verify row.
+  if (firstPaid && kind === "tree" && !unknown.length && !earned.includes(firstLine)) earned.push(firstLine);
   if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
     if (outcome === "validated") { earned.push(["The City of London register agrees", P.register]); atLeast = maybe.length > 0; }
     else later.push(["The City of London register agrees", P.register, true]);
@@ -4253,6 +4283,7 @@ function communityPaintContributions(waitingIds) {
   const rank = communityRank(score.points);
   const outcomes = communityReadLog();
   const adventurePaid = communityReadAdventurePaid();
+  const starsPaid = communityReadStarsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
   const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
@@ -4278,7 +4309,7 @@ function communityPaintContributions(waitingIds) {
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
-    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key);
+    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, starsPaid);
     const safeKey = communityFindKey(key);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
@@ -4402,7 +4433,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -4421,10 +4452,21 @@ async function communityRefreshLog() {
     if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
     const outcomes = {};
     const paid = [];
+    const firstPaid = [];
+    const confirmPaid = [];
+    const superseded = [];
+    // Only a server that sends both flags on every report is taken as saying what it paid.
+    let starsKnown = Array.isArray(data.reports);
     for (const report of data.reports || []) {
       outcomes[report.id] = report.outcome;
       if (report.adventurePaid === true) paid.push(report.id);
+      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") starsKnown = false;
+      if (report.superseded === true) superseded.push(report.id);
+      if (report.firstPaid === true) firstPaid.push(report.id);
+      if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
+    if (starsKnown) localStorage.setItem(communityScoped(COMMUNITY_STARS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
+    else localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
