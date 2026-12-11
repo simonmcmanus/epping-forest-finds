@@ -663,7 +663,7 @@ test.describe("High-value trees in the Nearby list", () => {
     });
   }
 
-  // Geometry of the folded far card's title row at a width; the word "stars" counts as shown only with a real box.
+  // Geometry of the folded far card at a width (the title row, the distance and the walking row); the word "stars" counts as shown only with a real box.
   async function foldedRow(page, width) {
     await page.setViewportSize({ width, height: 740 });
     const overlay = await mockOverlay(page);
@@ -684,25 +684,38 @@ test.describe("High-value trees in the Nearby list", () => {
         title: rect(titleNode), titleLines: lines,
         chip: rect(el.querySelector(".community-high-value-lead .community-points-chip")),
         word: rect(el.querySelector(".community-points-chip-word")),
-        copy: rect(el.querySelector(".community-quiet-copy")),
+        // The copy column runs from the title's left edge to the chevron (the copy wrapper itself has no box of its own).
+        copy: (() => { const c = el.querySelector(".community-quiet-chevron").getBoundingClientRect(); const l = titleNode.getBoundingClientRect().left; return { left: l, right: c.left - 8, width: c.left - 8 - l }; })(),
+        tile: rect(el.querySelector(".community-head-icon")),
+        toggle: rect(el),
         sub: subLines,
         fits: document.documentElement.scrollWidth <= window.innerWidth,
       };
     });
   }
 
-  test("far away the folded gold card puts the chip on the title row, drops the word 'stars' only when the copy is narrow, and gives the lines the full width", async ({ page }) => {
+  // The walking hint is its own row: wider than the copy column, starting at the shield tile's left edge, with room above and below.
+  function expectWalkRow(row) {
+    const walk = row.sub[1];
+    expect(walk.width, "the hint spans past the copy column").toBeGreaterThan(row.copy.width);
+    expect(Math.abs(walk.left - row.tile.left), "the hint starts under the shield tile").toBeLessThanOrEqual(1);
+    expect(walk.left).toBeLessThan(row.title.left - 20);
+    expect(walk.top - row.sub[0].bottom, "room above the hint").toBeGreaterThanOrEqual(9);
+    expect(row.toggle.bottom - walk.bottom, "room below the hint").toBeGreaterThanOrEqual(11);
+    expect(walk.top, "below the tile").toBeGreaterThanOrEqual(row.tile.bottom - 1);
+  }
+
+  test("far away the folded gold card puts the chip on the title row, drops the word 'stars' only when the copy is narrow, and gives the walking hint its own full-width row", async ({ page }) => {
     const roomy = await foldedRow(page, 430);
     expect(roomy.copy.width, "a roomy copy column").toBeGreaterThanOrEqual(240);
     expect(roomy.word.width, "the word 'stars' is drawn").toBeGreaterThan(1);
     expect(roomy.chip.left).toBeGreaterThanOrEqual(roomy.title.right - 1);
     expect(Math.abs((roomy.chip.top + roomy.chip.bottom) / 2 - (roomy.title.top + roomy.title.bottom) / 2)).toBeLessThanOrEqual(4);
-    // The distance and hint start below the title row at the full copy width (their column starts where the title's does).
+    // The distance sits under the title in the copy column; the chip's box stays inside the title row, clear of the distance.
     expect(roomy.sub[0].top).toBeGreaterThanOrEqual(roomy.title.bottom - 1);
-    // The chip's own height (27px) overhangs the 16px title line on both sides, never as far as the hint line.
-    expect(roomy.sub[1].top).toBeGreaterThanOrEqual(roomy.chip.bottom);
-    expect(roomy.sub[1].top).toBeGreaterThan(roomy.sub[0].top);
+    expect(roomy.sub[0].top).toBeGreaterThanOrEqual(roomy.chip.bottom - 1);
     expect(Math.abs(roomy.sub[0].left - roomy.title.left)).toBeLessThanOrEqual(1);
+    expectWalkRow(roomy);
     expect(roomy.fits).toBe(true);
 
     const narrow = await foldedRow(page, 320);
@@ -714,6 +727,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(narrow.titleLines, "a one-line title").toBe(1);
     expect(narrow.chip.top).toBeGreaterThanOrEqual(narrow.title.bottom - 1);
     expect(narrow.sub[0].top).toBeGreaterThanOrEqual(narrow.chip.bottom - 1);
+    expectWalkRow(narrow);
     expect(narrow.fits).toBe(true);
   });
 
@@ -726,6 +740,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em (about 238px at default size)").toBeLessThanOrEqual(1);
     expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(4);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
+    expectWalkRow(row);
     expect(row.fits).toBe(true);
   });
 

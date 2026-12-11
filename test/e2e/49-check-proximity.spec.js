@@ -166,14 +166,17 @@ test.describe("Check card header and position correction without location", () =
   });
 
   for (const width of [320, 390]) {
-    test(`the folded row's shield tile lines up with the top of the title at ${width} px`, async ({ page }) => {
+    test(`the folded row's shield tile lines up with the top of the title row at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 640 });
       await setup(page, TREE_HASH);
       const toggle = page.locator(`${CARD} .community-quiet-toggle`);
       await expect(toggle).toBeVisible();
       const icon = await toggle.locator(".community-head-icon").boundingBox();
       const title = await toggle.locator(".community-quiet-title").boundingBox();
-      expect(Math.abs(icon.y - title.y)).toBeLessThanOrEqual(2);
+      // The title row is as tall as its gold chip when there is one, with the title centred in it, so the tile meets the top of that row.
+      const chipBox = await toggle.locator(".community-points-chip").boundingBox().catch(() => null);
+      const rowTop = chipBox && Math.abs(chipBox.y + chipBox.height / 2 - (title.y + title.height / 2)) < 2 ? Math.min(title.y, chipBox.y) : title.y;
+      expect(Math.abs(icon.y - rowTop)).toBeLessThanOrEqual(2);
       expect(icon.height).toBeGreaterThanOrEqual(39);
     });
   }
