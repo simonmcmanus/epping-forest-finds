@@ -1022,6 +1022,8 @@ globalThis.__forestFindsTest = {
   communityVerifiedDetailHtml,
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
+  communityPlaceIssueStatusHtml,
+  communityPublicNoticeHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -16689,7 +16691,47 @@ test("a place's sources and external links use the shared external link style", 
 test("externalLinkHtml escapes the address and label", () => {
   const html = app.externalLinkHtml('https://x.test/?a="1"&b=<2>', "<b>Hi</b>");
   assert.ok(!html.includes("<b>"), "label is escaped");
-  assert.ok(!html.includes('"1"'), "address is escaped");
+  assert.ok(html.includes("&lt;b&gt;Hi&lt;/b&gt;"), "label shows as text");
+  assert.ok(html.includes("&quot;1&quot;"), "quotes in the address are escaped");
+  assert.ok(html.includes("&amp;b=&lt;2&gt;"), "ampersand and angle brackets in the address are escaped");
+});
+
+test("externalLinkHtml adds extra classes and lets an aria-label replace the new-tab hint", () => {
+  const plain = app.externalLinkHtml("https://x.test/", "Go");
+  assertHasElement(plain, "a.ext-link .sr-only", "the new-tab hint is read out");
+  assertLacksElement(plain, "a[aria-label]", "no aria-label by default");
+  const custom = app.externalLinkHtml("https://x.test/", "Go", { className: "extra one", ariaLabel: 'Go to "X"' });
+  assertHasElement(custom, "a.ext-link.extra.one", "extra classes are added");
+  assert.ok(custom.includes('aria-label="Go to &quot;X&quot;"'), "aria-label is set and escaped");
+  assertLacksElement(custom, ".sr-only", "an aria-label replaces the hint");
+});
+
+test("the community 'View reports' link is a shared external link that keeps its community link class", () => {
+  const html = app.communityPlaceIssueStatusHtml("place:x", { total: 2, open: 1, items: [] });
+  assertHasElement(html, ".community-place-status-detail a.ext-link.community-link[target=\"_blank\"][rel=\"noopener noreferrer\"]", "View reports link");
+  assertElementText(html, "a.ext-link > .ext-link-label", "View reports");
+  assertHasElement(html, "a.ext-link > svg.ext-link-icon", "icon present");
+});
+
+test("the community 'Privacy & Terms' link is a shared external link inside the public notice paragraph", () => {
+  const html = app.communityPublicNoticeHtml();
+  assertHasElement(html, 'p.community-public-notice a.ext-link[href="/terms.html#community-reports"][target="_blank"]', "Privacy & Terms link");
+  assertElementText(html, "p.community-public-notice a.ext-link > .ext-link-label", "Privacy & Terms");
+});
+
+test("a moved tree's 'Open in Maps' link is a shared external link keeping its community classes", () => {
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    assertHasElement(html, ".community-moved-links a.ext-link.community-link.community-moved-maps[target=\"_blank\"][rel=\"noopener noreferrer\"]", "Open in Maps is a shared external link");
+    assertElementText(html, "a.community-moved-maps > .ext-link-label", "Open in Maps");
+    assertHasElement(html, "a.community-moved-maps > svg.ext-link-icon", "icon present");
+  });
+});
+
+test("a phone number stays a plain tel: link without the external link style", () => {
+  const html = app.detailsHtml([["Phone", "01234 567890"]]);
+  assertLacksElement(html, ".ext-link", "a phone call does not open a new tab");
+  assertLacksElement(html, 'a[target="_blank"]', "a phone call does not open a new tab");
 });
 
 test("detailsHtml renders Opening hours as plain text like any other detail row", () => {

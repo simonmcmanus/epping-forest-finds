@@ -910,7 +910,7 @@ function communityMovedBlockHtml(target) {
         <figure class="community-moved-figure">${communityMovedFigureHtml(moved)}</figure>
         <div class="community-moved-links">
           <button type="button" class="community-link community-moved-see" data-action="community-see-moved" data-target="${escapeHtml(moved.target)}">${escapeHtml(COMMUNITY_MOVED_COPY.seeSpot)}</button>
-          <a class="community-link community-moved-maps" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noreferrer">${escapeHtml(COMMUNITY_MOVED_COPY.openMaps)}</a>
+          ${externalLinkHtml(mapsUrl, COMMUNITY_MOVED_COPY.openMaps, { className: "community-link community-moved-maps" })}
         </div>
         ${communityMovedActionHtml(moved)}
       </div>

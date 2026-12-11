@@ -1513,15 +1513,10 @@ textarea.report-textarea {
   background: #f5f5f0;
 }
 
-/* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
-   and the same 5px corner radius as the .walk-chip it sits beside. */
-/* Shared external link (externalLinkHtml in js/shared.js): the same ink colour and border accent as the
-   Maps button beside it, an underline, and a small arrow that scales with the text. */
+/* Shared external link (externalLinkHtml in js/shared.js): underlined text in the place ink colour with a
+   small arrow that scales with the text. It stays an ordinary inline box so it wraps inside a sentence;
+   its own accent border colour is used for the underline (the Maps button uses different tokens). */
 .ext-link {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3em;
-  min-height: 24px;
   color: var(--place-ink, var(--ink));
   font-weight: 650;
   text-decoration: underline;
@@ -1532,9 +1527,15 @@ textarea.report-textarea {
 }
 .ext-link:hover { text-decoration-color: currentColor; }
 .ext-link:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; border-radius: 3px; }
-.ext-link-icon { flex: none; width: 0.85em; height: 0.85em; align-self: center; }
-.community-link.ext-link { display: inline-flex; align-items: center; }
+.ext-link-icon { display: inline-block; width: 0.85em; height: 0.85em; margin-left: 0.3em; vertical-align: -0.08em; }
+/* Standalone rows (a detail value, a Sources list item) keep a comfortable tap height. */
+dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px; }
+/* Community links keep the community colour and weight; they become a flex row so the icon sits centred. */
+.community-link.ext-link { display: inline-flex; align-items: center; gap: 0.3em; color: var(--tree); font-weight: 700; }
+.community-link.ext-link .ext-link-icon { margin-left: 0; }
 
+/* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
+   and the same 5px corner radius as the .walk-chip it sits beside. */
 .detail-map-link--icon {
   justify-content: center;
   width: 30px;
@@ -2742,6 +2743,12 @@ dd {
   line-height: 1.35;
 }
 
+/* The Ledger mention link reads as part of the note: inherited colour, heavier weight. */
+.ledger-mention a {
+  color: inherit;
+  font-weight: 800;
+}
+
 @keyframes walk-radius-floor-pop {
   0%   { opacity: 0; transform: translateY(-4px); }
   100% { opacity: 1; transform: translateY(0); }
@@ -2879,6 +2886,7 @@ dd {
 .community-place-status-detail ul { margin: 0 0 8px; padding-left: 18px; }
 .community-place-status-detail li + li { margin-top: 4px; }
 .community-place-status-detail .community-link { display: inline-block; padding: 0; font-size: .78rem; }
+.community-place-status-detail .community-link.ext-link { display: inline-flex; }
 .community-local-status {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -4140,7 +4148,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
 .community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; padding: 0 4px; color: #5c4600; }
+.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: #5c4600; }
 .community-moved-verify { display: grid; gap: 6px; }
 .community-moved-verify-btn { justify-content: flex-start; }
 .community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
