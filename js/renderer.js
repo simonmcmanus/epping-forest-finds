@@ -19,6 +19,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
+  confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
   pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
@@ -51,6 +52,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
+  confirmedRim: "rgba(110, 200, 130, 0.6)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
   pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
@@ -255,15 +257,9 @@ function highValueGold() {
   return _highValueGold;
 }
 // The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
-// gold rim but no halo. --verified-green is rgb(var(--tile-accent-rgb)); the rgb is read once, with a fallback.
-let _confirmedRing = null;
-function confirmedRingStyle() {
-  if (_confirmedRing) return _confirmedRing;
-  let rgb = "";
-  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--tile-accent-rgb").trim(); } catch {}
-  _confirmedRing = `rgba(${rgb || "46, 125, 50"}, 0.5)`;
-  return _confirmedRing;
-}
+// gold rim but no halo. Its colour is a palette key (MP.confirmedRim) so it stays visibly green, not teal or grey, over
+// the cool-mist light ground and the slate dark ground alike.
+function confirmedRingStyle() { return MP.confirmedRim; }
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
