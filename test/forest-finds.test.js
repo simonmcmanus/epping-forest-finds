@@ -23359,11 +23359,16 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
 //    that builds an element (the same kind of input);
 //  - the first argument of `test(`, `test.describe(`, `test.step(` (a title) and of `matchMedia(` (a query);
 //  - comment-only lines; a hex colour must contain an a-f digit, so ids such as "Tree #900004" are not colours.
-// The contrast allowlist is empty.
+//  - the contrast audit, 74-contrast-audit.spec.js, which computes WCAG ratios from page colours (its
+//    literals parse or compare colours to derive a ratio; they pin no style value);
+//  - a literal compared with the `content` attribute of `meta[name="theme-color"]` (the browser-chrome colour
+//    the app sets, an HTML attribute output, not computed CSS).
 test("E2E specs pin no literal computed colour or length outside the focus-ring and contrast allowlist (issue #788)", () => {
   const dir = path.join(__dirname, "e2e");
   const stringRe = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
   const cssValueRe = /\b(?:rgba?|hsla?)\(|-?\d*\.?\d+px\b|#(?=[0-9a-f]*[a-f])(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b/i;
+  const contrastSpecs = new Set(["74-contrast-audit.spec.js"]);
+  const themeColorMetaRe = /meta\[name=["']theme-color["']\].*toHaveAttribute\(\s*["']content["']/;
   const focusRing = { "33-community-verification.spec.js": 1, "02-overview.spec.js": 1 };
   const callArgRange = (line, name) => {
     const ranges = [];
@@ -23384,8 +23389,10 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
   const offenders = [];
   const focusSeen = {};
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+    if (contrastSpecs.has(file)) continue;
     fs.readFileSync(path.join(dir, file), "utf8").split("\n").forEach((line, i) => {
       if (/^\s*(?:\/\/|\/\*|\*)/.test(line)) return;
+      if (themeColorMetaRe.test(line)) return;
       const inputArgs = [...callArgRange(line, "setProperty("), ...callArgRange(line, "addStyleTag("), ...callArgRange(line, "matchMedia(")];
       const fill = /fillStyle\s*=|\.style(?:\.\w+|\[[^\]]+\])\s*=/.exec(line);
       let flagged = false;
