@@ -1011,7 +1011,7 @@ test.describe("Your Finds points", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("+2 stars earned so far");
-    await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
+    await expect(panel).toContainText("Verified a tree you stood next to within 10m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await toggle.click();
@@ -1026,7 +1026,7 @@ test.describe("Your Finds points", () => {
     await expect(row.locator(".community-points-chip")).toHaveText("+0");
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("outside the 10 m check zone");
+    await expect(panel).toContainText("outside the 10m check zone");
     await expect(panel).toContainText("+0 stars");
     await expect(panel).not.toContainText("earned so far");
   });
