@@ -3585,16 +3585,19 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
 .tree-guide-stack { order: -1; position: relative; flex: none; width: 118px; height: 98px; margin-left: 2px; }
 .tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
-/* Open, the stack is gone: its photos have unstacked into the rows. While the open/close move runs (js/tree-guide.js adds
-   tree-guide-moving) the stack column stays in layout, collapsing, but its own photos are hidden because the row thumbnails are
-   the photos that travel, so a photo is never drawn twice. */
-.tree-guide[open]:not(.tree-guide-moving) > .tree-guide-summary .tree-guide-stack { display: none; }
-.tree-guide-moving .tree-guide-stack-photo, .tree-guide-moving .tree-guide-stack-glyph { visibility: hidden; }
+/* Open, the stack's column stays reserved (so the title, hook and pill never move) but its photos are hidden: they have unstacked into the
+   rows. They are hidden the moment `open` is set and shown the moment it is removed, so a photo is never drawn twice or missing. */
+.tree-guide[open] .tree-guide-stack-photo, .tree-guide[open] .tree-guide-stack-glyph { visibility: hidden; }
+/* One shared width for the header's reserved column (stack + its margin + the gap to the text): the open rows use it too, so every
+   description starts exactly at the title's left edge. Single-photo and narrow variants keep the two in step, and no stack, no column. */
+.tree-guide { --tree-guide-lead: 134px; }
+.tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 112px; }
+.tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
 /* The header keeps one height open or closed so the pill never moves. In practice the text (label, name, a two-line hook, and the
    pill's reserved row) sets it: measured 140px at 375px and wider, 157px at 320px, the same for every species. The floor below is only the
    stack's own height plus padding, so the stack can never be taller than the header, and it is held while a move runs (so a photo
    failing mid-move cannot snap the header). Not when no photo shows. */
-.tree-guide:is(:not(.tree-guide-no-bark.tree-guide-no-leaf), .tree-guide-moving) > .tree-guide-summary { min-height: 122px; }
+.tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 122px; }
 .tree-guide-stack-photo {
   position: absolute; display: block; width: 90px; height: 68px; object-fit: cover; box-sizing: border-box; cursor: zoom-in;
   border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
@@ -3605,7 +3608,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-stack-single { width: 96px; }
 @media (max-width: 359px) {
   .tree-guide-summary { gap: 8px; }
-  .tree-guide:is(:not(.tree-guide-no-bark.tree-guide-no-leaf), .tree-guide-moving) > .tree-guide-summary { min-height: 108px; }
+  .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 108px; }
+  .tree-guide { --tree-guide-lead: 104px; }
+  .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 88px; }
+  .tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
   .tree-guide-stack { width: 96px; height: 84px; margin-left: 0; }
   .tree-guide-stack-photo { width: 72px; height: 54px; }
   .tree-guide-stack-single { width: 80px; }
@@ -3635,17 +3641,24 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 /* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
 .tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
+/* The chevron is a centred mask drawn symmetrically about its own centre, so turning it half a turn needs no margin or offset and the
+   glyph never jumps. */
 .tree-guide-toggle::after {
-  content: ""; grid-area: 1 / 2; width: 7px; height: 7px; margin-top: -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-  box-sizing: border-box; transform: translateY(0) rotate(45deg);
+  content: ""; grid-area: 1 / 2; width: 12px; height: 12px; background: currentColor; transform: rotate(0deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
 }
-.tree-guide-toggle-close, .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { visibility: hidden; }
-.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close { visibility: visible; }
-.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle::after { transform: translateY(6px) rotate(225deg); }
+/* Explore and Close crossfade in the same cell: visibility flips only after the fade, so the word that shows is the one that is visible. */
+.tree-guide-toggle-close { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close { opacity: 1; visibility: visible; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle::after { transform: rotate(180deg); }
 .tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
 .tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: no-preference) {
   .tree-guide-toggle::after { transition: transform 360ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+  .tree-guide-toggle > span { transition: opacity 160ms ease, visibility 0s linear 160ms; }
+  .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close, .tree-guide:not([open]) .tree-guide-toggle-open, .tree-guide-closing .tree-guide-toggle-open { transition: opacity 160ms ease, visibility 0s; }
   .tree-guide-credits > summary::before { transition: transform 150ms ease; }
   /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
@@ -3659,6 +3672,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) 8px; }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
+.tree-guide { overflow-anchor: none; } /* nothing in the card may nudge the scroller while it moves */
+/* Every description, thumbnail row or not, starts at the title's left edge (the card's content edge + the shared lead). */
+.tree-guide-cue:not(.tree-guide-cue-photo), .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: max(calc(var(--tree-guide-lead) - 1px), var(--tree-inset)); }
 .tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 8px; }
@@ -3676,7 +3692,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
 .tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
 .tree-guide-row-btn {
-  position: relative; flex: none; width: 96px; height: 72px; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - 13px); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
   background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-row-btn[hidden] { display: none; }
@@ -3735,7 +3751,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-stack .tree-guide-stack-glyph { left: 46px; }
   .tree-guide-stack.tree-guide-stack-single .tree-guide-stack-glyph { left: 51px; top: 44px; }
   .tree-guide-summary-hook { -webkit-line-clamp: 3; line-clamp: 3; }
-  .tree-guide-row-btn { width: 80px; height: 60px; }
   .tree-guide-toggle { padding: 0 10px; }
   .tree-guide-summary-hook { min-height: calc(3 * 1.3 * 0.82rem); }
 }

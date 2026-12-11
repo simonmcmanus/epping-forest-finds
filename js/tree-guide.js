@@ -294,8 +294,33 @@ function treeGuideOpenViewer(card, kind, opener) {
 // opacity for the photos and text, height for the space, width for the stack column). The pill and the header height never move.
 // Returns false when the browser should toggle natively and instantly (reduced motion, or no Element.animate).
 const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf"];
-const TREE_GUIDE_OPEN_MOVE = { space: 320, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 340, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 200, textDelay: 190, textEase: "ease-out" };
-const TREE_GUIDE_CLOSE_MOVE = { space: 200, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 200, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 90, textDelay: 0, textEase: "ease-in" };
+const TREE_GUIDE_OPEN_MOVE = { space: 340, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 420, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 260, textDelay: 200, textEase: "cubic-bezier(0.22, 1, 0.36, 1)" };
+const TREE_GUIDE_CLOSE_MOVE = { space: 220, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 240, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 110, textDelay: 0, textEase: "cubic-bezier(0.4, 0, 1, 1)" };
+
+// The nearest ancestor that scrolls (the inspector body). A move must never change its scroll position.
+function treeGuideScroller(card) {
+  for (let el = card.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return null;
+}
+
+// Gives back the extent held during a close. If the scroller would now clamp (the card sat at the very end), the one visible move is a
+// deliberate eased scroll to where it must end up; the padding goes once that has landed.
+function treeGuideReleaseScroll(hold) {
+  if (!hold) return;
+  if (!hold.spacer) { hold.el.style.overflowAnchor = hold.anchor || ""; return; }
+  const { el, spacer } = hold;
+  const release = () => { spacer.remove(); el.style.overflowAnchor = hold.anchor || ""; };
+  if (!el.isConnected || !spacer.isConnected) return;
+  const target = Math.max(0, el.scrollHeight - parseFloat(spacer.style.height || "0") - el.clientHeight);
+  if (el.scrollTop <= target + 0.5) { release(); return; }
+  let done = false;
+  const finish = () => { if (done) return; done = true; el.removeEventListener("scrollend", finish); release(); };
+  el.addEventListener("scrollend", finish);
+  setTimeout(finish, 700);
+  el.scrollTo({ top: target, behavior: "smooth" });
+}
 
 function treeGuideToggleAnimated(card) {
   if (!card || !card.matches || !card.matches(".tree-guide")) return false;
@@ -345,8 +370,6 @@ function treeGuideToggleAnimated(card) {
         from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
     }
   }
-  const stackStyle = stack && !stack.hidden ? getComputedStyle(stack) : null;
-  const gap = parseFloat(getComputedStyle(summary).columnGap) || 0;
   const anims = [];
   let longest = null;
   let longestEnd = -1;
@@ -366,33 +389,58 @@ function treeGuideToggleAnimated(card) {
     if (child.matches(".tree-guide-cues")) continue;
     play(child, [{ opacity: 0 }, { opacity: 1 }], { duration: cfg.space, easing: cfg.spaceEase });
   }
-  if (stackStyle) {
-    play(stack, [
-      { width: stackStyle.width, marginLeft: stackStyle.marginLeft, marginRight: "0px" },
-      { width: "0px", marginLeft: "0px", marginRight: `${-gap}px` },
-    ], { duration: cfg.space, easing: opening ? "cubic-bezier(0.45, 0, 0.25, 1)" : cfg.spaceEase });
-  }
+  // the description reveals outward from its photo: wiped in from the thumbnail side, sliding a few pixels and fading
+  const reveal = [{ opacity: 0, transform: "translateX(-14px)", clipPath: "inset(0 100% 0 0)" }, { opacity: 1, transform: "translateX(0px)", clipPath: "inset(0 0 0 0)" }];
   const order = opening ? flights : flights.slice().reverse();
   order.forEach((flight, index) => {
     const delay = index * cfg.stagger;
     // the thumbnail wears the stack photo's white border and shadow while it travels, so nothing pops at either handover
-    play(flight.thumb, [{ transform: flight.from, ...flight.look }, { transform: flight.to, ...flight.restLook }], { duration: cfg.photo, delay, easing: cfg.photoEase });
-    if (flight.text) play(flight.text, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "translateX(0px)" }], { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
+    play(flight.thumb, [{ transform: flight.from, borderWidth: flight.look.borderWidth, borderColor: flight.look.borderColor, borderRadius: flight.look.borderRadius }, { transform: flight.to, borderWidth: flight.restLook.borderWidth, borderColor: flight.restLook.borderColor, borderRadius: flight.restLook.borderRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    // the shadow lifts while the photo is in the air and settles back as it lands (its own animation: a keyframe in the middle of the
+    // transform's would restart that curve)
+    play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: "0 14px 26px rgba(27, 65, 43, 0.3)", offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
+    if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
   for (const row of card.querySelectorAll(".tree-guide-cue-text")) {
     if (flights.some((flight) => flight.text === row)) continue;
-    play(row, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "translateX(0px)" }], { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
+    play(row, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
   }
-  const move = { anims, target: opening, pending: anims.length, done: false };
+  // the row cards (fill and outline) fade in as the space opens; their text and thumbnails are separate, so nothing travelling fades
+  for (const rowCard of card.querySelectorAll(".tree-guide-cue")) {
+    const look = getComputedStyle(rowCard);
+    play(rowCard, [{ backgroundColor: "rgba(255, 255, 255, 0)", borderColor: "rgba(255, 255, 255, 0)" }, { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor }], { duration: cfg.space, easing: cfg.spaceEase });
+  }
+  // While a card closes the scroller must keep its scroll extent, or its scrollTop clamps and the whole card slides: hold the extent with
+  // padding for the whole move, then settle with one deliberate eased scroll.
+  const scroller = treeGuideScroller(card);
+  const hold = scroller ? { el: scroller, top: scroller.scrollTop, extra: 0, spacer: null } : null;
+  if (hold) {
+    // Scroll anchoring would otherwise "keep" a node below the card still by changing scrollTop as the card's height changes.
+    hold.anchor = hold.el.style.overflowAnchor;
+    hold.el.style.overflowAnchor = "none";
+    hold.extra = body.getBoundingClientRect().height; // the whole outer height the close removes
+    // A spacer at the end of the scroller grows by exactly what the body shrinks (same timing and curve), so the scroll extent is constant
+    // for the move (padding would also grow the scroller's own box, which has a max-height).
+    if (!opening) {
+      hold.spacer = document.createElement("div");
+      hold.spacer.setAttribute("aria-hidden", "true");
+      hold.spacer.className = "tree-guide-scroll-hold";
+      hold.el.appendChild(hold.spacer);
+      play(hold.spacer, [{ height: `${hold.extra}px` }, { height: "0px" }], { duration: cfg.space, easing: cfg.spaceEase });
+    }
+  }
+  const move = { anims, target: opening, pending: anims.length, done: false, hold };
   card.treeGuideMove = move;
   const settle = () => {
     if (move.done) return;
     move.done = true;
     if (!move.target) card.open = false;
+    if (move.hold && move.hold.spacer) move.hold.spacer.style.height = move.target ? "0px" : `${move.hold.extra}px`; // keep the extent until the settle scroll lands
     for (const animation of anims) animation.cancel();
     card.classList.remove("tree-guide-moving", "tree-guide-closing");
     body.style.clipPath = "";
     card.treeGuideMove = null;
+    treeGuideReleaseScroll(move.hold);
   };
   for (const animation of anims) animation.onfinish = () => { move.pending -= 1; if (move.pending <= 0) settle(); };
   return true;
