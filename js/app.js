@@ -95,6 +95,8 @@ const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewin
 const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
 const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_REST_GAP_DEG = 0.1;   // the pitch loop rests (snapping the residual) once within this of the target...
+const TILT_BETA_REST_SPEED_DEG = 0.5; // ...and moving slower than this (deg/s); the same pair also starts and continues it
 const TILT_BETA_SPRING_OMEGA_PER_RATE = 1.5; // the critically damped pitch spring's natural frequency (rad/s) per unit of that rate: about 0.35 s to cover half a lift, about 1 s to settle -- see tiltBetaSpringStep()
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
@@ -4104,6 +4106,7 @@ function releaseStrandedAnimationFrames() {
   if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
   state.compassAnimationFrame = null;
   state.compassAnimationFrameRequestedAt = null;
+  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
   // A timestamp from before the break would give the first frame back a dt measured in
   // minutes; the loop clamps it, but starting from null is the honest reset.
   state.compassAnimationTime = null;
@@ -4615,8 +4618,10 @@ function startCompassSmoothing() {
       : 0;
     const lastEventAge = state.compassLastEventAt == null ? Infinity : (timestamp - state.compassLastEventAt);
     const sensorIsActive = lastEventAge < HEADING_UP_SENSOR_ACTIVE_MS;
-    const betaSettled = !tiltBetaInMotion(true) && state.tiltLimitBounceSeconds == null;
-    if (betaSettled) state.tiltBetaVelocity = 0; // resting: the next lift starts from zero speed
+    const betaSettled = !tiltBetaInMotion() && state.tiltLimitBounceSeconds == null;
+    // Resting: close the sub-0.1 degree residual and zero the speed (the next lift starts from rest), so that
+    // neither this loop nor draw() finds work left. Redrawn if that nudged a tilted view.
+    if (betaSettled && tiltBetaRest() && tiltActive()) requestDraw();
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();
       state.compassAnimationFrame = null;

@@ -702,6 +702,7 @@ globalThis.__forestFindsTest = {
   tiltTuningFromSearch,
   tiltAdvanceBeta,
   tiltBetaInMotion,
+  tiltBetaRest,
   tiltRenderStale,
   TILT_RENDER_STALE_DEG,
   tiltAnchorFraction,
@@ -3321,6 +3322,86 @@ test("the pitch filter stays within 0 to 90 degrees and stops asking for frames 
   app.state.tiltBetaSmoothed = 45;
   app.state.tiltBetaVelocity = 20;
   assert.equal(app.tiltBetaInMotion(), true, "speed alone keeps the loop running");
+});
+
+test("the pitch loop rests for good: once it decides to stop, nothing finds work left to restart it", () => {
+  for (const [from, to] of [[0, 45], [0, 30.3], [50, 20.07], [10, 10.4]]) {
+    for (const fps of [30, 60, 120]) {
+      resetData(app);
+      app.state.tiltBetaSmoothed = from;
+      app.state.tiltBetaVelocity = 0;
+      app.state.tiltBetaTarget = to;
+      app.state.tiltLimitBounceSeconds = null;
+      let frames = 0;
+      // What the compass loop does each frame: step, then rest as soon as the pitch is neither short nor moving.
+      while (app.tiltBetaInMotion() && frames < 2000) {
+        app.tiltAdvanceBeta(1 / fps);
+        frames += 1;
+      }
+      assert.ok(frames < 2000, `${from}->${to} at ${fps}fps comes to rest`);
+      app.tiltBetaRest();
+      // The loop's own continue check, and draw()'s wake-up check, are the same one and are both false.
+      assert.equal(app.tiltBetaInMotion(), false, `${from}->${to} at ${fps}fps: no work left to restart the loop`);
+      assert.equal(app.state.tiltBetaSmoothed, to, "the sub-0.1 degree residual is closed");
+      assert.equal(app.state.tiltBetaVelocity, 0, "and the speed is gone");
+      // And further frames, were any requested, stay put.
+      app.tiltAdvanceBeta(1 / fps);
+      assert.equal(app.state.tiltBetaSmoothed, to);
+    }
+  }
+});
+
+test("the rest snap is imperceptible: under 0.1 degree of pitch is under 0.2 degrees of camera angle", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.userLocation = makePoint(app, 0, 0);
+  let worst = 0;
+  for (let beta = 12; beta <= 66; beta += 0.5) {
+    app.state.tiltBetaSmoothed = beta;
+    const before = app.tiltRotateXDeg();
+    app.state.tiltBetaSmoothed = beta + 0.1;
+    worst = Math.max(worst, Math.abs(app.tiltRotateXDeg() - before));
+  }
+  assert.ok(worst < 0.2, `a 0.1 degree pitch step moves the camera at most ${worst} degrees`);
+});
+
+test("a retarget mid-spring never stops the tilt dead or steps its position", () => {
+  const run = (retargetBy, lead = 20) => {
+    resetData(app);
+    app.state.tiltBetaSmoothed = 0;
+    app.state.tiltBetaVelocity = 0;
+    app.state.tiltBetaTarget = 80;
+    for (let i = 0; i < lead; i += 1) app.tiltAdvanceBeta(1 / 60);
+    const speed = app.state.tiltBetaVelocity;
+    app.state.tiltBetaTarget = app.state.tiltBetaSmoothed + retargetBy;
+    const trace = [];
+    let previous = { position: app.state.tiltBetaSmoothed, velocity: speed };
+    for (let i = 0; i < 180; i += 1) {
+      app.tiltAdvanceBeta(1 / 60);
+      const now = { position: app.state.tiltBetaSmoothed, velocity: app.state.tiltBetaVelocity };
+      trace.push({ dPosition: now.position - previous.position, dVelocity: now.velocity - previous.velocity, ...now });
+      previous = now;
+    }
+    return { speed, trace };
+  };
+  // Stop short: a phone lifted for 8 frames (tens of degrees a second) is stopped 2 degrees ahead. The speed carries
+  // into the stop and decays (at least 30% of it left after the first frame), rather than being cut to zero.
+  const stop = run(2, 8);
+  assert.ok(stop.speed > 20, "moving fast when retargeted");
+  assert.ok(stop.trace[0].velocity > 0.3 * stop.speed, `no velocity cliff in the first frame (${stop.trace[0].velocity} of ${stop.speed})`);
+  assert.ok(stop.trace.every((f) => f.velocity >= -1e-9 && f.dPosition >= -1e-9), "it only ever runs on towards the target");
+  assert.ok(stop.trace.every((f) => f.position <= stop.trace[0].position - stop.trace[0].dPosition + 2 + 1e-9), "and never passes it");
+  // Even a 0.5 degree stop at full speed keeps its speed on the first frame (decaying fast, not zeroed) and never crosses.
+  const hard = run(0.5);
+  assert.ok(hard.trace[0].velocity > 0 && hard.trace.every((f) => f.dPosition >= -1e-9), "a very short stop decays rather than cutting out");
+  // Reversal: the target is now behind. The spring's own acceleration (about 2*omega*speed + omega^2*gap) bounds the change.
+  const omega = 3.2 * 1.5;
+  const back = run(-3);
+  for (const f of back.trace) {
+    assert.ok(Math.abs(f.dVelocity) <= (2 * omega * back.speed + omega * omega * 30) / 60, `velocity step ${f.dVelocity} within the spring's own acceleration`);
+    assert.ok(Math.abs(f.dPosition) <= back.speed / 60 * 1.05, "position never jumps beyond a frame of the speed it had");
+  }
+  assert.ok(back.trace.some((f) => f.velocity < 0), "it turns round through zero speed, smoothly");
 });
 
 test("the limit bounce starts once when the pitch crosses the cap and the spring does not double it", () => {

@@ -97,11 +97,17 @@ function tiltAdvanceLimitBounce(previousBeta, nextBeta, dt) {
 // and stays within 0-90 degrees, so the limit bounce (tiltAdvanceLimitBounce) is the only overshoot there is.
 function tiltBetaSpringStep(position, velocity, target, dt, omega) {
   const e0 = position - target;
-  const k = velocity + omega * e0;
-  const decay = Math.exp(-omega * dt);
+  // A critically damped spring overshoots when it is already moving towards the target faster than omega * gap
+  // (a target that stops short of a moving pitch, or a reversal that lands just ahead of it). Rather than cutting
+  // the speed to zero, stiffen the spring for this step to omega' = speed / gap: the same exact solution, with the
+  // speed carried over (no cliff) and decaying so the position runs up to the target without crossing it.
+  let w = omega;
+  if (e0 !== 0 && velocity * e0 < 0 && Math.abs(velocity) > omega * Math.abs(e0)) w = Math.abs(velocity) / Math.abs(e0);
+  const k = velocity + w * e0;
+  const decay = Math.exp(-w * dt);
   let nextPosition = target + (e0 + k * dt) * decay;
-  let nextVelocity = (velocity - omega * k * dt) * decay;
-  if (e0 * (nextPosition - target) < 0) {
+  let nextVelocity = (velocity - w * k * dt) * decay;
+  if (e0 * (nextPosition - target) < 0) { // only possible through rounding
     nextPosition = target;
     nextVelocity = 0;
   }
@@ -124,12 +130,21 @@ function tiltAdvanceBeta(dt) {
   return previousBeta;
 }
 
-// True while the pitch filter still has work: short of its target, or still moving. `settled` uses the looser
-// bounds the loop stops at; the strict ones keep it running.
-function tiltBetaInMotion(settled = false) {
-  const gap = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed);
-  const speed = Math.abs(state.tiltBetaVelocity);
-  return settled ? (gap >= 0.1 || speed >= 0.5) : (gap >= 0.05 || speed >= 0.25);
+// True while the pitch filter still has work: short of its target, or still moving. This one pair of bounds starts,
+// continues and rests the loop (the compass loop, and draw() waking it), so nothing can restart a loop that has
+// just rested.
+function tiltBetaInMotion() {
+  return Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= TILT_BETA_REST_GAP_DEG
+    || Math.abs(state.tiltBetaVelocity) >= TILT_BETA_REST_SPEED_DEG;
+}
+
+// The loop has decided the pitch is at rest: close the (under 0.1 degree, so under about 0.15 degrees of rotateX)
+// residual gap and drop the speed, so every restart check is false afterwards. Returns whether the pitch moved.
+function tiltBetaRest() {
+  const moved = state.tiltBetaSmoothed !== state.tiltBetaTarget;
+  state.tiltBetaSmoothed = state.tiltBetaTarget;
+  state.tiltBetaVelocity = 0;
+  return moved;
 }
 
 // The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
@@ -406,8 +421,9 @@ function tiltRotatedHeadingOffset(worldPoint) {
 //
 // Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
 // tiltActive(), and blended in by tiltInfluence()
-// (0 at TILT_BETA_THRESHOLD, easing to 1 by TILT_BETA_MAX along the same eased pitch curve and active-tilt range
-// as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
+// (0 at TILT_BETA_THRESHOLD, 1 at TILT_BETA_MAX, along the same eased pitch curve (tiltEaseIntoLimit) as the camera
+// angle, normalised by TILT_BETA_MAX rather than by a tuned or gentle limit, so `?tilt=beta` does not retune it;
+// full 3D only: it returns 0 unless map3dEnabled, so it is inert in the shipped gentle tilt) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
 // them toward minimum size near max tilt, instead of hitting minimum collapse the instant
 // tilt engages and sitting there for nearly the whole active-tilt range. Because the ramp's
