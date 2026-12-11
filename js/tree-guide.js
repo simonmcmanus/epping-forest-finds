@@ -183,7 +183,11 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const credit = card.querySelector(`.tree-guide-credits li[data-photo="${figure.dataset.photo}"]`);
     if (credit) { credit.hidden = true; hidden.push(credit); }
     const strip = figure.parentElement;
-    if (strip) strip.classList.add("tree-guide-photos-single");
+    if (strip) {
+      strip.classList.add("tree-guide-photos-single");
+      // One photo fills the width and nothing scrolls: it is no longer a group worth a tab stop or an announcement.
+      for (const attr of ["tabindex", "role", "aria-label"]) strip.removeAttribute(attr);
+    }
     if (strip && [...strip.children].every((child) => child.hidden)) {
       strip.hidden = true;
       hidden.push(strip);

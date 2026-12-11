@@ -84,12 +84,43 @@ test.describe("How to identify card", () => {
     for (let i = 0; i < 2; i++) await expect(thumbs.nth(i)).toHaveCSS("animation-name", "none");
   });
 
-  test("without a reduced-motion preference the closed-card photos gently swap places", async ({ page }) => {
+  test("without a reduced-motion preference the closed-card photos nudge a few times, then rest", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
     const thumbs = page.locator(".tree-detail .tree-guide > summary img");
     await expect(thumbs).toHaveCount(2);
-    for (let i = 0; i < 2; i++) await expect(thumbs.nth(i)).not.toHaveCSS("animation-name", "none");
+    for (let i = 0; i < 2; i++) {
+      await expect(thumbs.nth(i)).not.toHaveCSS("animation-name", "none");
+      await expect(thumbs.nth(i)).toHaveCSS("animation-iteration-count", "3");
+    }
+  });
+
+  test("the carousel can be scrolled from the keyboard to reach the leaf photo", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide);
+    const strip = guide.getByRole("group", { name: "Bark and leaf photos" });
+    await strip.scrollIntoViewIfNeeded();
+    await strip.focus();
+    await expect(strip).toBeFocused();
+    const before = await strip.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+    await page.keyboard.press("End");
+    await expect(guide.locator(".tree-guide-photos").getByRole("img", { name: "Common Beech leaf" })).toBeInViewport({ ratio: 0.9 });
+  });
+
+  test("when one photo fails the lone photo is not a tab stop and the strip is no longer announced as a group", async ({ page }) => {
+    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect(guide.getByRole("img", { name: "Common Beech bark" })).toBeVisible();
+    await expect(guide.getByRole("img", { name: "Common Beech leaf" })).toHaveCount(0);
+    await expect(guide.getByRole("group", { name: "Bark and leaf photos" })).toHaveCount(0);
+    await expect(guide.locator(".tree-guide-photos")).not.toHaveAttribute("tabindex", /.*/);
   });
 
   test("the open card shows the photos as a labelled, keyboard-reachable carousel where the leaf is a swipe away", async ({ page }) => {
@@ -297,8 +328,8 @@ test.describe("How to identify card", () => {
   });
 
   test("snapshot: tree detail, species not recognised (no how to identify card)", async ({ page }) => {
-
-    await page.emulateMedia({ reducedMotion: "reduce" });    await openTree(page, NO_SPECIES);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, NO_SPECIES);
     await expect(page.locator(".tree-detail .tree-facts")).toBeVisible();
     await expect(page.locator(".tree-guide")).toHaveCount(0);
     await waitForUiToSettle(page);
@@ -307,11 +338,12 @@ test.describe("How to identify card", () => {
   });
 
   test("snapshot: tree detail, how to identify card", async ({ page }) => {
-
-    await page.emulateMedia({ reducedMotion: "reduce" });    await openTree(page, BEECH);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toBeVisible();
     await expect(guide).toHaveJSProperty("open", false);
+    await waitForGuidePhotos(guide.locator("> summary"));
     await guide.scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -319,8 +351,8 @@ test.describe("How to identify card", () => {
   });
 
   test("snapshot: tree detail, how to identify card expanded", async ({ page }) => {
-
-    await page.emulateMedia({ reducedMotion: "reduce" });    await openTree(page, BEECH);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide);
@@ -332,8 +364,8 @@ test.describe("How to identify card", () => {
   });
 
   test("snapshot: tree detail, how to identify card, photo credits open", async ({ page }) => {
-
-    await page.emulateMedia({ reducedMotion: "reduce" });    await openTree(page, BEECH);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide);
@@ -349,12 +381,14 @@ test.describe("How to identify card", () => {
   });
 
   test("snapshot: tree detail, how to identify card, photos unavailable", async ({ page }) => {
-
-    await page.emulateMedia({ reducedMotion: "reduce" });    await page.route("**/*.webp", (route) => route.abort("failed"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/*.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await expect(guide.locator(".tree-guide-photos")).toBeHidden();
+    await expect(guide.locator("> summary img:visible")).toHaveCount(0);
+    await expect(guide.locator(".tree-guide-fan")).toBeHidden();
     // Scroll to the end of the card so the form note and the last outbound chip are in the baseline.
     const lastChip = guide.getByRole("link", { name: /City of London: Epping Forest wildlife/ });
     await lastChip.scrollIntoViewIfNeeded();
