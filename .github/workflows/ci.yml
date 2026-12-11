@@ -201,6 +201,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-visual-candidates-${{ matrix.project }}
+          # A re-run of failed jobs uploads again into the same run.
+          overwrite: true
           path: |
             test-results-${{ matrix.project }}/
             test/e2e/__screenshots__/
@@ -248,6 +250,7 @@ jobs:
         with:
           name: playwright-visual-candidates
           path: visual-candidates/
+          overwrite: true
           if-no-files-found: ignore
           retention-days: 14
       - name: Fail unless both projects' visual jobs passed
