@@ -53,6 +53,31 @@ test.describe("Appearance setting", () => {
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#24382f");
   });
 
+  test("in dark, the keyboard focus ring on the chosen segment stands out from its fill", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openSettings(page);
+    await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+    await page.getByRole("radio", { name: "Dark" }).focus();
+    await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
+    const look = () => page.evaluate(() => {
+      const span = document.querySelector('.settings-segment input:checked + span');
+      const style = getComputedStyle(span);
+      return { outline: style.outlineColor, width: parseFloat(style.outlineWidth), style: style.outlineStyle, fill: style.backgroundColor };
+    });
+    await expect.poll(async () => (await look()).style).toBe("solid");
+    const { outline, width, fill } = await look();
+    const luminance = (rgb) => {
+      const [r, g, b] = (rgb.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map((v) => {
+        const c = Number(v) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [luminance(outline), luminance(fill)].sort((a, b) => b - a);
+    expect(width).toBeGreaterThanOrEqual(2);
+    expect((hi + 0.05) / (lo + 0.05), `focus ring ${outline} on ${fill}`).toBeGreaterThanOrEqual(3);
+  });
+
   test("the choice can be made from the keyboard", async ({ page }) => {
     await openSettings(page);
     await page.getByRole("radio", { name: "Auto" }).focus();
