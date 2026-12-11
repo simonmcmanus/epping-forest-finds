@@ -558,7 +558,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the Nearby rules** (tag required, unusable or known tag refused, accurate fix within 30 m required); with
   location off or denied the location line and the failure say *Trees need you to be standing at the tree. Choose
   Place if you're not there.*, while a fix that is still arriving or too poor keeps the live guidance (*Waiting for
-  a GPS fix…*, *GPS is only accurate to N m. Step into the open and wait a moment.*)
+  a GPS fix…*, *GPS is only accurate to Nm. Step into the open and wait a moment.*)
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
 - A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
