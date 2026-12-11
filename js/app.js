@@ -8164,7 +8164,7 @@ function refreshSelectedDetailForNearbyData() {
     latitude: item.latitude,
     longitude: item.longitude,
     name: selected.type === "tree" ? item.commonName || null : item.name,
-    subfilterKey: selected.type === "tree" ? "trees" : placePrimaryFilterKey(item),
+    subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
     findSlug: selected.type === "landmark" ? item.findSlug : null,
   });
   if (slot.innerHTML === html) return;

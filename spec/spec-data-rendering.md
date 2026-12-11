@@ -1121,7 +1121,7 @@ business, a veteran tree, a cow, or a landmark with no page of its own -- gets t
 **Nearest** section and, where its category has a subfilter, a headed **Related** section
 (`nearbySectionsHtml`, js/inspector.js), with the walk-radius card as the last Nearest entry. A
 tree's Related section links its own category, a cow's its own, a water feature's Ponds & streams
-category, and a business or landmark the category its `placePrimaryFilterKey` names. Related links
+category, and a business or landmark the category its `placeLabelFilterKey` names (`placePrimaryFilterKey`, with a key that has no chip of its own read under the chip that covers it, so a blue plaque links the Plaques chip). Related links
 carry the selected feature's `near=<lat>,<lon>` browse anchor, and the reader's current walking radius as
 `?radius=<minutes>`, so the category page they open uses the radius the card's count describes rather than the 30-minute
 `/nearby/<slug>` landing default (`applyRadiusFromQuery`, `js/router.js`). The same applies to the Nearest category cards. It reuses the existing Nearby-browsing mechanism rather than

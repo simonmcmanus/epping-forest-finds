@@ -118,3 +118,29 @@ test("walking time finishes loading after the selected plaque record is refreshe
   await page.clock.runFor(500);
   await expect(page.locator('[data-live-field="distance"] .walk-chip--ready')).toBeVisible();
 });
+
+test.describe("a blue plaque's detail page", () => {
+  test.beforeEach(async ({ page }) => {
+    const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+    await setup(page);
+    await page.waitForFunction(() => state.dataLoaded && state.landmarks.some(p => placePrimaryFilterKey(p) === "blue_plaques"));
+    const id = await page.evaluate(() => state.landmarks.find(p => placePrimaryFilterKey(p) === "blue_plaques").id);
+    await page.goto(`/nearby#place=id%3A${encodeURIComponent(id)}`);
+    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+  });
+
+  test("links its Plaques category under Related", async ({ page }) => {
+    const related = page.locator("#inspectorBody .detail-section-heading", { hasText: "Related" });
+    await expect(related).toBeVisible();
+    await expect(page.locator("#inspectorBody .related-cards a", { hasText: "Plaques" })).toBeVisible();
+  });
+
+  test("snapshot: blue plaque detail with Related tiles", async ({ page }) => {
+    const related = page.locator("#inspectorBody .detail-section-heading", { hasText: "Related" });
+    await related.scrollIntoViewIfNeeded();
+    await expect(related).toBeVisible();
+    await expect(page).toHaveScreenshot("blue-plaque-detail-related.png", { fullPage: false });
+  });
+});
