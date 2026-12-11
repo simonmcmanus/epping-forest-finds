@@ -72,3 +72,88 @@ test("a report with accuracy 0 is refused on a new tree and a moved confirmation
   }
   assert.strictEqual((await post(verify("none-report-0001", dev(1), { accuracy: undefined }))).statusCode, 200, "no accuracy still behaves as before");
 }));
+
+const { pruneDailyCaps, dailyKeyHash } = require("../netlify/functions/lib/report-rate-limit.js");
+const { deleteCommunityData } = require("../netlify/functions/lib/community-delete.js");
+const hourlyCounts = (store) => (store.data.get("community-report-rate") || { counts: {} }).counts;
+
+test("a request refused by a daily cap does not use up hourly allowance", withEnv({ COMMUNITY_LIMIT_PER_IP: "2", COMMUNITY_LIMIT_PER_DEVICE: "100000", COMMUNITY_LIMIT_GLOBAL: "100000", COMMUNITY_DAILY_LIMIT_PER_IP: "1" }, async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  assert.strictEqual((await post(verify("hour-report-001", dev(1)))).statusCode, 200);
+  const before = JSON.stringify(hourlyCounts(store));
+  for (let i = 2; i <= 6; i++) {
+    const refused = await post(verify(`hour-report-00${i}`, dev(i)));
+    assert.strictEqual(refused.statusCode, 429);
+    assert.deepStrictEqual(JSON.parse(refused.body), { error: "Too many reports today" }, "refused by the daily cap, not the hourly one");
+  }
+  assert.strictEqual(JSON.stringify(hourlyCounts(store)), before, "the hourly counters were not touched");
+}));
+
+test("a report that fails to store does not use up the daily allowance", withEnv({ ...HOURLY, COMMUNITY_DAILY_LIMIT_PER_DEVICE: "1", COMMUNITY_DAILY_LIMIT_PER_IP: "1" }, async () => {
+  const store = memoryStore();
+  let fail = true;
+  store.putIfNew = async (key, value) => {
+    if (fail) { fail = false; throw new Error("store down"); }
+    if (store.data.has(key)) return false;
+    await store.put(key, value);
+    return true;
+  };
+  report.setStore(store);
+  await assert.rejects(post(verify("fail-report-001", dev(1))), /store down/);
+  assert.strictEqual((await post(verify("fail-report-002", dev(1)))).statusCode, 200, "the failed report did not count");
+  assert.strictEqual((await post(verify("fail-report-003", dev(1)))).statusCode, 429);
+}));
+
+test("a request with no known IP skips the IP cap and writes no IP counter", withEnv({ ...HOURLY, COMMUNITY_DAILY_LIMIT_PER_IP: "1" }, async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  for (let i = 1; i <= 3; i++) assert.strictEqual((await post(verify(`noip-report-00${i}`, dev(i)), "")).statusCode, 200);
+  assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("ips/")), []);
+}));
+
+test("the daily-cap 429 says when to try again, in seconds to the next UTC midnight", withEnv({ ...HOURLY, COMMUNITY_DAILY_LIMIT_PER_DEVICE: "1" }, async () => {
+  report.setStore(memoryStore());
+  assert.strictEqual((await post(verify("retry-report-001", dev(1)))).statusCode, 200);
+  const refused = await post(verify("retry-report-002", dev(1)));
+  assert.strictEqual(refused.statusCode, 429);
+  const seconds = Number(refused.headers["Retry-After"]);
+  assert.ok(Number.isInteger(seconds) && seconds >= 1 && seconds <= 86400, `Retry-After was ${refused.headers["Retry-After"]}`);
+}));
+
+test("daily IP and account counters are keyed by a secret HMAC, never the plain or hashed address", withEnv({ ...HOURLY, COMMUNITY_REF_SECRET: "test-secret-one" }, async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  store.data.set(`devicelink/${dev(1)}`, { account: "acct-one" });
+  assert.strictEqual((await post(verify("hmac-report-001", dev(1)), "203.0.113.77")).statusCode, 200);
+  const day = new Date().toISOString().slice(0, 10);
+  assert.ok(store.data.has(`ips/${dailyKeyHash("203.0.113.77", "test-secret-one")}-${day}`));
+  assert.ok(store.data.has(`accounts/${dailyKeyHash("acct-one", "test-secret-one")}-${day}`));
+  assert.notStrictEqual(dailyKeyHash("203.0.113.77", "test-secret-one"), dailyKeyHash("203.0.113.77", "another-secret"));
+  assert.strictEqual(dailyKeyHash("x", "s").length, 24);
+}));
+
+test("pruning removes daily counters older than yesterday and keeps yesterday's and today's", async () => {
+  const store = memoryStore();
+  const now = Date.UTC(2026, 11, 11, 12);
+  for (const day of ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]) {
+    store.data.set(`ips/aaa-${day}`, { n: 1 });
+    store.data.set(`accounts/bbb-${day}`, { n: 1 });
+  }
+  store.data.set("devices/ccc-2026-12-01", { n: 1 });
+  await pruneDailyCaps(store, now);
+  assert.deepStrictEqual([...store.data.keys()].sort(), ["accounts/bbb-2026-12-10", "accounts/bbb-2026-12-11", "devices/ccc-2026-12-01", "ips/aaa-2026-12-10", "ips/aaa-2026-12-11"]);
+});
+
+test("deleting an account's community data removes its daily report counters", withEnv({ COMMUNITY_REF_SECRET: "test-secret-one" }, async () => {
+  const store = memoryStore();
+  store.data.set(`devicelink/${dev(1)}`, { account: "acct-one" });
+  store.data.set(`accountdevices/acct-one/${dev(1)}`, { at: 1 });
+  const mine = `accounts/${dailyKeyHash("acct-one")}`;
+  const other = `accounts/${dailyKeyHash("acct-two")}`;
+  store.data.set(`${mine}-2026-12-11`, { n: 3 });
+  store.data.set(`${mine}-2026-12-10`, { n: 3 });
+  store.data.set(`${other}-2026-12-11`, { n: 3 });
+  await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
+  assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("accounts/")), [`${other}-2026-12-11`]);
+}));

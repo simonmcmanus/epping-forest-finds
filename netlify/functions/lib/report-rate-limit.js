@@ -8,7 +8,7 @@
 // caps are a brake, not an exact meter. If the store cannot be reached the check fails closed (the caller
 // answers 503 and the app's outbox sends the report again), because letting reports through unmetered would
 // leave the GitHub token open to abuse. Usage tracking, which holds no such token, opts out with `failOpen`.
-const { createHash } = require("crypto");
+const { createHash, createHmac } = require("crypto");
 
 const DEFAULT_LIMITS = { perIp: 20, perDevice: 10, global: 300 };
 const HOUR_MS = 60 * 60 * 1000;
@@ -61,6 +61,24 @@ function clientIp(event) {
 
 const hashed = (value) => createHash("sha256").update(String(value)).digest("hex").slice(0, 16);
 
+// Daily-cap keys must not be reversible to an IP or account id, so they are an HMAC under a server secret
+// (the hourly limiter's keys are untouched). The same fallback style as the reporter ref.
+const dailySecret = () => process.env.COMMUNITY_REF_SECRET || process.env.AUTH_SECRET || "forest-finds";
+const dailyKeyHash = (value, secret = dailySecret()) => createHmac("sha256", secret).update(String(value)).digest("hex").slice(0, 24);
+
+// Deletes ips/ and accounts/ daily counters whose trailing -YYYY-MM-DD day is older than yesterday (UTC).
+async function pruneDailyCaps(store, now = Date.now()) {
+  const oldest = new Date(now - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let removed = 0;
+  for (const prefix of ["ips/", "accounts/"]) {
+    for (const key of await store.list(prefix)) {
+      const m = /-(\d{4}-\d{2}-\d{2})$/.exec(key);
+      if (m && m[1] < oldest) { await store.delete(key); removed += 1; }
+    }
+  }
+  return removed;
+}
+
 // Resolves { ok: true } and counts the report, or { ok: false, retryAfter } (seconds) when a cap is hit, or
 // { ok: false, unavailable: true, retryAfter } when the store cannot be reached (unless `failOpen`).
 async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now = Date.now(), limits = configuredLimits(), key = KEY, failOpen = false } = {}) {
@@ -85,4 +103,4 @@ async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now
   }
 }
 
-module.exports = { hashedIp: hashed, configuredCommunityDailyLimits, COMMUNITY_DAILY_LIMITS, checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };
+module.exports = { dailyKeyHash, pruneDailyCaps, configuredCommunityDailyLimits, COMMUNITY_DAILY_LIMITS, checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };
