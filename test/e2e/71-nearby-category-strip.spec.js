@@ -2612,19 +2612,23 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
+  test("the pill's tap area is at least 44px tall without making the pill bigger, and does not steal taps from the rail below", async ({ page }) => {
     // A cue can have scrolled the header out of view; measure with the header showing.
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
     const box = await pill(page).boundingBox();
     expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
     const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    for (const dy of [-21, 21]) {
-      const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-action='toggle-radius']"), [cx, cy + dy]);
-      expect(hit, `a point ${Math.abs(dy)}px ${dy < 0 ? "above" : "below"} the pill's centre is the pill`).toBe(true);
-    }
-    const outside = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-action='toggle-radius']"), [cx, cy + 30]);
-    expect(outside, "the area stops short of 60px").toBe(false);
+    const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
+    const bottom = box.y + box.height;
+    expect(await isPill(cx, bottom - 43), "a point 43px above the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 47), "the area stops short of 47px").toBe(false);
+    // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
+    const railTop = (await rail(page).boundingBox()).y;
+    expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
+    const ico = await page.locator("#inspectorBody .rail-ico").first().boundingBox();
+    const topHit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".rail-ico"), [ico.x + ico.width / 2, ico.y + 1]);
+    expect(topHit, "the rail's first icon takes a tap at its top edge").toBe(true);
   });
 
   test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
@@ -2653,12 +2657,17 @@ test.describe("Nearby radius pill in the panel header", () => {
       await waitForUiToSettle(page);
       const box = await page.evaluate(() => {
         const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
-        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth };
+        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth,
+          pad: (() => { const cs = getComputedStyle(document.querySelector(".inspector-title-section")); return { r: parseFloat(cs.paddingRight), b: parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) }; })() };
       });
       expect(box.pill.r).toBeLessThanOrEqual(box.head.r + 0.5);
       expect(box.pill.r).toBeLessThanOrEqual(box.vw + 0.5);
       expect(box.pill.t).toBeGreaterThanOrEqual(box.head.t - 0.5);
       expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
+      // Bottom-right corner of the header's content box.
+      expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
+      expect(Math.abs(box.pill.b - (box.head.b - box.pad.b)), "pill's bottom at the header's content bottom").toBeLessThanOrEqual(2);
+      expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
       for (const text of [box.type, box.title]) expect(text.r, "text ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
     });
   }

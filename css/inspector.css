@@ -1661,11 +1661,12 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   margin-top: 3px;
 }
 
-/* The walking-radius pill: Nearby's header trailing end, centred on the title block. It takes the compass
-   corner's room (Nearby has no compass arrow), and the subtitle wraps in the space left beside it. */
+/* The walking-radius pill: Nearby's header bottom-right corner, flush with the bottom of the subtitle block and
+   the right padding edge. It takes the compass corner's room (Nearby has no compass arrow), and the subtitle wraps
+   in the space left beside it. */
 .inspector-header-action {
   flex: none;
-  align-self: center;
+  align-self: flex-end;
 }
 
 /* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
@@ -1676,9 +1677,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .inspector-header-action .walk-chip::after {
   content: "";
   position: absolute;
-  /* Exactly 44px tall about the pill's centre, whatever height the pill itself renders at. */
-  top: calc(50% - 22px);
-  bottom: calc(50% - 22px);
+  /* Exactly 44px tall, extending upward from the pill's bottom edge, so it never overhangs the header onto the
+     rail's icons below, whatever height the pill itself renders at. */
+  top: calc(100% - 44px);
+  bottom: 0;
   left: -4px;
   right: -4px;
 }
