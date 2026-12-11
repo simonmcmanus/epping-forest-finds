@@ -321,6 +321,13 @@ test.describe("compass reliability", () => {
       state.compassLastEventAt = staleAt;
       state.orientationLastEventAt = staleAt;
       state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+      // The ease is timed from performance.now(), so a slow frame on a loaded runner could carry it past the
+      // first sample. Drive the clock from the test instead: it only moves when a sampled frame advances it.
+      const realNow = performance.now.bind(performance);
+      let fakeNow = realNow();
+      window.__realPerfNow = realNow;
+      window.__advanceClock = (ms) => { fakeNow += ms; };
+      performance.now = () => fakeNow;
       recoverStalledCompass();
     });
     expect(await page.evaluate(() => state.compassHeading), "the heading is gone").toBeNull();
@@ -330,11 +337,15 @@ test.describe("compass reliability", () => {
       for (let i = 0; i < 40; i += 1) {
         await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
         drawn.push(state.renderedNavigationHeading);
+        window.__advanceClock(16);
       }
+      performance.now = window.__realPerfNow;
       return drawn;
     });
     expect(seen[0], "the first frame is still near the heading it was drawn at").toBeGreaterThan(45);
     expect(seen.some((value) => value > 0 && value < 90), "the map turns through the angles between").toBe(true);
+    const angles = seen.filter((value) => value != null);
+    expect(angles.every((value, i) => i === 0 || value <= angles[i - 1]), "it only ever turns toward north").toBe(true);
     await expect.poll(() => page.evaluate(() => state.renderedNavigationHeading), "it lands north-up").toBeNull();
   });
 
