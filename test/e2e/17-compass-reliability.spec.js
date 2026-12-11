@@ -350,3 +350,53 @@ test.describe("compass reliability", () => {
     expect(result.rendered, "the first frame is still the north-up map that was on screen").toBe(0);
   });
 });
+
+// The sensor reports where the phone's top edge points; the map must follow where the SCREEN's top
+// points. Turned sideways those differ by screen.orientation.angle. Physical scene: the user stands
+// facing east holding the phone so that the top of the screen is toward east, whichever way the
+// phone is turned. Rotated counter-clockwise to landscape (angle 90) the top edge points north;
+// rotated clockwise (angle 270) it points south. The map must show the same orientation each time.
+test.describe("compass heading while the phone is turned sideways", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const cases = [
+    { name: "portrait", angle: 0, alpha: 270, viewport: { width: 390, height: 844 } },
+    { name: "landscape rotated counter-clockwise", angle: 90, alpha: 0, viewport: { width: 844, height: 390 } },
+    { name: "landscape rotated clockwise", angle: 270, alpha: 180, viewport: { width: 844, height: 390 } },
+  ];
+
+  for (const scene of cases) {
+    test(`facing east gives the same map orientation in ${scene.name} (screen angle ${scene.angle})`, async ({ page }) => {
+      await page.addInitScript((angle) => {
+        Object.defineProperty(window.screen, "orientation", {
+          configurable: true,
+          get: () => ({ angle, type: angle === 0 ? "portrait-primary" : "landscape-primary", addEventListener() {}, removeEventListener() {} }),
+        });
+      }, scene.angle);
+      await page.setViewportSize(scene.viewport);
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await page.evaluate(() => {
+        state.compassHeadingSource = HEADING_SOURCE_NONE;
+        state.compassHeading = null;
+        state.compassHeadingTarget = null;
+        state.compassLastEventAt = null;
+        resetCompassCalibration();
+      });
+
+      const result = await page.evaluate(async (alpha) => {
+        for (let i = 0; i < 8; i += 1) {
+          window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
+            alpha, beta: 10, gamma: 0, absolute: true,
+          }));
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        }
+        return { heading: state.compassHeading, rotationOffEast: Math.abs(shortestCompassDelta(-90, navigationMapRotationDegrees())) };
+      }, scene.alpha);
+
+      expect(result.heading, "the heading is where the screen's top points, not the phone's top edge").toBeCloseTo(90, 0);
+      expect(result.rotationOffEast, "the map is turned to put east at the top of the screen").toBeLessThan(1);
+    });
+  }
+});
