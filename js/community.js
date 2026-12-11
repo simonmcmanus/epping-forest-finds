@@ -3284,7 +3284,7 @@ async function communitySubmitNewTree() {
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).
 // Keep the wording in step with "Where reports go" in terms.html (#community-reports).
 function communityPublicNoticeHtml() {
-  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. <a href="/terms.html#community-reports" target="_blank" rel="noopener">Privacy &amp; Terms</a></p>`;
+  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
 }
 
 // --- Add a missing place: a form like "Add a missing tree", filed as a place-check issue for review ---
@@ -3461,7 +3461,7 @@ function communityPlaceIssueStatusHtml(key, found) {
     : `<p>The community has raised ${escapeHtml(count)} about this place.</p>`;
   return `<details class="community-place-status community-place-issues">
       <summary class="community-place-status-summary">${communityIcon("alert")}<span class="community-place-status-copy"><strong>Community reports</strong><small>${escapeHtml(`${count} · ${openText}`)}</small></span>${communityIcon("chevron")}</summary>
-      <div class="community-place-status-detail">${reportsHtml}<a class="community-link" href="${escapeHtml(communityPlaceIssuesUrl(key))}" target="_blank" rel="noopener">View reports</a></div>
+      <div class="community-place-status-detail">${reportsHtml}${externalLinkHtml(communityPlaceIssuesUrl(key), "View reports", { className: "community-link" })}</div>
     </details>`;
 }
 

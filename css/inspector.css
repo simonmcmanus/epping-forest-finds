@@ -1515,6 +1515,26 @@ textarea.report-textarea {
 
 /* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
    and the same 5px corner radius as the .walk-chip it sits beside. */
+/* Shared external link (externalLinkHtml in js/shared.js): the same ink colour and border accent as the
+   Maps button beside it, an underline, and a small arrow that scales with the text. */
+.ext-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  min-height: 24px;
+  color: var(--place-ink, var(--ink));
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: var(--border-accent, currentColor);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.ext-link:hover { text-decoration-color: currentColor; }
+.ext-link:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; border-radius: 3px; }
+.ext-link-icon { flex: none; width: 0.85em; height: 0.85em; align-self: center; }
+.community-link.ext-link { display: inline-flex; align-items: center; }
+
 .detail-map-link--icon {
   justify-content: center;
   width: 30px;
@@ -2722,11 +2742,6 @@ dd {
   line-height: 1.35;
 }
 
-.source-note a {
-  color: inherit;
-  font-weight: 800;
-}
-
 @keyframes walk-radius-floor-pop {
   0%   { opacity: 0; transform: translateY(-4px); }
   100% { opacity: 1; transform: translateY(0); }
@@ -2755,11 +2770,6 @@ dd {
 
 .story-list li {
   margin: 6px 0;
-}
-
-.story-list a {
-  color: inherit;
-  font-weight: 700;
 }
 
 /* Nearby cue: a pointer on one row of the Nearby list (a tree you are really close to, a live event, the first-location
@@ -3726,7 +3736,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   line-height: 1.45;
 }
 
-.place-detail > dl > .row dd a {
+.place-detail > dl > .row dd a[href^="tel:"] {
   color: var(--place-ink);
   font-weight: 650;
 }

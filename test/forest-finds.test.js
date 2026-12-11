@@ -466,6 +466,7 @@ globalThis.__forestFindsTest = {
   performance,
   formatDistance,
   escapeHtml,
+  externalLinkHtml,
   loadJsonWithin,
   fetchMapData,
   _markDataUpdateAvailable,
@@ -780,6 +781,7 @@ globalThis.__forestFindsTest = {
   nearestCowTo,
   nearbySectionsHtml,
   detailsHtml,
+  folkloreNote,
   nearbyWithinWalkHtml,
   showsEverythingFromQuery,
   nearbyAnchorRouteValue,
@@ -16664,6 +16666,30 @@ test("detailsHtml links a Phone row as a tel: link rather than inert text", () =
   const html = app.detailsHtml([["Phone", "01234 567890"]]);
   assertHasElement(html, 'dd > a[href="tel:01234 567890"]', "the phone number is a tel: link");
   assertElementText(html, "dd > a", "01234 567890");
+});
+
+test("a place's website row is an external link with the shared style, icon and safe new-tab attributes", () => {
+  const html = app.detailsHtml([["Website", "https://www.example.com/visit"]], { labels: false });
+  assertHasElement(html, 'dd > a.ext-link[href="https://www.example.com/visit"][target="_blank"][rel="noopener noreferrer"]', "website is a shared external link");
+  assertElementText(html, "dd > a.ext-link > .ext-link-label", "example.com");
+  assertHasElement(html, 'dd > a.ext-link > svg.ext-link-icon[aria-hidden="true"]', "the arrow icon is decorative");
+  assertHasElement(html, "dd > a.ext-link .sr-only", "assistive tech is told the link opens in a new tab");
+});
+
+test("a place's sources and external links use the shared external link style", () => {
+  const html = app.folkloreNote({
+    sourceLinks: ["https://example.org/a"],
+    externalLinks: [{ title: "Epping Forest history", url: "https://example.org/b" }],
+  });
+  assertHasElement(html, 'li > a.ext-link[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
+  assertElementText(html, 'a.ext-link[href="https://example.org/b"] > .ext-link-label', "Epping Forest history");
+  assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
+});
+
+test("externalLinkHtml escapes the address and label", () => {
+  const html = app.externalLinkHtml('https://x.test/?a="1"&b=<2>', "<b>Hi</b>");
+  assert.ok(!html.includes("<b>"), "label is escaped");
+  assert.ok(!html.includes('"1"'), "address is escaped");
 });
 
 test("detailsHtml renders Opening hours as plain text like any other detail row", () => {
