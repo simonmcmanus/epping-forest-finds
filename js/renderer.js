@@ -526,10 +526,14 @@ function drawOverlay() {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
   }
+  // The first-location highlight is anchored to the pin that holds its tree, so it is built from
+  // the markers the map paints (the overlay's own set when it draws the pins).
+  const paintedMarkers = useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
+  drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
-    drawMapMarkers(ctx, mapMarkersToPaint(toScreen, true), toScreen, true);
+    drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
   drawFilterTransitionPins(ctx, toScreen);
@@ -538,7 +542,6 @@ function drawOverlay() {
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
-  drawAdventureHighlight(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
@@ -676,12 +679,28 @@ function drawMovedReports(ctx, toScreen) {
 // a gold disc with a dark-gold ring (colour and shape, so it never relies on hue alone) that
 // breathes gently. treeAdventureHighlight() (js/adventure.js) says which tree, and its phase
 // (0..1) drives the pulse; with reduced motion the phase stays at 0, a static highlight.
-function drawAdventureHighlight(ctx, toScreen) {
+//
+// The disc is anchored to the pointer tip of the pin that holds the tree (its own pin, or the
+// cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
+// before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
+// pin keeps its own ground point.
+function adventureHighlightPinTip(markers, item, tilted) {
+  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted)) return null;
+  const dpr = pixelRatio();
+  for (const marker of markers) {
+    if (!marker.items || !marker.items.includes(item)) continue;
+    const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
+    return near ? marker.screenPt : null;
+  }
+  return null;
+}
+
+function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   if (typeof treeAdventureHighlight !== "function") return;
   const highlight = treeAdventureHighlight();
   if (!highlight || !highlight.item || !highlight.item.point) return;
   if (!toScreen) toScreen = worldToScreen;
-  const p = toScreen(highlight.item.point);
+  const p = adventureHighlightPinTip(markers, highlight.item, tilted) || toScreen(highlight.item.point);
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
