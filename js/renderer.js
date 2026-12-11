@@ -528,7 +528,11 @@ function drawOverlay() {
   }
   // The first-location highlight is anchored to the pin that holds its tree, so it is built from
   // the markers the map paints (the overlay's own set when it draws the pins).
-  const paintedMarkers = useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
+  // Only built when the overlay draws the pins or a highlight needs them: on the flat map with no
+  // cue nothing here reads the markers, and the overlay repaints every frame while a cue pulses.
+  const needsMarkers = useOverlayForPins || (typeof treeAdventureHighlight === "function" && Boolean(treeAdventureHighlight()));
+  const paintedMarkers = !needsMarkers ? null
+    : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
   drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
