@@ -6188,6 +6188,23 @@ test("in 3D the nearby camera frames past the edges of the walking radius instea
   );
 });
 
+test("the nearby zoom-in starts building as soon as the phone leaves flat, so the map never zooms out on the way up", () => {
+  // The tilted fit is wider than the level frame at the same zoom, so the first-person zoom has to climb with
+  // the pitch from the threshold, not follow the camera angle's slow ease-in out of flat.
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.selected = null;
+  let previous = 1;
+  for (let beta = 12; beta <= 30; beta += 1) {
+    app.state.tiltBetaSmoothed = beta;
+    const zoom = app.nearbyFirstPersonFitZoom(false);
+    assert.ok(zoom >= previous, `zoom does not fall as the phone rises (beta ${beta})`);
+    assert.ok(zoom >= 1 + 0.006 * (beta - 12), `zoom keeps pace with the pitch (beta ${beta}: ${zoom})`);
+    previous = zoom;
+  }
+});
+
 test("browsing a tapped spot in 3D keeps framing the whole nearest area rather than zooming into it", () => {
   // The first-person zoom is about what is ahead of *you*. A browsed spot has no "ahead" -- the
   // pivot is a place being looked at and its whole area has to stay on screen.
