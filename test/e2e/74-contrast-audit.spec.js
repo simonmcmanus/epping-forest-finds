@@ -112,7 +112,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         const consent = await auditPageContrast(page, { theme });
         await page.locator("#consentBannerAccept").click();
         await page.locator("#settingsToggle").click();
-    await page.getByRole("button", { name: "Map setup" }).click();
+        await page.getByRole("button", { name: "Map setup" }).click();
         await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });
         assertSkipsBounded(mergeSkips(consent.skipped, dialog.skipped));
@@ -237,59 +237,59 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
   });
 
   test.describe("dark nav focus", () => {
-  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-  test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
-    await prepare(page, "dark");
-    await openNearby(page);
-    const checkRing = async (id) => {
-      const tab = page.locator(`.inspector-actions > ${id}`);
-      await tab.focus();
-      await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
-      const look = await tab.evaluate((el) => {
-        const s = getComputedStyle(el);
-        const after = getComputedStyle(el, "::after");
-        const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
-        const afterRing = after.content !== "none" && after.content !== "normal" && after.borderTopStyle !== "none" && parseFloat(after.borderTopWidth) > 0;
-        const bar = el.parentElement;
-        const surfaceEl = bar.querySelector(".screen-active") && (bar.querySelector(".nav-highlight") && getComputedStyle(bar.querySelector(".nav-highlight")).opacity !== "0" ? bar.querySelector(".nav-highlight") : bar.querySelector(".screen-active"));
-        return {
-          indicators: Number(outline) + Number(afterRing),
-          isSelected: el.classList.contains("screen-active"),
-          colour: afterRing && !outline ? after.borderTopColor : s.outlineColor,
-          bar: getComputedStyle(bar).backgroundColor,
-          selected: surfaceEl ? getComputedStyle(surfaceEl).backgroundColor : null,
-        };
-      });
-      expect(look.indicators, `${id}: exactly one visible focus indicator`).toBe(1);
-      // A ring on the selected tile sits on the bright fill (dark ring); on any other tab it sits on the bar (white ring).
-      const background = look.isSelected ? look.selected : look.bar;
-      expect(contrastOver(look.colour, background), `${id} focus ${look.colour} on ${look.isSelected ? "selected fill" : "bar"} ${background}`).toBeGreaterThanOrEqual(3);
-      return look;
-    };
-    // Nearby is the selected tab here: its ring must clear the bright selected fill, the others' the bar.
-    for (const id of ["#nearbyToggle", "#searchToggle", "#settingsToggle", "#reportToggle"]) {
-      const look = await checkRing(id);
-      expect(look.selected, "a tab is selected").not.toBeNull();
-      expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
-    }
-    // Community selected: its pseudo-element ring (not an outline) sits on the bright fill and must clear it too.
-    await page.locator("#reportToggle").click();
-    await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
-    await waitForUiToSettle(page);
-    const community = await checkRing("#reportToggle");
-    expect(community.isSelected, "Community is now the selected tab").toBe(true);
-    expect(community.selected, "a selected fill").not.toBeNull();
-    // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
-    const aligned = await auditPageContrast(page, { theme: "dark" });
-    expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
-    await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
-    await waitForUiToSettle(page);
-    // Opening a place enables Back, the fifth control in the bar.
-    await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();
-    await checkRing(".nav-back");
-  });
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
+      await prepare(page, "dark");
+      await openNearby(page);
+      const checkRing = async (id) => {
+        const tab = page.locator(`.inspector-actions > ${id}`);
+        await tab.focus();
+        await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
+        const look = await tab.evaluate((el) => {
+          const s = getComputedStyle(el);
+          const after = getComputedStyle(el, "::after");
+          const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
+          const afterRing = after.content !== "none" && after.content !== "normal" && after.borderTopStyle !== "none" && parseFloat(after.borderTopWidth) > 0;
+          const bar = el.parentElement;
+          const surfaceEl = bar.querySelector(".screen-active") && (bar.querySelector(".nav-highlight") && getComputedStyle(bar.querySelector(".nav-highlight")).opacity !== "0" ? bar.querySelector(".nav-highlight") : bar.querySelector(".screen-active"));
+          return {
+            indicators: Number(outline) + Number(afterRing),
+            isSelected: el.classList.contains("screen-active"),
+            colour: afterRing && !outline ? after.borderTopColor : s.outlineColor,
+            bar: getComputedStyle(bar).backgroundColor,
+            selected: surfaceEl ? getComputedStyle(surfaceEl).backgroundColor : null,
+          };
+        });
+        expect(look.indicators, `${id}: exactly one visible focus indicator`).toBe(1);
+        // A ring on the selected tile sits on the bright fill (dark ring); on any other tab it sits on the bar (white ring).
+        const background = look.isSelected ? look.selected : look.bar;
+        expect(contrastOver(look.colour, background), `${id} focus ${look.colour} on ${look.isSelected ? "selected fill" : "bar"} ${background}`).toBeGreaterThanOrEqual(3);
+        return look;
+      };
+      // Nearby is the selected tab here: its ring must clear the bright selected fill, the others' the bar.
+      for (const id of ["#nearbyToggle", "#searchToggle", "#settingsToggle", "#reportToggle"]) {
+        const look = await checkRing(id);
+        expect(look.selected, "a tab is selected").not.toBeNull();
+        expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
+      }
+      // Community selected: its pseudo-element ring (not an outline) sits on the bright fill and must clear it too.
+      await page.locator("#reportToggle").click();
+      await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
+      await waitForUiToSettle(page);
+      const community = await checkRing("#reportToggle");
+      expect(community.isSelected, "Community is now the selected tab").toBe(true);
+      expect(community.selected, "a selected fill").not.toBeNull();
+      // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
+      const aligned = await auditPageContrast(page, { theme: "dark" });
+      expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
+      await page.locator("#nearbyToggle").click();
+      await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
+      await waitForUiToSettle(page);
+      // Opening a place enables Back, the fifth control in the bar.
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();
+      await checkRing(".nav-back");
+    });
   });
 });
 
