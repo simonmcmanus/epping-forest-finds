@@ -105,7 +105,7 @@ function evaluateReadyGate(checkRuns, requiredNames) {
     }
     const latest = live.reduce((best, r) => (newer(r, best) ? r : best));
     if (latest.status === 'completed' && latest.conclusion === 'success') continue;
-    // A newer attempt still running (the ready_for_review CI run) does not undo an earlier completed
+    // A newer attempt still running (a re-run, or a new CI run on the same head) does not undo an earlier completed
     // success on the head: judge the newest completed run instead. A completed failure or
     // cancellation newer than that success is the newest completed run, so it still blocks.
     if (latest.status !== 'completed') {
