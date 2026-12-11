@@ -4698,8 +4698,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-chip-toggle--off { border-color: rgba(255, 255, 255, 0.25); }
 :root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
-:root[data-theme="dark"] .rail-count { background: rgba(96, 184, 129, 0.2); }
-:root[data-theme="dark"] .rail-count.is-off { color: #9aa5b1; }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .settings-section-title { color: #8fd1a5; }
