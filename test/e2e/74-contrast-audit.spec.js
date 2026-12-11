@@ -58,6 +58,13 @@ const SCREENS = {
     await waitForUiToSettle(page);
   },
   "Search": async (page) => { await setup(page, "/nearby/search"); await waitForUiToSettle(page); },
+  // The species list a tree card's "Find other beech trees" opens: its heading carries the "Search everything" text button.
+  "Search, a species list (Search everything button)": async (page) => {
+    await setup(page, "/nearby/search?species=beech");
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+    await expect(page.getByRole("button", { name: "Search everything" })).toBeVisible();
+    await waitForUiToSettle(page);
+  },
   "Filters (map setup)": async (page) => {
     await setup(page);
     await page.locator("#settingsToggle").click();

@@ -316,7 +316,6 @@ function treeGuideOpenViewer(card, kind, opener) {
   dialog.dataset.photo = kind;
   dialog.treeGuideOpener = opener;
   treeGuideViewerSync(dialog, card);
-  card.classList.add("tree-guide-seen");
   if (!dialog.open && dialog.showModal) dialog.showModal();
 }
 
@@ -654,7 +653,8 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const rowButton = target.closest(".tree-guide-row-btn");
     if (rowButton) {
       const card = rowButton.closest(".tree-guide");
-      if (card && card.open) treeGuideOpenViewer(card, rowButton.dataset.photo, rowButton);
+      // Only a card at rest, open: `open` stays true through a close until it settles, so a card that is moving (opening or closing) is not.
+      if (card && card.open && !card.classList.contains("tree-guide-moving")) treeGuideOpenViewer(card, rowButton.dataset.photo, rowButton);
       return;
     }
     const dialog = target.closest(".tree-guide-viewer");
@@ -786,9 +786,9 @@ function treeGuideHtml(tree) {
   const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
   const links = findOthers + guide.links.map((link) => `<li>${outbound(link)}</li>`).join("");
   // Native <details>, closed by default. The summary is the title row (label, species, the Explore/Close pill) over a lead strip (the photo
-  // stack and the one-line hook), and its text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for
+  // stack and the one-line hook), and its text is its accessible name ("How to identify Common Beech Explore ..."): the pill's visible word is in the name (label in name, WCAG 2.5.3), and only the visible one, because CSS hides the other with visibility. No heading inside: unreliable for
   // screen readers. Open, the lead strip is collapsed and the first cue row takes its place (see treeGuideToggleAnimated).
-  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }
 
 // Larger text (any root font over the usual 16px): the header's hook is not clamped, so the words are never cut off (the clamp is sized for

@@ -3985,7 +3985,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
   min-height: calc(var(--tree-guide-hook-lines) * var(--tree-guide-hook-leading) * var(--tree-guide-hook-size)); /* the clamp's lines always, so widening the text never changes its height */
 }
-/* The filled pill is decorative (aria-hidden): the summary itself is the control. It sits on the title row at a fixed width: Explore and
+/* The filled pill is not a control of its own (the summary is), but its visible word is part of the summary's accessible name, so a voice user saying "click Explore" or "click Close" reaches it: the word that is hidden (visibility) is not in the name. It sits on the title row at a fixed width: Explore and
    Close share one grid cell, so it is as wide as the longer word. Its CSS chevron turns over when open. The body's open/close height
    move is run from js/tree-guide.js (Web Animations), so the title row is identical open and closed. */
 .tree-guide-toggle {
