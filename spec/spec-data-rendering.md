@@ -574,7 +574,7 @@ moving the real GPS fix:
   (`isOutsideNearestArea` in `js/nav.js`, measured from `nearbyOrigin()` so it follows the browse
   anchor once one is set). A *location pin* (tree, added tree, cow, landmark) is the exception: a
   pin that is drawn is always selectable, inside the ring or beyond it, so tapping a pin beyond the
-  ring opens its detail and leaves the browse anchor where it was. The relocation exists for streets and
+  ring opens its detail and does not relocate the browse point to the tapped spot (selecting clears any browse anchor, as for in-ring pins). The relocation exists for streets and
   waymarked trails: their lines are terrain, drawn right across the map, so without it a tap into
   the out-of-radius corners of the Nearby screen opened a navigation view to whichever road ran
   through there instead of browsing that spot. In short, on Nearby: location pins (tree, added tree,
