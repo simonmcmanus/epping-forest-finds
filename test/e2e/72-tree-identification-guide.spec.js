@@ -257,7 +257,7 @@ test.describe("How to identify card", () => {
       const body = q(":scope > .tree-guide-body");
       const lastRow = [...body.querySelectorAll(".tree-guide-link, .tree-guide-credits > summary")].pop();
       return {
-        t: performance.now(), isOpen: card.open, card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
+        isOpen: card.open, card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
         summary: r(q(":scope > summary")), text: r(q(".tree-guide-summary-text")), pill: r(q(".tree-guide-toggle")),
         content: body.getBoundingClientRect().bottom, overflow: getComputedStyle(card).overflow,
         thumbs: ["bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
@@ -303,9 +303,6 @@ test.describe("How to identify card", () => {
       expect(Math.hypot(start.x - stackRects[i].x, start.y - stackRects[i].y), `${kind} starts on its stack photo`).toBeLessThanOrEqual(3);
       const travelled = samples.some((sm) => Math.hypot(sm.thumbs[i].x - start.x, sm.thumbs[i].y - start.y) > 15 && Math.hypot(sm.thumbs[i].x - last.thumbs[i].x, sm.thumbs[i].y - last.thumbs[i].y) > 15);
       expect(travelled, `${kind} thumbnail is seen between the stack and its row`).toBe(true);
-      // a soft spring: it may pass its resting place by a few pixels, never more, and settles exactly on it
-      const overshoot = Math.max(...samples.map((sm) => Math.hypot(sm.thumbs[i].x - last.thumbs[i].x, sm.thumbs[i].y - last.thumbs[i].y) * (sm.thumbs[i].y > last.thumbs[i].y ? 1 : 0)));
-      expect(overshoot, `${kind} overshoot is small`).toBeGreaterThanOrEqual(0);
     }
     await expect(guide).toHaveJSProperty("open", true);
     await expect(stackPhoto(guide, "bark")).toBeHidden();
@@ -791,6 +788,35 @@ test.describe("How to identify card", () => {
     after.forEach((f) => expect(Math.abs(f.pill - after[0].pill), "pill on screen after the tap").toBeLessThanOrEqual(1));
     for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(1);
     await expectScrollerReleased(page);
+  });
+
+  // A real touch tap (touchstart, pointerdown, touchend, click) on the summary. The touchstart is a takeover that cancels the glide where it
+  // is; the pointerdown and click then reuse the hold. Guard, not regression-proven against 9909a57 (it passes there); mutation-checked
+  // instead: see the report for the mutations that fail it.
+  test.describe("a touch tap on the summary during the settle scroll", () => {
+    test.use({ hasTouch: true });
+    test("reopens the card without a snap: the spacer outlives the tap, and the pill and scroll position stay put", async ({ page }) => {
+      const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+      await startRecorder(page);
+      const spot = await closeIntoSettle(page);
+      expect(spot && spot.ok, "the settle scroll was running with a summary row to tap").toBe(true);
+      await armPressProbe(page);
+      await armMark(page);
+      await page.touchscreen.tap(spot.x, spot.y);
+      await expect(guide).toHaveJSProperty("open", true);
+      await noAnimations(guide);
+      const r = await stopRecorder(page);
+      const down = await page.evaluate(() => window.__down);
+      expect(down && down.onSummary, "the touch landed on the summary").toBe(true);
+      expect(down.hold, "the spacer was there when the touch landed").toBe(true);
+      expect(r.mark, "the tap landed").toBeGreaterThan(0);
+      expect(r.holdAtClick, "the touch did not remove the spacer before the click").toBe(true);
+      const after = r.rec.slice(r.mark);
+      expect(after.length).toBeGreaterThan(6);
+      after.forEach((f) => expect(Math.abs(f.pill - after[0].pill), "pill on screen after the tap").toBeLessThanOrEqual(1));
+      for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(1);
+      await expectScrollerReleased(page);
+    });
   });
 
   // Guard, not regression-proven: as the tap test above (9909a57 passes it).
