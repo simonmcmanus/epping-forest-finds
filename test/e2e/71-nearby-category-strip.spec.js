@@ -904,7 +904,63 @@ test.describe("Nearby category strip", () => {
     await expectCardOpen(page, "nature");
   });
 
+  test("a touch whose end never reaches the list stops counting as the reader after its 3 second cap, without any focus move", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const row = document.getElementById("scrollSpacer");
+      const point = (target) => new Touch({ identifier: 7, target, clientX: 20, clientY: 300 });
+      row.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [point(row)], targetTouches: [point(row)], changedTouches: [point(row)] }));
+      row.remove();
+      row.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [point(row)] }));
+      document.getElementById("inspectorBody").appendChild(Object.assign(document.createElement("div"), { id: "scrollSpacer", style: "height:2000px" }));
+    });
+    // Frames, not a sleep: run until the page's own clock is well past the cap, then scroll as the page would.
+    await page.evaluate(async () => {
+      const startedAt = performance.now();
+      while (performance.now() - startedAt < 3500) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const spacer = document.getElementById("scrollSpacer");
+      for (let frame = 0; frame < 30; frame += 1) {
+        if (frame % 6 === 0) spacer.scrollIntoView({ block: frame % 12 === 0 ? "start" : "end", behavior: "instant" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+  });
+
+  test("a map pan after a lost touchend does not bring back a reader's hold on the list", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(async () => {
+      const row = document.getElementById("scrollSpacer");
+      const point = (target) => new Touch({ identifier: 7, target, clientX: 20, clientY: 300 });
+      row.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [point(row)], targetTouches: [point(row)], changedTouches: [point(row)] }));
+      row.remove();
+      row.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [point(row)] }));
+      document.getElementById("inspectorBody").appendChild(Object.assign(document.createElement("div"), { id: "scrollSpacer", style: "height:2000px" }));
+      const startedAt = performance.now();
+      while (performance.now() - startedAt < 3500) await new Promise((resolve) => requestAnimationFrame(resolve));
+      // A finger now pans the map (a touchmove elsewhere on the page), and then the page scrolls the list on its own.
+      const canvas = document.getElementById("mapCanvas");
+      const touch = new Touch({ identifier: 9, target: canvas, clientX: 20, clientY: 20 });
+      canvas.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+      const spacer = document.getElementById("scrollSpacer");
+      for (let frame = 0; frame < 30; frame += 1) {
+        if (frame % 6 === 0) spacer.scrollIntoView({ block: frame % 12 === 0 ? "start" : "end", behavior: "instant" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+  });
+
   test("a reader's touch drag down the list closes the card", async ({ page, isMobile }) => {
+    // Documented desktop-only exception: CDP Input.dispatchTouchEvent only drives a touch scroll in the mobile project's touch context.
     test.skip(!isMobile, "a touch drag is the phone's way of scrolling");
     await page.setViewportSize({ width: 390, height: 600 });
     await openCardSettled(page, "nature");

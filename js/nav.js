@@ -1405,7 +1405,7 @@ function setupRailScrollClose() {
   // Touch state follows the fingers still down, read from the event itself rather than counted, and is heard on
   // the document so an end that bubbles from a node since replaced still lands when it does arrive.
   const touch = (event) => {
-    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : railScroll.holdUntil > 0) hold(); }
+    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : performance.now() < railScroll.holdUntil) hold(); }
     else if (railScroll.holdUntil > 0) release();
   };
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
