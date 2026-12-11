@@ -1,7 +1,7 @@
 // @ts-check
 // Appearance (Auto / Light / Dark): the choice in Settings, that it is applied before the first paint, that it
 // persists, and that Auto follows the phone live. The dark snapshots at the end cover each screen state that
-// reads differently in dark; the map canvas itself is drawn by js/renderer.js (its dark drawing is not covered here).
+// reads differently in dark; the map canvas follows the theme too (see "Map canvas appearance").
 const { test, expect } = require("@playwright/test");
 const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
@@ -111,6 +111,46 @@ test.describe("Appearance setting", () => {
     await page.getByRole("radio", { name: "Dark" }).check({ force: true });
     await page.emulateMedia({ colorScheme: "light" });
     expect(await theme(page)).toBe("dark");
+  });
+});
+
+// The map canvas follows the theme at runtime: the ground is sampled from the canvas itself (what a person sees),
+// so this fails if the renderer does not repaint, or keeps painting the light palette, after the switch.
+test.describe("Map canvas appearance", () => {
+  const groundPixel = (page) => page.evaluate(() => {
+    const canvas = document.getElementById("mapCanvas");
+    const x = Math.floor(canvas.width * 0.02), y = Math.floor(canvas.height * 0.02);
+    const [r, g, b, a] = canvas.getContext("2d").getImageData(x, y, 1, 1).data;
+    return { r, g, b, a, luma: (r * 0.2126 + g * 0.7152 + b * 0.0722) };
+  });
+
+  test("switching to Dark repaints the map ground dark, and back to Light restores it exactly", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setup(page);
+    await settleMapIconsAndDraw(page);
+    const light = await groundPixel(page);
+    expect(light.luma, "light ground is pale").toBeGreaterThan(170);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
+    await expect.poll(async () => (await groundPixel(page)).luma).toBeLessThan(70);
+    const dark = await groundPixel(page);
+    expect(dark.luma, "dark ground stays calm, not black").toBeGreaterThan(8);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("light"));
+    await expect.poll(async () => (await groundPixel(page)).luma).toBeGreaterThan(170);
+    expect(await groundPixel(page)).toEqual(light);
+  });
+
+  test("a dark phone gets a dark map on first paint, with no switch needed", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setup(page);
+    await settleMapIconsAndDraw(page);
+    expect((await groundPixel(page)).luma).toBeLessThan(70);
   });
 });
 
