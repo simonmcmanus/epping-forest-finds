@@ -365,6 +365,24 @@ test.describe("beta welcome", () => {
   // Short enough that the card really has to scroll (at 360x420 everything fits).
   test.describe("very short viewport", () => {
     test.use({ viewport: { width: 360, height: 300 } });
+    test("install: a button scrolled into view by the keyboard keeps room for its focus ring", async ({ page }) => {
+      await openWithPrompt(page);
+      const region = page.locator(".beta-welcome-scroll");
+      await region.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await installButton(page).focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+      await region.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      const gap = await page.evaluate(() => {
+        const r = document.querySelector(".beta-welcome-scroll").getBoundingClientRect();
+        return document.activeElement.getBoundingClientRect().top - r.top;
+      });
+      expect(gap).toBeGreaterThanOrEqual(5);
+    });
+
     test("install: the Close button stays reachable and no text passes under it when the card scrolls", async ({ page }) => {
       await openWithPrompt(page);
       const region = page.locator(".beta-welcome-scroll");
