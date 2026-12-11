@@ -16017,7 +16017,7 @@ test("in the nearby view, tapping a street beyond the nearest area moves the nea
   assert.ok(Math.abs(app.state.nearbyAnchor.longitude - 0.07) < 1e-4);
 });
 
-test("in the nearby view, tapping a location beyond the nearest area moves the browse point instead of selecting it", async () => {
+test("in the nearby view, tapping a location pin beyond the nearest area selects it instead of moving the browse point", async () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const tree = {
@@ -16042,10 +16042,8 @@ test("in the nearby view, tapping a location beyond the nearest area moves the b
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the outside-radius location is actually drawn and tappable");
   tapMap(app, treeTap);
 
-  assert.equal(app.state.selected, null, "a location outside the ring is not highlighted, so it is not selected");
-  assert.ok(app.state.nearbyAnchor, "the tap moves the Nearby browse point to the tapped spot");
-  assert.ok(Math.abs(app.state.nearbyAnchor.latitude - tapLonLat.latitude) < 0.001, "the browse point is where the user tapped (latitude)");
-  assert.ok(Math.abs(app.state.nearbyAnchor.longitude - tapLonLat.longitude) < 0.001, "the browse point is where the user tapped (longitude)");
+  assert.equal(app.state.selected && app.state.selected.item, tree, "a pin outside the ring is still a drawn location, so it is selected");
+  assert.equal(app.state.nearbyAnchor, null, "the Nearby browse point does not move to the tap");
   app.stopViewportAnimation();
 });
 

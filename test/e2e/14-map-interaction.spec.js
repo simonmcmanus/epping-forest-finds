@@ -197,6 +197,49 @@ test.describe("Map interaction", () => {
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
     });
 
+    test("a tree pin beyond the walking radius opens its detail instead of moving the nearest area", async ({ page }) => {
+      await setup(page);
+      await page.waitForFunction(() => Boolean(state.userLocation) && state.trees.length > 0);
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+
+      // Put a real tree that lies beyond the ring on screen as a drawn pin: the dataset decides which
+      // trees qualify, so the target is read from the renderer's own marker layout, not guessed.
+      const target = await page.evaluate(() => {
+        stopViewportAnimation();
+        const tree = state.trees.find((item) => item.point && isOutsideNearestArea(unprojectPoint(item.point)));
+        if (!tree) return null;
+        // Frame the tree the way a pan would, then force it to be a drawn, lone pin.
+        const scale = Math.max(state.fitScale * 8, 200000);
+        state.viewport = {
+          scale,
+          tx: els.canvas.width / 2 - tree.point.x * scale,
+          ty: els.canvas.height / 2 - tree.point.y * scale,
+        };
+        stopViewportAnimation();
+        buildNearbyIconLookup().tree.add(tree);
+        return { name: tree.name || tree.commonName || null, key: tree.id ?? tree.key ?? null };
+      });
+      expect(target, "a tree beyond the ring exists in the register").not.toBeNull();
+      await page.evaluate(() => { requestDraw(); });
+      await waitForFrames(page, 3);
+
+      const tap = await page.evaluate(() => {
+        const tree = state.trees.find((item) => item.point && isOutsideNearestArea(unprojectPoint(item.point)));
+        const screen = worldToScreen(tree.point);
+        return { x: screen.x, y: screen.y };
+      });
+      const before = await page.evaluate(() => state.nearbyAnchor);
+      await tapCanvasPoint(page, tap);
+
+      const after = await page.evaluate(() => ({
+        selectedType: state.selected && state.selected.type,
+        anchor: state.nearbyAnchor,
+      }));
+      expect(after.selectedType, "the pin beyond the ring is selected, not treated as open ground").toBe("tree");
+      expect(after.anchor, "the nearest area does not move to the tap").toEqual(before);
+      await expect(page.locator("#inspectorType")).toHaveText(/tree/i);
+    });
+
     test("repeated taps outside the nearest area keep moving it, at a steady zoom", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();

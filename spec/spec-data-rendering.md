@@ -565,26 +565,27 @@ moving the real GPS fix:
   back button). Opening a `#near=` link — fresh, or via a hand-edited/`hashchange` fragment —
   resolves through `applyNearbyAnchorFromRoute` (`js/nav.js`), which calls the very
   `setNearbyAnchor` a tap does, so the result is identical to tapping that spot by hand.
-- **Outside the nearest area, everything relocates.** The walking-radius ring *is* the nearest
-  area: everything the Nearby view is about — the list, the highlighted locations — lives inside
-  it, so while the Nearby view is showing (`isOverviewScreenActive()`, which excludes
-  Filter/Settings/Report — those deliberately frame the map wider than the ring to show where
-  each selected kind lies, so "outside the ring" is most of what is on screen there and this
-  rule would make almost any tap relocate), *any* tap beyond the ring relocates, whatever it
-  landed on, including a location pin beyond the ring (only highlighted pins inside the ring are
-  selectable), not just taps on open ground (`isOutsideNearestArea` in `js/nav.js`, measured from
-  `nearbyOrigin()` so it follows the browse anchor once one is set). This exists for streets and
-  waymarked trails: their lines are terrain, drawn right across the map, so without this rule a
-  tap into the out-of-radius corners of the Nearby screen opened a navigation view to whichever
-  road ran through there instead of browsing that spot. Inside the ring, streets and trails
-  do not select either: on Nearby only a highlighted location pin inside the ring opens, and every
-  other tap moves the browse point. Far from the forest (`isFarFromForest()`) the ring is centred on
-  High Beach, so every location on screen opens instead (`handleMapClick`, `js/inspector.js`). The rule also catches out-of-radius
-  *pins*, which are only ever drawn when the radius filter is toggled off
-  (`state.showAllOutsideRadius`); those items stay reachable from the nearby list, which is
-  unaffected. It does not apply once something is selected: from a selected-detail view, a tap
-  on a street selects that street at any distance (there is no ring being shown to be outside
-  of), and a tap on open ground returns to Nearby focused there, per the rule below.
+- **Outside the nearest area, terrain relocates but location pins still open.** The walking-radius
+  ring *is* the nearest area: the list and the highlighted locations live inside it. While the
+  Nearby view is showing (`isOverviewScreenActive()`, which excludes Filter/Settings/Report — those
+  deliberately frame the map wider than the ring to show where each selected kind lies, so "outside
+  the ring" is most of what is on screen there and this rule would make almost any tap relocate), a
+  tap beyond the ring on open ground, a street, or a trail, water or area hit relocates
+  (`isOutsideNearestArea` in `js/nav.js`, measured from `nearbyOrigin()` so it follows the browse
+  anchor once one is set). A *location pin* (tree, added tree, cow, landmark) is the exception: a
+  pin that is drawn is always selectable, inside the ring or beyond it, so tapping a pin beyond the
+  ring opens its detail and leaves the browse anchor where it was. The relocation exists for streets and
+  waymarked trails: their lines are terrain, drawn right across the map, so without it a tap into
+  the out-of-radius corners of the Nearby screen opened a navigation view to whichever road ran
+  through there instead of browsing that spot. Inside the ring, streets and trails do not select
+  either: on Nearby only a location pin (any distance) or a trail, water or area hit inside the ring
+  opens, and every other tap moves the browse point. Far from the forest (`isFarFromForest()`) the
+  ring is centred on High Beach, so every location on screen opens instead (`handleMapClick`,
+  `js/inspector.js`). Out-of-radius *pins* are only ever drawn when the radius filter is toggled off
+  (`state.showAllOutsideRadius`) or as a fallback for a filter with nothing inside the ring; the
+  nearby list is unaffected. The relocation rule does not apply once something is selected: from a
+  selected-detail view, a tap on a street selects that street at any distance (there is no ring being
+  shown to be outside of), and a tap on open ground returns to Nearby focused there, per the rule below.
 - **Tap-to-relocate from a selection or an expanded group:** the same tap made while a location
   is selected, or while a group is expanded, also leaves that view — the anchor is set and
   `goToInitialView()` returns to Nearby framed on the tapped spot. The anchor is set *before*
