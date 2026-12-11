@@ -768,6 +768,8 @@ test.describe("How to identify card", () => {
     expect(await page.evaluate(() => window.__scroller.scrollTop <= window.__scroller.scrollHeight - window.__scroller.clientHeight), "scroll position is inside the new scroll range").toBe(true);
   });
 
+  // Guard, not regression-proven: 9909a57 already kept the hold through a press on the summary, and this passes against it. It protects that
+  // exemption (and the pill staying put) from being lost when the takeover rule is narrowed.
   test("a real tap on the summary during the settle scroll reopens the card without a snap: the spacer outlives the press and the pill stays put", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
@@ -791,6 +793,7 @@ test.describe("How to identify card", () => {
     await expectScrollerReleased(page);
   });
 
+  // Guard, not regression-proven: as the tap test above (9909a57 passes it).
   test("a slow press on the summary during the settle scroll still reopens the card on release, without a snap", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
@@ -818,6 +821,8 @@ test.describe("How to identify card", () => {
   });
 
   // A reader scrolling takes the scroller over, wherever the wheel lands (also over the summary, which only exempts a press or Enter/Space).
+  // Guards: the "elsewhere" variant passes against 9909a57 and the "over the summary" variant fails there on the mobile project only, so neither
+  // is relied on as the regression proof (the past-its-new-end variants below are).
   for (const where of ["elsewhere on the scroller", "over the summary"]) {
     test(`a wheel scroll ${where} during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped`, async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
@@ -840,32 +845,105 @@ test.describe("How to identify card", () => {
     });
   }
 
+  // Regression-proven: both variants fail on both projects against 9909a57.
   for (const where of ["elsewhere on the scroller", "over the summary"]) {
-  test(`a wheel scroll ${where} that leaves the scroller past its new end is settled by one eased scroll, never a jump`, async ({ page }) => {
-    const guide = await openAtScrollEnd(page, { summaryAtTop: true });
-    await startRecorder(page);
-    const spot = await closeIntoSettle(page);
-    expect(spot && spot.ok, "the settle scroll was running").toBe(true);
-    if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
-    await page.mouse.wheel(0, 10);
-    await expect(guide).toHaveJSProperty("open", false);
-    await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
-    const r = await stopRecorder(page);
-    await expectScrollerReleased(page);
-    expect(r.wheelMark, "the wheel landed").toBeGreaterThan(0);
-    const end = await page.evaluate(() => window.__scroller.scrollHeight - window.__scroller.clientHeight);
-    const atWheel = r.rec[r.wheelMark].top;
-    expect(atWheel, "the reader left the scroller past its new end").toBeGreaterThan(end + 5);
-    expect(r.rec.at(-1).top, "it ends inside its scroll range").toBeLessThanOrEqual(end + 1);
-    const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
-    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(45);
-    expect(after.filter((f, i) => i && f.top < after[i - 1].top).length, "the way back is eased over several frames").toBeGreaterThan(2);
-    // the glide does not carry on under the reader: the scroller stays where they left it (past its new end) for a few frames first
-    let run = 0; let longest = 0;
-    after.forEach((f, i) => { if (i && f.top > end + 5 && Math.abs(f.top - after[i - 1].top) < 0.1) { run += 1; longest = Math.max(longest, run); } else run = 0; });
-    expect(longest, "frames the scroller stayed where the reader left it").toBeGreaterThanOrEqual(5);
-  });
+    test(`a wheel scroll ${where} that leaves the scroller past its new end is settled by one eased scroll, never a jump`, async ({ page }) => {
+      const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+      await startRecorder(page);
+      const spot = await closeIntoSettle(page);
+      expect(spot && spot.ok, "the settle scroll was running").toBe(true);
+      if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
+      await page.mouse.wheel(0, 10);
+      await expect(guide).toHaveJSProperty("open", false);
+      await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
+      const r = await stopRecorder(page);
+      await expectScrollerReleased(page);
+      expect(r.wheelMark, "the wheel landed").toBeGreaterThan(0);
+      const end = await page.evaluate(() => window.__scroller.scrollHeight - window.__scroller.clientHeight);
+      const atWheel = r.rec[r.wheelMark].top;
+      expect(atWheel, "the reader left the scroller past its new end").toBeGreaterThan(end + 5);
+      expect(r.rec.at(-1).top, "it ends inside its scroll range").toBeLessThanOrEqual(end + 1);
+      const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
+      for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(45);
+      expect(after.filter((f, i) => i && f.top < after[i - 1].top).length, "the way back is eased over several frames").toBeGreaterThan(2);
+      // the glide does not carry on under the reader: the scroller stays where they left it (past its new end) for a few frames first
+      let run = 0; let longest = 0;
+      after.forEach((f, i) => { if (i && f.top > end + 5 && Math.abs(f.top - after[i - 1].top) < 0.1) { run += 1; longest = Math.max(longest, run); } else run = 0; });
+      expect(longest, "frames the scroller stayed where the reader left it").toBeGreaterThanOrEqual(5);
+    });
   }
+
+  // Real touches, sent through the Chrome DevTools protocol (the only way to hold a finger down for several frames), so Chromium only.
+  test.describe("a finger on the scroller during the settle scroll", () => {
+    test.use({ hasTouch: true });
+    test.skip(({ browserName }) => browserName !== "chromium", "holds real touches through the Chrome DevTools protocol");
+
+    // A fixed, non-interactive square at the scroller's centre to put a finger on (it takes no scroll room, and removing it
+    // leaves the touch's target detached) and, when asked, a point on the page outside the scroller for a second finger.
+    const placeProbe = (page) => page.evaluate(() => {
+      const r = window.__scroller.getBoundingClientRect();
+      const x = r.x + r.width / 2; const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
+      const probe = document.createElement("div");
+      probe.id = "fingerProbe";
+      const box = window.__scroller.closest(".inspector").getBoundingClientRect(); // the sheet's backdrop-filter is the fixed box's containing block
+      probe.style.cssText = `position:fixed;left:${x - 10 - box.x}px;top:${y - 10 - box.y}px;width:20px;height:20px;z-index:99`;
+      window.__scroller.appendChild(probe);
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onProbe: hit === probe, outside: { x, y: Math.max(2, r.y / 2), clear: r.y > 8 } };
+    });
+    const frames = (page, n) => page.evaluate((count) => new Promise((resolve) => { let left = count; const tick = () => { if (--left <= 0) resolve(window.__scroller.scrollTop); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }), n);
+    const spacerCount = (page) => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length);
+    async function settleWithProbe(page) {
+      const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+      const probe = await placeProbe(page);
+      expect(probe.onProbe, "the probe is under the finger").toBe(true);
+      const spot = await closeIntoSettle(page);
+      expect(spot && spot.ok, "the settle scroll was running").toBe(true);
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+      return { guide, probe, touch };
+    }
+
+    // Regression-proven by mutation (the finger check removed from the still count fails it on both projects); against the old
+    // `event.touches` count it still passes, so it guards the rule rather than the fix below.
+    test("a finger held still for many frames keeps the scroll hold until it lifts, then the hold is given back", async ({ page }) => {
+      const { guide, probe, touch } = await settleWithProbe(page);
+      await touch("touchStart", [{ x: probe.x, y: probe.y, id: 1 }]);
+      const top = await frames(page, 4);
+      await expect(guide).toHaveJSProperty("open", false);
+      const later = await frames(page, 30);
+      expect(Math.abs(later - top), "the scroller stood still under the finger").toBeLessThan(0.5);
+      expect(await spacerCount(page), "the spacer is still there after more than eight still frames").toBe(1);
+      await touch("touchEnd", []);
+      await expectScrollerReleased(page);
+    });
+
+    // Regression-proven against counting `event.touches`, which includes a finger that began outside the scroller: when both fingers
+    // lift, the scroller only ever hears about the first one's end, and the count it was left with never reached zero.
+    test("a second finger that began outside the scroller does not keep the scroll hold once the finger on it lifts", async ({ page }) => {
+      const { probe, touch } = await settleWithProbe(page);
+      expect(probe.outside.clear, "there is room above the scroller for a second finger").toBe(true);
+      await touch("touchStart", [{ x: probe.x, y: probe.y, id: 1 }, { x: probe.outside.x, y: probe.outside.y, id: 2 }]);
+      await frames(page, 12);
+      expect(await spacerCount(page), "the hold stays while the finger on the scroller is down").toBe(1);
+      await touch("touchEnd", []);
+      await expectScrollerReleased(page);
+    });
+
+    // Regression-proven by mutation (the bounded release removed fails it on both projects): a touch whose target is removed never reports
+    // its end to the scroller, and the hold is still given back, a while later.
+    test("a finger whose target is removed does not keep the scroll hold for ever", async ({ page }) => {
+      const { probe, touch } = await settleWithProbe(page);
+      await touch("touchStart", [{ x: probe.x, y: probe.y, id: 1 }]);
+      await frames(page, 4);
+      await page.evaluate(() => document.getElementById("fingerProbe").remove());
+      await frames(page, 30);
+      expect(await spacerCount(page), "the hold is kept for a good while after the target went").toBe(1);
+      await expect.poll(() => spacerCount(page), { timeout: 15000 }).toBe(0);
+      await expectScrollerReleased(page);
+      await touch("touchEnd", []);
+    });
+  });
 
   test("a move that is running still reverses when the reduced-motion preference is switched on, and nothing is left animating", async ({ page }) => {
     const guide = await openAtScrollEnd(page);
@@ -880,6 +958,7 @@ test.describe("How to identify card", () => {
     await expectScrollerReleased(page);
   });
 
+  // Regression-proven: fails on both projects once `treeGuideHoldInstant` is no longer called.
   test("with reduced motion the instant toggle near the end of the scroll does not move the pill or the scroll position", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 520 });
@@ -907,6 +986,7 @@ test.describe("How to identify card", () => {
     await expectScrollerReleased(page);
   });
 
+  // Regression-proven: fails on both projects once `treeGuideHoldInstant` is no longer called.
   test("with reduced motion two instant toggles within two frames leave the pill, the scroll position and the scroller's anchoring as they were", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 520 });

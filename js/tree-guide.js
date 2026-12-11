@@ -374,6 +374,9 @@ function treeGuideHoldEnd(hold, owner) {
 // the click that follows reuses this hold.
 const TREE_GUIDE_TAKEOVER = ["wheel", "touchstart", "pointerdown", "keydown"];
 const TREE_GUIDE_FINGER = ["touchstart", "touchend", "touchcancel", "pointerdown", "pointerup", "pointercancel"];
+// A finger whose end never reaches the scroller (its target was removed, or the browser lost the touch) stops holding the release back once
+// the scroller has not moved for this many frames (about two seconds).
+const TREE_GUIDE_FINGER_HOLD_FRAMES = 120;
 // Only a press (pointerdown) or Enter/Space inside a summary is about to start a toggle. A wheel, touch or any other key there (arrows,
 // PageUp/PageDown) is the reader scrolling, and takes over like anywhere else.
 function treeGuidePendingToggle(event) {
@@ -390,9 +393,11 @@ function treeGuideHoldSettle(hold) {
   let last = el.scrollTop;
   let still = 0;
   let phase = "glide";
-  let touches = 0;
+  let held = 0;
+  // Only fingers that began inside this scroller count (a finger resting elsewhere on the screen never blocks the release).
+  const touchIds = new Set();
   const touchPointers = new Set();
-  const fingerDown = () => touches > 0 || touchPointers.size > 0;
+  const fingerDown = () => touchIds.size > 0 || touchPointers.size > 0;
   const stop = () => {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
@@ -400,8 +405,10 @@ function treeGuideHoldSettle(hold) {
     for (const type of TREE_GUIDE_FINGER) el.removeEventListener(type, trackFinger, true);
   };
   const trackFinger = (event) => {
-    if (event.type.startsWith("touch")) touches = event.touches ? event.touches.length : 0;
-    else if (event.pointerType === "touch") {
+    if (event.type.startsWith("touch")) {
+      const changed = event.changedTouches || [];
+      for (let i = 0; i < changed.length; i += 1) { if (event.type === "touchstart") touchIds.add(changed[i].identifier); else touchIds.delete(changed[i].identifier); }
+    } else if (event.pointerType === "touch") {
       if (event.type === "pointerdown") touchPointers.add(event.pointerId); else touchPointers.delete(event.pointerId);
     }
   };
@@ -420,7 +427,10 @@ function treeGuideHoldSettle(hold) {
   const watch = () => {
     frame = null;
     if (!el.isConnected) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
-    still = Math.abs(el.scrollTop - last) < 0.1 && !fingerDown() ? still + 1 : 0;
+    const moved = Math.abs(el.scrollTop - last) >= 0.1;
+    held = moved || !fingerDown() ? 0 : held + 1;
+    if (held > TREE_GUIDE_FINGER_HOLD_FRAMES) { touchIds.clear(); touchPointers.clear(); held = 0; }
+    still = !moved && !fingerDown() ? still + 1 : 0;
     last = el.scrollTop;
     if (phase === "glide" && (Math.abs(el.scrollTop - target) <= 1 || still > 30)) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
     if (phase === "reader" && still >= 8) { stop(); hold.settle = null; if (!hold.owners.size) treeGuideHoldSettle(hold); return; }
