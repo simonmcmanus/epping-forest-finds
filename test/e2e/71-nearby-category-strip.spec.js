@@ -1397,7 +1397,8 @@ test.describe("Nearby category strip motion", () => {
 
   test("closing a card is smooth frame by frame: no squash, a gentle fade, edge and list as one, no acceleration spike", async ({ page }) => {
     await openCardSettled(page, "food");
-    const all = await sampleMove(page, () => icon(page, "food").click());
+    // The tap is dispatched without Playwright's scroll-into-view: on Chromium 149 it scrolls the sheet 136px as it clicks the stuck rail icon, which moves the list but not the rail and is not part of the move under test.
+    const all = await sampleMove(page, () => icon(page, "food").evaluate((el) => el.click()));
     if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
     const distance = all[0].top - all[all.length - 1].top;
@@ -1582,7 +1583,8 @@ test.describe("Nearby category strip motion", () => {
 
   test("closing a card keeps the rail's bottom rule visible and moving with the list to the last frame", async ({ page }) => {
     await openCardSettled(page, "food");
-    expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
+    // Dispatched without scroll-into-view (see the frame-by-frame close test above).
+    expectRuleRides(await sampleRule(page, () => icon(page, "food").evaluate((el) => el.click())));
   });
 
   test("a list refresh landing while a card closes leaves the rule on the list and the list gliding on", async ({ page }) => {
