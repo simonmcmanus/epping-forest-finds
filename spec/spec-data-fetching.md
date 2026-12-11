@@ -356,6 +356,8 @@ Source: GeoJSON FeatureCollection.
 
 Each feature is normalized via `toRoadFeature()` (same segment/bbox pattern as paths).
 
+The file is shipped trimmed to keep the first-load download and parse small: null-valued properties are omitted (the normalizers read every property with an `|| null` fallback, so absent and null behave the same) and coordinates are rounded to 6 dp (about 11 cm). Feature order, ids and every non-null property are unchanged, so draw order and routing are unchanged. The trim lives in `line_feature` (`scripts/environment_data.py`, applied by `regenerate_local_roads.py` and `regenerate_local_paths.py`) and `trimLineFeature` (`scripts/geojson-format.js`, applied by `regenerate-local-paths.js`), so a regeneration keeps it; `python3 scripts/environment_data.py --lines <file>…` trims an existing file in place. `data/local-paths.geojson` has the same shape.
+
 Processing: Batched in groups of 500 with browser yield between batches.
 
 ### Environment

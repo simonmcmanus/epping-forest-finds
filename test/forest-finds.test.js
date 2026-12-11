@@ -868,6 +868,8 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   settingsAccountHtml,
   submitReportForm,
+  reportContentSignature,
+  getOrCreateReportRequestId,
   submitLocationIssueReport,
   submitNearbyMissingReport,
   nearbyMissingFormHtml,
@@ -3757,6 +3759,16 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   assertElementText(app.overviewNearestHtml(), "h3#nearbyResultsHeading", "Pubs & bars nearby", "empty-result branch names the results");
 
   app.location.pathname = "/";
+});
+
+test("Nearby tells the reader to choose a category from the rail above when no list filter is on", () => {
+  resetData(app);
+  app.state.overviewFilters = ["not-a-list-filter"];
+  app.state.userLocation = makePoint(app, 51.9, 0.9);
+  const html = app.overviewNearestHtml();
+  assertHasElement(html, "nav.filter-rail", "the rail the copy points at is on screen");
+  assertShowsText(html, "Choose a category above to list nearby items.");
+  assertLacksText(html, "Add Trees, Cows");
 });
 
 test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
@@ -9092,6 +9104,33 @@ test("report submission includes the app version", async () => {
     await app.submitReportForm();
     assert.ok(sent[1].body.appVersion, "falls back to the built-in version before the worker has reported one");
   });
+});
+
+test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
+  resetData(app);
+  const details = app.documentStub.getElementById("reportDetails");
+  const refused = { ok: false, status: 400, json: async () => ({ error: "Try again" }) };
+  await withReportNetwork(app, refused, async (sent) => {
+    details.value = "The gate is broken";
+    await app.submitReportForm();
+    await app.submitReportForm();
+    details.value = "The gate is broken at the north end";
+    await app.submitReportForm();
+    assert.equal(sent.length, 3);
+    assert.equal(sent[1].body.requestId, sent[0].body.requestId, "an identical retry dedupes on the same id");
+    assert.notEqual(sent[2].body.requestId, sent[0].body.requestId, "edits must not be answered as a duplicate");
+  });
+});
+
+test("the remembered feedback content is a short hash, never the photo itself", () => {
+  const photo = { dataUrl: `data:image/jpeg;base64,${"A".repeat(200000)}` };
+  const sig = app.reportContentSignature("Gate broken", photo);
+  const id = app.getOrCreateReportRequestId(sig);
+  const store = app.localStorage;
+  const contentKey = "forest-finds-report-request-id-v1-content";
+  assert.ok(store.getItem(contentKey) && store.getItem(contentKey).length < 32, "a short value is stored");
+  assert.equal(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", photo)), id, "identical content keeps the id");
+  assert.notEqual(app.getOrCreateReportRequestId(app.reportContentSignature("Gate broken", null)), id, "different content gets a new id");
 });
 
 test("a submitted report's issue URL renders as a real clickable link, not plain text", () => {

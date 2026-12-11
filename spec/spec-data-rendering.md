@@ -1536,9 +1536,10 @@ reader's own input during the static hold is applied at once, see below, so that
 - **No "still loading" copy, on purpose.** `loadMapData()` does not wait on the network (`state.dataLoaded` is true almost
   at once; datasets arrive incrementally), so the hold can never run out of time with the data unloaded. If it somehow does,
   the skeleton stays only until the next `selectOverview()` (every dataset arrival calls it) or boot's error path ends it.
-- **Boot failure.** On the production entry (bare `/nearby`, static index) the reader sees boot's "Could not fully load map
-  data" message and nothing is busy; an `app.html` launch ends in the ordinary overview instead (its post-boot render
-  replaces the message). Snapshot: "Nearby, map data failed" (static index).
+- **Boot failure.** Boot's error path ends the hold and leaves nothing busy. It never replaces server-rendered
+  content: on the bare `/nearby` static index, a `/nearby/<slug>/` landing or a `/find/<slug>/` page the generated list or
+  place stays on screen as it was, and the "Could not fully load map data" message appears only in an otherwise empty
+  panel (any other `app.html` route). Snapshot: "Nearby, map data failed" (static index, list retained).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
   "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
 
@@ -1745,6 +1746,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It replaces the old
   `/nearby/<slug>/` breadcrumb chips.
+  The one empty state that points at the rail reads "Choose a category above to list nearby items.".
+  After a category change `announceNearbyResultStatus()` (js/nav.js) says the Nearby result count (or the
+  empty-state text) through the screen-reader status `#inspectorStatus` once the list settles; GPS
+  refreshes of an unchanged list are silent. A boot load error in the inspector body is announced too.
+  The first-visit Map setup invite's arrow leans toward the rail on desktop, where the rail is in the
+  inspector column beside the card; on mobile it points straight down. The Nearby cue row (`is-cue`)
+  keeps a 1px gold edge.
   The pills sit vertically centred in the rail band: the rail pulls up over the body's top padding so
   the space above and below the row is equal. The rail keeps the panel colour.
   - **Layout.** A sticky row of sideways-scrolling category pills. Pills are `button`s with `aria-pressed`; the row is a `nav` labelled

@@ -609,6 +609,13 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   else if (stage === "analytics") renderAnalyticsStage();
   else renderOnboardingStage();
   banner.classList.remove("fading-out");
+  // Revealing the card shortens the phone sheet (css/map-ui.css). On boot that must land at once under
+  // the server-rendered list rather than animate as a jump, so the sheet's height transition is
+  // suspended until the frame after the reveal.
+  if (banner.hidden) {
+    document.body.classList.add("consent-card-revealing");
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("consent-card-revealing")));
+  }
   banner.hidden = false;
   return true;
 }
