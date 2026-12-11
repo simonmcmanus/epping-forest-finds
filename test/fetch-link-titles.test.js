@@ -11,7 +11,12 @@ test("a Wikipedia article URL gives its title without fetching", () => {
 test("cleanTitle decodes entities, collapses whitespace and title-cases shouting", () => {
   assert.equal(cleanTitle("  Dick &amp; Tom\n  &#8211; &#x2019;s  "), "Dick & Tom – ’s");
   assert.equal(cleanTitle("EPPING FOREST GHOSTS"), "Epping Forest Ghosts");
-  assert.equal(cleanTitle("BBC"), "Bbc");
+  assert.equal(cleanTitle("BBC"), "BBC");
+  assert.equal(cleanTitle("BBC NEWS"), "BBC News");
+  assert.equal(cleanTitle("THE LEGEND OF DICK TURPIN"), "The Legend of Dick Turpin");
+  assert.equal(cleanTitle("FOREST LEAVES—SPRING 2020"), "Forest Leaves—Spring 2020");
+  assert.equal(cleanTitle("UK WW2 A12 HISTORY"), "UK WW2 A12 History");
+  assert.equal(cleanTitle("OF MICE"), "Of Mice");
   assert.equal(cleanTitle("A1"), "A1");
 });
 

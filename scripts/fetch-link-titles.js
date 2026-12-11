@@ -28,8 +28,21 @@ function decodeEntities(text) {
   });
 }
 
+const SMALL_WORDS = new Set(["a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to"]);
+
+// For all-caps titles: 4+ letter words become Title case, short words stay upper case (BBC, UK,
+// WW2) unless they are common small words, and the first word is always capitalised.
 function titleCase(text) {
-  return text.toLowerCase().replace(/(^|[\s(\-–—:"'])([a-z])/g, (m, lead, letter) => lead + letter.toUpperCase());
+  let first = true;
+  return text.replace(/[A-Za-z0-9]+/g, (word) => {
+    const isFirst = first;
+    first = false;
+    const letters = (word.match(/[A-Za-z]/g) || []).length;
+    const lower = word.toLowerCase();
+    if (letters >= 4 && !/\d/.test(word)) return lower[0].toUpperCase() + lower.slice(1);
+    if (SMALL_WORDS.has(lower)) return isFirst ? lower[0].toUpperCase() + lower.slice(1) : lower;
+    return word;
+  });
 }
 
 // Returns a tidy title, or null when the text is empty or looks like a bot/error page.
@@ -105,6 +118,15 @@ async function main(argv) {
   const refresh = argv.includes("--refresh");
   const noFetch = argv.includes("--no-fetch");
   const importAt = argv.indexOf("--import");
+  let importMap = null;
+  if (importAt !== -1) {
+    const file = argv[importAt + 1];
+    if (!file || file.startsWith("--") || !fs.existsSync(file)) {
+      console.error("usage: node scripts/fetch-link-titles.js --import <titles.json>  (a JSON file mapping URL to title)");
+      process.exit(1);
+    }
+    importMap = JSON.parse(fs.readFileSync(file, "utf8"));
+  }
   const raw = fs.readFileSync(DATA_FILE, "utf8");
   const data = JSON.parse(raw);
   const urls = collectUrls(data);
@@ -115,9 +137,8 @@ async function main(argv) {
     const title = wikipediaTitle(url) || kept;
     if (title) titles[url] = title;
   }
-  if (importAt !== -1) {
-    const imported = JSON.parse(fs.readFileSync(argv[importAt + 1], "utf8"));
-    for (const [url, value] of Object.entries(imported)) {
+  if (importMap) {
+    for (const [url, value] of Object.entries(importMap)) {
       const title = cleanTitle(value);
       if (urls.has(url) && title && !wikipediaTitle(url)) titles[url] = title;
     }

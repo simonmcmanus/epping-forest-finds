@@ -17600,6 +17600,16 @@ test("a place's sources and external links use the shared external link style", 
   assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
 });
 
+test("a source or external link that is not http(s) is not rendered as a link", () => {
+  const html = app.folkloreNote({
+    sourceLinks: [{ url: "javascript:alert(1)", title: "Bad" }, "JAVASCRIPT:alert(2)", { url: "HTTPS://example.org/ok", title: "Fine" }],
+    externalLinks: [{ url: "data:text/html,x", title: "Worse" }],
+  });
+  assert.ok(!/javascript:/i.test(html) && !html.includes("data:text"), "unsafe schemes are dropped");
+  assert.equal((html.match(/class="ext-link"/g) || []).length, 1, "only the https link is rendered");
+  assert.ok(!html.includes("External links"), "no empty External links heading");
+});
+
 test("an untitled source or external link is labelled with its tidy hostname, not the address", () => {
   const html = app.folkloreNote({
     sourceLinks: [{ url: "https://www.example.org/a", title: null }, "https://www.plain.test/x"],

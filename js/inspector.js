@@ -2766,7 +2766,7 @@ function folkloreNote(place, options = {}) {
     const items = (Array.isArray(links) ? links : []).map((link) => {
       const entry = typeof link === "string" ? { url: link, title: null } : link;
       const url = entry && entry.url ? String(entry.url) : "";
-      return url ? `<li>${externalLinkHtml(url, linkLabel(url, entry.title))}</li>` : "";
+      return /^https?:\/\//i.test(url) ? `<li>${externalLinkHtml(url, linkLabel(url, entry.title))}</li>` : "";
     }).filter(Boolean);
     return items.length ? `<p class="source-note"><strong>${heading}</strong></p><ul class="story-list">${items.join("")}</ul>` : "";
   };
