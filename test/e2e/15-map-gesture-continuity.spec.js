@@ -310,6 +310,11 @@ async function recordPaintedPins(page) {
       return build.apply(this, args);
     };
   });
+  // Positive control: the map is showing pins, so a forced draw must reach the recorder. An empty
+  // trace in a test then means nothing painted, not that the hook was bypassed.
+  await page.evaluate(() => requestDraw());
+  await expect.poll(() => page.evaluate(() => window.__pins.length), "the paint recorder records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__pins.length = 0; window.__markerBuilds = 0; });
 }
 
 // Samples the shared pin opacity every animation frame, so a test can see that the pins really
