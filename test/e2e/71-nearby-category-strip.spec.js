@@ -1325,7 +1325,8 @@ test.describe("Nearby category strip motion", () => {
     cardRoom.floor = (await icon(page, "food").boundingBox()).height;
     await openCardSettled(page, "food");
     const open = await top();
-    await openCardSettled(page, "food");
+    await icon(page, "food").click(); // closes it again
+    await waitForUiToSettle(page);
     return open - await top();
   }
 
@@ -1600,6 +1601,7 @@ test.describe("Nearby category strip motion", () => {
   test("tapping an icon while a wrapped strip is still unfolding carries the unfold on: the list does not snap", async ({ page }) => {
     // 300px is narrower than one row of icons, so unfolding adds a row below the bar: an unfold with extent to carry.
     await page.setViewportSize({ width: 300, height: 700 });
+    await waitForUiToSettle(page); // the resize's own redraw must land before the tap, or it can swallow it
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await waitForUiToSettle(page);
