@@ -21,7 +21,7 @@ This spec owns everything inside `native/`, the `js/native.js` capability layer,
 | 1. Shell: `native/`, sync, `js/native.js`, service worker skip, API origin, CORS | **Built** |
 | 2. Offline data bundled in the binary | **Built** |
 | 3. `forest-heading` true-heading plugin | **Built** (Swift and Java, in the app projects) |
-| 4. Permissions and polish | **Built**: permissions, portrait lock, icons, launch screen, keep-awake, haptics, native share, website-only links, safe areas. Universal/app links wait for signing (submission) |
+| 4. Permissions and polish | **Built**: permissions, landscape lock, icons, launch screen, keep-awake, haptics, native share, website-only links, safe areas. Universal/app links wait for signing (submission) |
 | 5. Data delta updates | **Built** |
 | 6. Submission | Privacy manifest, permission strings, versioning **built**; signing, store listings, screenshots, data-safety form and review notes are follow-on work |
 
@@ -117,13 +117,13 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
-- Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
+- Landscape only on iPhone and iPad (`UISupportedInterfaceOrientations` and `~ipad` list only LandscapeLeft and LandscapeRight): the screen stays landscape and does not rotate to portrait. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
 - No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
 - `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `INTERNET`; `android.hardware.location.gps` declared not required.
-- Portrait only.
+- Landscape only (`android:screenOrientation="sensorLandscape"`): the screen stays landscape, flipping between the two landscape directions only.
 - `allowBackup="false"`: nothing is restored from an Android backup onto a new install, so a fresh install always starts from its bundled data (see Delta updates) and never from stale downloaded data or stored settings carried over from another device.
 
 ### Hard constraint: background location is for the user, not for analytics
@@ -145,7 +145,7 @@ The plugin replaces the heading *source*, not the pipeline: the existing smoothi
 
 ## Native UX
 
-- **Orientation** — portrait only, matching `manifest.webmanifest`.
+- **Orientation** — landscape only on iPhone, iPad and Android, matching `"orientation": "landscape"` in `manifest.webmanifest` (installed PWA). Native and installed-app builds stay landscape and do not rotate. A browser tab cannot lock rotation, so there the page still follows the device; there is no turn-sideways screen and the app stays usable in portrait.
 - **Icon and launch screen** — generated from `native/resources/` (the tree mark on the app's `#24382f`), full bleed for iOS, an adaptive icon for Android. The WebView background is the same green, so there is no white flash before first paint.
 - **Keep-awake** — only while walking to a selected find with a real fix and the app in the foreground; released when the selection ends, the fix is lost or the app is backgrounded.
 - **Haptics** — a light tap on picking a Nearby row, one success haptic on arriving at the find (once per find). Nothing else.
