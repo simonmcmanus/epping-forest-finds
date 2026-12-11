@@ -141,8 +141,6 @@
 .nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 16px; }
 .nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
 .nearby-skel-summary { width: 110px; height: 0.8em; }
-/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
-.nearby-skel-chip { visibility: hidden; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -1655,11 +1653,36 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
    subtitle reserve, so the rail still does not move when the summary changes length. */
 .inspector.nearby-overview .inspector-title-section {
   padding-top: 12px;
+  padding-right: 16px;
   padding-bottom: 8px;
 }
 
 .inspector.nearby-overview .type {
   margin-top: 3px;
+}
+
+/* The walking-radius pill: Nearby's header bottom-right corner, flush with the bottom of the subtitle block and
+   the right padding edge. It takes the compass corner's room (Nearby has no compass arrow), and the subtitle wraps
+   in the space left beside it. */
+.inspector-header-action {
+  flex: none;
+  align-self: flex-end;
+}
+
+/* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
+.inspector-header-action .walk-chip {
+  position: relative;
+}
+
+.inspector-header-action .walk-chip::after {
+  content: "";
+  position: absolute;
+  /* Exactly 44px tall, extending upward from the pill's bottom edge, so it never overhangs the header onto the
+     rail's icons below, whatever height the pill itself renders at. */
+  top: calc(100% - 44px);
+  bottom: 0;
+  left: -4px;
+  right: -4px;
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
@@ -1753,14 +1776,14 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .rail-ico .app-icon {
-  width: 80%;
-  height: 80%;
+  width: 70%;
+  height: 70%;
   object-fit: contain;
 }
 
 .rail-chip .app-icon {
-  width: calc(16px * var(--icon-scale));
-  height: calc(16px * var(--icon-scale));
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
   object-fit: contain;
 }
 
@@ -2056,15 +2079,19 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .filter-rail.is-collapsed .rail-icons,
-.filter-rail.is-collapsed .rail-peek-wrap {
+.filter-rail.is-collapsed .rail-peek-wrap,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-icons,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-peek-wrap {
   display: none;
 }
 
-.filter-rail.is-collapsed .rail-strip {
+.filter-rail.is-collapsed .rail-strip,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-strip {
   padding: 0;
 }
 
-.filter-rail.is-collapsed .rail-fold {
+.filter-rail.is-collapsed .rail-fold,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold {
   flex: 1;
   justify-content: space-between;
   width: auto;
@@ -2077,6 +2104,15 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   text-align: left;
 }
 
+/* The server-rendered plain /nearby is drawn unfolded, so without JavaScript (or in a browser that ignores the
+   script below) the category links are all reachable. A small script in that page's <head> adds
+   .rail-start-folded to <html> before first paint unless the reader unfolded the rail on this device, and the
+   page then draws the slim bar the booted rail starts as, so nothing jumps at boot. The bar is the page's
+   stand-in (.rail-ph, normally invisible), shown for that case only. */
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold.rail-ph {
+  visibility: visible;
+}
+
 /* The bar is 36px tall; this stretches its tap area to 44px. */
 .rail-fold::after {
   content: "";
@@ -2084,16 +2120,19 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   inset: -4px -8px -4px 0;
 }
 
-.filter-rail.is-collapsed .rail-fold::after {
+.filter-rail.is-collapsed .rail-fold::after,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-fold::after {
   inset: -4px 0;
 }
 
-.filter-rail.is-collapsed .rail-chevron {
+.filter-rail.is-collapsed .rail-chevron,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-chevron {
   transform: none;
   color: var(--tree);
 }
 
-.filter-rail.is-collapsed .rail-summary {
+.filter-rail.is-collapsed .rail-summary,
+.rail-start-folded .filter-rail.nearby-category-nav .rail-summary {
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -2161,23 +2200,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   border-color: #245d3e;
 }
 
-.nearby-category-heading-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0 0 8px;
-}
-
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
-}
-
-.nearby-category-results .nearby-category-heading-row h3 {
-  margin: 0;
 }
 
 .verified-note {
