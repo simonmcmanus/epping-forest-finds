@@ -1830,8 +1830,9 @@ The full routing model — the URL for each screen, history entries, back/forwar
     side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
     `--forest`, `--tree`); chip outlines (`#8a8e94` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
     its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle after them at the chip's end (`.rail-chip-check`, defined once as
-    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips In dark, the turned-on chip's tick is the dark ink `#0f1613` on the `--verified-green` disc (at least 3:1; white is ~2.4:1), the count badge digit is the same dark ink, and the chip's hover outline and the current Nearby link's hover keep the dark palette (`--verified-green` outline, `--tree-fill` fill), never the light `#245d3e`.
+    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
     are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
+    In dark, the turned-on chip's tick is the dark ink `#0f1613` on the `--verified-green` disc (at least 3:1; white is ~2.4:1), the count badge digit is the same dark ink, and the chip's hover outline and the current Nearby link's hover keep the dark palette (`--verified-green` outline, `--tree-fill` fill), never the light `#245d3e`.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 16px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
     (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are tick-only (owner feedback).** Every
