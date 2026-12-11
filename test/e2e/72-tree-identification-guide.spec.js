@@ -160,6 +160,34 @@ test.describe("How to identify card", () => {
     expect(seen.slice(firstLeaf), "and never went back to Bark during the scroll").not.toContain("Bark");
   });
 
+  test("a swipe or scrolling key on the carousel ends the tab hold at once, other keys do not", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide);
+    const strip = guide.locator(".tree-guide-photos");
+    await strip.scrollIntoViewIfNeeded();
+    await guide.getByRole("button", { name: "Leaf", exact: true }).click();
+    await expect(strip).toHaveAttribute("data-going-to", /.+/);
+    // Tab and Shift are not scrolling keys: the hold stays so the switch cannot flicker back.
+    // Read the hold in the same tick as each event, so the 900ms timer cannot be what clears it.
+    const held = await strip.evaluate((el) => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      const afterTab = el.dataset.goingTo || "";
+      el.dispatchEvent(new WheelEvent("wheel", { deltaX: 10, bubbles: true }));
+      return { afterTab, afterWheel: el.dataset.goingTo || "" };
+    });
+    expect(held.afterTab, "Tab keeps the hold").not.toBe("");
+    expect(held.afterWheel, "a wheel on the carousel ends it").toBe("");
+    // Whatever photo the carousel settles on, the switch matches it.
+    await expect.poll(async () => {
+      const pressed = await pressedSwitch(guide).textContent();
+      const inView = await strip.getByRole("img", { name: `Common Beech ${String(pressed).toLowerCase()}` }).isVisible();
+      return inView;
+    }).toBe(true);
+  });
+
   test("the closed card's photo entrance does not replay each time the card is closed again", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);

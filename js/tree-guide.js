@@ -252,12 +252,15 @@ if (typeof document !== "undefined" && document.addEventListener) {
       if (card) treeGuideSyncActive(card);
     });
   }, true);
-  // The person's own swipe, wheel or arrow keys on the strip take over from a pending tab scroll, so the switch follows their photo at once.
+  // The person's own swipe, wheel or scrolling key on the strip takes over from a pending tab scroll, so the switch follows their photo at once.
   const release = (event) => {
+    if (event.type === "keydown" && !/^(Arrow(Left|Right)|Home|End|Page(Up|Down))$/.test(event.key)) return;
     const strip = event.target && event.target.closest ? event.target.closest(".tree-guide-photos") : null;
     if (strip && strip.dataset.goingTo) {
       delete strip.dataset.goingTo;
       clearTimeout(strip.treeGuideTimer);
+      const card = strip.closest(".tree-guide");
+      if (card) treeGuideSyncActive(card);
     }
   };
   document.addEventListener("touchstart", release, { capture: true, passive: true });
@@ -275,7 +278,7 @@ function treeGuideShowPhoto(card, kind, smooth) {
   const left = strip.scrollLeft + figure.getBoundingClientRect().left - strip.getBoundingClientRect().left - pad;
   if (smooth && !reduce) {
     // While the animated scroll runs, scroll events would see the old photo still nearest and flip the switch back. Hold the
-    // target until the scroll has had time to finish (a swipe during that short hold is picked up when it ends).
+    // target until the scroll has had time to finish (the person's own swipe, wheel or scrolling key ends the hold early).
     strip.dataset.goingTo = kind;
     clearTimeout(strip.treeGuideTimer);
     strip.treeGuideTimer = setTimeout(() => {
