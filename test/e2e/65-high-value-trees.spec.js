@@ -741,7 +741,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
     expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
     expect(row.chip.height).toBeGreaterThanOrEqual(26);
-    expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em (about 238px at default size)").toBeLessThanOrEqual(1);
+    expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em").toBeLessThanOrEqual(1);
     // The chip is centred on the title block whether the title wraps to one line or two (a two-line title is about one line taller, so allow half a line and a little).
     expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(row.title.height / 2 + 2);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
