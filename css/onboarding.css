@@ -140,7 +140,7 @@
 }
 
 .onboarding-dot.active {
-  background: var(--tree);
+  background: var(--tree-fill);
   width: 18px;
 }
 
@@ -776,3 +776,14 @@
 @media (prefers-reduced-motion: reduce) {
   .beta-notice-toast { animation: none; }
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .onboarding-overlay { background: rgba(0, 0, 0, 0.55); }
+:root[data-theme="dark"] .onboarding-card { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .onboarding-dot.done { background: rgba(96, 184, 129, 0.5); }
+:root[data-theme="dark"] .onboarding-permission-option { background: rgba(255, 255, 255, 0.04); }
+:root[data-theme="dark"] .onboarding-selection-item { border-color: rgba(96, 184, 129, 0.4); box-shadow: 0 2px 0 rgba(96, 184, 129, 0.2); }
+:root[data-theme="dark"] .onboarding-selection-item:hover { background: rgba(96, 184, 129, 0.12); }
+:root[data-theme="dark"] .onboarding-selection-item.is-empty { background: rgba(255, 255, 255, 0.03); }
+:root[data-theme="dark"] .onboarding-chip { border-color: #2f7953; background: #2f7953; }
+:root[data-theme="dark"] .onboarding-chip.off { --chip-off-border: #8a96a2; background: var(--surface); border-color: var(--chip-off-border); }
