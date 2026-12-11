@@ -1,0 +1,90 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {listedTests, planShards} = require('../scripts/e2e-shard-plan.js');
+const {durationsFromLogs} = require('../scripts/e2e-shard-durations.js');
+
+const t = (file, line, project = 'mobile') => ({file, line, project});
+const loadOf = (shard, durations, project = 'mobile') =>
+  shard.reduce((sum, loc) => sum + (durations[`${project}|${loc}`] || 0), 0);
+
+test('every test location lands in exactly one shard', () => {
+  const tests = [];
+  for (let f = 0; f < 7; f++) for (let l = 1; l <= 30; l++) tests.push(t(`${f}-x.spec.js`, l));
+  const plan = planShards(tests, {}, 5);
+  const all = plan.flat();
+  assert.equal(all.length, 7 * 30);
+  assert.equal(new Set(all).size, all.length);
+});
+
+test('slow tests that sit together in one file are spread over the shards', () => {
+  // The count-based split this replaces put a whole slow file in one shard.
+  const tests = [];
+  const durations = {};
+  for (let l = 1; l <= 40; l++) {
+    tests.push(t('a-fast.spec.js', l));
+    durations[`mobile|a-fast.spec.js:${l}`] = 1;
+  }
+  for (let l = 1; l <= 10; l++) {
+    tests.push(t('z-slow.spec.js', l));
+    durations[`mobile|z-slow.spec.js:${l}`] = 30;
+  }
+  const plan = planShards(tests, durations, 5);
+  const loads = plan.map(shard => loadOf(shard, durations));
+  assert.equal(loads.reduce((a, b) => a + b), 340);
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= 1, `loads ${loads}`);
+  for (const shard of plan) assert.equal(shard.filter(loc => loc.startsWith('z-slow')).length, 2);
+});
+
+test('tests declared on one line stay together and their recorded time counts once', () => {
+  const tests = [t('loop.spec.js', 5), t('loop.spec.js', 5), t('loop.spec.js', 5), t('b.spec.js', 1), t('b.spec.js', 2)];
+  const durations = {'mobile|loop.spec.js:5': 6, 'mobile|b.spec.js:1': 3, 'mobile|b.spec.js:2': 3};
+  const plan = planShards(tests, durations, 2);
+  assert.deepEqual(plan.map(s => s.length).sort(), [1, 2]);
+  assert.ok(plan.some(s => s.length === 1 && s[0] === 'loop.spec.js:5'));
+});
+
+test('a test with no recorded duration counts as the median, so new tests still spread out', () => {
+  const tests = [t('known.spec.js', 1), t('known.spec.js', 2), t('known.spec.js', 3)];
+  const durations = {'mobile|known.spec.js:1': 4, 'mobile|known.spec.js:2': 4, 'mobile|known.spec.js:3': 4};
+  for (let l = 1; l <= 9; l++) tests.push(t('new.spec.js', l));
+  const plan = planShards(tests, durations, 3);
+  for (const shard of plan) assert.equal(shard.length, 4);
+});
+
+test('the plan is the same on every shard for the same list, whatever order the list comes in', () => {
+  const tests = [];
+  const durations = {};
+  for (let l = 1; l <= 25; l++) {
+    tests.push(t('s.spec.js', l));
+    durations[`mobile|s.spec.js:${l}`] = (l * 7) % 11 + 1;
+  }
+  assert.deepEqual(planShards(tests, durations, 4), planShards([...tests].reverse(), durations, 4));
+});
+
+test('more shards than locations leaves the extra shards empty rather than failing', () => {
+  const plan = planShards([t('one.spec.js', 1)], {}, 3);
+  assert.deepEqual(plan.map(s => s.length), [1, 0, 0]);
+});
+
+test('the Playwright list report is read for the requested project only', () => {
+  const report = {suites: [{suites: [{specs: [
+    {file: 'a.spec.js', line: 3, tests: [{projectName: 'mobile'}, {projectName: 'desktop'}]},
+  ]}], specs: [{file: 'b.spec.js', line: 9, tests: [{projectName: 'mobile'}]}]}]};
+  assert.deepEqual(listedTests(report, 'mobile'), [t('b.spec.js', 9), t('a.spec.js', 3)]);
+  assert.deepEqual(listedTests(report, 'desktop'), [t('a.spec.js', 3, 'desktop')]);
+});
+
+test('timings are read from CI list-reporter logs and averaged across runs', () => {
+  const run1 = [
+    '2026-12-11T04:09:45.6Z   ✓    1 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (1.9s)',
+    '2026-12-11T04:09:46.0Z   ✓    2 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in again (100ms)',
+    '2026-12-11T04:09:47.0Z   ✘    3 [mobile] › test/e2e/66-pan.spec.js:707:5 › Pan › far (1.5m)',
+    '2026-12-11T04:09:48.0Z Running 365 tests using 2 workers',
+  ].join('\n');
+  const run2 = '   ✓    9 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (4.0s)\n';
+  assert.deepEqual(durationsFromLogs([run1, run2]), {
+    'desktop|34-admin.spec.js:1090': 3,
+    'mobile|66-pan.spec.js:707': 90,
+  });
+});
