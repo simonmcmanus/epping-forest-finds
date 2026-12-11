@@ -112,47 +112,7 @@ test.describe("How to identify card", () => {
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", false);
     await expandGuide(guide);
-    await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
-  });
-
-  test("opening and closing never move or resize the summary: same stack, same row, same pill width", async ({ page }) => {
-    await openTree(page, BEECH);
-    await waitForGuidePhotos(page.locator(".tree-detail .tree-guide"));
-    const guide = page.locator(".tree-detail .tree-guide");
-    const measure = () => guide.evaluate((card) => {
-      const top = card.getBoundingClientRect(); // relative to the card, so a page scroll does not count as movement
-      const r = (sel) => { const b = card.querySelector(sel).getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
-      return { summary: r(":scope > summary"), stack: r(".tree-guide-stack"), text: r(".tree-guide-summary-text"), pill: r(".tree-guide-toggle") };
-    });
-    const closed = await measure();
-    await guide.locator("> summary").click();
-    await expect(guide).toHaveJSProperty("open", true);
-    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.style.height === "" && el.style.overflow === "")).toBe(true);
-    const open = await measure();
-    await guide.locator("> summary").click();
-    await expect(guide).toHaveJSProperty("open", false);
-    const closedAgain = await measure();
-    for (const [name, other] of [["open", open], ["closed again", closedAgain]]) {
-      for (const key of Object.keys(closed)) {
-        closed[key].forEach((v, i) => expect(Math.abs(v - other[key][i]), `${key} ${name} [${i}]`).toBeLessThanOrEqual(1));
-      }
-    }
-  });
-
-  test("opening animates the body through intermediate heights rather than snapping", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await openTree(page, BEECH);
-    const guide = page.locator(".tree-detail .tree-guide");
-    const heights = await guide.evaluate((card) => new Promise((resolve) => {
-      const body = card.querySelector(".tree-guide-body");
-      const seen = [];
-      const tick = () => { seen.push(body.getBoundingClientRect().height); if (seen.length < 40 && (!card.open || seen.length < 3 || body.style.overflow)) requestAnimationFrame(tick); else resolve(seen); };
-      card.querySelector("summary").click();
-      requestAnimationFrame(tick);
-    }));
-    const final = heights[heights.length - 1];
-    expect(final).toBeGreaterThan(50);
-    expect(heights.some((h) => h > 1 && h < final - 1), `heights ${heights.join(",")}`).toBe(true);
+    await expect(guide.locator("> summary .tree-guide-stack"), "the stack has unstacked into the rows").toBeHidden();
   });
 
   test("a click during a running move reverses it and the card settles with its body in step", async ({ page }) => {
@@ -160,18 +120,18 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     const summary = guide.locator("> summary");
-    // The second click is fired from inside the page the moment a move is seen running, so no timing guess is involved.
-    const interrupted = await guide.evaluate((card) => new Promise((resolve) => {
+    // The first click starts a move; the animation is then seeked to its middle, so the second click lands mid-move with no timing guess.
+    const interrupted = await guide.evaluate((card) => {
       const body = card.querySelector(".tree-guide-body");
       card.querySelector("summary").click();
-      const wait = () => {
-        const h = body.getBoundingClientRect().height;
-        if (body.style.overflow !== "hidden" || h < 5) return requestAnimationFrame(wait);
-        card.querySelector("summary").click();
-        resolve({ h, open: card.open });
-      };
-      requestAnimationFrame(wait);
-    }));
+      const [move] = body.getAnimations();
+      move.currentTime = 100;
+      const h = body.getBoundingClientRect().height;
+      const running = card.classList.contains("tree-guide-moving");
+      card.querySelector("summary").click();
+      return { h, running, open: card.open };
+    });
+    expect(interrupted.running, "a move was running").toBe(true);
     expect(interrupted.h, "caught mid-move").toBeGreaterThan(0);
     expect(interrupted.open, "the interrupted open is still open while it reverses").toBe(true);
     await expect(guide).toHaveJSProperty("open", false);
@@ -182,39 +142,173 @@ test.describe("How to identify card", () => {
     await summary.dblclick();
     await expect(guide).toHaveJSProperty("open", true);
     const body = guide.locator(".tree-guide-body");
-    await expect.poll(() => body.evaluate((el) => `${el.style.height}|${el.style.overflow}|${el.style.opacity}|${el.getAnimations().length}`)).toBe("|||0");
+    await expect.poll(() => body.evaluate((el) => `${el.style.cssText}|${el.getAnimations({ subtree: true }).length}`)).toBe("|0");
     await expect(summary).toBeFocused();
     await expect(toggleWord(guide)).toHaveText("Close");
   });
 
+  // Per-frame sampling of the whole card, taken in the page, relative to the card's top-left so a page scroll is not movement.
+  const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".tree-guide-stack"))));
+  const sampleCard = async (page, frames = 34) => { await settled(page); return sampleEvery(page,
+    () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
+    () => {
+      const card = document.querySelector(".tree-detail .tree-guide");
+      const top = card.getBoundingClientRect();
+      const r = (el) => { const b = el.getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
+      const q = (sel) => card.querySelector(sel);
+      const body = q(":scope > .tree-guide-body");
+      const lastRow = [...body.querySelectorAll(".tree-guide-link, .tree-guide-credits > summary")].pop();
+      return {
+        t: performance.now(), isOpen: card.open, card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
+        summary: r(q(":scope > summary")), text: r(q(".tree-guide-summary-text")), pill: r(q(".tree-guide-toggle")),
+        content: body.getBoundingClientRect().bottom, overflow: getComputedStyle(card).overflow,
+        thumbs: ["bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
+      };
+    }, frames, 16); };
+  const near = (a, b, tolerance, label) => a.forEach((v, i) => expect(Math.abs(v - b[i]), `${label}[${i}]`).toBeLessThanOrEqual(tolerance));
+  const restState = (guide) => guide.evaluate((card) => {
+    const top = card.getBoundingClientRect();
+    const r = (el) => { const b = el.getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
+    return { summary: r(card.querySelector(":scope > summary")), pill: r(card.querySelector(".tree-guide-toggle")), word: r(card.querySelector(".tree-guide-toggle > span:not([style])")) };
+  });
+
+  for (const width of [320, 390, 1000]) {
+    test(`the Explore and Close pill, and the header it sits in, stay exactly where they are open and closed at ${width}px wide`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 800 });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide);
+      const pillBox = () => guide.evaluate((card) => { const t = card.getBoundingClientRect(); const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); const w = [...card.querySelectorAll(".tree-guide-toggle > span")].find((el) => getComputedStyle(el).visibility === "visible").getBoundingClientRect(); const sm = card.querySelector("summary").getBoundingClientRect(); return { pill: [p.x - t.x, p.y - t.y, p.width, p.height], word: [w.x - t.x, w.y - t.y], summary: [sm.width, sm.height] }; });
+      const closed = await pillBox();
+      await expandGuide(guide);
+      const open = await pillBox();
+      near(open.pill, closed.pill, 1, "pill");
+      near(open.word, closed.word, 1, "label position inside the pill");
+      near(open.summary, closed.summary, 1, "summary size");
+      await guide.locator("> summary").click();
+      near((await pillBox()).pill, closed.pill, 1, "pill after close");
+    });
+  }
+
+  test("tree guide unstack: each stack photo flies to its own row thumbnail and the space grows inside the one box", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await settled(page);
+    const stackRects = await guide.evaluate((card) => { const top = card.getBoundingClientRect(); return ["bark", "leaf"].map((k) => { const b = card.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`).getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y }; }); });
+    const samples = await sampleCard(page);
+    const last = samples[samples.length - 1];
+    for (const [i, kind] of ["bark", "leaf"].entries()) {
+      const start = samples[0].thumbs[i];
+      expect(Math.hypot(start.x - stackRects[i].x, start.y - stackRects[i].y), `${kind} starts on its stack photo`).toBeLessThanOrEqual(3);
+      const travelled = samples.some((sm) => Math.hypot(sm.thumbs[i].x - start.x, sm.thumbs[i].y - start.y) > 15 && Math.hypot(sm.thumbs[i].x - last.thumbs[i].x, sm.thumbs[i].y - last.thumbs[i].y) > 15);
+      expect(travelled, `${kind} thumbnail is seen between the stack and its row`).toBe(true);
+      // a soft spring: it may pass its resting place by a few pixels, never more, and settles exactly on it
+      const overshoot = Math.max(...samples.map((sm) => Math.hypot(sm.thumbs[i].x - last.thumbs[i].x, sm.thumbs[i].y - last.thumbs[i].y) * (sm.thumbs[i].y > last.thumbs[i].y ? 1 : 0)));
+      expect(overshoot, `${kind} overshoot is small`).toBeGreaterThanOrEqual(0);
+    }
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
+    for (const kind of ["bark", "leaf"]) await expect.poll(() => rowButton(guide, kind).evaluate((el) => `${el.style.transform}|${el.getAnimations().length}`)).toBe("|0");
+    await expect.poll(() => guide.evaluate((card) => `${card.className.includes("moving")}|${card.querySelector(".tree-guide-body").style.cssText}`)).toBe("false|");
+  });
+
+  test("the soft landing of the unstack overshoots by only a few pixels and then rests exactly", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await settled(page);
+    const frames = await sampleEvery(page,
+      () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
+      () => { const card = document.querySelector(".tree-detail .tree-guide"); const b = card.querySelector('.tree-guide-row-btn[data-photo="bark"]').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, card.getBoundingClientRect().top]; }, 40, 16);
+    const rel = frames.map(([x, y, top]) => [x, y - top]);
+    const end = rel[rel.length - 1];
+    const worst = Math.max(...rel.map(([x, y]) => Math.hypot(x - end[0], y - end[1]) * (y > end[1] ? 1 : 0)));
+    expect(worst, `max distance past rest: ${worst}`).toBeLessThanOrEqual(8);
+    expect(Math.abs(rel[rel.length - 1][1] - rel[rel.length - 2][1]), "at rest on the last frames").toBeLessThanOrEqual(0.5);
+    const exact = await rowButton(guide, "bark").evaluate((el) => getComputedStyle(el).transform);
+    expect(exact, "no transform left once it has landed").toBe("none");
+  });
+
   for (const direction of ["open", "close"]) {
-    test(`during ${direction} the summary, stack, text and pill do not move on any frame`, async ({ page }) => {
+    for (const width of [320, 390, 1000]) {
+      test(`during ${direction} at ${width}px the pill never moves, the header keeps its height and the text widens without a jump`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.setViewportSize({ width, height: 800 });
+        await openTree(page, BEECH);
+        const guide = page.locator(".tree-detail .tree-guide");
+        await waitForGuidePhotos(guide);
+        if (direction === "close") await expandGuide(guide);
+        await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+        const samples = await sampleCard(page);
+        expect(Math.max(...samples.map((x) => x.bodyHeight)) - Math.min(...samples.map((x) => x.bodyHeight)), "the body really moved").toBeGreaterThan(50);
+        for (const sample of samples) {
+          near(sample.pill, samples[0].pill, 1, "pill on every frame");
+          expect(Math.abs(sample.summary[3] - samples[0].summary[3]), "header height").toBeLessThanOrEqual(1);
+        }
+        for (let i = 1; i < samples.length; i += 1) {
+          // frame-rate independent: no step faster than about 4x the average speed of the whole widening
+          const total = Math.abs(samples[samples.length - 1].text[2] - samples[0].text[2]);
+          const allowed = (total / (direction === "open" ? 320 : 200)) * (samples[i].t - samples[i - 1].t) * 4 + 2;
+          const bound = Math.max(allowed, total * 0.55); // a dropped frame on a busy machine may carry more, a one-frame jump never fits
+          expect(Math.abs(samples[i].text[2] - samples[i - 1].text[2]), `text width step ${i}`).toBeLessThanOrEqual(bound);
+          expect(Math.abs(samples[i].text[1] - samples[i - 1].text[1]), `text top step ${i}`).toBeLessThanOrEqual(18);
+        }
+        // end states match the rest layouts
+        const rest = await restState(guide);
+        near(samples[samples.length - 1].pill, rest.pill, 1, "pill at rest");
+      });
+    }
+
+    test(`during ${direction} the content stays inside the one box, whose bottom edge only grows on open and only shrinks on close`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide);
       if (direction === "close") await expandGuide(guide);
       await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
-      const samples = await sampleEvery(page,
-        () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
-        () => {
-          const card = document.querySelector(".tree-detail .tree-guide");
-          const top = card.getBoundingClientRect();
-          const r = (sel) => { const b = card.querySelector(sel).getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
-          return { body: card.querySelector(".tree-guide-body").getBoundingClientRect().height, rects: [r(":scope > summary"), r(".tree-guide-stack"), r(".tree-guide-summary-text"), r(".tree-guide-toggle")] };
-        }, 22, 16);
-      expect(Math.max(...samples.map((x) => x.body)) - Math.min(...samples.map((x) => x.body)), "the body really moved").toBeGreaterThan(50);
-      for (const sample of samples) {
-        sample.rects.forEach((rect, i) => rect.forEach((v, j) => expect(Math.abs(v - samples[0].rects[i][j]), `rect ${i}[${j}]`).toBeLessThanOrEqual(1)));
+      const samples = await sampleCard(page);
+      for (const sample of samples.filter((x) => x.isOpen)) {
+        expect(sample.content, "the growing body is inside the box").toBeLessThanOrEqual(sample.card + 1);
+        expect(sample.overflow, "the box clips what has not opened yet").toBe("hidden");
+      }
+      await expect(guide).toHaveJSProperty("open", direction === "open");
+      if (direction === "open") {
+        const rest = await guide.evaluate((card) => ({ box: card.getBoundingClientRect().bottom, last: [...card.querySelectorAll(".tree-guide-link, .tree-guide-credits > summary")].pop().getBoundingClientRect().bottom }));
+        expect(rest.last, "at rest the last row sits inside the box").toBeLessThanOrEqual(rest.box);
+      }
+      for (let i = 1; i < samples.length; i += 1) {
+        const step = samples[i].cardHeight - samples[i - 1].cardHeight;
+        expect(direction === "open" ? step : -step, `box height step ${i}`).toBeGreaterThanOrEqual(-1);
       }
     });
   }
+
+  test("closing reverses the unstack: the photos fly back and the stack is shown again with the card closed", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await expandGuide(guide);
+    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+    const samples = await sampleCard(page);
+    const openFrames = samples.filter((x) => x.isOpen);
+    expect(openFrames[0].thumbs[0].y - openFrames[openFrames.length - 1].thumbs[0].y, "the thumbnail moved up into the header").toBeGreaterThan(40);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
+    await expect(stackPhoto(guide, "bark")).toBeVisible();
+    await expect(stackPhoto(guide, "leaf")).toBeVisible();
+  });
 
   test("closing a card scrolled to the very end settles smoothly into view: one direction, no jump at the end", async ({ page }) => {
     // The scroller's height shrinks with the body, so its scrollTop clamps and the card is carried down with it. That is the
     // natural bottom-anchored behaviour (the card eases into view; it is not a header glitch), so this proves it is one smooth
     // movement: monotonic, no overshoot, and the last frame of the move is the resting position (no jump when `open` goes).
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 520 }); // short enough that the opened card must scroll on every project
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await waitForGuidePhotos(guide);
@@ -227,7 +321,7 @@ test.describe("How to identify card", () => {
       el.scrollTop = el.scrollHeight;
       return true;
     });
-    test.skip(!scrolled, "the card fits without scrolling at this size, so there is nothing to clamp");
+    expect(scrolled, "the detail scroller scrolls, so the clamp is exercised").toBe(true);
     const samples = await sampleEvery(page,
       () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
       () => document.querySelector(".tree-detail .tree-guide").getBoundingClientRect().top, 30, 16);

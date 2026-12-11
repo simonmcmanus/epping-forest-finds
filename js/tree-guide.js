@@ -43,6 +43,8 @@ const TREE_GUIDES = [
     latinNames: ["fagus sylvatica"],
     commonNames: ["common beech", "beech", "european beech"],
     hook: "Smooth, silver-grey bark, like an elephant's skin.",
+    details: { bark: "Beech bark stays smooth and thin even on very old trees, with a silvery sheen and the odd crease or scar. Hornbeam looks similar at a glance, but its trunk is fluted with muscular ridges, where beech is round and smooth. Many old beeches in Epping Forest are pollards, with a gnarled crown on a smooth trunk.",
+      leaf: "Beech leaves are oval with a smooth, gently wavy edge and straight, parallel veins, and young leaves have silky hairs along the edge. Hornbeam leaves look similar but are sharply toothed and pleated. In autumn they turn copper, and many dead leaves cling on through the winter, especially on young trees." },
     cues: [
       { part: "Bark", text: "Smooth, silver-grey 'elephant-skin' bark, often with faint horizontal creases like eyebrows." },
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
@@ -57,6 +59,8 @@ const TREE_GUIDES = [
     latinNames: ["quercus robur"],
     commonNames: ["english oak", "oak", "common oak", "pedunculate oak"],
     hook: "Acorns on long stalks, leaves on almost none: the English oak giveaway.",
+    details: { bark: "Old English oak bark is grey-brown with deep, rough fissures and ridges, and gets more gnarled with age. Sweet chestnut can look similar, but its ridges often spiral around the trunk, where an oak's run more or less straight up and down.",
+      leaf: "English oak leaves have rounded lobes and a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves." },
     cues: [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
@@ -72,6 +76,8 @@ const TREE_GUIDES = [
     latinNames: ["carpinus betulus"],
     commonNames: ["hornbeam", "common hornbeam"],
     hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
+    details: { bark: "Hornbeam bark is smooth and grey, like beech, but the trunk is fluted, with muscular, sinewy ridges that often twist. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
+      leaf: "Hornbeam leaves are oval with a sharply double-toothed edge and deeply pleated, parallel veins, rather like folded paper. Beech leaves have a smooth, wavy edge. In autumn hornbeam leaves turn yellow and orange." },
     cues: [
       { part: "Bark", text: "Grey bark with vertical, sinewy ridges, often twisted." },
       { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
@@ -86,6 +92,8 @@ const TREE_GUIDES = [
     latinNames: ["ilex aquifolium"],
     commonNames: ["holly", "common holly", "english holly"],
     hook: "Glossy, spiny leaves, green all year.",
+    details: { bark: "Holly bark is smooth and grey, even on old trees, often with small bumps and patches of lichen. Because few other native trees keep glossy, spiny leaves through the winter, the leaves are the easiest way to be sure.",
+      leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare." },
     cues: [
       { part: "Bark", text: "Smooth, grey bark." },
       { part: "Leaf", text: "Glossy, dark leaves with spiny edges." },
@@ -100,6 +108,8 @@ const TREE_GUIDES = [
     latinNames: ["sorbus torminalis"],
     commonNames: ["wild service tree", "wild service"],
     hook: "Looks like a maple, but isn't: pointed lobes and flaking bark.",
+    details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
+      leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn." },
     cues: [
       { part: "Bark", text: "Dark, scaly bark that flakes off in small plates." },
       { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
@@ -114,6 +124,8 @@ const TREE_GUIDES = [
     latinNames: ["acer campestre"],
     commonNames: ["field maple"],
     hook: "Small, rounded-lobed leaves and corky bark.",
+    details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
+      leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn." },
     cues: [
       { part: "Bark", text: "Corky, fissured bark." },
       { part: "Leaf", text: "Small leaves with three to five rounded lobes." },
@@ -128,6 +140,8 @@ const TREE_GUIDES = [
     latinNames: ["fraxinus excelsior"],
     commonNames: ["ash", "common ash"],
     hook: "Feathery leaves made of many leaflets, and black buds.",
+    details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
+      leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig." },
     cues: [
       { part: "Bark", text: "Pale grey bark with shallow, diamond-shaped ridges." },
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
@@ -229,6 +243,8 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   if (!failed) { img.setAttribute("src", treeGuidePhotoSrc(guide, kind)); img.setAttribute("alt", `${guide.name} ${kind}`); }
   dialog.querySelector(".tree-guide-viewer-title").textContent = `${guide.name} ${kind}`;
   dialog.querySelector(".tree-guide-viewer-text").textContent = cue ? cue.text : "";
+  const detail = guide.details && guide.details[kind] ? guide.details[kind] : "";
+  dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
   const credit = dialog.querySelector(".tree-guide-viewer-credit");
   credit.hidden = failed;
   credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Photo credit</span> ${treeGuideCreditTextHtml(guide, kind)}`;
@@ -237,7 +253,7 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   button.dataset.photo = other;
   button.textContent = `See ${other}`;
   // Announce a swap once (the dialog's own name does the announcing on first open). Cleared on every open.
-  dialog.querySelector(".tree-guide-viewer-live").textContent = announce ? `${guide.name} ${kind}. ${cue ? cue.text : ""}` : "";
+  dialog.querySelector(".tree-guide-viewer-live").textContent = announce ? `${guide.name} ${kind}. ${cue ? cue.text : ""} ${detail}`.trim() : "";
 }
 
 function treeGuideOpenViewer(card, kind, opener) {
@@ -249,7 +265,7 @@ function treeGuideOpenViewer(card, kind, opener) {
     dialog.className = "tree-guide-viewer";
     const id = `tree-guide-viewer-title-${++treeGuideViewerCount}`;
     dialog.setAttribute("aria-labelledby", id);
-    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
+    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
     (card.closest(".tree-detail") || card.parentElement || document.body).appendChild(dialog);
     treeGuideViewers.set(card, dialog);
     treeGuideViewerCards.set(dialog, card);
@@ -262,48 +278,106 @@ function treeGuideOpenViewer(card, kind, opener) {
   if (!dialog.open && dialog.showModal) dialog.showModal();
 }
 
-// Open/close is one continuous move: the body's height and opacity animate (Web Animations) while the summary row stays put.
+// Open/close is one continuous move inside one box: the card (its border, radius and shadow) grows as the body's height animates,
+// the two stack photos "unstack" into the row thumbnails (a FLIP move: each thumbnail starts at its stack photo's place and tilt and
+// springs to rest), the stack column collapses so the text widens, and the short descriptions fade in after their photo lands. Close
+// is the quicker reverse with no overshoot. Everything is measured once, then animated with the Web Animations API (transform and
+// opacity for the photos and text, height for the space, width for the stack column). The pill and the header height never move.
 // Returns false when the browser should toggle natively and instantly (reduced motion, or no Element.animate).
-const TREE_GUIDE_MOVE_MS = 240;
+const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf"];
+const TREE_GUIDE_OPEN_MOVE = { space: 320, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 340, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 200, textDelay: 190, textEase: "ease-out" };
+const TREE_GUIDE_CLOSE_MOVE = { space: 200, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 200, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 90, textDelay: 0, textEase: "ease-in" };
+
 function treeGuideToggleAnimated(card) {
   if (!card || !card.matches || !card.matches(".tree-guide")) return false;
   const body = card.querySelector(":scope > .tree-guide-body");
   if (!body || typeof body.animate !== "function") return false;
   if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   const running = card.treeGuideMove;
-  const opening = running ? running.closing : !card.open;
-  const style = getComputedStyle(body);
-  // Resume from wherever an interrupted move had got to.
-  const from = running ? { height: style.height, opacity: style.opacity, paddingBottom: style.paddingBottom } : null;
-  if (running) { running.settled = true; running.animation.cancel(); }
-  body.style.overflow = "hidden";
+  if (running) {
+    // A click mid-move reverses every animation from where it is, so nothing snaps and open stays in step with what is drawn.
+    running.target = !running.target;
+    card.classList.toggle("tree-guide-closing", !running.target);
+    running.pending = running.anims.length;
+    for (const animation of running.anims) animation.reverse();
+    return true;
+  }
+  const opening = !card.open;
+  const cfg = opening ? TREE_GUIDE_OPEN_MOVE : TREE_GUIDE_CLOSE_MOVE;
+  card.classList.add("tree-guide-moving");
+  card.classList.toggle("tree-guide-closing", !opening);
   if (opening) card.open = true;
-  const natural = getComputedStyle(body);
-  const rest = { height: natural.height, opacity: "1", paddingBottom: natural.paddingBottom };
-  const shut = { height: "0px", opacity: "0", paddingBottom: "0px" };
-  const start = from || (opening ? shut : rest);
-  const end = opening ? rest : shut;
-  // The natural height is measured once, at the start: the rows' thumbnails are fixed 96x72 boxes and text is already laid out, so
-  // nothing late changes it, and a stale value could at worst leave a sub-pixel step that the finishing cancel() shows as no jump.
-  // A reversal scales the time by the share of the distance left, so one from near the end is not a slow full replay.
-  const full = parseFloat(rest.height) || 1;
-  const now = from ? parseFloat(from.height) || 0 : opening ? 0 : full;
-  const left = opening ? (full - now) / full : now / full;
-  const duration = from ? Math.max(80, Math.round(TREE_GUIDE_MOVE_MS * Math.min(1, Math.max(0, left)))) : TREE_GUIDE_MOVE_MS;
-  // fill "forwards" holds the end frame until settle() cancels it, so a closing card never flashes a full-height body before `open` goes.
-  const animation = body.animate([start, end], { duration, easing: "ease", fill: "forwards" });
-  const move = { animation, closing: !opening, settled: false };
+  // Read everything once, in the final-closed header layout (stack column at full width) with the body at its natural height.
+  const summary = card.querySelector(":scope > summary");
+  const stack = summary && summary.querySelector(".tree-guide-stack");
+  const bodyStyle = getComputedStyle(body);
+  const rest = { height: bodyStyle.height, paddingBottom: bodyStyle.paddingBottom };
+  const flights = [];
+  if (stack && !stack.hidden) {
+    for (const kind of TREE_GUIDE_KINDS_ORDER) {
+      const photo = stack.querySelector(`.tree-guide-stack-photo[data-photo="${kind}"]`);
+      const thumb = card.querySelector(`.tree-guide-row-btn[data-photo="${kind}"]`);
+      if (!photo || !thumb || photo.hidden || thumb.hidden) continue;
+      const from = photo.getBoundingClientRect();
+      const to = thumb.getBoundingClientRect();
+      if (!to.width) continue;
+      const tilt = parseFloat(getComputedStyle(photo).getPropertyValue("--tilt")) || 0;
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      const scale = photo.offsetWidth / thumb.offsetWidth;
+      flights.push({ kind, thumb, text: thumb.closest(".tree-guide-cue") && thumb.closest(".tree-guide-cue").querySelector(".tree-guide-cue-text"),
+        from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
+    }
+  }
+  const stackStyle = stack && !stack.hidden ? getComputedStyle(stack) : null;
+  const gap = parseFloat(getComputedStyle(summary).columnGap) || 0;
+  const anims = [];
+  let longest = null;
+  let longestEnd = -1;
+  // keyframes are written open-ward (closed state first); a close plays them reversed with the close timings.
+  const play = (element, frames, timing) => {
+    const ordered = opening ? frames : frames.slice().reverse();
+    const animation = element.animate(ordered, { fill: "both", ...timing });
+    anims.push(animation);
+    const end = (timing.delay || 0) + timing.duration;
+    if (end > longestEnd) { longestEnd = end; longest = animation; }
+    return animation;
+  };
+  body.style.clipPath = "inset(-200px -16px 0 -16px)"; // clip the bottom edge only, so the flying photos are not cut at the top
+  play(body, [{ height: "0px", paddingBottom: "0px" }, { height: rest.height, paddingBottom: rest.paddingBottom }], { duration: cfg.space, easing: cfg.spaceEase });
+  // the rest of the body (links, form note, credits) fades with the space; the cue rows reveal with it and their text has its own fade
+  for (const child of body.children) {
+    if (child.matches(".tree-guide-cues")) continue;
+    play(child, [{ opacity: 0 }, { opacity: 1 }], { duration: cfg.space, easing: cfg.spaceEase });
+  }
+  if (stackStyle) {
+    play(stack, [
+      { width: stackStyle.width, marginLeft: stackStyle.marginLeft, marginRight: "0px" },
+      { width: "0px", marginLeft: "0px", marginRight: `${-gap}px` },
+    ], { duration: cfg.space, easing: opening ? "cubic-bezier(0.45, 0, 0.25, 1)" : cfg.spaceEase });
+  }
+  const order = opening ? flights : flights.slice().reverse();
+  order.forEach((flight, index) => {
+    const delay = index * cfg.stagger;
+    play(flight.thumb, [{ transform: flight.from }, { transform: flight.to }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    if (flight.text) play(flight.text, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "translateX(0px)" }], { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
+  });
+  for (const row of card.querySelectorAll(".tree-guide-cue-text")) {
+    if (flights.some((flight) => flight.text === row)) continue;
+    play(row, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "translateX(0px)" }], { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
+  }
+  const move = { anims, target: opening, pending: anims.length, done: false };
   card.treeGuideMove = move;
   const settle = () => {
-    if (move.settled) return;
-    move.settled = true;
-    if (move.closing) card.open = false;
-    animation.cancel();
-    body.style.overflow = "";
+    if (move.done) return;
+    move.done = true;
+    if (!move.target) card.open = false;
+    for (const animation of anims) animation.cancel();
+    card.classList.remove("tree-guide-moving", "tree-guide-closing");
+    body.style.clipPath = "";
     card.treeGuideMove = null;
   };
-  animation.onfinish = settle;
-  animation.oncancel = () => { if (!move.settled) { move.settled = true; body.style.overflow = ""; if (card.treeGuideMove === move) card.treeGuideMove = null; } };
+  for (const animation of anims) animation.onfinish = () => { move.pending -= 1; if (move.pending <= 0) settle(); };
   return true;
 }
 

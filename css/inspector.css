@@ -3577,7 +3577,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    reduced-motion and stops by itself. */
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
 .tree-guide-summary {
-  display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 12px var(--tree-inset);
+  position: relative; display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 12px var(--tree-inset);
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-summary::-webkit-details-marker { display: none; }
@@ -3585,6 +3585,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
 .tree-guide-stack { order: -1; position: relative; flex: none; width: 118px; height: 98px; margin-left: 2px; }
 .tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
+/* Open, the stack is gone: its photos have unstacked into the rows. While the open/close move runs (js/tree-guide.js adds
+   tree-guide-moving) the stack column stays in layout, collapsing, but its own photos are hidden because the row thumbnails are
+   the photos that travel, so a photo is never drawn twice. */
+.tree-guide[open]:not(.tree-guide-moving) > .tree-guide-summary .tree-guide-stack { display: none; }
+.tree-guide-moving .tree-guide-stack-photo, .tree-guide-moving .tree-guide-stack-glyph { visibility: hidden; }
+/* The header keeps one height open or closed (the stack's), so the pill, centred in it, never moves. Not when no photo shows. */
+.tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 132px; }
 .tree-guide-stack-photo {
   position: absolute; display: block; width: 90px; height: 68px; object-fit: cover; box-sizing: border-box; cursor: zoom-in;
   border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
@@ -3595,6 +3602,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-stack-single { width: 96px; }
 @media (max-width: 359px) {
   .tree-guide-summary { gap: 8px; }
+  .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 146px; }
   .tree-guide-stack { width: 96px; height: 84px; margin-left: 0; }
   .tree-guide-stack-photo { width: 72px; height: 54px; }
   .tree-guide-stack-single { width: 80px; }
@@ -3605,32 +3613,38 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-stack-single .tree-guide-stack-glyph { left: 69px; top: 58px; bottom: auto; }
 .tree-guide-no-bark .tree-guide-stack-glyph { display: none; }
 /* The pill sits beside the text when there is room and drops to its own line, left-aligned, on a very narrow screen, so the hook is not cut. */
-.tree-guide-summary-row { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
-.tree-guide-summary-text { display: grid; flex: 1 1 120px; min-width: 0; gap: 1px; }
+/* The pill is a fixed slot: pinned to the summary's bottom-right corner, with room reserved for it under the text at every width, so
+   it never wraps, never moves and the text beside the stack does not depend on it. */
+.tree-guide-summary-row { display: block; flex: 1 1 0; min-width: 0; padding-bottom: 44px; }
+.tree-guide-summary-text { display: grid; flex: 1 1 0; min-width: 0; gap: 1px; }
 .tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
 .tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
 .tree-guide-summary-hook {
   color: var(--muted); font-size: 0.82rem; line-height: 1.3;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  min-height: calc(2 * 1.3 * 0.82rem); /* two lines always, so widening the text never changes its height */
 }
 /* The filled pill is decorative (aria-hidden): the summary itself is the control. Its CSS chevron turns over when open. The
    min-width holds Explore and Close at one width, so the summary row never re-wraps. The body's open/close height move is run
    from js/tree-guide.js (Web Animations), so the summary row is identical open and closed. */
 .tree-guide-toggle {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 7px; min-height: 36px; min-width: 6.5rem; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
+  position: absolute; right: var(--tree-inset); bottom: 12px; display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
   background: var(--forest-deep); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
+/* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
+.tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
 .tree-guide-toggle::after {
-  content: ""; width: 7px; height: 7px; margin-top: -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-  box-sizing: border-box; transform: rotate(45deg);
+  content: ""; grid-area: 1 / 2; width: 7px; height: 7px; margin-top: -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  box-sizing: border-box; transform: translateY(0) rotate(45deg);
 }
-.tree-guide-toggle-close, .tree-guide[open] .tree-guide-toggle-open { display: none; }
-.tree-guide[open] .tree-guide-toggle-close { display: inline; }
-.tree-guide[open] .tree-guide-toggle::after { margin-top: 3px; transform: rotate(225deg); }
+.tree-guide-toggle-close, .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close { visibility: visible; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle::after { transform: translateY(6px) rotate(225deg); }
 .tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
 .tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: no-preference) {
-  .tree-guide-toggle::after, .tree-guide-credits > summary::before { transition: transform 150ms ease; }
+  .tree-guide-toggle::after { transition: transform 360ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+  .tree-guide-credits > summary::before { transition: transform 150ms ease; }
   /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo[data-photo="bark"] { animation-delay: 120ms; }
@@ -3642,6 +3656,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) 8px; }
+.tree-guide-moving .tree-guide-row-btn { will-change: transform; }
 .tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 8px; }
@@ -3698,6 +3713,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-unavailable { margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
 .tree-guide-viewer-photo { display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
 .tree-guide-viewer-text { margin: 0; font-size: 0.95rem; line-height: 1.4; }
+.tree-guide-viewer-detail { margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
+.tree-guide-viewer-detail:empty { display: none; }
 .tree-guide-viewer-credit { margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
 .tree-guide-viewer-credit-label { font-weight: 700; }
 .tree-guide-viewer-credit a { color: inherit; text-decoration: underline; }
@@ -3707,6 +3724,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-stack.tree-guide-stack-single .tree-guide-stack-glyph { left: 51px; top: 44px; }
   .tree-guide-summary-hook { -webkit-line-clamp: 3; line-clamp: 3; }
   .tree-guide-row-btn { width: 80px; height: 60px; }
+  .tree-guide-toggle { padding: 0 10px; }
+  .tree-guide-summary-hook { min-height: calc(3 * 1.3 * 0.82rem); }
 }
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: #fff; border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
