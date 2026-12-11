@@ -248,9 +248,18 @@ for (const [label, location, inForest] of [
       await gotoAndWaitForMap(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
+      // The consent card can sit over the recentre button on a phone; these journeys are not about it.
+      // Dismiss it the way a visitor does and let the camera refit to the room it leaves before reading the
+      // Nearby framing: setting `hidden` directly skips that refit, so the fit would be read with the card up
+      // and never match the framing Nearby returns to.
+      const consentCard = page.locator("#consentBanner:not([hidden])");
+      if (await consentCard.count()) {
+        await consentCard.locator("#consentBannerDecline").click();
+        await expect(page.locator("#consentBanner")).toBeHidden();
+      }
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
       nearbyFit = await readZoom(page);
-      // The 3D-view consent card can sit over the recentre button on a phone; these journeys are not about it.
-      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card && !card.hidden) card.hidden = true; });
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
@@ -972,7 +981,10 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
 
 // Leaving a screen after a radius pinch: one move onto Nearby's framing, radius and camera agreeing.
 test.describe("Leaving Settings or Search after a radius pinch", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  // Camera logic, not pixel density: the radius pinch is paced by animation frames, and a software-rendered 2.75x
+  // phone canvas (frames about 0.6s apart in headless emulation) can leave Search's clear landing before the ring
+  // fit settles. A 1x canvas keeps the phone viewport and touch.
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], deviceScaleFactor: 1 });
 
   async function settled(page) {
     await waitForUiToSettle(page);
@@ -1056,6 +1068,10 @@ test.describe("The camera refit from a panned heading-up or tilted map is one sm
     geolocation: FOREST_LOCATION,
     permissions: ["geolocation"],
     contextOptions: { reducedMotion: "no-preference" },
+    // Camera logic, not pixel density: the refit must be seen over several frames, and a software-rendered
+    // 2.75x phone canvas (worst when tilted) draws too few frames inside the move. A 1x canvas keeps the phone
+    // viewport and touch.
+    deviceScaleFactor: 1,
   });
 
   // Per frame: the user's drawn position, the scale, and how far the camera animation is along its own ease.
