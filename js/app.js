@@ -4624,7 +4624,9 @@ function startCompassSmoothing() {
     const betaSettled = !tiltBetaInMotion() && state.tiltLimitBounceSeconds == null;
     // Resting: close the sub-0.1 degree residual and zero the speed (the next lift starts from rest), so that
     // neither this loop nor draw() finds work left. Redrawn if that nudged a tilted view.
-    if (betaSettled && tiltBetaRest() && tiltActive()) requestDraw();
+    // (Active before or after: a snap from just above the threshold to just below it still needs the final level draw.)
+    const wasTilted = betaSettled && tiltActive();
+    if (betaSettled && tiltBetaRest() && (wasTilted || tiltActive())) requestDraw();
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();
       state.compassAnimationFrame = null;
@@ -5790,6 +5792,9 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     }
     state.headingUpScaleEasing = true;
   }
+  // Following a moving pitch latches the glide too, so it runs on to the fit at the usual rates even once the pitch
+  // spring decays under HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG: the 13% hold must not stop it dead part-way.
+  if (followsLivePitch) state.headingUpScaleEasing = true;
 
   const lastEaseAt = state.headingUpScaleEaseAt;
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;

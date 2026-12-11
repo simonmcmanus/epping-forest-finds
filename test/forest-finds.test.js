@@ -3529,6 +3529,65 @@ test("with the compass live, a zoom that goes with a moving pitch eases in small
   app.state.tiltBetaVelocity = 0;
 });
 
+test("a live-compass zoom that follows a lift keeps easing to the fit after the pitch spring slows below 1 degree a second", () => {
+  resetData(app);
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  app.state.headingUpScaleFitBeta = null;
+  app.state.headingUpScaleEasing = false;
+  app.state.headingUpScaleEaseAt = null;
+  const target = 1120; // the fit asks for 12% more zoom: inside the 13% hold
+  let scale = 1000;
+  let now = 20000;
+  const sizes = [];
+  for (let frame = 0; frame < 200; frame += 1) {
+    now += 16;
+    app.state.compassLastEventAt = now;
+    // The phone is lifted for 6 frames, then the spring decays well below 1 deg/s while the zoom still lags.
+    app.state.tiltBetaVelocity = frame < 6 ? 40 : 0.4;
+    const next = app.resolveHeadingUpTargetScale(target / buffer, scale, false, now);
+    sizes.push(next - scale);
+    scale = next;
+  }
+  assert.ok(sizes.every((step) => step >= -1e-9), "it never zooms out while easing in");
+  assert.ok(Math.max(...sizes) < 1000 * 0.03, `no frame jumps (largest step ${Math.max(...sizes)})`);
+  assert.ok(sizes.slice(6, 26).every((step) => step > 0), "no stall once the pitch speed drops under 1 deg/s");
+  assert.ok(target - scale <= scale * 0.02 + 1e-6, `it runs on to within the usual 2% settle of the fit (${scale})`);
+  // Heading noise with the pitch at rest is still held.
+  app.state.headingUpScaleEasing = false;
+  app.state.tiltBetaVelocity = 0;
+  assert.equal(app.resolveHeadingUpTargetScale(target * 1.05 / buffer, target, false, now + 16), target, "held at rest");
+});
+
+test("the loop's rest snap redraws even when it takes the pitch from just above the tilt threshold to just below it", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.compassHeadingTarget = 0;
+  app.state.selected = null;
+  app.state.map3dEnabled = false;
+  app.state.compassLastEventAt = null;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaSmoothed = 12.04; // tilted, by a hair
+  app.state.tiltBetaTarget = 11.99; // the rest snap lands just below the threshold
+  assert.equal(app.tiltActive(), true);
+  let draws = 0;
+  const frames = [];
+  const originalDraw = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  const originalRaf = app.swapGlobalFunction("requestAnimationFrame", (fn) => { frames.push(fn); return frames.length; });
+  const originalCaf = app.swapGlobalFunction("cancelAnimationFrame", () => {});
+  try {
+    app.startCompassSmoothing();
+    for (let frame = 0; frames.length && frame < 20; frame += 1) frames.shift()(frame * 16 + 100000);
+  } finally {
+    app.swapGlobalFunction("requestDraw", originalDraw);
+    app.swapGlobalFunction("requestAnimationFrame", originalRaf);
+    app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
+  }
+  assert.equal(app.state.tiltBetaSmoothed, 11.99, "the loop rested on the target");
+  assert.equal(app.tiltActive(), false);
+  assert.ok(draws >= 1, "and the level view was drawn once the snap flattened it");
+});
+
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
