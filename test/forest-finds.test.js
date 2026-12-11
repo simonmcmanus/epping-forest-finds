@@ -2795,18 +2795,25 @@ test("every identification guide has a bark and a leaf photo on disk, each fully
   assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
 });
 
-test("the open identification card shows a bark and leaf photo strip, text-only cues and a closed photo credits disclosure", () => {
+test("the open identification card gives Bark and Leaf each a photo button beside its own description, with a closed photo credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
-  const imgs = queryHtmlAll(html, ".tree-guide-photos img");
-  assert.deepEqual(imgs.map((i) => i.attrs.get("alt")), ["English Oak bark", "English Oak leaf"]);
   const thumbs = queryHtmlAll(html, "summary img");
-  assert.equal(thumbs.length, 2, "two decorative thumbnails on the closed card");
-  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.equal(t.attrs.get("aria-hidden"), "true"); }
-  assert.equal(queryHtmlAll(html, "img").length, 4, "thumbnails plus the carousel photos, nothing else");
-  assert.equal(queryHtmlAll(html, ".tree-guide-photos")[0].attrs.get("aria-label"), "Bark and leaf photos");
-  for (const img of imgs) assert.match(img.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/);
-  assert.equal(queryHtmlAll(html, "svg").filter((n) => !n.attrs.get("class")?.includes("tree-guide-link-icon")).length, 0, "no cue glyphs remain");
-  assert.equal(queryHtmlAll(html, ".tree-guide-cue img").length + queryHtmlAll(html, ".tree-guide-cue svg").length, 0, "cues are text only");
+  assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
+  const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
+  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf"], "only Bark and Leaf rows carry a photo");
+  const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
+  assert.deepEqual(buttons.map((b) => b.attrs.get("aria-label")), ["Bark photo of English Oak, enlarge", "Leaf photo of English Oak, enlarge"]);
+  for (const b of buttons) assert.equal(b.attrs.get("type"), "button");
+  const barkRow = htmlNodeText(rows[0]);
+  assert.match(barkRow, /Bark\s*Deeply fissured, grey-brown bark\./, "the bark description sits in the bark row");
+  assert.doesNotMatch(barkRow, /Lobed leaves/);
+  assert.match(htmlNodeText(rows[1]), /Leaf\s*Lobed leaves/);
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 4, "Buds & fruit and Shape stay as plain rows");
+  for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
+  assert.equal(queryHtmlAll(html, "img").length, 4, "two stack photos and the two row photos, nothing else");
+  assert.equal(queryHtmlAll(html, "button img").length, 2, "each row photo is inside its button");
   const credits = queryHtmlAll(html, "details.tree-guide-credits");
   assert.equal(credits.length, 1);
   assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
@@ -2824,18 +2831,13 @@ test("the open identification card shows a bark and leaf photo strip, text-only 
   }
 });
 
-test("the closed identification card leads with a decorative bark and leaf photo pair, and the open card has a Bark/Leaf switch that matches the cues", () => {
-  const html = app.treeGuideHtml({ commonName: "Common Beech", latinName: "Fagus sylvatica" });
-  const hero = queryHtmlAll(html, "summary .tree-guide-hero");
-  assert.equal(hero.length, 1);
-  assert.equal(hero[0].attrs.get("aria-hidden"), "true", "the photo pair is decorative; the text is the control's name");
-  assert.deepEqual(queryHtmlAll(html, ".tree-guide-tile").map((t) => t.attrs.get("data-start")), ["bark", "leaf"]);
-  const tabs = queryHtmlAll(html, ".tree-guide-tab");
-  assert.deepEqual(tabs.map((t) => [t.attrs.get("data-show-photo"), t.attrs.get("aria-pressed")]), [["bark", "true"], ["leaf", "false"]]);
-  for (const t of tabs) assert.equal(t.attrs.get("type"), "button");
-  const cues = queryHtmlAll(html, ".tree-guide-cue");
-  assert.deepEqual(cues.filter((c) => c.attrs.has("data-part")).map((c) => c.attrs.get("data-part")), ["bark", "leaf"], "only the Bark and Leaf cues pair with a photo");
-  assert.equal(cues.filter((c) => c.attrs.has("data-active")).length, 1, "the bark cue starts highlighted, matching the first photo");
+test("every identification guide card draws one link row per link, each opening in a new tab", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const rows = queryHtmlAll(html, ".tree-guide-link");
+    assert.deepEqual(rows.map((a) => a.attrs.get("href")), Array.from(guide.links, (l) => l.url), guide.key);
+    assert.deepEqual(rows.map((a) => a.attrs.get("aria-label")), Array.from(guide.links, (l) => `${l.label} (opens in a new tab)`), guide.key);
+  }
 });
 
 test("the identification guide opens its links in a new tab and says so to screen readers", () => {

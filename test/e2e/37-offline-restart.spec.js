@@ -72,7 +72,7 @@ test("a warmed app restarts from its cached shell and map data without a network
   await expect(page.locator("#inspectorBody .tree-guide > summary")).toContainText("How to identify");
   // Opened offline, the card's photos come from the cache.
   await page.locator("#inspectorBody .tree-guide > summary").click();
-  const barkPhoto = page.locator("#inspectorBody .tree-guide img[alt='Common Beech bark']");
+  const barkPhoto = page.locator("#inspectorBody .tree-guide .tree-guide-row-photo[data-photo='bark']");
   await expect(barkPhoto).toBeVisible();
   await expect.poll(() => barkPhoto.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
 });
