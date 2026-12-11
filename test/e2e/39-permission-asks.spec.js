@@ -846,6 +846,51 @@ test.describe("Nearby framing when the first-run card closes", () => {
     });
   }
 
+  // On iPhone the first visit's own accept tap asks for motion access, so the 3D offer only follows an answer to the
+  // card that asked no motion question: the analytics-only card of a visitor whose location is already allowed.
+  test("on iPhone, accepting the usage-data card while the boot location request is out, then the 3D offer, then the fix, frames the rings once and offers 3D once", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
+    });
+    await stubLocation(page, { permission: "granted", answer: "hold" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Help improve the map?");
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function (...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__cameraMoves += 1;
+        return result;
+      };
+      // Counts each time the 3D offer comes up, however long it stays.
+      window.__offerShown = 0;
+      let showing = false;
+      const watch = () => {
+        const button = document.querySelector("#consentBanner");
+        const now = !!button && button.getBoundingClientRect().height > 0 && /Turn on 3D view/.test(button.textContent || "");
+        if (now && !showing) window.__offerShown += 1;
+        showing = now;
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await card.getByRole("button", { name: "Share usage data" }).click();
+    await expect(card.getByRole("button", { name: "Turn on 3D view" })).toBeVisible();
+    await answerHeldLocation(page, "grant");
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 30);
+    await waitForUiToSettle(page);
+    const shown = await camera(page);
+    const fresh = await freshFitScale(page);
+    expect(Math.abs(shown.scale / fresh - 1), "the rings are framed for the sheet as it now stands").toBeLessThan(0.02);
+    expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in at most one move").toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.__offerShown), "the 3D offer is shown once").toBe(1);
+  });
+
   test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
     await stubLocation(page, { permission: "denied" });
     await page.goto("/nearby");
