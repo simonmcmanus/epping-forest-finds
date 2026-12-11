@@ -4541,11 +4541,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.7005,
-        "longitude": 0.11,
-        "accuracy": "street/area approximate"
+        "latitude": 51.696345,
+        "longitude": 0.106899,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "45 High Street, Epping",
       "location_description": "45 High Street, Epping",
       "story": "Historian and author Sidney Hills is commemorated at 45 High Street.",
