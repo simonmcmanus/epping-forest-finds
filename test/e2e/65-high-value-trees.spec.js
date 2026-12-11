@@ -710,7 +710,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(narrow.word.width, "the word 'stars' is clipped away").toBeLessThanOrEqual(1);
     expect(narrow.chip.width, "the chip is narrower without the word").toBeLessThan(roomy.chip.width);
     expect(narrow.chip.right, "the chip stays inside the copy").toBeLessThanOrEqual(narrow.copy.right + 1);
-    // With under about 200px of copy the chip takes its own row under a one-line title instead of squeezing it.
+    // With under 12.4em (about 198px at default text size) of copy the chip takes its own row under a one-line title instead of squeezing it.
     expect(narrow.titleLines, "a one-line title").toBe(1);
     expect(narrow.chip.top).toBeGreaterThanOrEqual(narrow.title.bottom - 1);
     expect(narrow.sub[0].top).toBeGreaterThanOrEqual(narrow.chip.bottom - 1);
@@ -723,7 +723,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
     expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
     expect(row.chip.height).toBeGreaterThanOrEqual(26);
-    expect(row.word.width, "the word 'stars' is clipped on a copy column under 240px").toBeLessThanOrEqual(1);
+    expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em (about 238px at default size)").toBeLessThanOrEqual(1);
     expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(4);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
     expect(row.fits).toBe(true);
