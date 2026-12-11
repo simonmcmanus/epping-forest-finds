@@ -270,6 +270,43 @@ test.describe("3D tilt view", () => {
     expect(scales[scales.length - 1], "and the lift does zoom in").toBeGreaterThan(scales[0] * 1.1);
   });
 
+  test("gentle tilt, the shipped mode: lifting the phone widens the Nearby fit by about 7-13% (depending on the viewport) as one continuous move", async ({ page }) => {
+    // Owner-decided framing (issue #1092), pinned rather than changed: in gentle tilt the Nearby camera first widens by
+    // about 7-13% (depending on the viewport) as the phone leaves flat (the tilted fit is a little wider than the level frame), then zooms back in
+    // (by 50 degrees between 94% and 105% of the start) as the lift continues. Measured one degree at a time from 10 to 50 degrees (CI's phone viewport widens only 6.6%, reaches its low at 25 degrees and is 5% above the start by 50; the figures here are from a local run): desktop 53307 down to
+    // 46474 (-12.8%) then up to 51487 at 50 degrees; mobile 73031 down to 65050 (-10.9%) then up to 68828 at 50 degrees. The camera holds its
+    // scale inside a 2% tolerance, so the move is a staircase of 2% to 3% steps rather than a smooth ramp.
+    await page.evaluate(() => { state.map3dEnabled = false; });
+    await tiltToSettled(page, 10);
+    const scales = [await page.evaluate(() => state.viewport.scale)];
+    for (let beta = 11; beta <= 50; beta += 1) {
+      await tiltToSettled(page, beta);
+      scales.push(await page.evaluate(() => state.viewport.scale));
+    }
+    const start = scales[0];
+    const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
+    const label = scales.map((scale, i) => `${10 + i}:${(scale / start).toFixed(3)}`).join(" ");
+    let troughAt = 0;
+    scales.forEach((scale, i) => { if (scale < scales[troughAt]) troughAt = i; });
+    const widening = 1 - scales[troughAt] / start;
+
+    expect(widening, `the fit widens by the intended amount over a lift (${label})`).toBeGreaterThan(0.04);
+    expect(widening, `and by no more than about 13% plus margin (${label})`).toBeLessThan(0.16);
+    expect(10 + troughAt, `the widening bottoms out before the phone is at 35 degrees (${label})`).toBeLessThan(35);
+    // One continuous move: no single degree jumps the zoom (measured worst one-degree change 3.0%).
+    expect(Math.max(...steps.map(Math.abs)), `no single degree changes the zoom abruptly (${label})`).toBeLessThan(0.04);
+    // Direction: down to the trough without ever rising, then back up without falling beyond the camera's hold
+    // tolerance (the measured worst fall after the trough is 2.0% on a phone viewport).
+    for (let i = 0; i < troughAt; i += 1) {
+      expect(steps[i], `beta=${11 + i}: the widening never reverses before its trough (${label})`).toBeLessThan(0.001);
+    }
+    for (let i = troughAt; i < steps.length; i += 1) {
+      expect(steps[i], `beta=${11 + i}: after the trough the zoom only comes back in (${label})`).toBeGreaterThan(-0.025);
+    }
+    expect(scales[scales.length - 1], `the lift reaches back near the level fit by 50 degrees (${label})`).toBeGreaterThan(start * 0.9);
+    expect(scales[scales.length - 1], `and zoomed back in from the trough (measured +5.8% on a phone, +10.8% on desktop at 50 degrees) (${label})`).toBeGreaterThan(scales[troughAt] * 1.02);
+  });
+
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {
     // The "still way too zoomed out in 3D" report, twice over. The Nearby camera frames the
     // radius circle, and the circle's behind half is never drawn in 3D (isBehindTiltHeading

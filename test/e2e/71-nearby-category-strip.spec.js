@@ -1528,18 +1528,27 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
-   * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
+   * The rail's bottom rule rides the list through a move: in every step its painted position is the same distance
    * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
-   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
-   * the rail still animates against the first frame at rest, which must not differ (nothing pops when the move ends).
+   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last step
+   * the rail still animates against the first step at rest, which must not differ (nothing pops when the move ends).
+   *
+   * The document timeline is frozen (DevTools playback rate 0) before the trigger, so the app runs its real path: the
+   * rail gets its real start time and a follower that arrives while that is pending takes the real handoff. Once the
+   * handoff has settled every animation must be running on the rail's own start time; then the test advances the
+   * timeline itself in fixed steps and samples at each, instead of at whatever frames the browser happens to paint.
    */
+  // Known limitation: followRailMove's pending-start branch only differs by a one-frame quantisation offset, which a controlled clock cannot show.
   async function sampleRule(page, trigger) {
+    const STEP_MS = 10;
+    const client = await page.context().newCDPSession(page);
+    await client.send("Animation.enable");
     await page.evaluate(() => {
-      // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
+      // Looked up per step: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
-      const sample = () => {
+      window.__ruleSample = () => {
         const nav = rail();
         const ind = nav.querySelector(".rail-ind");
         const strip = nav.querySelector(".rail-strip");
@@ -1557,15 +1566,42 @@ test.describe("Nearby category strip motion", () => {
           strip: strip.getBoundingClientRect().bottom,
         };
       };
-      window.__rule = [sample()];
-      window.__ruleOn = true;
-      const tick = () => { window.__rule.push(sample()); if (window.__ruleOn) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
+      window.__rule = [window.__ruleSample()];
     });
-    await trigger();
+    try {
+      await client.send("Animation.setPlaybackRate", { playbackRate: 0 });
+      await trigger();
+      // The rail's own animation has its real start time, then a few frames let any follower that joined it settle.
+      await page.waitForFunction(() => {
+        const move = document.querySelector("#inspectorBody .filter-rail").getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+        return move && move.startTime != null;
+      });
+      await waitForFrames(page, 3);
+      const stuck = await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true })
+        .filter((anim) => anim.playState !== "running" || anim.startTime == null).length);
+      expect(stuck, "every animation of the move is running on a start time once the redraw has settled").toBe(0);
+      await page.evaluate((step) => {
+        const anims = document.querySelector("#inspectorBody").getAnimations({ subtree: true });
+        if (anims.length === 0) throw new Error("no animation was running to sample");
+        const base = anims.map((anim) => anim.currentTime);
+        const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime));
+        for (let t = 0; t < end; t += step) {
+          anims.forEach((anim, i) => { anim.currentTime = base[i] + t; });
+          window.__rule.push(window.__ruleSample());
+        }
+      }, STEP_MS);
+    } finally {
+      try {
+        await client.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      } finally {
+        await client.detach().catch(() => {});
+      }
+    }
+    // The timeline's clock jumps when the playback rate is restored, so the animations are finished rather than left to run out.
+    await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
-    return page.evaluate(() => { window.__ruleOn = false; return window.__rule; });
+    return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
 
   function expectRuleRides(samples) {
@@ -1597,17 +1633,35 @@ test.describe("Nearby category strip motion", () => {
       const move = () => rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
       const tick = () => {
         if (!move()) return requestAnimationFrame(tick);
-        // A task after that frame was handed on, the way a fetch or a fix lands: the rail's start time is still unset.
-        setTimeout(() => {
-          window.__railWasPending = move().startTime == null;
-          state.walkingDistanceMinutes += 5;
-          selectOverview();
-          resolve();
-        }, 0);
+        // Redrawn in the frame that created the move, before the rail has a start time.
+        window.__railWasPending = move().startTime == null;
+        state.walkingDistanceMinutes += 5;
+        selectOverview();
+        resolve();
       };
       requestAnimationFrame(tick);
     })));
     expect(await page.evaluate(() => window.__railWasPending), "the redraw landed before the rail's move had a start time").toBe(true);
+    expectRuleRides(samples);
+  });
+
+  test("a list refresh landing part way through a card's close puts the new list at the same point of the glide as the rail", async ({ page }) => {
+    await openCardSettled(page, "food");
+    // The clock is frozen by sampleRule, so the move can be taken to its middle before the redraw lands: the new list's
+    // glide has to join at the rail's point in the run, not start again from the top.
+    const samples = await sampleRule(page, () => page.evaluate(() => new Promise((resolve) => {
+      document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+      const rail = document.querySelector("#inspectorBody .filter-rail");
+      const move = () => rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+      const tick = () => {
+        if (!move() || move().startTime == null) return requestAnimationFrame(tick);
+        document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => { anim.currentTime = 150; });
+        state.walkingDistanceMinutes += 5;
+        selectOverview();
+        resolve();
+      };
+      requestAnimationFrame(tick);
+    })));
     expectRuleRides(samples);
   });
 
