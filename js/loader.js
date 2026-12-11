@@ -238,7 +238,13 @@ async function loadMapData() {
   // make places (and their deep links) wait for every tree chunk to arrive. The map's other
   // layers below are sufficient to open and use a places-only view; when trees finish they
   // join the already interactive map without moving the user's camera.
-  treePromise.then((treeData) => {
+  // Named-tree stories are a small optional extra: a failed or offline fetch resolves to no registry
+  // and the trees load exactly as before.
+  const namedTreesPromise = fetchMapData(NAMED_TREES_URL, undefined, 8000)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+
+  const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
       .map((tree) => ({
@@ -249,7 +255,11 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
-    state.namedTreeStoriesByName = buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment);
+    state.namedTreeStoriesByName = applyNamedTreeRegistry(
+      state.trees,
+      namedTrees,
+      buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment),
+    );
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
     refreshOpenCommunityLog();
@@ -483,7 +493,7 @@ async function loadMapData() {
   });
   const backgroundPromise = Promise.all([
     placesPromise,
-    treePromise,
+    treesAppliedPromise,
     pathsPromise,
     roadsPromise,
     environmentPromise,
@@ -502,7 +512,7 @@ async function loadMapData() {
   state.bounds = calculateBounds();
   initialMapDownloads = backgroundPromise;
   return {
-    treePromise,
+    treePromise: treesAppliedPromise,
     placesPromise,
     pathsPromise,
     roadsPromise,

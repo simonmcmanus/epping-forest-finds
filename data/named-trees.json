@@ -1,0 +1,28 @@
+{
+  "dataset": "Named tree stories, keyed by Veteran Tree Register recordNumber",
+  "namedTrees": [
+    {
+      "recordNumber": 23941,
+      "name": "Bedford's Oak",
+      "alternateNames": ["Grimston's Oak", "Cuckoo Oak"],
+      "matchStatus": "Named in the register",
+      "matchedBy": ["register comment"],
+      "confidence": "High",
+      "verificationStatus": "Source: Epping Forest Heritage Trust",
+      "historicalSignificance": [
+        "It was first known as the Cuckoo Oak, probably after the nearby Cuckoo Pits and Cuckoo Brook.",
+        "It was renamed for John T. Bedford, a City of London Corporation councillor who helped lead the Epping Forest Defence Fund campaign to save the Forest in the 1870s, and who became the first chairman of the Epping Forest Committee.",
+        "Soon afterwards it became Grimston's Oak, after a well-known cricketer who urged that the ground around the tree be cleared.",
+        "It stands where several rides meet, just north of Connaught Water, and has been a landmark beside Chingford Plain for at least three centuries.",
+        "Its age is guesswork, but it may be more than 400 years old, and it looks much the same in an engraving from the 1870s.",
+        "Its girth is around 5 metres, yet about a dozen other oaks in the Forest are as big or bigger."
+      ],
+      "sources": [
+        {
+          "title": "Epping Forest Heritage Trust: Into the Trees (notable specimens)",
+          "url": "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens/"
+        }
+      ]
+    }
+  ]
+}
