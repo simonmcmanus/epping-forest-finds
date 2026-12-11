@@ -1179,7 +1179,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
   server-rendered and live, as two headed sections". A `/find/` business also gets a headed
   **Places close by** section, placed above **Nearest** (`nearbyPlacesSectionHtml`, js/inspector.js): up to six other
   places with their own `/find/<slug>/` page within 1 km straight-line, nearest first, each a
-  `.nearest-item` link with its distance. A `/find/<slug>/` landing keeps its server-rendered
+  `.nearest-item` link with its distance and the place's category icon (a blue plaque shows the Plaques roundel, via `placeLabelFilterKey`). A `/find/<slug>/` landing keeps its server-rendered
   panel on screen until its own place is selected: `selectOverview()` does not paint the Nearby
   list over it while the place is still loading (`findLandingAwaitingPlace`, js/router.js), and the
   loader applies the place's selection as soon as its landmark arrives. Its Filters toggle stays hidden through that wait. Neither section names a data source for its

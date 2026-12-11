@@ -16838,6 +16838,20 @@ test("nearbySectionsHtml puts Places close by above Nearest on a /find/ business
   assert.ok(placesIndex < nearestIndex, "Places close by comes before Nearest");
 });
 
+test("blue plaque rows in Places close by show the plaque icon", () => {
+  resetData(app);
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
+  app.state.landmarks.push({
+    id: "node/9", name: "Blue Plaque Row", findSlug: "blue-plaque-row", latitude: 51.652, longitude: 0.05,
+    folkloreTopics: ["blue_plaque"], categoryTags: ["blue_plaque", "plaque"],
+  });
+
+  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+  assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
+  const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
+  assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
+});
+
 test("nearbySectionsHtml gives a place with no /find/ page of its own the same Nearest section, so no location is a dead end", () => {
   resetData(app);
   const busStop = { findSlug: null, latitude: 51.65, longitude: 0.05, category: "bus_stop" };

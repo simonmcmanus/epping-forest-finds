@@ -1950,7 +1950,7 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
   if (!places.length) return "";
   const cards = places
     .map(({ place, metres }) => {
-      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placePrimaryFilterKey(place));
+      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placeLabelFilterKey(place));
       const icon = subfilter ? appIconHtml(subfilter.icon) : "";
       return `<li><a class="nearest-item nearby-link" href="/find/${escapeHtml(place.findSlug)}/">` +
         `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
