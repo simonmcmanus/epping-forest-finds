@@ -273,8 +273,8 @@ test.describe("3D tilt view", () => {
   test("gentle tilt, the shipped mode: lifting the phone widens the Nearby fit by about 13% as one continuous move", async ({ page }) => {
     // Owner-decided framing (issue #1092), pinned rather than changed: in gentle tilt the Nearby camera first widens by
     // about 13% as the phone leaves flat (the tilted fit is a little wider than the level frame), then zooms back in
-    // (past the start on desktop, back to within 8% of it on a phone viewport) as the lift continues. Measured one degree at a time from 10 to 70 degrees (this test sweeps 10 to 50, which holds the whole widening and the zoom back in): desktop 53307 down to
-    // 46474 (-12.8%) then up to 56800; mobile 73031 down to 65050 (-10.9%) then up to 68828 (67450 at 70). The camera holds its
+    // (by 50 degrees back to 97% of the start on desktop and 94% on a phone viewport) as the lift continues. Measured one degree at a time from 10 to 50 degrees: desktop 53307 down to
+    // 46474 (-12.8%) then up to 51487 at 50 degrees; mobile 73031 down to 65050 (-10.9%) then up to 68828 at 50 degrees. The camera holds its
     // scale inside a 2% tolerance, so the move is a staircase of 2% to 3% steps rather than a smooth ramp.
     await page.evaluate(() => { state.map3dEnabled = false; });
     await tiltToSettled(page, 10);
@@ -304,7 +304,7 @@ test.describe("3D tilt view", () => {
       expect(steps[i], `beta=${11 + i}: after the trough the zoom only comes back in (${label})`).toBeGreaterThan(-0.025);
     }
     expect(scales[scales.length - 1], `the lift reaches back near the level fit by 50 degrees (${label})`).toBeGreaterThan(start * 0.9);
-    expect(scales[scales.length - 1], `and zoomed back in from the trough (measured +3.7% on a phone, +22% on desktop) (${label})`).toBeGreaterThan(scales[troughAt] * 1.02);
+    expect(scales[scales.length - 1], `and zoomed back in from the trough (measured +5.8% on a phone, +10.8% on desktop at 50 degrees) (${label})`).toBeGreaterThan(scales[troughAt] * 1.02);
   });
 
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {

@@ -1538,6 +1538,7 @@ test.describe("Nearby category strip motion", () => {
    * handoff has settled every animation must be running on the rail's own start time; then the test advances the
    * timeline itself in fixed steps and samples at each, instead of at whatever frames the browser happens to paint.
    */
+  // Known limitation: followRailMove's pending-start branch only differs by a one-frame quantisation offset, which a controlled clock cannot show.
   async function sampleRule(page, trigger) {
     const STEP_MS = 10;
     const client = await page.context().newCDPSession(page);
@@ -1583,15 +1584,18 @@ test.describe("Nearby category strip motion", () => {
         const anims = document.querySelector("#inspectorBody").getAnimations({ subtree: true });
         if (anims.length === 0) throw new Error("no animation was running to sample");
         const base = anims.map((anim) => anim.currentTime);
-        const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime - 0));
+        const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime));
         for (let t = 0; t < end; t += step) {
           anims.forEach((anim, i) => { anim.currentTime = base[i] + t; });
           window.__rule.push(window.__ruleSample());
         }
       }, STEP_MS);
     } finally {
-      await client.send("Animation.setPlaybackRate", { playbackRate: 1 });
-      await client.detach();
+      try {
+        await client.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      } finally {
+        await client.detach().catch(() => {});
+      }
     }
     // The timeline's clock jumps when the playback rate is restored, so the animations are finished rather than left to run out.
     await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
