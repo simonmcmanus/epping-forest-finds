@@ -19,6 +19,17 @@ const rail = (page) => page.locator("#inspectorBody .filter-rail");
 const icon = (page, key) => page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
 const card = (page) => page.locator("#inspectorBody .rail-peek:not([hidden])");
 const chip = (page, key) => page.locator(`#inspectorBody .rail-chip[data-rail-sub="${key}"]`);
+/** Opens a group's card and waits for the app to settle. A card that is not open afterwards fails here, by name, not as a stray number later. */
+async function openCardSettled(page, key) {
+  await icon(page, key).click();
+  await waitForUiToSettle(page);
+  await expectCardOpen(page, key);
+}
+/** The card is open for this group right now (a card that closed on its own reads as such, not as a width or a gap). */
+const expectCardOpen = async (page, key) => {
+  await expect(card(page), "card closed unexpectedly").toHaveCount(1);
+  await expect(icon(page, key), "card closed unexpectedly").toHaveAttribute("aria-expanded", "true");
+};
 const peekCount = (page) => page.locator("#inspectorBody .rail-peek-count");
 /** Everything has no control: it is the state where no icon is on and the card's count says so. */
 const isEverything = async (page) => expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
@@ -89,8 +100,7 @@ test.describe("Nearby category strip", () => {
   }
 
   test("the focus ring of the first icon and the fold button is not clipped when the rail is stuck at the top of the scroller", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     // Scroll the list far enough that the rail is stuck at the scroller's top edge.
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
@@ -467,10 +477,12 @@ test.describe("Nearby category strip", () => {
 
   test("the count badge and the close button's cross grow with the text instead of clipping", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
-    await icon(page, "food").click();
+    await openCardSettled(page, "food");
     await page.locator("#inspectorBody .rail-chip").first().click();
     await waitForUiToSettle(page);
-    const measure = () => page.evaluate(() => {
+    await expectCardOpen(page, "food");
+    const measure = async () => { await expectCardOpen(page, "food"); return measureNow(); };
+    const measureNow = () => page.evaluate(() => {
       const n = document.querySelector("#inspectorBody .rail-ico-n");
       const x = document.querySelector("#inspectorBody .rail-peek-x");
       const nb = n.getBoundingClientRect();
@@ -1111,8 +1123,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     expect(tops[0].top - tops[tops.length - 1].top).toBeGreaterThan(80);
     expectGlide(tops, -1);
@@ -1120,8 +1131,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("closing a card eases out smoothly: it is not front-loaded into a snap and its last frame lands without a jump", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     // Each frame: how far through the move the rail's own clock is, and how far through the distance the list is.
     await page.evaluate(() => {
       const list = () => document.querySelector("#inspectorBody .nearest-list");
@@ -1213,8 +1223,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("closing a card is smooth frame by frame: no squash, a gentle fade, edge and list as one, no acceleration spike", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     const all = await sampleMove(page, () => icon(page, "food").click());
     if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
@@ -1314,11 +1323,9 @@ test.describe("Nearby category strip motion", () => {
     const top = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
     // A category chip's own height is the least a move can be and still be seen.
     cardRoom.floor = (await icon(page, "food").boundingBox()).height;
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     const open = await top();
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     return open - await top();
   }
 
@@ -1340,8 +1347,7 @@ test.describe("Nearby category strip motion", () => {
 
   test("reopening a card part way through its closing carries on from where it is, with no step in the card or the list", async ({ page }) => {
     const room = await cardRoom(page);
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     expectInterruptionContinuous(await sampleInterrupted(page, 0.3), room);
     await expect(card(page)).toBeVisible();
   });
@@ -1400,14 +1406,12 @@ test.describe("Nearby category strip motion", () => {
   }
 
   test("closing a card keeps the rail's bottom rule visible and moving with the list to the last frame", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
   });
 
   test("a list refresh landing while a card closes leaves the rule on the list and the list gliding on", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     // The app redraws the list whenever late data or a fix arrives, and replaces its node. Here a new radius redraws it in the
     // first frame after the close, before the rail's own animation has a start time, so the new list joins a pending move.
     const samples = await sampleRule(page, () => page.evaluate(() => new Promise((resolve) => {
@@ -1448,8 +1452,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("switching groups morphs the card height by the difference instead of snapping", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     // Food's four chips take two rows; Events has one chip: the card gets a row shorter.
     const shrink = await sampleListTop(page, () => icon(page, "events").click());
     expect(shrink[0].top - shrink[shrink.length - 1].top).toBeGreaterThan(30);
@@ -1545,8 +1548,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("a save and a GPS refresh while the rail is folding never make the list step", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     const samples = await sampleDisturbedMove(page, "fold");
     expectNoStep(samples, { direction: -1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
@@ -1570,8 +1572,7 @@ test.describe("Nearby category strip motion", () => {
   });
 
   test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     await fold(page).click();
     // The folding strip's icons are inert copies; a tap that still reaches the real icon mid-fold must not strand the rail.
     await page.evaluate(() => document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"]').click());
@@ -2121,8 +2122,7 @@ test.describe("Nearby category rail fold motion", () => {
   }
 
   test("folding with a card open glides the list up in one continuous move, and a plain fold or unfold leaves the list where it is", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     const up = await sampleListTop(page, () => fold(page).click());
     const startUp = up[0];
     const endUp = up[up.length - 1];
@@ -2140,8 +2140,7 @@ test.describe("Nearby category rail fold motion", () => {
   });
 
   test("folding with a card open is one move that ends folded with nothing left animating or held", async ({ page }) => {
-    await icon(page, "food").click();
-    await waitForUiToSettle(page);
+    await openCardSettled(page, "food");
     await fold(page).click();
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(card(page)).toHaveCount(0);
