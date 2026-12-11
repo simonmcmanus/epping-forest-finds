@@ -298,8 +298,9 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
-    await expect(card.locator(".community-range")).toBeVisible();
+    // Walking in from outside shows the arrival line; the card does not repeat "within 10m" beneath it.
+    await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You've arrived");
+    await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
   });
 
   for (const width of [320, 390]) {

@@ -873,7 +873,10 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveClass(/community-check-high-value/);
       await expect(card).toContainText(words);
       await expect(card).toHaveAttribute("data-tier", "near");
-      await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
+      // The arrival line says it, so the card does not repeat "You're within 10m of this tree" beneath it.
+      await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
+      await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You're here");
+      await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(name, { fullPage: false });
