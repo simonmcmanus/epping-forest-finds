@@ -166,8 +166,11 @@ function showBetaWelcome({ community }) {
     if (!installSettled && installRow.isConnected) clearInstallRow();
   };
   window.addEventListener("appinstalled", onAppInstalled);
-  card.append(close, title, body, actions);
-  if (installMode !== "none") card.append(installRow);
+  // The × stays on the card; everything else scrolls in its own region on a short screen.
+  const scroll = betaNoticeEl("div", "beta-welcome-scroll");
+  scroll.append(title, body, actions);
+  if (installMode !== "none") scroll.append(installRow);
+  card.append(close, scroll);
   overlay.append(card);
 
   // Keeps keyboard focus inside while open, even if something outside took it.
@@ -192,7 +195,8 @@ function showBetaWelcome({ community }) {
   const onKeydown = (event) => {
     if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
     if (event.key !== "Tab") return;
-    const focusable = [...overlay.querySelectorAll("button")];
+    // Only controls a person can reach: the install button is disabled while its prompt is pending and hidden once answered.
+    const focusable = [...overlay.querySelectorAll("button")].filter((button) => !button.disabled && button.style.visibility !== "hidden");
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -210,7 +214,7 @@ function showBetaWelcome({ community }) {
     if (typeof state !== "undefined" && state) state.installPrompt = null;
     installSettled = true;
     installHint.style.minHeight = `${installHint.getBoundingClientRect().height}px`; // a shorter answer must not shrink the card
-    installButton.style.visibility = "hidden"; // still takes its space, out of the tab order and the a11y tree
+    installButton.disabled = true; // stays visible while the browser's prompt is open: it may never answer
     keepFocusInside();
     let accepted = false;
     try {
@@ -218,6 +222,7 @@ function showBetaWelcome({ community }) {
       const choice = await prompt.userChoice;
       accepted = Boolean(choice && choice.outcome === "accepted");
     } catch (error) { console.error(error); }
+    installButton.style.visibility = "hidden"; // answered: out of the tab order and the a11y tree, space kept
     installHint.textContent = accepted ? BETA_INSTALL_DONE_COPY : BETA_INSTALL_DECLINED_COPY;
   });
   if (openCommunityButton) {

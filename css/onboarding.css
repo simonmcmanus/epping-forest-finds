@@ -714,7 +714,9 @@
 }
 
 /* Beta hand-off notices (js/beta-notices.js): the one-time welcome reuses the onboarding overlay and card. */
-.beta-welcome-card { gap: 10px; text-align: left; overflow-y: auto; overscroll-behavior: contain; }
+.beta-welcome-card { text-align: left; }
+/* Scrolls on a short screen or at large zoom while the × stays put; the padding keeps focus rings unclipped. */
+.beta-welcome-scroll { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -4px; padding: 4px; }
 .beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
 .beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
 .beta-welcome-install { display: flex; flex-direction: column; gap: 8px; }

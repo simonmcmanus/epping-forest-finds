@@ -214,13 +214,13 @@ test.describe("beta welcome", () => {
   // The install step: the last thing in the beta signup flow (Chromium prompt, iOS instructions, or nothing).
   const IOS_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
   const IOS_COPY = "To add it to your Home Screen, tap the Share button, then Add to Home Screen.";
-  const fireInstallPrompt = (page, { outcome = "accepted", throws = false } = {}) => page.evaluate(({ outcome, throws }) => {
+  const fireInstallPrompt = (page, { outcome = "accepted", throws = false, never = false } = {}) => page.evaluate(({ outcome, throws, never }) => {
     window.__installPromptCalls = 0;
     const event = new Event("beforeinstallprompt", { cancelable: true });
     event.prompt = () => { window.__installPromptCalls += 1; return throws ? Promise.reject(new Error("blocked")) : Promise.resolve(); };
-    event.userChoice = Promise.resolve({ outcome });
+    event.userChoice = never ? new Promise(() => {}) : Promise.resolve({ outcome });
     window.dispatchEvent(event);
-  }, { outcome, throws });
+  }, { outcome, throws, never });
   const DONE = "Installed. Look for it on your home screen or desktop.";
   const DECLINED = "No problem. You can add it later from your browser’s menu.";
   const installButton = (page) => page.getByRole("button", { name: "Add to your device" });
@@ -306,6 +306,60 @@ test.describe("beta welcome", () => {
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
   });
 
+  for (const [name, options, line] of [["accepted", {}, DONE], ["declined", { outcome: "dismissed" }, DECLINED]]) {
+    test(`install: after the prompt is ${name}, Tab and Shift+Tab still wrap around the visible controls`, async ({ page }) => {
+      await openWithPrompt(page, options);
+      await installButton(page).click();
+      await expect(hint(page)).toHaveText(line);
+      await page.getByRole("button", { name: "Close" }).focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(page.getByRole("button", { name: "Got it" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    });
+  }
+
+  test("install: a prompt that never answers leaves a disabled button and the dialog still closes", async ({ page }) => {
+    await openWithPrompt(page, { never: true });
+    await installButton(page).click();
+    await expect.poll(() => page.evaluate(() => window.__installPromptCalls)).toBe(1);
+    await expect(installButton(page)).toBeVisible();
+    await expect(installButton(page)).toBeDisabled();
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+  });
+
+  test("install: Escape closes the dialog while a prompt is still pending", async ({ page }) => {
+    await openWithPrompt(page, { never: true });
+    await installButton(page).click();
+    await expect(installButton(page)).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+  });
+
+  test.describe("prompt captured while the app boots", () => {
+    test("install: the boot-time welcome opens with the install row", async ({ page }) => {
+      await page.addInitScript(() => {
+        // Fire the event the moment the app registers its own listener (synchronously, so it always lands before the welcome is due).
+        const add = window.addEventListener.bind(window);
+        window.addEventListener = (type, ...rest) => {
+          add(type, ...rest);
+          if (type === "beforeinstallprompt" && !window.__installFired) {
+            window.__installFired = true;
+            const event = new Event("beforeinstallprompt", { cancelable: true });
+            event.prompt = () => Promise.resolve();
+            event.userChoice = Promise.resolve({ outcome: "accepted" });
+            window.dispatchEvent(event);
+          }
+        };
+      });
+      await seedWelcome(page);
+      await open(page);
+      await expect(welcome(page)).toBeVisible();
+      await expect(installButton(page)).toBeVisible();
+    });
+  });
+
   test.describe("short viewport", () => {
     test.use({ viewport: { width: 360, height: 420 } });
     test("install: nothing is clipped, the card scrolls to the install button", async ({ page }) => {
@@ -317,6 +371,24 @@ test.describe("beta welcome", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(420);
       const gotIt = await page.getByRole("button", { name: "Got it" }).boundingBox();
       expect(gotIt.y + gotIt.height).toBeLessThanOrEqual(420);
+    });
+
+    test("install: the Close button stays reachable after the card scrolls to the bottom", async ({ page }) => {
+      await openWithPrompt(page);
+      await page.locator(".beta-welcome-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      const close = await page.getByRole("button", { name: "Close" }).boundingBox();
+      expect(close.y).toBeGreaterThanOrEqual(0);
+      expect(close.y + close.height).toBeLessThanOrEqual(420);
+    });
+
+    test("install: tabbing to the install button brings it inside the card's visible area", async ({ page }) => {
+      await openWithPrompt(page);
+      for (let i = 0; i < 5 && !(await installButton(page).evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+      await expect(installButton(page)).toBeFocused();
+      const card = await page.locator(".beta-welcome-card").boundingBox();
+      const box = await installButton(page).boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(card.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height);
     });
   });
 
