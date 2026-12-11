@@ -2751,7 +2751,7 @@ test("every identification guide links to its verified Woodland Trust page, with
     assert.equal(trust?.url, `${base}${verified[guide.key]}`, guide.key);
     for (const link of guide.links) assert.ok(!link.url.endsWith("/"), `${guide.key}: ${link.url} must not end in a slash`);
   }
-  assert.ok(app.TREE_GUIDES.every((g) => g.links.some((l) => l.url === "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest")));
+  assert.ok(app.TREE_GUIDES.every((g) => g.links.some((l) => l.url === "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/epping-forest-wildlife")));
 });
 
 test("every identification guide has a bark and a leaf photo on disk, each fully credited with its licence", () => {
@@ -2773,7 +2773,11 @@ test("the open identification card shows a bark and leaf photo strip, text-only 
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const imgs = queryHtmlAll(html, ".tree-guide-photos img");
   assert.deepEqual(imgs.map((i) => i.attrs.get("alt")), ["English Oak bark", "English Oak leaf"]);
-  assert.equal(queryHtmlAll(html, "img").length, 2, "photos only in the strip");
+  const thumbs = queryHtmlAll(html, "summary img");
+  assert.equal(thumbs.length, 2, "two decorative thumbnails on the closed card");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.equal(t.attrs.get("aria-hidden"), "true"); }
+  assert.equal(queryHtmlAll(html, "img").length, 4, "thumbnails plus the carousel photos, nothing else");
+  assert.equal(queryHtmlAll(html, ".tree-guide-photos")[0].attrs.get("aria-label"), "Bark and leaf photos");
   for (const img of imgs) assert.match(img.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/);
   assert.equal(queryHtmlAll(html, "svg").filter((n) => !n.attrs.get("class")?.includes("tree-guide-link-icon")).length, 0, "no cue glyphs remain");
   assert.equal(queryHtmlAll(html, ".tree-guide-cue img").length + queryHtmlAll(html, ".tree-guide-cue svg").length, 0, "cues are text only");

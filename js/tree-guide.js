@@ -3,12 +3,12 @@
 // common name, because the register has null, mis-cased, mismatched and junk values. A tree whose species
 // cannot be resolved gets no guide at all (treeGuideHtml returns "").
 //
-// LINKS: the Woodland Trust and City of London addresses were checked over the network on 2026-12-10 and each
+// LINKS: the Woodland Trust and City of London addresses were checked over the network on 2026-12-10 (the wildlife page on 2026-12-11) and each
 // returned HTTP 200. The Woodland Trust site rejects a trailing slash, so none of these addresses may end in "/".
 // Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
-const TREE_GUIDE_FOREST_LINK = { label: "Epping Forest, City of London", url: "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest" };
+const TREE_GUIDE_FOREST_LINK = { label: "City of London: Epping Forest wildlife", url: "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/epping-forest-wildlife" };
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
@@ -139,6 +139,11 @@ function treeGuidePhotoFigureHtml(guide, kind) {
   return `<figure class="tree-guide-photo-fig" data-photo="${kind}"><img class="tree-guide-photo" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="${escapeHtml(guide.name)} ${kind}" loading="lazy" decoding="async"><figcaption class="tree-guide-photo-label" aria-hidden="true">${label}</figcaption></figure>`;
 }
 
+// The closed card's decorative thumbnail (alt="" so the summary's accessible name stays text only).
+function treeGuideThumbHtml(guide, kind) {
+  return `<img class="tree-guide-thumb tree-guide-thumb-${kind}" data-photo="${kind}" src="data/trees/guide/${guide.key}-${kind}.webp" width="320" height="240" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+}
+
 const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 
 function treeGuideCreditItemHtml(guide, kind) {
@@ -162,6 +167,12 @@ function treeGuideCreditsHtml(guide) {
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("error", (event) => {
     const img = event.target;
+    if (img && img.matches && img.matches(".tree-guide-thumb")) {
+      img.hidden = true;
+      const fan = img.parentElement;
+      if (fan && [...fan.children].every((child) => child.hidden)) fan.hidden = true;
+      return;
+    }
     if (!img || !img.matches || !img.matches(".tree-guide-photo")) return;
     const card = img.closest(".tree-guide");
     const figure = img.closest(".tree-guide-photo-fig");
@@ -172,6 +183,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const credit = card.querySelector(`.tree-guide-credits li[data-photo="${figure.dataset.photo}"]`);
     if (credit) { credit.hidden = true; hidden.push(credit); }
     const strip = figure.parentElement;
+    if (strip) strip.classList.add("tree-guide-photos-single");
     if (strip && [...strip.children].every((child) => child.hidden)) {
       strip.hidden = true;
       hidden.push(strip);
@@ -225,5 +237,5 @@ function treeGuideHtml(tree) {
   const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
   // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
   // text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for screen readers.
-  return `<details class="tree-guide"><summary class="tree-guide-summary"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><div class="tree-guide-photos">${treeGuidePhotoFigureHtml(guide, "bark")}${treeGuidePhotoFigureHtml(guide, "leaf")}</div>${treeGuideCreditsHtml(guide)}<ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  return `<details class="tree-guide"><summary class="tree-guide-summary"><span class="tree-guide-fan" aria-hidden="true">${treeGuideThumbHtml(guide, "bark")}${treeGuideThumbHtml(guide, "leaf")}</span><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><div class="tree-guide-photos" role="group" aria-label="Bark and leaf photos" tabindex="0">${treeGuidePhotoFigureHtml(guide, "bark")}${treeGuidePhotoFigureHtml(guide, "leaf")}</div>${treeGuideCreditsHtml(guide)}<ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }
