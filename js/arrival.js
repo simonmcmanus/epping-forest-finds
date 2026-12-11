@@ -15,8 +15,9 @@ function arrivalRadiusMetres(kind) {
 //   here   whether the line shows
 //   how    "already" (the walker was there when it was selected) or "crossed" (walked in from outside)
 //   fire   true on the one step where the settle pulse and haptic play: the first crossing in, once per selection
+//          (`canCelebrate` false, a coarse fix, holds it for the first accurate fix while still in range)
 //   known  whether a fix has been seen for this selection
-function arrivalStep(previous, metres, kind = "tree") {
+function arrivalStep(previous, metres, kind = "tree", canCelebrate = true) {
   const radius = arrivalRadiusMetres(kind);
   if (!Number.isFinite(metres)) return previous ? { ...previous, fire: false } : { here: false, how: null, fire: false, known: false, celebrated: false };
   const was = previous || { here: false, how: null, known: false, celebrated: false };
@@ -26,12 +27,16 @@ function arrivalStep(previous, metres, kind = "tree") {
       : { here: false, how: null, fire: false, known: true, celebrated: false };
   }
   if (was.here) {
-    return metres <= radius * ARRIVAL_LEAVE_FACTOR
-      ? { ...was, fire: false }
-      : { here: false, how: null, fire: false, known: true, celebrated: was.celebrated };
+    // A crossing on a coarse fix keeps its celebration: the first accurate fix still within range plays it once.
+    if (metres <= radius * ARRIVAL_LEAVE_FACTOR) {
+      return was.how === "crossed" && !was.celebrated && canCelebrate
+        ? { ...was, fire: true, celebrated: true }
+        : { ...was, fire: false };
+    }
+    return { here: false, how: null, fire: false, known: true, celebrated: was.celebrated };
   }
   if (metres <= radius) {
-    return { here: true, how: "crossed", fire: !was.celebrated, known: true, celebrated: true };
+    return { here: true, how: "crossed", fire: !was.celebrated && canCelebrate, known: true, celebrated: was.celebrated || canCelebrate };
   }
   return { ...was, fire: false };
 }

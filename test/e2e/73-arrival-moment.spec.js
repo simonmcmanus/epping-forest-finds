@@ -42,13 +42,15 @@ async function freezeForSnapshot(page) {
 async function expectNoPulse(page) {
   expect(await page.evaluate(() => arrivalPulseActive())).toBe(false);
 }
-// Marks the "No tree" problem choice as the one being made (the state the card is in while a walker is mid-report),
-// then lets the card's range note follow it as it does on every fix.
-async function chooseNoTree(page) {
-  await page.evaluate(() => {
-    document.querySelector('#inspectorBody [data-action="community-report"][data-status="NOT_HERE"]').classList.add("is-chosen");
-    communityUpdateRangeNotes();
-  });
+// A walker who already reported this tree as a problem, far from it: the saved local report is seeded, then the
+// card's Change button brings the choices back (the way a user changes an answer).
+async function openChangeReport(page) {
+  await page.addInitScript((key) => {
+    localStorage.setItem("ff-community-local-v1", JSON.stringify({ [key]: { id: "a", status: "NOT_HERE", ts: Date.now() } }));
+  }, `tree:${FIXTURE_TREE.recordNumber}`);
+  await setup(page, TREE_HASH);
+  await page.click("[data-action='community-change']");
+  await expect(page.locator("#inspectorBody .community-choices")).toBeVisible();
 }
 async function walkToPlace(page, context, metres, accuracy = 5) {
   const spot = { latitude: PLACE.lat + metres / 111320, longitude: PLACE.lon, accuracy };
@@ -128,16 +130,14 @@ test.describe("walking up to a selected tree", () => {
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("a tree being reported as 'no tree' says the report is worth up to 2 stars when you are within 10m", async ({ page }) => {
-    await setup(page, TREE_HASH);
-    await chooseNoTree(page);
+  test("changing a 'no tree' report says the report is worth up to 2 stars when you are within 10m", async ({ page }) => {
+    await openChangeReport(page);
     await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
   });
 
   test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
     await freezeForSnapshot(page);
-    await setup(page, TREE_HASH);
-    await chooseNoTree(page);
+    await openChangeReport(page);
     await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

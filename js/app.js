@@ -241,6 +241,7 @@ const STORED_COMPASS_PERMISSION = (() => {
 let locationRequestPending = false;
 
 const state = {
+  arrival: null, // the selected tree or place's arrival step (js/arrival.js, kept by syncArrival)
   trees: [],
   landmarks: [],
   paths: [],
@@ -777,6 +778,7 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
@@ -7979,7 +7981,6 @@ function arrivalMetresTo(item) {
 }
 
 function syncArrival() {
-  arrivalAnnouncer();
   const kind = canGuideToPlaces() ? arrivalKindFor(state.selected) : "";
   if (!kind) {
     if (state.arrival) {
@@ -7996,14 +7997,14 @@ function syncArrival() {
     state.arrival = { item, kind, step: null };
   }
   const before = state.arrival.step;
-  const next = arrivalStep(before, arrivalMetresTo(item), kind);
+  const next = arrivalStep(before, arrivalMetresTo(item), kind, arrivalFixAccurateEnough(arrivalFixAccuracy()));
   state.arrival.step = next;
-  if (next.fire && arrivalFixAccurateEnough(arrivalFixAccuracy())) {
+  if (next.fire) {
     appHaptic("arrive");
     arrivalPulseStart(item);
   }
   if (arrivalLineText(before) !== arrivalLineText(next)) {
-    if (!(before && before.here) && next.here) arrivalAnnounce(arrivalLineText(next));
+    if (!(before && before.here) && next.here && next.how === "crossed") arrivalAnnounce(arrivalLineText(next));
     else if (!next.here) arrivalAnnounce("");
     paintArrivalLine();
   }

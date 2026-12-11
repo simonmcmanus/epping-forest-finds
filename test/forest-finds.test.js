@@ -23876,6 +23876,34 @@ test("arrival: GPS wobble does not flicker the line, and walking well away clear
   assert.equal(step.fire, false, "walking back in does not replay the moment for the same selection");
 });
 
+test("arrival: a crossing on a coarse fix keeps its celebration for the first accurate fix still in range", () => {
+  const out = app.arrivalStep(app.arrivalStep(null, 30, "tree"), 6, "tree", false);
+  assert.equal(out.here, true);
+  assert.equal(out.fire, false, "a coarse fix does not celebrate");
+  const later = app.arrivalStep(out, 5, "tree", true);
+  assert.equal(later.fire, true, "the first accurate fix still in range celebrates");
+  assert.equal(app.arrivalStep(later, 5, "tree", true).fire, false, "and only once");
+  const walkedOut = app.arrivalStep(app.arrivalStep(out, 20, "tree", true), 30, "tree", true);
+  assert.equal(walkedOut.here, false);
+  assert.equal(app.arrivalStep(walkedOut, 5, "tree", true).fire, true, "an unspent celebration survives leaving and re-entering");
+});
+
+test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 60);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0, "no haptic on a coarse fix");
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1, "the first accurate fix in range plays it once");
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1);
+  } finally { rig.restore(); }
+});
+
 test("arrival: no fix yet is not arrival, and a fix that then lands on the spot counts as already there", () => {
   let step = app.arrivalStep(null, NaN, "tree");
   assert.equal(step.here, false);
@@ -24025,6 +24053,7 @@ test("arrival sync: select, arrive, deselect, select another tree, re-select lea
     assert.equal(rig.text(), "", "another tree far away carries no line");
     rig.select("tree", treeA);
     assert.equal(rig.text(), "You're here", "re-selecting the tree you stand at starts a fresh selection");
+    assert.equal(rig.announced(), "", "\"You're here\" is visible text only, never announced");
     assert.equal(rig.buzzes.length, 1, "and plays no second haptic");
   } finally { rig.restore(); }
 });
