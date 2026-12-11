@@ -62,6 +62,7 @@ function createElementStub(id = "") {
         moveTo() {},
         lineTo() {},
         bezierCurveTo() {},
+        rect() {},
         arc() {},
         fill() {},
         stroke() {},
@@ -1151,6 +1152,14 @@ function makePoint(app, latitude, longitude) {
   };
 }
 
+// The map's bounds cover the whole test world, so any real fix a test places is on the map and directions are on.
+// Tests that want a visitor off the map set smaller bounds instead.
+function useMapBounds(app) {
+  const sw = app.projectLonLat(-1, -1);
+  const ne = app.projectLonLat(1, 52);
+  app.state.bounds = { minX: Math.min(sw.x, ne.x), maxX: Math.max(sw.x, ne.x), minY: Math.min(sw.y, ne.y), maxY: Math.max(sw.y, ne.y) };
+}
+
 // Puts the app back on the plain Nearby screen. Used by tests that walk the same assertion
 // across every screen that draws the walking-radius ring behind it (Filters, Settings, Report,
 // Search), which differ only in which one of these four flags is set.
@@ -1169,6 +1178,9 @@ function resetData(app) {
   app.state.waterFeatures = [];
   app.state.environmentFeatures = [];
   app.state.selected = null;
+  app.state.bounds = null;
+  app.state.userInMapArea = false;
+  app.state.guidingSeen = null;
   app.state.selectedBasisPhase = null;
   app.state.selectedBasisAt = null;
   app.state.roads = [];
@@ -1486,6 +1498,7 @@ test("tapping a dense cluster zooms to the smallest scale where its own members 
 // frames the patch from where they stand is still one badge, so only the split-scale floor gets past it.
 function denseExpandedGroupFixture() {
   resetData(app);
+  useMapBounds(app);
   // A level row narrower than one face, so any seed's footprint holds the whole patch.
   const items = Array.from({ length: 250 }, (_, i) => markerItem("tree", `d${i}`, i * 0.1, 6));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
@@ -2767,6 +2780,7 @@ test("nearbyHeadingUpActive returns true in overview mode with location and comp
 
 test("headingUpActive returns true for selected navigation heading-up", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 45;
@@ -3233,6 +3247,7 @@ test("full 3D (max tilt) pushes the nearby user anchor to near the bottom edge w
 
 test("full 3D (max tilt) pushes the selected-navigation user anchor to near the bottom edge with a small gap", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   // Target due east (increasing longitude), matching compassHeading 90 (facing east) --
   // i.e. genuinely dead ahead, so the bearing-based anchor mirroring (see
@@ -4188,6 +4203,7 @@ test("applyDefaultLocation stands in for a real fix at DEFAULT_LOCATION, flagged
 
 test("a real location fix can preserve the selected destination so navigation starts from the shared position", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = null;
   const target = { id: "destination", ...makePoint(app, 51.666, 0.046) };
   app.state.selected = { type: "landmark", item: target };
@@ -4676,6 +4692,16 @@ test("no out-of-radius label when every nearby row is inside the walking radius"
 
   assertShowsText(html, "Near tree");
   assertLacksText(html, "Outside the", "nothing is outside the radius, so nothing is labelled");
+});
+
+test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.userInMapArea = true;
+  // The harness requestAnimationFrame runs draw() from a timer, outside any test, so a canvas
+  // stub missing a method the ring uses crashes the whole run rather than failing one test.
+  assert.doesNotThrow(() => app.draw(), "the ring paints without needing a method the stub lacks");
 });
 
 test("walking radius marker still draws when nearest results use fallback", () => {
@@ -5384,6 +5410,7 @@ test("a GPS fix or compass tick on any secondary screen leaves the camera where 
   for (const [name, openScreen] of Object.entries(open)) {
     resetData(app);
     app.state.dataLoaded = true;
+    app.state.userInMapArea = true; // someone at the forest: Community frames the ring like the other screens
     app.state.userLocation = makePoint(app, 0, 0);
     app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 0.0005, 0) });
     app.state.viewport = { scale: 123456, tx: 11, ty: 22 };
@@ -5403,6 +5430,7 @@ test("a GPS fix or compass tick on any secondary screen leaves the camera where 
 
 test("heading-up viewport alignment preserves animation target when rotation starts", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 90;
@@ -5428,6 +5456,7 @@ test("heading-up viewport alignment preserves animation target when rotation sta
 
 test("the first heading-up activation of the session eases in from north-up to the live heading", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 90;
@@ -5541,6 +5570,7 @@ test("a heading returning mid-ease continues from the drawn heading to the new o
 
 test("the selected camera basis eases toward its target and a reversal part-way carries on from the current weight", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
   app.state.compassHeading = null;
@@ -5605,6 +5635,7 @@ test("after an idle gap the first heading starts the selected camera basis from 
 
 test("on a flat map the selected camera basis snaps instead of asking for redraws", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
   app.state.compassHeading = null;
@@ -5637,6 +5668,7 @@ test("a pending first-heading fit does not outlive the selection it was waiting 
 
 test("a pending first-heading fit stops asking for a redraw every frame when the camera move never lands", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 120;
   app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
@@ -5733,6 +5765,7 @@ test("heading-up nearby zoom updates immediately when force flag is set (returni
 
 test("heading-up selected zoom changes wait for compass settle before applying", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "ahead-tree", ...makePoint(app, 0.0025, 0) } };
   app.state.compassHeading = 0;
@@ -5851,6 +5884,7 @@ test("maxScaleForHeadingUpPoints({ excludeBehindDuringTilt: false }) keeps const
 
 test("selectedNavigationTargetBearingOffsetRadians resolves the destination's bearing relative to straight ahead", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east -> "ahead" is east
 
@@ -5879,6 +5913,7 @@ test("selectedNavigationTargetBearingOffsetRadians resolves the destination's be
 
 test("headingUpAnchorFraction mirrors the selected-navigation anchor around the screen centre based on the destination's bearing, but leaves nearby's anchor untouched", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east
   app.state.tiltBetaSmoothed = 85; // TILT_BETA_MAX -> the full max-tilt anchor (0.94/0.88) applies
@@ -5913,6 +5948,7 @@ test("headingUpAnchorFraction mirrors the selected-navigation anchor around the 
 
 test("headingUpAnchorFraction does not mirror to the top for a destination only metres behind the heading, and mirrors fully when far", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east
   app.state.tiltBetaSmoothed = 85;
@@ -5934,6 +5970,7 @@ test("headingUpAnchorFraction does not mirror to the top for a destination only 
 
 test("headingUpAnchorFraction reaches the pure bearing result when the user-to-target vector is 40 m long, and sits between it and the ahead anchor below that", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east, so a target due north is directly to a side
   app.state.tiltBetaSmoothed = 0; // flat: ahead anchor 0.62, side anchor 0.5
@@ -6496,6 +6533,7 @@ test("the ground plane reaches the horizon rather than stopping at a canvas edge
 
 test("heading-up mode applies CSS delta rotation between redraws", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "tree-1", ...makePoint(app, 0.0015, 0) } };
   app.state.compassHeading = 90;
@@ -6562,6 +6600,7 @@ test("setInspectorMinimized triggers a real heading-up rescale (not just a recen
   // scale fit (alignHeadingUpNavigationViewport) against the now-current (expanded) inspector
   // footprint, so the destination cannot end up stuck at a stale, too-tight scale under it.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east -- selectedNavigationHeadingUpActive() true
   app.state.selected = { type: "tree", item: { id: "ahead", ...makePoint(app, 0, 0.001) } };
@@ -11310,6 +11349,7 @@ test("ensureRoutingGraph lazily builds a routing graph from state.roads/state.pa
     ]],
   }];
 
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 51.6500, 0.0000);
   const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0010) };
   app.state.trees.push(target);
@@ -11438,6 +11478,7 @@ test("headingUpAnchorFraction ramps from the flat anchor to the max-tilt anchor,
 
 test("navigationFocusPoint and nearbyHeadingUpFocusY still place the pivot via headingUpAnchorFraction after the shared-helper refactor", () => {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // finite heading, no selection -> nearbyHeadingUpActive()
   app.state.tiltBetaSmoothed = 48.5;
@@ -11593,6 +11634,7 @@ test("tiltAvailableAheadCssPx / tiltPerspectivePx do not collapse when the desti
   // whichever side of the pivot is actually larger, so the camera distance stays sized for
   // the bigger reach regardless of which side that is.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east
   app.state.tiltBetaSmoothed = 85; // TILT_BETA_MAX -- mirrored anchor reaches its full 0.12
@@ -11642,6 +11684,7 @@ test("tiltAvailableAheadCssPx / tiltPerspectivePx do not dip below the historica
   // very often not pointed exactly at or away from your destination), so this dip is a
   // plausible source of the "still disappears for a second sometimes" follow-up report.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // facing east
   app.state.tiltBetaSmoothed = 85; // TILT_BETA_MAX -> tiltRampedAnchor(true) === 0.88 exactly
@@ -11757,6 +11800,7 @@ test("selection viewport re-fits to the whole routed line once the routing graph
   // that actually winds via mapped roads/paths -- the reported "230m as the crow flies, 548m
   // walked" shape -- used to end up part off-screen with nothing ever correcting it.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   const tree = { id: "t1", commonName: "Tree 1", ...makePoint(app, 0.0012, 0) };
   app.state.trees.push(tree);
@@ -11830,6 +11874,7 @@ test("selection fit honours assumeInspectorOpen so a route is not framed behind 
   // fit frames the route into a taller area than will actually be visible, and its far end
   // ends up behind the finished sheet.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   const tree = { id: "t1", commonName: "Tree 1", ...makePoint(app, 0.0012, 0.0009) };
   app.state.trees.push(tree);
@@ -11879,6 +11924,7 @@ test("a route with points ahead and behind stays framed at full tilt instead of 
   // "when I put the phone up near vertical it zooms really far away".
   const measure = (beta) => {
     resetData(app);
+    useMapBounds(app);
     app.state.userLocation = makePoint(app, 51.6500, 0.0500);
     const tree = { id: "t1", commonName: "T1", ...makePoint(app, 51.6478, 0.0500) }; // behind
     app.state.trees.push(tree);
@@ -11957,6 +12003,7 @@ test("heading-up navigation frames the whole walking route, not just the destina
   // out via roads/paths was drawn well outside the framed area, which is what heading-up
   // navigation shows outdoors whenever the compass is live.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const tree = { id: "t1", commonName: "T1", ...makePoint(app, 51.6520, 0.0505) };
   app.state.trees.push(tree);
@@ -12080,6 +12127,7 @@ test("detour slack is dropped once the routing graph resolves, including when th
   // retries, so the straight line is then the final route -- keeping the slack on would leave
   // every selection for the rest of the session framed ~25% looser than it should be.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   const tree = { id: "t1", commonName: "Tree 1", ...makePoint(app, 0.0012, 0.0009) };
   app.state.trees.push(tree);
@@ -12157,6 +12205,7 @@ test("a selection made before the routing graph is ready is fitted with room for
   // zoom-out when the graph landed. Both axes are offset here because applyBoundsToViewport
   // clamps a zero-width/height range to a floor, which would hide the slack on that axis.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   const tree = { id: "t1", commonName: "Tree 1", ...makePoint(app, 0.0012, 0.0009) };
   app.state.trees.push(tree);
@@ -12257,6 +12306,7 @@ function projectedFillFraction(app, worldPoint) {
 
 function selectTreeAheadForTilt(app, degreesNorth = 0.00521) { // ~580 m, the reported case
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0; // facing north, so the destination is dead ahead
   app.state.renderedNavigationHeading = 0;
@@ -12666,6 +12716,7 @@ test("once the heading-up hold band is broken the ease runs all the way to the f
 // than collapsing to the two-point crow-flies fallback.
 function selectRouteBehindWalker(app, metresAhead = 4) {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0;
   app.state.renderedNavigationHeading = 0;
@@ -12730,6 +12781,7 @@ test("a route that genuinely loops both ways still gets the balanced anchor", ()
   // The case balancedNavigationAnchorY exists for must keep working: with a real share of
   // the route on each side, the split sits well inside the rect rather than at either end.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0;
   app.state.renderedNavigationHeading = 0;
@@ -12757,6 +12809,7 @@ test("a crow-flies fallback line has nothing to balance, so the plain bearing an
   // pivot, so there is no shape to split; headingUpAnchorFraction is the whole answer, and
   // navigationFocusPoint's documented contract depends on it.
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0;
   app.state.renderedNavigationHeading = 0;
@@ -13053,6 +13106,7 @@ const TRAIN_STEP_DEG = 0.000135;
 // second read as the marker holding still and then jumping 15m; carrying it reads as motion.
 function travelNorthward({ fixes, speed }) {
   resetData(app);
+  useMapBounds(app);
   resetLocationSmoothing(app);
   app.state.userLocation = null;
   const frames = [];
@@ -14106,6 +14160,7 @@ test("the Nearby list and the map's highlighted pins agree on an expanded cluste
 // the browser's own back/forward through the history stub.
 function expandedGroupFixture() {
   resetData(app);
+  useMapBounds(app);
   resetRouter(app);
   app.setupSearchAndNavHandlers();
   app.state.userLocation = makePoint(app, 51.64, 0.04);
@@ -14642,6 +14697,7 @@ test("tapping a nearby cluster pans to it at today's zoom, then zooms in -- two 
 
 function tapClusterOffsetFromUser(offsetLat, offsetLon) {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   // Members a couple of metres apart, centred offsetLat/offsetLon degrees from the user's location.
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.65 + offsetLat, 0.05 + offsetLon) };
@@ -14725,6 +14781,7 @@ test("in 3D tilt, tapping a cluster just behind the camera frames the user and t
 // Each frame records the scale and where the user's own position and the group's centre are drawn.
 function tiltClusterTapFrames(lat, lon, interrupt = null, heading = null) {
   resetData(app);
+  useMapBounds(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.tiltBetaSmoothed = 60;
   // Held there, as a phone held at that pitch would: with no sensor the smoothing would ease the tilt off.
@@ -15067,6 +15124,7 @@ test("moving the nearby browse anchor reframes the same view instead of zooming 
 // Nearby screen sits when the phone is held up.
 function enterNearby3D(app) {
   resetData(app);
+  useMapBounds(app);
   app.state.farFromForest = false;
   app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push(
@@ -16427,6 +16485,7 @@ test("eventStatusLabel reports Happening now vs Upcoming", () => {
 // A live event as the Nearby list tells it: the event's own row gains the cue, and no overlay exists.
 function eventCueSetup(extra = {}) {
   resetData(app);
+  useMapBounds(app);
   app.nearbyCueClear();
   app.state.overviewFilters = [];
   app.state.walkingDistanceMinutes = 10;
@@ -17414,6 +17473,7 @@ test("a cue clears itself after its timer and a different cue can then be shown"
 // The first-location adventure's invitation: a cue on the nearest tree's Nearby row, never a dialog.
 function adventureCueSetup() {
   resetData(app);
+  useMapBounds(app);
   app.nearbyCueClear();
   app.state.farFromForest = false;
   app.state.userLocation = makePoint(app, 51.6614, 0.0433);
@@ -21473,6 +21533,7 @@ test("Outbox carries on with the other queued reports when a response body never
 // renderer's own lookup and hit test.
 function siblingGroupFixture() {
   resetData(app);
+  useMapBounds(app);
   resetRouter(app);
   app.setupSearchAndNavHandlers();
   app.state.userLocation = makePoint(app, 51.64, 0.04);
@@ -21597,10 +21658,39 @@ function useSmallForest(app) {
 }
 
 function withRealFix(app, latitude, longitude) {
+  if (!app.state.bounds) {
+    // The real map's extent (its padded bounds): the forest and its surroundings, not London.
+    const sw = app.projectLonLat(-0.0576, 51.526);
+    const ne = app.projectLonLat(0.2675, 51.798);
+    app.state.bounds = { minX: Math.min(sw.x, ne.x) + 0.008, maxX: Math.max(sw.x, ne.x) - 0.008, minY: Math.min(sw.y, ne.y) + 0.004, maxY: Math.max(sw.y, ne.y) - 0.004 };
+  }
   app.state.userLocation = { ...makePoint(app, latitude, longitude), isDefault: false };
   app.state.farFromForest = false;
   app.updateFarFromForest(latitude, longitude);
 }
+
+test("a fix within 1,250 m of the forest but outside the map gets no directions, and one on the map far from the forest does", () => {
+  resetData(app);
+  useSmallForest(app);
+  // The map ends just west of the small forest; the visitor stands 300 m from it, off the map.
+  const edge = app.projectLonLat(0.03, 51.667);
+  app.state.bounds = { minX: edge.x - 0.25, maxX: edge.x - 0.05, minY: edge.y - 0.2, maxY: edge.y + 0.2 };
+  withRealFix(app, 51.6675, 0.0415);
+  assert.equal(app.isFarFromForest(), false, "300 m from the forest is not far from it");
+  assert.equal(app.state.userInMapArea, false, "but the fix is off the map");
+  assert.equal(app.canGuideToPlaces(), false, "off the map a picked place is only focused");
+  app.state.selected = { type: "tree", item: { id: "t", ...makePoint(app, 51.6672, 0.037) } };
+  assert.equal(app.selectedNavigationHeadingUpActive(), false, "and the map does not turn with the compass");
+  assert.equal(app.selectedNavigationTargetPoints().length, 1, "the place alone is framed");
+
+  // On the map, 5 km away from the forest: far (notice) yet guided.
+  app.state.bounds = null;
+  app.state.selected = null;
+  useMapBounds(app);
+  withRealFix(app, 51.71, 0.037);
+  assert.equal(app.isFarFromForest(), true);
+  assert.equal(app.canGuideToPlaces(), true, "on the map, directions are on whatever the distance");
+});
 
 test("a real fix well outside the forest is far from it, and Nearby is centred on High Beach", () => {
   resetData(app);
@@ -21623,6 +21713,59 @@ test("a real fix inside walking reach of the forest keeps Nearby on the visitor 
   assert.equal(app.isFarFromForest(), false);
   assert.equal(app.canGuideToPlaces(), true);
   assert.equal(app.nearbyOrigin(), app.state.userLocation);
+});
+
+// A map whose east edge (with the app's own padding) sits at longitude 0.0516, to judge fixes against its edge.
+function useEdgeMap(app) {
+  const sw = app.projectLonLat(0.03, 51.6);
+  const ne = app.projectLonLat(0.05, 51.74);
+  app.state.bounds = { minX: Math.min(sw.x, ne.x), maxX: Math.max(sw.x, ne.x), minY: Math.min(sw.y, ne.y), maxY: Math.max(sw.y, ne.y) };
+  app.state.guidingSeen = null;
+}
+const EAST_EDGE_LONGITUDE = 0.0516;
+const DEGREES_LONGITUDE_PER_METRE = 1 / (111320 * Math.cos(51.67 * Math.PI / 180));
+
+test("a fix hovering just past the map's edge keeps directions on once it was on the map, and loses them beyond 60 m", () => {
+  resetData(app);
+  useSmallForest(app);
+  useEdgeMap(app);
+  const at = (metresPastEdge) => EAST_EDGE_LONGITUDE + metresPastEdge * DEGREES_LONGITUDE_PER_METRE;
+  withRealFix(app, 51.667, at(-50));
+  assert.equal(app.canGuideToPlaces(), true, "on the map");
+  withRealFix(app, 51.667, at(30));
+  assert.equal(app.canGuideToPlaces(), true, "30 m past the edge is GPS wander, not leaving");
+  withRealFix(app, 51.667, at(-5));
+  assert.equal(app.canGuideToPlaces(), true, "back on the map");
+  withRealFix(app, 51.667, at(90));
+  assert.equal(app.canGuideToPlaces(), false, "90 m past the edge has left the map");
+  assert.equal(app.state.userInMapArea, false, "and the renderer's flag agrees");
+  withRealFix(app, 51.667, at(30));
+  assert.equal(app.canGuideToPlaces(), false, "once off the map, 30 m past the edge does not bring directions back");
+  withRealFix(app, 51.667, at(-5));
+  assert.equal(app.canGuideToPlaces(), true, "coming back inside the edge does");
+});
+
+test("a visitor walking onto the map is guided as soon as the fix lands, not partway through the glide to it", () => {
+  resetData(app);
+  useSmallForest(app);
+  useEdgeMap(app);
+  resetLocationSmoothing(app);
+  const lon = (metres) => EAST_EDGE_LONGITUDE + metres * DEGREES_LONGITUDE_PER_METRE;
+  // Off the map (25 m past the edge), then a fix 10 m inside it, eased to as walking wander.
+  app.state.userLocation = { ...app.ingestLocationFix(51.667, lon(25), 25, 1000), isDefault: false };
+  app.updateFarFromForest(51.667, lon(25));
+  assert.equal(app.canGuideToPlaces(), false, "off the map");
+  const next = app.ingestLocationFix(51.667, lon(-10), 25, 2000);
+  app.state.userLocation = { ...next, isDefault: false };
+  app.updateFarFromForest(51.667, lon(-10));
+  assert.ok(app.state.locationGlide, "the marker eases towards the fix");
+  const gates = [app.canGuideToPlaces()];
+  for (let t = 2016; t <= 4000; t += 16) {
+    app.advanceLocationGlide(t);
+    gates.push(app.canGuideToPlaces());
+  }
+  assert.ok(gates.every((gate) => gate === true), "directions stay on for the whole glide: they follow the fix, not the eased marker");
+  resetLocationSmoothing(app);
 });
 
 test("far-from-the-forest threshold is a 15 minute walk (1,250 m) from the boundary", () => {
@@ -21679,7 +21822,7 @@ test("the forest outline lies within the reach used for a fix before the outline
     `the furthest outline point is ${Math.round(furthest)} m from High Beach, so the reach constant must cover it`);
 });
 
-test("far from the forest the map still turns with the compass for a selected place, pivoting on High Beach", () => {
+test("far from the forest a selected place is only focused: the map stays north-up and frames just the place", () => {
   resetData(app);
   useSmallForest(app);
   const place = { name: "Pub", categoryLabel: "Pub", ...makePoint(app, 51.6676, 0.0375) };
@@ -21687,11 +21830,11 @@ test("far from the forest the map still turns with the compass for a selected pl
   withRealFix(app, 51.508, -0.1281);
   app.state.compassHeading = 60;
   try {
-    assert.equal(app.selectedNavigationHeadingUpActive(), true, "a heading turns the view even with no directions offered");
-    assert.equal(app.navigationOriginPoint(), app.highBeachStandIn().point, "the view pivots on High Beach, not on the real fix");
-    assert.equal(app.currentNavigationMapRotationDegrees(), -60, "the map rotates with the heading");
+    assert.equal(app.selectedNavigationHeadingUpActive(), false, "a heading does not turn the view when far away");
+    assert.equal(app.currentNavigationMapRotationDegrees(), 0, "the map stays north-up");
     const targets = app.selectedNavigationTargetPoints();
-    assert.ok(targets.some((point) => point === app.highBeachStandIn().point), "High Beach stays in the framing with the place");
+    assert.equal(targets.length, 1, "only the place is framed");
+    assert.ok(!targets.some((point) => point === app.highBeachStandIn().point), "High Beach is not framed with it");
   } finally {
     app.state.compassHeading = null;
     app.state.selected = null;
