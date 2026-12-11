@@ -52,6 +52,7 @@ const APP_SHELL = [
   "./js/routing.js",
   "./js/icon-motion.js",
   "./js/renderer.js",
+  "./js/tree-guide.js",
   "./js/inspector.js",
   "./js/nav.js",
   "./js/onboarding.js",
@@ -95,8 +96,29 @@ const DATA_SHELL = [
   "./data/local-environment-buildings.geojson",
 ];
 
+// Species guide photos (js/tree-guide.js), 14 small WebP files. Fetched ahead of everything else when missing (see syncData).
+const GUIDE_PHOTO_URLS = [
+  "./data/trees/guide/beech-bark.webp",
+  "./data/trees/guide/beech-leaf.webp",
+  "./data/trees/guide/oak-bark.webp",
+  "./data/trees/guide/oak-leaf.webp",
+  "./data/trees/guide/hornbeam-bark.webp",
+  "./data/trees/guide/hornbeam-leaf.webp",
+  "./data/trees/guide/holly-bark.webp",
+  "./data/trees/guide/holly-leaf.webp",
+  "./data/trees/guide/wild-service-bark.webp",
+  "./data/trees/guide/wild-service-leaf.webp",
+  "./data/trees/guide/field-maple-bark.webp",
+  "./data/trees/guide/field-maple-leaf.webp",
+  "./data/trees/guide/ash-bark.webp",
+  "./data/trees/guide/ash-leaf.webp",
+];
+
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
+  // Species guide photos first: tiny, and the sync below works through this list in order
+  ...GUIDE_PHOTO_URLS,
+
   // Large GeoJSON data
   "./data/local-roads.geojson",
 
@@ -244,7 +266,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // A forced refresh must be able to repair a partially populated data cache as well as
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
-const ALL_DATA_URLS = [...new Set([...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
+const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
 
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL
@@ -476,7 +498,10 @@ async function syncData({ force = false } = {}) {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
-    const requests = [...cachedRequests, ...missingUrls];
+    // Missing guide photos first (14 small files a walker needs offline), then revalidate what is cached, then
+    // fill in the other missing files, which include the large map data.
+    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
+    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
     let next = 0;
     let changed = 0;
     let failed = 0;

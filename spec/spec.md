@@ -278,7 +278,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 | URL | Screen |
 | --- | --- |
 | `/nearby` | Nearby — the app's home screen and entry point; served from a generated static index with the real tree list, so crawlers and no-JS visitors get content (see spec-marketing.md § 6.6) |
-| `/nearby/search` | Search — carries the typed text as a live `?q=<text>` query string (see below) |
+| `/nearby/search` | Search — carries the typed text as a live `?q=<text>` query string, or the species lens as `?species=<guide key>` (see below) |
 | `/nearby/filter` | Map setup — compatibility route that opens the guided setup dialog with the active set as its starting selection |
 | `/settings` | Settings |
 | `/feedback` | Feedback form (a sub-page of Community) |
@@ -288,6 +288,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 | `/nearby/<slug>` | The same app, served at its own URL and pre-filtered to one category (a subfilter's own slug, e.g. `pubs`, or a whole top-level group's, e.g. `food`) — a `/nearby/<slug>` category page (`spec-marketing.md` § "Category pages") is itself an instance of this app, not a separate page linking to it. `<slug>` is never `filter` or `search`: those two are the screens below, not categories |
 | `/nearby/filter?show=<filterKey>` | Map setup, starting with one or more categories selected — also accepted as a fallback entry point on any path for a link still using the query-param form, superseded by `/nearby/<slug>` above for the single-category case |
 | `/nearby/search?q=<text>` | Search, with the box already filled in and showing that text's results, so a search is shareable the same way a filter set is |
+| `/nearby/search?species=<guide key>` | Search showing every tree of one species (the species lens), opened from the tree guide's "Find other {species} trees" link (spec-data-rendering.md, Tree Details). Replaces `?q=` while the lens is active, and typing or "Search everything" drops it. A reload or direct load restores the lens, an unknown key falls back to plain search, and Back from it returns to the tree |
 | `/nearby?radius=<minutes>` | Nearby (or its `/filter`/`/search` sub-paths) with the walking radius already set to that many minutes, instead of the 5-minute default |
 | `/nearby/<slug>?radius=<minutes>` | A category or group page, with the radius set to that many minutes instead of its own 30-minute default (see below) |
 | `/find/<slug>` | The same app, served at its own URL for one individual business/location (`spec-marketing.md` § 6.7) — e.g. `/find/the-forresters`. Not a filtered Nearby view like `/nearby/<slug>`: the page describes one specific place, with its own title, JSON-LD and nearby-places list, server-rendered with no JS required. **Also the address-bar URL a selection navigates to in-app**: selecting a place with a `findSlug` (`urlPartsForRouteValue`, `js/router.js`) pushes `/find/<slug>/` as a real history entry — the same URL a search engine would show for it — rather than `#place=<key>` on whichever screen it was selected from; `routeValueFromLocation` resolves the reverse direction (`findPlaceByFindSlug`) so back/forward re-selects the same place through the ordinary landmark selection route — and the same resolution runs at boot too (`applySelectionFromHash`), so loading `/find/<slug>/` directly (a reload, a shared link, a crawler) selects and shows that exact business immediately, the same way loading `/nearby#tree=<key>` already opens that tree. This is a client-side `history.pushState` on in-app selection, not a page reload: once the app shell boots, `document.title` follows the selected place as `<name> in Epping Forest | Epping Forest Finds`; category landings use `Nearby <category> in Epping Forest | Epping Forest Finds`, and returning to Nearby restores its own title. A place with no `findSlug` (a tree, a bus stop, anything outside the Food/Locations groups) is unaffected in its URL and uses the same dynamic selected-location title |
@@ -303,7 +304,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   avoids a half-configured intermediate route.
   `?radius=` travels on all three paths, since the radius describes the Nearby view underneath
   each of them; `?show=` is the compatibility view link for `/nearby/filter` and `?q=` is
-  `/nearby/search`'s own. The radius param is omitted at the 5-minute default, same as `?show=`
+  `/nearby/search`'s own (`?species=` takes its place while the species lens is active). The radius param is omitted at the 5-minute default, same as `?show=`
   and `?q=` are omitted with nothing to carry — a plain `/nearby` link stays plain for the common
   case. While an expanded cluster badge has borrowed the radius to cover the tapped group
   (`focusNearbyOnClusterGroup`, "Cluster tap interaction" in `spec-data-rendering.md`), that
@@ -729,6 +730,8 @@ If enriched named-tree data exists, include:
 - match metadata
 - folklore/historical notes
 - source links
+
+For the common species a bundled "How to identify" card (bark, leaf, buds and fruit cues, with outbound links) is shown under the "Help verify this tree" community check box; no card when the species is unrecognised (see spec-data-rendering.md, Tree Details).
 
 ### Place details
 
