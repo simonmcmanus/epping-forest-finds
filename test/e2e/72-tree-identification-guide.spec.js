@@ -4,8 +4,8 @@
 // Real register trees are used (record numbers, as in FIXTURE_TREE): a beech, a hornbeam recorded under the wrong
 // common name, an oak, and a tree whose species is only recorded as "Other".
 // The closed card shows a small stack of the bark and leaf photos beside the text; tapping a photo opens the photo viewer
-// (a modal dialog) without opening the card. Open, each of Bark and Leaf is a row with its own thumbnail beside its own
-// description, and the links are full-width rows.
+// (a modal dialog) without opening the card. Open, each of Bark, Leaf and Buds & fruit is a row with its own thumbnail beside its
+// own description, and the links are full-width rows.
 const { test, expect } = require("@playwright/test");
 const { setup, sampleEvery, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
@@ -14,6 +14,7 @@ const MISLABELLED_HORNBEAM = "r19420"; // common name "Common Beech", Latin name
 const NO_SPECIES = "r4592"; // species recorded as "Other"
 const BARK_TEXT = "elephant-skin";
 const LEAF_TEXT = "wavy edge";
+const FRUIT_TEXT = "beechnuts";
 
 async function openTree(page, hashKey) {
   // The overlay never lands, so the community block is the same on every run.
@@ -1114,7 +1115,7 @@ test.describe("How to identify card", () => {
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
     await expect(guide).toContainText("Fagus sylvatica");
-    for (const [kind, words] of [["bark", BARK_TEXT], ["leaf", LEAF_TEXT]]) {
+    for (const [kind, words] of [["bark", BARK_TEXT], ["leaf", LEAF_TEXT], ["fruit", FRUIT_TEXT]]) {
       const row = rowOf(guide, kind);
       await row.scrollIntoViewIfNeeded();
       const thumb = await rowButton(guide, kind).boundingBox();
@@ -1125,9 +1126,41 @@ test.describe("How to identify card", () => {
       const overlap = Math.min((thumb?.y ?? 0) + (thumb?.height ?? 0), (desc?.y ?? 0) + (desc?.height ?? 0)) - Math.max(thumb?.y ?? 0, desc?.y ?? 0);
       expect(overlap, `${kind} thumb and description share a row`).toBeGreaterThan(10);
     }
-    // The other cues have no photo, and stay as plain text rows.
-    await expect(guide.locator(".tree-guide-cue", { hasText: "Buds & fruit" }).locator("button, img")).toHaveCount(0);
-    await expect(guide.locator(".tree-guide-cue", { hasText: "Buds & fruit" })).toBeVisible();
+    // The Buds & fruit row has its own photo button, named like the other two, and the closed stack still shows only bark and leaf.
+    await expect(rowButton(guide, "fruit")).toHaveAccessibleName("Buds & fruit photo of Common Beech, enlarge");
+    await expect(rowOf(guide, "fruit").locator("img")).toHaveCount(1);
+    await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(2);
+  });
+
+  test("the Buds & fruit thumbnail opens the viewer on its photo, and the viewer cycles through bark, leaf and buds & fruit, each with its description and credit", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    const thumb = rowButton(guide, "fruit");
+    await thumb.scrollIntoViewIfNeeded();
+    await thumb.click();
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
+    await expect(viewer.getByRole("img", { name: "Common Beech buds & fruit" })).toBeVisible();
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toContainText("husk");
+    await expect(viewer.getByRole("button", { name: /^See/ })).toHaveText(["See bark", "See leaf"]);
+    const seen = [];
+    for (const target of ["leaf", "bark", "buds & fruit", "bark"]) {
+      await viewer.getByRole("button", { name: `See ${target}` }).click();
+      await expect(viewer.getByRole("img", { name: `Common Beech ${target}` })).toBeVisible();
+      await expect(viewer).toHaveAccessibleName(`Common Beech ${target}`);
+      await expect.poll(() => viewer.getByRole("img").evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
+      seen.push(await viewer.locator(".tree-guide-viewer-detail").textContent());
+    }
+    expect(new Set(seen).size, "each photo has its own longer description").toBe(3);
+    // The credits disclosure lists all three photos for the species.
+    await viewer.getByRole("button", { name: "Close" }).click();
+    const credits = guide.locator("details.tree-guide-credits");
+    await credits.scrollIntoViewIfNeeded();
+    await credits.locator("> summary").click();
+    await expect(credits.locator("li")).toHaveCount(3);
+    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toContainText("from Wikimedia Commons");
   });
 
   test("a row thumbnail opens the viewer on that photo with its description and credit, and See leaf/See bark swaps in place", async ({ page }) => {
@@ -1160,6 +1193,7 @@ test.describe("How to identify card", () => {
     await expect(viewer.getByRole("button", { name: "See leaf" })).toBeFocused();
     await viewer.getByRole("button", { name: "See leaf" }).click();
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
+    await expect(viewer.getByRole("button", { name: "See buds & fruit" })).toBeVisible();
   });
 
   test("the viewer closes with Escape, its 44px Close button and a backdrop tap, and focus returns to what opened it", async ({ page }) => {

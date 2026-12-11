@@ -96,22 +96,29 @@ const DATA_SHELL = [
   "./data/local-environment-buildings.geojson",
 ];
 
-// Species guide photos (js/tree-guide.js), 14 small WebP files. Fetched ahead of everything else when missing (see syncData).
+// Species guide photos (js/tree-guide.js), 21 small WebP files. Fetched ahead of everything else when missing (see syncData).
 const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/beech-bark.webp",
   "./data/trees/guide/beech-leaf.webp",
+  "./data/trees/guide/beech-fruit.webp",
   "./data/trees/guide/oak-bark.webp",
   "./data/trees/guide/oak-leaf.webp",
+  "./data/trees/guide/oak-fruit.webp",
   "./data/trees/guide/hornbeam-bark.webp",
   "./data/trees/guide/hornbeam-leaf.webp",
+  "./data/trees/guide/hornbeam-fruit.webp",
   "./data/trees/guide/holly-bark.webp",
   "./data/trees/guide/holly-leaf.webp",
+  "./data/trees/guide/holly-fruit.webp",
   "./data/trees/guide/wild-service-bark.webp",
   "./data/trees/guide/wild-service-leaf.webp",
+  "./data/trees/guide/wild-service-fruit.webp",
   "./data/trees/guide/field-maple-bark.webp",
   "./data/trees/guide/field-maple-leaf.webp",
+  "./data/trees/guide/field-maple-fruit.webp",
   "./data/trees/guide/ash-bark.webp",
   "./data/trees/guide/ash-leaf.webp",
+  "./data/trees/guide/ash-fruit.webp",
 ];
 
 // Additional data files — cached opportunistically; individual failures do not break install
@@ -498,7 +505,7 @@ async function syncData({ force = false } = {}) {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
-    // Missing guide photos first (14 small files a walker needs offline), then revalidate what is cached, then
+    // Missing guide photos first (21 small files a walker needs offline), then revalidate what is cached, then
     // fill in the other missing files, which include the large map data.
     const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
     const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];

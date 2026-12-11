@@ -16,23 +16,31 @@ const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollard
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
-// Photo credits, keyed "<guide.key>-<bark|leaf>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240.
-// CC BY and CC BY-SA need the title, author, licence (linked) and a note of changes; the credit disclosure prints them.
+// Photo credits, keyed "<guide.key>-<bark|leaf|fruit>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240.
+// CC BY and CC BY-SA need the title, author, licence (linked) and a note of changes; the credit disclosure prints them. A CC0 or public
+// domain photo carries `attribution: false`: it still has its entry in the credits disclosure, but the photo viewer shows no credit line under it.
 const TREE_GUIDE_PHOTO_CREDITS = {
   "beech-bark": { title: "Old tree bark patterns, Beech (Fagus sylvatica), Anderson's Mount, Stewarton", author: "Rosser1954", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Old_tree_bark_patterns,_Beech_(Fagus_sylvatica),_Anderson%27s_Mount,_Stewarton.jpg" },
   "beech-leaf": { title: "Blad van beuk (Fagus sylvatica) 02", author: "Dominicus Johannes Bergsma", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Blad_van_beuk_(Fagus_sylvatica)_02.JPG" },
+  "beech-fruit": { title: "Ricci o capsule di faggio", author: "Maurizio", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Ricci_o_capsule_di_faggio.JPG" },
   "oak-bark": { title: "Oak tree Quercus robur bark at High Beach, Essex, England", author: "Acabashi", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Oak_tree_Quercus_robur_bark_at_High_Beach,_Essex,_England.jpg" },
   "oak-leaf": { title: "Quercus robur acorns and leaves", author: "Mannivu", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Quercus_robur_acorns_and_leaves.jpg" },
+  "oak-fruit": { title: "Chêne glands", author: "Jebulon", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Ch%C3%AAne_glands.jpg" },
   "hornbeam-bark": { title: "Carpinus betulus bark Křivoklátsko", author: "Nefronus", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_bark_K%C5%99ivokl%C3%A1tsko.jpg" },
   "hornbeam-leaf": { title: "Carpinus betulus Aberystwyth 2024", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_Aberystwyth_2024.jpg" },
+  "hornbeam-fruit": { title: "20160831Carpinus betulus4", author: "AnRo0002", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:20160831Carpinus_betulus4.jpg" },
   "holly-bark": { title: "Ilex aquifolium bark Hochrüti", author: "Hubi47", license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", url: "https://commons.wikimedia.org/wiki/File:Ilex_aquifolium_bark_Hochr%C3%BCti.jpg" },
   "holly-leaf": { title: "Holly berries and leaves", author: "Balise42", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Holly_berries_and_leaves.jpg" },
+  "holly-fruit": { title: "Holly berries, Nienburg", author: "Gerda Arendt", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Holly_berries,_Nienburg.jpg" },
   "wild-service-bark": { title: "Sorbus torminalis bark", author: "E Wusk", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_bark.jpg" },
   "wild-service-leaf": { title: "Sorbus torminalis leaves kz", author: "Kenraiz", license: "Public domain", licenseUrl: null, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_leaves_kz.jpg" },
+  "wild-service-fruit": { title: "Sorbus torminalis fruits-001", author: "Amada44", license: "Public domain", licenseUrl: null, attribution: false, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_fruits-001.jpg" },
   "field-maple-bark": { title: "Acer campestre bark 1", author: "Spiritia", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_bark_1.jpg" },
   "field-maple-leaf": { title: "Acer campestre leaves 01 by Line1", author: "Liné1", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_leaves_01_by_Line1.jpg" },
+  "field-maple-fruit": { title: "20160830Acer campestre1", author: "AnRo0002", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:20160830Acer_campestre1.jpg" },
   "ash-bark": { title: "Pörtschach Hans-Pruscha-Weg Park Esche Borke 03032022 2252", author: "Johann Jaritz", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:P%C3%B6rtschach_Hans-Pruscha-Weg_Park_Esche_Borke_03032022_2252.jpg" },
   "ash-leaf": { title: "Fraxinus excelsior Lincolnshire 2026 Leaf", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Fraxinus_excelsior_Lincolnshire_2026_Leaf.jpg" },
+  "ash-fruit": { title: "Lamiales - Fraxinus excelsior 1", author: "Dénes Emőke", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Lamiales_-_Fraxinus_excelsior_1.jpg" },
 };
 
 const TREE_GUIDES = [
@@ -45,7 +53,8 @@ const TREE_GUIDES = [
     hook: "Smooth, silver-grey bark, like an elephant's skin.",
     forest: "Beech is one of the Forest's three dominant trees, and it takes over on the drier, better-drained, hillier ground in the north. It can grow taller than 40 metres, with a large domed crown. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Beech bark stays smooth and thin even on very old trees, with a silvery sheen and the odd crease or scar. Hornbeam looks similar at a glance, but its trunk is fluted with muscular ridges, where beech is round and smooth. Many old beeches in Epping Forest are pollards, with a gnarled crown on a smooth trunk.",
-      leaf: "Beech leaves are 4 to 9 cm long, oval and pointed at the tip, with a wavy edge that is not toothed. Young leaves are lime green and hairy along the edge, then darken and lose the hairs. Hornbeam leaves are a similar shape but have a finely toothed edge and a pleated look. Many dead beech leaves cling on through the winter, especially on young trees." },
+      leaf: "Beech leaves are 4 to 9 cm long, oval and pointed at the tip, with a wavy edge that is not toothed. Young leaves are lime green and hairy along the edge, then darken and lose the hairs. Hornbeam leaves are a similar shape but have a finely toothed edge and a pleated look. Many dead beech leaves cling on through the winter, especially on young trees.",
+      fruit: "Beech fruit is a prickly, four-lobed husk that splits open in autumn to release two or three triangular nuts, called beechnuts. The winter buds are long, slender and sharply pointed, copper-brown and angled away from the twig, longer than a hornbeam's. Beech sets a heavy crop of nuts only every few years." },
     cues: [
       { part: "Bark", text: "Smooth, silver-grey 'elephant-skin' bark, often with faint horizontal creases like eyebrows." },
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
@@ -62,7 +71,8 @@ const TREE_GUIDES = [
     hook: "Acorns on long stalks, leaves on almost none: the English oak giveaway.",
     forest: "Oak is one of the Forest's three dominant trees. It can reach 20 to 40 metres and live for over a thousand years, and it does well on the London clay in the south, often with hornbeam and a holly understorey. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Old English oak bark is grey-brown with deep, rough fissures and ridges, and gets more gnarled with age. Sweet chestnut can look similar, but its ridges often spiral around the trunk, where an oak's run more or less straight up and down.",
-      leaf: "English oak leaves are around 10 cm long, with four or five deep, rounded lobes, and come out in April or May. They have a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves." },
+      leaf: "English oak leaves are around 10 cm long, with four or five deep, rounded lobes, and come out in April or May. They have a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves.",
+      fruit: "English oak acorns sit in a scaly cup on a stalk several centimetres long, and ripen from green to brown in autumn. Sessile oak is the reverse, with almost stalkless acorns and leaves on clear stalks. The buds are small and rounded, and cluster together at the tip of the twig." },
     cues: [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
@@ -80,7 +90,8 @@ const TREE_GUIDES = [
     hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
     forest: "Hornbeam is one of the Forest's three dominant trees. On the London clay in the south, hornbeam and oak woods with a holly understorey are typical, as at Bury Wood. Its timber was prized for its strength, and it can live for over 300 years. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
-      leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall." },
+      leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall.",
+      fruit: "Hornbeam fruit is a small, ribbed nutlet, each held by a papery, three-lobed bract that works like a wing. The bracts hang in long, drooping clusters that turn from green to brown in autumn. Beech has a prickly husk instead, nothing like these." },
     cues: [
       { part: "Bark", text: "Grey bark with vertical, sinewy ridges, often twisted." },
       { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
@@ -97,7 +108,8 @@ const TREE_GUIDES = [
     hook: "Glossy, spiny leaves, green all year.",
     forest: "Holly forms the understorey beneath hornbeam and oak on the London clay in the south of the Forest, as in Bury Wood. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Holly bark is smooth and grey, even on old trees, often with small bumps and patches of lichen. Because few other native trees keep glossy, spiny leaves through the winter, the leaves are the easiest way to be sure.",
-      leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare." },
+      leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare.",
+      fruit: "Holly berries are bright red, ripen in autumn and often last into winter unless birds take them first. Only female trees bear berries, and only where a male tree grows nearby, so many hollies never fruit. The berries are poisonous to people." },
     cues: [
       { part: "Bark", text: "Smooth, grey bark." },
       { part: "Leaf", text: "Glossy, dark leaves with spiny edges." },
@@ -114,7 +126,8 @@ const TREE_GUIDES = [
     hook: "Looks like a maple, but isn't: pointed lobes and flaking bark.",
     forest: "The wild service tree is native to the Forest, where it is rare. Field maple and ash are also native here. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
-      leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn." },
+      leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn.",
+      fruit: "Wild service fruits are small, oval berries in loose clusters, green at first and brown with pale speckles when ripe in autumn. They were once eaten when soft and overripe, and are sometimes called chequers. The tree is rare in the Forest, so a find is worth noting." },
     cues: [
       { part: "Bark", text: "Dark, scaly bark that flakes off in small plates." },
       { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
@@ -131,7 +144,8 @@ const TREE_GUIDES = [
     hook: "Small, rounded-lobed leaves and corky bark.",
     forest: "Field maple is native to the Forest, along with ash and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
-      leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn." },
+      leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn.",
+      fruit: "Field maple fruits are pairs of winged seeds, called keys, held out flat in a straight line, often tinged pink or red before they ripen to brown. Sycamore keys form a narrow V instead. The buds are small and brown, in opposite pairs along the twig." },
     cues: [
       { part: "Bark", text: "Corky, fissured bark." },
       { part: "Leaf", text: "Small leaves with three to five rounded lobes." },
@@ -148,7 +162,8 @@ const TREE_GUIDES = [
     hook: "Feathery leaves made of many leaflets, and black buds.",
     forest: "Ash is native to the Forest, along with field maple and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
     details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
-      leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig." },
+      leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig.",
+      fruit: "Ash keys are single-winged seeds that hang in bunches from late summer and often stay on the tree into winter. The buds are black and pointed, in opposite pairs along the twig with a larger one at the tip, which makes ash easy to spot when bare." },
     cues: [
       { part: "Bark", text: "Pale grey bark with shallow, diamond-shaped ridges." },
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
@@ -158,9 +173,13 @@ const TREE_GUIDES = [
   },
 ];
 
-// Bark and Leaf photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them).
-const TREE_GUIDE_KINDS = ["bark", "leaf"];
-const treeGuideKindLabel = (kind) => (kind === "bark" ? "Bark" : "Leaf");
+// Bark, Leaf and Buds & fruit photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them). The closed card's
+// stack shows only the first two (TREE_GUIDE_STACK_KINDS); the third is a row thumbnail in the open card and a photo in the viewer.
+const TREE_GUIDE_KINDS = ["bark", "leaf", "fruit"];
+const TREE_GUIDE_STACK_KINDS = ["bark", "leaf"];
+const TREE_GUIDE_KIND_PARTS = { bark: "Bark", leaf: "Leaf", fruit: "Buds & fruit" }; // photo kind -> the cue's `part`
+const treeGuideKindLabel = (kind) => TREE_GUIDE_KIND_PARTS[kind];
+const treeGuideKindName = (kind) => treeGuideKindLabel(kind).toLowerCase(); // "bark", "leaf", "buds & fruit": the title, alt text and "See ..." button
 const treeGuidePhotoSrc = (guide, kind) => `data/trees/guide/${guide.key}-${kind}.webp`;
 const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 
@@ -170,7 +189,7 @@ const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16
 // accessible name stays text only. Tapping one opens the photo viewer (see the click listener below). A small enlarge glyph on the
 // front (bark) photo says so; it is purely visual (aria-hidden, pointer-events none in CSS), so the stack stays unfocusable.
 function treeGuideStackHtml(guide) {
-  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}${treeGuideEnlargeIcon.replace("tree-guide-enlarge", "tree-guide-enlarge tree-guide-stack-glyph")}</span>`;
+  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}${treeGuideEnlargeIcon.replace("tree-guide-enlarge", "tree-guide-enlarge tree-guide-stack-glyph")}</span>`;
 }
 
 
@@ -195,8 +214,8 @@ function treeGuideCreditsHtml(guide) {
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
-// button, its credit line and the viewer's photo go, but its description row stays as text. With both gone the stack and the
-// credits disclosure go too. If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
+// button, its credit line and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
+// too, and with all three gone so does the credits disclosure. If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
 // bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
 function treeGuidePhotoFailed(img) {
   const card = img.closest(".tree-guide") || (img.closest(".tree-guide-viewer") && treeGuideViewerCards.get(img.closest(".tree-guide-viewer")));
@@ -206,13 +225,12 @@ function treeGuidePhotoFailed(img) {
   card.classList.add(`tree-guide-no-${kind}`);
   const hidden = [];
   for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"], .tree-guide-credits li[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
-  const bothFailed = TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k));
   const stack = card.querySelector(".tree-guide-stack");
-  if (stack) {
-    if (bothFailed) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
+  if (stack && TREE_GUIDE_STACK_KINDS.includes(kind)) {
+    if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
   }
   const credits = card.querySelector(".tree-guide-credits");
-  if (credits && bothFailed) { credits.hidden = true; hidden.push(credits); }
+  if (credits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) { credits.hidden = true; hidden.push(credits); }
   const viewer = treeGuideViewers.get(card);
   if (viewer) treeGuideViewerSync(viewer, card);
   if (active && hidden.some((node) => node.contains(active))) {
@@ -227,7 +245,7 @@ function treeGuidePhotoFailed(img) {
 
 // The photo viewer: one native modal <dialog> per card, built on first use and placed inside the tree detail (so it keeps the
 // detail's styling tokens; being in the top layer it needs no z-index). It shows one photo large with its own description and
-// credit, and a button to swap to the other photo in place.
+// credit, and a button for each of the other two photos to swap to in place.
 const treeGuideViewers = new WeakMap(); // card -> dialog
 const treeGuideViewerCards = new WeakMap(); // dialog -> card
 let treeGuideViewerCount = 0;
@@ -240,28 +258,33 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   const guide = treeGuideGuideOf(card);
   if (!guide) return;
   const kind = dialog.dataset.photo;
-  const other = kind === "bark" ? "leaf" : "bark";
+  const name = treeGuideKindName(kind);
   const cue = guide.cues.find((c) => c.part === treeGuideKindLabel(kind));
   const img = dialog.querySelector(".tree-guide-viewer-photo");
   const failed = treeGuideCardFailed(card, kind);
   img.hidden = failed;
   dialog.querySelector(".tree-guide-viewer-unavailable").hidden = !failed;
   img.dataset.photo = kind;
-  if (!failed) { img.setAttribute("src", treeGuidePhotoSrc(guide, kind)); img.setAttribute("alt", `${guide.name} ${kind}`); }
-  dialog.querySelector(".tree-guide-viewer-title").textContent = `${guide.name} ${kind}`;
+  if (!failed) { img.setAttribute("src", treeGuidePhotoSrc(guide, kind)); img.setAttribute("alt", `${guide.name} ${name}`); }
+  dialog.querySelector(".tree-guide-viewer-title").textContent = `${guide.name} ${name}`;
   dialog.querySelector(".tree-guide-viewer-text").textContent = cue ? cue.text : "";
   const detail = guide.details && guide.details[kind] ? guide.details[kind] : "";
   dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
   const credit = dialog.querySelector(".tree-guide-viewer-credit");
-  credit.hidden = failed;
-  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Photo credit</span> ${treeGuideCreditTextHtml(guide, kind)}`;
-  const button = dialog.querySelector(".tree-guide-viewer-other");
-  button.hidden = treeGuideCardFailed(card, other);
-  button.dataset.photo = other;
-  button.textContent = `See ${other}`;
+  const credited = !failed && TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`].attribution !== false;
+  credit.hidden = !credited;
+  credit.innerHTML = !credited ? "" : `<span class="tree-guide-viewer-credit-label">Photo credit</span> ${treeGuideCreditTextHtml(guide, kind)}`;
+  // One "See ..." button for each of the other two photos, in the usual order, so a button keeps its place (and focus) when it swaps.
+  const others = TREE_GUIDE_KINDS.filter((k) => k !== kind);
+  dialog.querySelectorAll(".tree-guide-viewer-other").forEach((button, index) => {
+    const other = others[index];
+    button.hidden = treeGuideCardFailed(card, other);
+    button.dataset.photo = other;
+    button.textContent = `See ${treeGuideKindName(other)}`;
+  });
   // Announce a swap once (the dialog's own name does the announcing on first open, so the region starts empty). A photo that fails
   // while its viewer is open is announced as "Photo unavailable." so a screen reader user learns it is missing.
-  const live = announce ? `${guide.name} ${kind}. ${failed ? "Photo unavailable. " : ""}${cue ? cue.text : ""} ${detail}`.trim() : (failed ? `${guide.name} ${kind}. Photo unavailable.` : "");
+  const live = announce ? `${guide.name} ${name}. ${failed ? "Photo unavailable. " : ""}${cue ? cue.text : ""} ${detail}`.trim() : (failed ? `${guide.name} ${name}. Photo unavailable.` : "");
   dialog.querySelector(".tree-guide-viewer-live").textContent = live;
 }
 
@@ -274,7 +297,7 @@ function treeGuideOpenViewer(card, kind, opener) {
     dialog.className = "tree-guide-viewer";
     const id = `tree-guide-viewer-title-${++treeGuideViewerCount}`;
     dialog.setAttribute("aria-labelledby", id);
-    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
+    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
     (card.closest(".tree-detail") || card.parentElement || document.body).appendChild(dialog);
     treeGuideViewers.set(card, dialog);
     treeGuideViewerCards.set(dialog, card);
@@ -529,6 +552,11 @@ function treeGuideToggleAnimated(card) {
     play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: "0 14px 26px rgba(27, 65, 43, 0.3)", offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
     if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
+  // a row thumbnail with no stack photo to travel from (Buds & fruit) fades in with its description
+  for (const thumb of card.querySelectorAll(".tree-guide-row-btn")) {
+    if (thumb.hidden || flights.some((flight) => flight.thumb === thumb)) continue;
+    play(thumb, [{ opacity: 0 }, { opacity: 1 }], { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
+  }
   for (const row of card.querySelectorAll(".tree-guide-cue-text")) {
     if (flights.some((flight) => flight.text === row)) continue;
     play(row, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
@@ -689,7 +717,7 @@ function treeGuideHtml(tree) {
   const guide = treeGuideFor(tree.commonName, tree.latinName);
   if (!guide) return "";
   const photoCue = (cue) => {
-    const kind = cue.part === "Bark" ? "bark" : cue.part === "Leaf" ? "leaf" : "";
+    const kind = TREE_GUIDE_KINDS.find((k) => TREE_GUIDE_KIND_PARTS[k] === cue.part) || "";
     const text = `<span class="tree-guide-cue-text"><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></span>`;
     if (!kind) return `<li class="tree-guide-cue">${text}</li>`;
     const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">${treeGuideEnlargeIcon}</button>`;

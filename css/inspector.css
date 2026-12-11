@@ -4000,7 +4000,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
 .tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
 .tree-guide-row-btn {
-  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - var(--tree-guide-cue-gap) - var(--tree-guide-cue-border)); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  position: relative; flex: none; width: max(72px, calc(var(--tree-guide-lead) - var(--tree-inset) - var(--tree-guide-cue-gap) - var(--tree-guide-cue-border))); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
   background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-row-btn[hidden] { display: none; }
