@@ -178,6 +178,16 @@ function highValueGold() {
   _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
+// The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
+// gold rim but no halo. --verified-green is rgb(var(--tile-accent-rgb)); the rgb is read once, with a fallback.
+let _confirmedRing = null;
+function confirmedRingStyle() {
+  if (_confirmedRing) return _confirmedRing;
+  let rgb = "";
+  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--tile-accent-rgb").trim(); } catch {}
+  _confirmedRing = `rgba(${rgb || "46, 125, 50"}, 0.5)`;
+  return _confirmedRing;
+}
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
@@ -230,7 +240,14 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const cx = x;
   const cy = y - R - pH;
   roundedPinPath(ctx, x, y, x - R * 1.2, cy - R, R * 2.4, R * 2, R * 0.65, R * 0.3);
-  if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
+  if (highValue === "confirmed") {
+    const join = ctx.lineJoin;
+    ctx.strokeStyle = confirmedRingStyle();
+    ctx.lineWidth = Math.max(1.25, size * 0.05);
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.lineJoin = join;
+  } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
@@ -2059,7 +2076,6 @@ function resetMarkerGroupMemory() {
 // results, a held transition) never overwrites the main map's.
 function markerMemoryKey() {
   if (communityScreenOpen()) return "community";
-  if (selectionClusterGroup()) return "siblings";
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
   if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
   if (state.clusterExpanded) return "expanded";
@@ -3138,7 +3154,8 @@ function clusterHasHighValueTree(marker) {
 function drawItemPin(ctx, type, item, x, y, size) {
   // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
   if (type === "tree") {
-    const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    let highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(item)) highValue = "confirmed";
     return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
   }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
@@ -3176,7 +3193,8 @@ function groupOpacity(marker) {
   return best;
 }
 
-// How strongly the other members of the selected place's group stay drawn. Static, so reduced motion needs no variant.
+// How strongly other places stay drawn while a place is selected (markerOpacityFor, js/inspector.js). The
+// other members of a picked cluster group are not drawn at all. Static, so reduced motion needs no variant.
 const SELECTION_SIBLING_OPACITY = 0.45;
 
 // While a location is selected the Nearby pins give way to the selected destination.
@@ -3236,12 +3254,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
 // up, across all categories; faces cannot overlap, so this only orders tails, chips and labels.
 function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   _drawnMarkerSpecs = [];
-  const siblingsShown = !options.allowSelectionExit && Boolean(selectionClusterGroup());
-  if (!markers.length || (pinsHiddenBySelection(tilted) && !options.allowSelectionExit && !siblingsShown)) return;
-  if (siblingsShown) {
-    // Dimmed members of the group the selected place came from; reaches footprints and faces alike.
-    options = { ...options, markerOpacity: () => SELECTION_SIBLING_OPACITY };
-  }
+  if (!markers.length || (pinsHiddenBySelection(tilted) && !options.allowSelectionExit)) return;
   // The outgoing selection set is not part of the radius hide: it is a separate, short handoff.
   const gestureOpacity = options.allowSelectionExit ? 1 : framePinFade();
   if (gestureOpacity < PIN_ALPHA_VISIBLE_MIN) return;
@@ -3619,33 +3632,8 @@ function clearSelectionClusterRecord() {
   state.selectionCluster = null;
 }
 
-// While a place picked from an expanded group is selected, the group's other members stay on the
-// map (dimmed, see SELECTION_SIBLING_OPACITY) so the place reads as one of the group. The selected
-// place itself is drawn by the selection overlay, so it is left out here.
-let _siblingLookupCache = null;
-function selectionSiblingLookup() {
-  const group = selectionClusterGroup();
-  if (!group) return null;
-  const selectedItem = state.selected.item;
-  if (_siblingLookupCache && _siblingLookupCache.group === group && _siblingLookupCache.selectedItem === selectedItem) {
-    return _siblingLookupCache.result;
-  }
-  const result = {
-    tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
-    outOfRadius: new Set(),
-  };
-  for (const [itemType, items] of Object.entries(clusterItemsByType(group))) {
-    if (!result[itemType]) continue;
-    for (const item of items) if (item !== selectedItem) result[itemType].add(item);
-  }
-  _siblingLookupCache = { group, selectedItem, result };
-  return result;
-}
-
 function activeIconLookup() {
   if (communityScreenOpen()) return communityIconLookup();
-  const siblings = selectionSiblingLookup();
-  if (siblings) return siblings;
   // Selection is a two-point map from its first frame. The camera can keep moving while the
   // route/destination overlay catches up, but Nearby pins must not leak through the handoff.
   if (hasRealSelection() && state.selectionTransition.mapHeld) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
@@ -4094,7 +4082,8 @@ function drawSelectedOverlay(ctx, toScreen) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
-      const highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();

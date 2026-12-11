@@ -259,6 +259,9 @@ const state = {
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
   userInMapArea: false,
+  // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
+  // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
+  guidingSeen: null,
   nearestTree: null,
   nearestCow: null,
   nearestPub: null,
@@ -472,7 +475,7 @@ const state = {
   clusterZoomed: false,
   clusterExpanded: null,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
-  // selected so the group's other members can stay on the map, dimmed (selectionSiblingLookup, js/renderer.js).
+  // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the
   // selection is replaced from outside the group or ends.
   selectionCluster: null,
@@ -778,12 +781,11 @@ async function boot() {
     els.loadingOverlay.hidden = false;
   }
 
-  // The banner starts hidden in app.html and in the generated business pages; the generated Nearby
-  // pages show it pre-JS so a no-JS visitor sees the ask too. Only this boot decides whether it stays:
-  // hidden at once when the answer is known now, otherwise once the permission state has answered
-  // (a millisecond or two), so a returning visitor never sees it flash on and off.
-  // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
-  // landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // The banner starts hidden in app.html and in every generated page (bare /nearby included, #993),
+  // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
+  // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
+  // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
   // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
   // control is present. Category/business landings, selected locations, and secondary screens may
   // still show their own permission card, but must not suggest a control that is hidden there.
@@ -929,6 +931,8 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    // A fix that landed before the bounds existed was judged off the map; judge it again now.
+    if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
     state.dataLoaded = true;
     // The map must not wait for a first-run location prompt or a GPS timeout. Those are useful
@@ -1079,6 +1083,9 @@ async function boot() {
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
     showFilterHintIfFirstVisit();
+    // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
+    // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
+    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1092,7 +1099,10 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
-    if (els.inspectorBody) {
+    // A landing page already carries real, working server-rendered content: a failed boot must not
+    // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
+    const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
+    if (els.inspectorBody && !hasServerRenderedContent) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -1102,7 +1112,36 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    prepareNavScreensWhenIdle();
   }
+}
+
+// Gets the costly, state-independent-until-it-changes work behind the bottom nav's screens done while the app is
+// idle, so a tap on Search or Settings only shows the screen. Each step is a cache that checks its own inputs when
+// read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
+// One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
+// pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+let _navScreensPrepareQueued = false;
+let _navScreensPrepareRerun = false;
+function prepareNavScreensWhenIdle() {
+  if (_navScreensPrepareQueued) { _navScreensPrepareRerun = true; return; }
+  _navScreensPrepareQueued = true;
+  const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
+  const steps = [
+    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) settingsFloorMinutes(); },
+  ];
+  const next = () => {
+    const step = steps.shift();
+    if (!step) {
+      _navScreensPrepareQueued = false;
+      if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
+      return;
+    }
+    try { step(); } catch (error) { console.error(error); }
+    idle(next);
+  };
+  idle(next);
 }
 
 // --- Camera-facing GPS smoothing -------------------------------------------------------
@@ -1190,7 +1229,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     startCompassSmoothing();
   }
   const point = state.userLocation.point;
-  state.userInMapArea = pointInsideBounds(point, state.bounds);
+  state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
   state.nearestTree = nearestTrees.length > 0 ? nearestTrees[0] : null;
   state.nearestCow = nearestCowTo(latitude, longitude);
@@ -1296,11 +1335,14 @@ function locateUser({ initial, preserveSelection = false }) {
         requestCompassPermissionIfNeeded({ fromGesture: false });
       }
 
-      updateFarFromForest(latitude, longitude);
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
-      if (!previousPoint) {
+      if (recentred) {
+        // The flip has just recentred the camera on the place: a second fit would fight that move.
+        if (!previousPoint) setInspectorMinimized(false);
+      } else if (!previousPoint) {
         setInspectorMinimized(false);
         if (shouldPreserveSelection) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: 1000 });
@@ -1363,15 +1405,42 @@ function distanceToForestMetres(latitude, longitude) {
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
 // flips, the Nearby list/camera re-centre (nearbyOrigin) and the compass/route aids switch on/off,
 // and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
-function updateFarFromForest(latitude, longitude) {
+// Returns true when it recentred the camera on the selected place, so the caller makes no camera move of its own.
+function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
-  if (far === state.farFromForest) return;
+  // The on-map flag decides directions and the compass turn, so it is refreshed here too (the outline and the
+  // map bounds can land after the fix). The camera recentres when either flag flips.
+  state.userInMapArea = visitorOnMap();
+  const guiding = canGuideToPlaces();
+  // The first real fix is the starting point, not a flip: its caller frames the camera once itself.
+  const guidingSeenBefore = state.guidingSeen !== null && state.guidingSeen !== undefined;
+  const guidingChanged = guidingSeenBefore && guiding !== Boolean(state.guidingSeen);
+  if (guidingSeenBefore || hasRealLocation()) state.guidingSeen = guiding;
+  if (far === state.farFromForest && !guidingChanged) return false;
+  // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
+  // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
+  // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
+  const recentre = Boolean(state.selected && selectedCompassTarget());
+  if (recentre) {
+    startCameraOriginTransition();
+    // Leaving the map: the fix has already replaced state.userLocation, so the pivot just captured is the new
+    // fix, not the one the map was drawn on. Slide from where it was (a teleport lands raw, thousands of pixels away).
+    if (((guidingChanged && !guiding) || (far && !state.farFromForest)) && previousPoint && state.cameraOriginTransition) {
+      state.cameraOriginTransition.fromX = previousPoint.x;
+      state.cameraOriginTransition.fromY = previousPoint.y;
+    }
+  }
+  const farChanged = far !== state.farFromForest;
   state.farFromForest = far;
+  if (recentre) zoomToSelection();
   if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
-  if (far) showFarFromForestNotice();
-  else hideFarFromForestNotice();
+  if (farChanged) {
+    if (far) showFarFromForestNotice();
+    else hideFarFromForestNotice();
+  }
+  return recentre;
 }
 
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
@@ -2480,6 +2549,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   if (isOverviewScreenActive() && (!state.filterScreenOpen || mapSetupModalActive())) {
     selectOverview();
+    if (filtersChanged && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
     if (routeDefersFilterRefit) {
       // The route being applied (applyRouteFromUrl) frames its own destination under these filters;
       // fitting the old screen here first left a tween running that the route's fit then fought.
@@ -2514,7 +2584,7 @@ function updateFilterUi() {
     if (els.filterCount) {
       els.filterCount.hidden = !hasActiveFilter;
       els.filterCount.textContent = String(activeGroupCount);
-      els.filterCount.title = `${activeGroupCount} map group${activeGroupCount === 1 ? "" : "s"} shown`;
+      els.filterCount.title = `${activeGroupCount} categor${activeGroupCount === 1 ? "y" : "ies"} shown`;
     }
   }
 }
@@ -2573,7 +2643,8 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
-    el.classList.remove("active");
+    // .active on the filter toggle means "filters are on" (updateFilterUi owns it), not "current screen".
+    if (el !== els.filterToggle) el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
@@ -3708,7 +3779,7 @@ function overviewNearestListHtml() {
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
     if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Selected map layers are shown on the map. Add Trees, Cows, or another point filter to list nearby items.</p>`)}`;
+      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Choose a category above to list nearby items.</p>`)}`;
     }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
@@ -4652,9 +4723,7 @@ function ensureLocationWatch() {
         }
         if (compassPermissionCanBeRequested() && state.compassPermission !== "granted" && !compassRequestInFlight) showMotionPrompt();
       }
-      const point = state.userLocation.point;
-      state.userInMapArea = pointInsideBounds(point, state.bounds);
-      updateFarFromForest(latitude, longitude);
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
@@ -4665,7 +4734,11 @@ function ensureLocationWatch() {
       }
       updateOverviewDirectionArrows();
       updateSelectedDetailFields();
-      if (navigationAnchorActive()) {
+      if (recentred) {
+        // The flip has just started the one camera move onto the place; the follow below would start a second.
+        updateCompassOverlay();
+        requestDraw();
+      } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
         keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
@@ -4910,21 +4983,21 @@ const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
 
-// Far from the forest the map still turns with the compass for a selected place, pivoting on the
-// High Beach stand-in (navigationOriginPoint) rather than the real fix. No directions are offered
-// there (canGuideToPlaces), so this only rotates the view.
+// Off the map a selected place is only focused (centred, north-up): no directions are
+// offered there (canGuideToPlaces) and the map does not turn with the compass.
 function selectedNavigationHeadingUpActive() {
   return Boolean(
     state.userLocation
+    && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
 }
 
 // The point heading-up navigation pivots on and measures bearings from: the real fix, or the High
-// Beach stand-in while far from the forest, so the view is framed as if the visitor were there.
+// Beach stand-in while the visitor is off the map, so the view is framed as if the visitor were there.
 function navigationOriginPoint() {
-  return isFarFromForest() ? highBeachStandIn().point : state.userLocation.point;
+  return visitorOffMap() ? highBeachStandIn().point : state.userLocation.point;
 }
 
 function nearbyHeadingUpActive() {
@@ -5065,8 +5138,8 @@ function startCameraOriginTransition() {
   const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
     || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
-  // A pick from an expanded group keeps its members on the map, so there is no outgoing set to fade
-  // and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
+  // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
+  // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving
     && !state.selectionCluster
@@ -5581,9 +5654,8 @@ function selectedNavigationTargetPoints() {
     return target.segments.flat();
   }
   if (!target.point) return [];
-  // Far from the forest there is no walk to frame, but the High Beach stand-in the view pivots on
-  // must stay in the fit with the place, or the rotated view would not show where it is turning about.
-  if (isFarFromForest()) return [navigationOriginPoint(), target.point];
+  // Off the map there is no walk to frame: the place alone is the fit.
+  if (visitorOffMap()) return [target.point];
   // Frame the whole walk, not just its far end. This is the fit used by
   // maxHeadingUpNavigationScale (and the bearing behind headingUpAnchorFraction) in
   // heading-up navigation -- the mode in use outdoors whenever the compass is live -- and
@@ -6888,6 +6960,14 @@ function dropCompassHeading() {
     state.headingUpEntryAnim = null;
     return;
   }
+  beginHeadingUpExit(shownHeading, spunByCss);
+}
+
+// Starts the ease of the drawn heading back to north-up from `shownHeading` (what is on screen; `spunByCss` when it
+// is the live heading a flat map was spun to, so the radar cone starts from there). prepareCanvasForDraw advances it.
+// Used when the compass is lost (dropCompassHeading) and when a place far from the forest takes over a heading-up
+// Nearby map: both leave headingUpActive() false while the map is still drawn at a heading.
+function beginHeadingUpExit(shownHeading, spunByCss) {
   const from = normalizeDegrees(shownHeading);
   const delta = shortestCompassDelta(from, 0);
   state.renderedNavigationHeading = from;
@@ -7045,6 +7125,14 @@ function prepareCanvasForDraw() {
       requestDraw();
     }
     state.headingUpEntryFitPending = false;
+  } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
+    && visitorOffMap() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the map stopped following it because the visitor is off the map (a place
+    // was picked from a heading-up Nearby map, or the fix crossed the map edge): ease back to north-up like a lost
+    // heading does, rather than turning in one frame. Any other cause (the location going away) keeps its snap.
+    const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
+    beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
+    state.headingUpEntryFitPending = false;
   } else {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
@@ -7190,10 +7278,12 @@ function ensureUserAndSelectionVisible(options = {}) {
       const origin = projectLonLat(target.longitude, target.latitude);
       const eastOneKm = projectLonLat(target.longitude + 1000 / metresPerDegreeLon, target.latitude);
       const worldPerKm = Math.abs(eastOneKm.x - origin.x);
-      state.viewport.scale = focusRect.width / (worldPerKm * 1.2);
+      const targetScale = focusRect.width / (worldPerKm * 1.2);
       // Centre in the same visible area the scale was sized against. The whole canvas's centre
       // sits under the expanded inspector panel on a phone, which hid the place it had opened.
-      centerViewportOnPointsKeepScale([target.point], { ...options, focusVisibleArea: true, assumeInspectorOpen: true });
+      // The scale travels with the move (a snap here, with the old centre still in place, swung the place far
+      // off the map for the first frames of an animated move).
+      centerViewportOnPointsKeepScale([target.point], { ...options, scale: targetScale, focusVisibleArea: true, assumeInspectorOpen: true });
     }
     return;
   }
@@ -7559,10 +7649,11 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
     y: focusRect.y + focusRect.height / 2,
   };
 
+  const scale = Number.isFinite(options.scale) ? options.scale : state.viewport.scale;
   const targetViewport = {
-    scale: state.viewport.scale,
-    tx: focusCenter.x - centerWorld.x * state.viewport.scale,
-    ty: focusCenter.y - centerWorld.y * state.viewport.scale,
+    scale,
+    tx: focusCenter.x - centerWorld.x * scale,
+    ty: focusCenter.y - centerWorld.y * scale,
   };
 
   if (options.animate) {
@@ -7571,6 +7662,7 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   }
 
   stopViewportAnimation();
+  state.viewport.scale = scale;
   state.viewport.tx = targetViewport.tx;
   state.viewport.ty = targetViewport.ty;
   requestDraw();
@@ -8123,10 +8215,10 @@ function nearbyPlacesByFilterWithinDistance(latitude, longitude, filter, maxMetr
   return nearbyItemsByPointWithinDistance(state.landmarks, "place", latitude, longitude, maxMetres, filter);
 }
 
-function pointInsideBounds(point, bounds) {
+function pointInsideBounds(point, bounds, extraMargin = 0) {
   if (!bounds) return false;
-  const padX = (bounds.maxX - bounds.minX) * 0.08;
-  const padY = (bounds.maxY - bounds.minY) * 0.08;
+  const padX = (bounds.maxX - bounds.minX) * 0.08 + extraMargin;
+  const padY = (bounds.maxY - bounds.minY) * 0.08 + extraMargin;
   return point.x >= bounds.minX - padX
     && point.x <= bounds.maxX + padX
     && point.y >= bounds.minY - padY
@@ -8144,7 +8236,7 @@ function expandBounds(bounds, point) {
 
 // null while far from the forest: no walking distance to a place the visitor cannot walk to.
 function distanceFromUser(item) {
-  if (!state.userLocation || isFarFromForest()) return null;
+  if (!state.userLocation || visitorOffMap()) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 

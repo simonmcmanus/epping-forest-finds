@@ -46,7 +46,7 @@ test.describe("Map setup", () => {
     const count = page.locator("#filterCount");
     await expect(count).toBeVisible();
     const shown = (await count.textContent()).trim();
-    await expect(count).toHaveAttribute("title", `${shown} map group${shown === "1" ? "" : "s"} shown`);
+    await expect(count).toHaveAttribute("title", `${shown} categor${shown === "1" ? "y" : "ies"} shown`);
     await expect(page.locator("#filterToggle")).toHaveAccessibleName(new RegExp(`Map setup: ${shown} top-level filter`));
   });
 
@@ -308,9 +308,8 @@ test.describe("Map setup", () => {
     const toggle = page.locator("#filterToggle");
     const badge = page.locator("#filterCount");
     await expect(badge).toBeVisible();
-    // setNavScreenActive() strips .active on every nav render, so the "pop" state is only reachable by
-    // holding the class here; the colour of that state is what the palette must own.
-    await toggle.evaluate((el) => { el.classList.remove("screen-active"); el.classList.add("active"); });
+    await expect(toggle).toHaveClass(/\bactive\b/);
+    await expect(toggle).not.toHaveClass(/screen-active/);
     const accent = await token(page, "accent");
     const badgeBackground = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(badgeBackground).toBe(accent);
