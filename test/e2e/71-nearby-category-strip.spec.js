@@ -2613,6 +2613,8 @@ test.describe("Nearby radius pill in the panel header", () => {
   });
 
   test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
+    // A cue can have scrolled the header out of view; measure with the header showing.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
     const box = await pill(page).boundingBox();
     expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
     const cx = box.x + box.width / 2;
