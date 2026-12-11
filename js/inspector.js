@@ -929,7 +929,22 @@ function swapStaticChipsForRail() {
   if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
 }
 
+// A failed boot with nothing server-rendered to keep writes its error into the panel. Later arrivals
+// (walker data, a location fix) ask Nearby to render, but the routed screen never opened, so they must not
+// replace the error. It stays until the reader navigates (goToInitialView, a Nearby re-tap) or another
+// screen takes the panel over.
+let _bootFailureShown = false;
+function markBootFailureShown() {
+  _bootFailureShown = true;
+}
+function bootFailureStillShowing() {
+  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.textContent.includes("Could not fully load map data")) return true;
+  _bootFailureShown = false;
+  return false;
+}
+
 function selectOverview(animate = false) {
+  if (bootFailureStillShowing()) return;
   // Keep live data/location/heading refreshes from replacing the held gesture's list
   // or re-announcing its floor note. Each input clears its state before the final refresh.
   if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)

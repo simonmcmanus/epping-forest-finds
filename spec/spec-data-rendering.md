@@ -1539,7 +1539,9 @@ reader's own input during the static hold is applied at once, see below, so that
 - **Boot failure.** Boot's error path ends the hold and leaves nothing busy. It never replaces server-rendered
   content: on the bare `/nearby` static index, a `/nearby/<slug>/` landing or a `/find/<slug>/` page the generated list or
   place stays on screen as it was, and the "Could not fully load map data" message appears only in an otherwise empty
-  panel (any other `app.html` route). Snapshot: "Nearby, map data failed" (static index, list retained).
+  panel (any other `app.html` route). That error stays until the reader navigates: later arrivals (walker data, a
+  location fix) that ask Nearby to render do not replace it (`selectOverview()` skips while it is showing; the Nearby
+  button, the back arrow or another screen clears it). Snapshot: "Nearby, map data failed" (static index, list retained).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
   "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
 
@@ -1746,7 +1748,6 @@ The full routing model — the URL for each screen, history entries, back/forwar
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It replaces the old
   `/nearby/<slug>/` breadcrumb chips.
-  The one empty state that points at the rail reads "Choose a category above to list nearby items.".
   After a category change `announceNearbyResultStatus()` (js/nav.js) says the Nearby result count (or the
   empty-state text) through the screen-reader status `#inspectorStatus` once the list settles; GPS
   refreshes of an unchanged list are silent. A boot load error in the inspector body is announced too.
