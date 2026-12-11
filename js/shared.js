@@ -23,6 +23,12 @@ function externalLinkHtml(url, label, { className = "", ariaLabel = "" } = {}) {
   return `<a class="${escapeHtml(classes)}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"${aria}><span class="ext-link-label">${escapeHtml(label)}</span>${EXTERNAL_LINK_ICON_SVG}${hint}</a>`;
 }
 
+// What a link reads as: the page's title when we have one, else the tidy hostname ("example.org").
+function linkLabel(url, title) {
+  if (typeof title === "string" && title.trim()) return title.trim();
+  try { return new URL(url).hostname.replace(/^www\./, "") || url; } catch (_) { return url; }
+}
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
