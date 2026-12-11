@@ -856,6 +856,12 @@ globalThis.__forestFindsTest = {
   drawClusterMarker,
   clusterTreeIconSrc,
   treeSpeciesIconPath,
+  treeGuideFor,
+  treeGuideSpeciesTrees,
+  searchSpeciesResults,
+  treeGuideHtml,
+  TREE_GUIDES,
+  TREE_GUIDE_PHOTO_CREDITS,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -1106,7 +1112,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -2726,6 +2732,209 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assert.equal(fn("Unknown species", ""), "");
 });
 
+test("the identification guide resolves each recorded species from realistic register values", () => {
+  const name = (common, latin) => app.treeGuideFor(common, latin)?.name ?? null;
+  assert.equal(name("Common Beech", "Fagus sylvatica"), "Common Beech");
+  assert.equal(name("English Oak", "Quercus robur"), "English Oak");
+  assert.equal(name("English oak", "Quercus robur"), "English Oak", "casing in the register does not matter");
+  assert.equal(name("Hornbeam", "Carpinus betulus"), "Hornbeam");
+  assert.equal(name("Holly", "Ilex aquifolium"), "Holly");
+  assert.equal(name("Wild Service", "Sorbus torminalis"), "Wild Service Tree");
+  assert.equal(name("Field Maple", "Acer campestre"), "Field Maple");
+  assert.equal(name("Ash", "Fraxinus excelsior"), "Ash");
+  assert.equal(name(null, "Fagus sylvatica"), "Common Beech", "a missing common name resolves by Latin name");
+  assert.equal(name(null, "Quercus robur"), "English Oak");
+  assert.equal(name("Field Maple", "Field Maple"), "Field Maple", "a common name in the Latin column falls back to the common name");
+  assert.equal(name("Wild Service Tree", null), "Wild Service Tree");
+});
+
+test("the identification guide trusts the Latin name when it disagrees with the common name", () => {
+  const html = app.treeGuideHtml({ commonName: "Common Beech", latinName: "Carpinus betulus" });
+  assert.equal(app.treeGuideFor("Common Beech", "Carpinus betulus").name, "Hornbeam");
+  assertShowsText(html, "Hornbeam");
+  assertLacksText(html, "Common Beech", "the card must not contradict itself with the register's wrong common name");
+  assertLacksText(html, "Fagus", "no beech text appears for a hornbeam");
+});
+
+test("the identification guide shows nothing for a species it cannot resolve", () => {
+  for (const [common, latin] of [["Other", "Other"], [null, null], ["beech = 13,*", null], ["Oak = 7,794", null], ["horn = 3,569", null], ["Birch", "Betula pendula"], ["", ""]]) {
+    assert.equal(app.treeGuideFor(common, latin), null, `${common} / ${latin}`);
+    assert.equal(app.treeGuideHtml({ commonName: common, latinName: latin, treeForm: "Veteran Pollard" }), "", "no empty or placeholder card");
+  }
+  assert.equal(app.treeGuideHtml(null), "");
+});
+
+test("every identification guide names the species, gives a hook, at least three cues and secure links", () => {
+  assert.equal(app.TREE_GUIDES.length, 7);
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.name && guide.latin && guide.hook, guide.key);
+    assert.ok(guide.cues.length >= 3 && guide.cues.length <= 4, `${guide.key} has 3-4 cues`);
+    for (const cue of guide.cues) assert.ok(["Bark", "Leaf", "Buds & fruit", "Shape"].includes(cue.part) && cue.text, guide.key);
+    assert.ok(guide.links.length >= 2);
+    for (const link of guide.links) assert.match(link.url, /^https:\/\//, `${guide.key} link is https`);
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    assertShowsText(html, guide.name);
+    assertShowsText(html, guide.latin);
+    assertShowsText(html, guide.cues[0].text);
+    const cards = queryHtmlAll(html, "details.tree-guide");
+    assert.equal(cards.length, 1, "one native disclosure per card");
+    assert.equal(cards[0].attrs.has("open"), false, "collapsed by default");
+    assert.equal(queryHtmlAll(html, "details.tree-guide > summary").length, 1);
+    assert.equal(queryHtmlAll(html, "h3").length, 0, "no heading inside the summary or card");
+    const summaryText = htmlNodeText(queryHtmlAll(html, "summary")[0]);
+    assert.ok(summaryText.startsWith(`How to identify ${guide.name} ${guide.hook}`), `closed card shows label, species and hook: ${summaryText}`);
+    assert.ok(!summaryText.includes(guide.cues[0].text), "cues are not in the summary");
+  }
+});
+
+test("every identification guide links to its verified Woodland Trust page, with no trailing slash", () => {
+  const base = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
+  const verified = { beech: "common-beech", oak: "english-oak", hornbeam: "hornbeam", holly: "holly", "wild-service": "wild-service-tree", "field-maple": "field-maple", ash: "ash" };
+  assert.equal(app.TREE_GUIDES.map((g) => g.key).sort().join(), Object.keys(verified).sort().join());
+  for (const guide of app.TREE_GUIDES) {
+    const trust = guide.links.find((l) => l.url.includes("woodlandtrust.org.uk"));
+    assert.equal(trust?.url, `${base}${verified[guide.key]}`, guide.key);
+    for (const link of guide.links) assert.ok(!link.url.endsWith("/"), `${guide.key}: ${link.url} must not end in a slash`);
+  }
+});
+
+test("every identification guide links the Epping Forest Heritage Trust pollards page, and the three species it profiles link its main-trees page", () => {
+  const pollards = "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards";
+  const mainTrees = "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens";
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.links.some((l) => l.url === pollards), `${guide.key} links the pollards page`);
+    assert.equal(guide.links.some((l) => l.url === mainTrees), ["beech", "oak", "hornbeam"].includes(guide.key), `${guide.key}: the main-trees page profiles only beech, oak and hornbeam`);
+    assert.ok(!guide.links.some((l) => l.url.includes("cityoflondon.gov.uk")), `${guide.key}: the generic City of London wildlife link is gone`);
+  }
+});
+
+test("every identification guide has a bark and a leaf photo on disk, each fully credited with its licence", () => {
+  for (const guide of app.TREE_GUIDES) {
+    for (const kind of ["bark", "leaf"]) {
+      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
+      assert.ok(credit?.title && credit.author && credit.license, `${guide.key} ${kind} credit has title, author and licence`);
+      if (credit.license === "Public domain") assert.equal(credit.licenseUrl, null);
+      else assert.match(credit.licenseUrl, /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, `${guide.key} ${kind} links its licence deed`);
+      assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
+      const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
+      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
+    }
+  }
+  assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
+});
+
+test("the species list for Find other trees matches by the guide's own rules, including null and varied common names, and never junk", () => {
+  app.state.trees = [
+    { recordNumber: 1, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 2, commonName: null, latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 3, commonName: "beech", latinName: "Fagus sylvatica 'Purpurea'", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 4, commonName: "Beech", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 5, commonName: "beech = 13,*", latinName: "", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 6, commonName: "Common Beech", latinName: "Carpinus betulus", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 7, commonName: "English oak", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 8, commonName: "Oak", latinName: "Quercus robur", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 9, commonName: "Other", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 10, commonName: "Beechnut Road", latinName: null, latitude: 51.6, longitude: 0.05 },
+  ];
+  const ids = (key) => Array.from(app.treeGuideSpeciesTrees(key), (t) => t.recordNumber).sort((a, b) => a - b);
+  assert.deepEqual(ids("beech"), [1, 2, 3, 4], "null common name, cultivar suffix and lower-case all count; junk and a hornbeam mislabelled as beech do not");
+  assert.deepEqual(ids("oak"), [7, 8]);
+  assert.deepEqual(ids("hornbeam"), [6], "the Latin name wins over the common name, as on the card");
+  assert.deepEqual(ids("holly"), []);
+  const many = Array.from({ length: 40 }, (_, i) => ({ recordNumber: 100 + i, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6 + i / 1e5, longitude: 0.05 }));
+  app.state.trees = many;
+  assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
+});
+
+test("every species card tells the walker about the species in Epping Forest with a Heritage Trust source, and offers a find-others link", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const forest = queryHtmlAll(html, ".tree-guide-forest");
+    assert.equal(forest.length, 1, `${guide.key} has one In Epping Forest paragraph`);
+    assert.match(html, /In Epping Forest/);
+    assert.match(html, /Source: Epping Forest Heritage Trust/);
+    const links = queryHtmlAll(html, ".tree-guide-links a");
+    assert.match(links[0].attrs.get("href"), /^\/nearby\/search\?species=/, `${guide.key} first link lists the species`);
+    assert.equal(links[0].attrs.get("target"), undefined, "an in-app link, same tab");
+    assert.ok(guide.details.bark && guide.details.leaf, `${guide.key} has longer bark and leaf descriptions`);
+  }
+});
+
+test("the open identification card gives Bark and Leaf each a photo button beside its own description, with a closed photo credits disclosure", () => {
+  const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
+  const thumbs = queryHtmlAll(html, "summary img");
+  assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
+  const stackGlyph = queryHtmlAll(html, "summary .tree-guide-stack svg");
+  assert.equal(stackGlyph.length, 1, "one enlarge glyph on the closed stack");
+  assert.equal(stackGlyph[0].attrs.get("aria-hidden"), "true");
+  assert.equal(["button", "a", "[tabindex]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
+  const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
+  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf"], "only Bark and Leaf rows carry a photo");
+  const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
+  assert.deepEqual(buttons.map((b) => b.attrs.get("aria-label")), ["Bark photo of English Oak, enlarge", "Leaf photo of English Oak, enlarge"]);
+  for (const b of buttons) assert.equal(b.attrs.get("type"), "button");
+  const barkRow = htmlNodeText(rows[0]);
+  assert.match(barkRow, /Bark\s*Deeply fissured, grey-brown bark\./, "the bark description sits in the bark row");
+  assert.doesNotMatch(barkRow, /Lobed leaves/);
+  assert.match(htmlNodeText(rows[1]), /Leaf\s*Lobed leaves/);
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 4, "Buds & fruit and Shape stay as plain rows");
+  for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
+  assert.equal(queryHtmlAll(html, "img").length, 4, "two stack photos and the two row photos, nothing else");
+  assert.equal(queryHtmlAll(html, "button img").length, 2, "each row photo is inside its button");
+  const credits = queryHtmlAll(html, "details.tree-guide-credits");
+  assert.equal(credits.length, 1);
+  assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
+  const text = htmlNodeText(credits[0]);
+  assert.ok(text.startsWith("Photo credits"));
+  assert.match(text, /\u201cOak tree Quercus robur bark at High Beach, Essex, England\u201d by Acabashi \(\s*CC BY-SA 4\.0\s*\), from Wikimedia Commons, cropped and resized\./);
+  assert.match(text, /Each photo stays under its own licence\./);
+  const links = queryHtmlAll(html, ".tree-guide-credits a");
+  assert.equal(links.length, 4, "title and licence for each photo");
+  assert.ok(links.some((a) => a.attrs.get("href") === "https://creativecommons.org/licenses/by-sa/4.0/"));
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel"), /noopener/);
+    assert.match(a.attrs.get("aria-label"), /\(opens in a new tab\)$/);
+  }
+});
+
+test("every identification guide card draws one link row per link, each opening in a new tab", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const all = queryHtmlAll(html, ".tree-guide-link");
+    assert.equal(all[0].attrs.get("class").includes("tree-guide-link-find"), true, "the find-others row comes first");
+    const rows = all.slice(1);
+    assert.deepEqual(rows.map((a) => a.attrs.get("href")), Array.from(guide.links, (l) => l.url), guide.key);
+    assert.deepEqual(rows.map((a) => a.attrs.get("aria-label")), Array.from(guide.links, (l) => `${l.label} (opens in a new tab)`), guide.key);
+  }
+});
+
+test("the identification guide opens its links in a new tab and says so to screen readers", () => {
+  const html = app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus" });
+  const links = queryHtmlAll(html, "a").filter((a) => !(a.attrs.get("href") ?? "").startsWith("/"));
+  assert.ok(links.some((a) => (a.attrs.get("href") ?? "").startsWith("https://www.woodlandtrust.org.uk/")), "a Woodland Trust link");
+  assert.equal(links.filter((a) => (a.attrs.get("href") ?? "").startsWith("https://efht.org.uk/")).length, 3, "the two Epping Forest Heritage Trust links and the source credit");
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel") ?? "", /noopener/);
+    assert.match(a.attrs.get("aria-label") ?? "", /opens in a new tab/);
+  }
+});
+
+test("the identification guide explains pollard and coppice forms only when the form matches", () => {
+  const note = (treeForm) => visibleTextOf(app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus", treeForm }));
+  assert.match(note("Veteran Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran_Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran Multistem Pollard"), /several stems/i);
+  assert.match(note("Veteran Coppice"), /cut near ground level/i);
+  assert.match(note("Veteran_Coppard"), /several trunks, each cut back like a pollard.*one old stump.*one tree/i, "coppard is explained as the Heritage Trust describes it");
+  assert.doesNotMatch(note("Veteran_Coppard"), /cut back to head height|cut near ground level/i, "and is not mistaken for a plain pollard or coppice");
+  assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
+  assert.doesNotMatch(note(null), /cut back|cut near/i);
+});
+
 test("guided onboarding keeps category groups separate and uses useful defaults", () => {
   const { ONBOARDING_STEPS: steps } = app;
   const compassStep = steps.findIndex((step) => step.type === "compass");
@@ -2733,7 +2942,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each filter group should keep its own onboarding screen");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -4382,6 +4591,25 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
   app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
+});
+
+test("a first visit with no stored filters shows Plaques on the map and in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  assert.ok(freshApp.state.overviewFilters.includes("plaques"), "the first-visit state starts with Plaques on");
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
+  freshApp.state.landmarks.push(plaque);
+  assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
+});
+
+test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
+  const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: ["trees", "cows", "events", "pubs", "churches", "campsites"] }) } });
+  assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.ok(!storedApp.state.overviewFilters.includes("plaques"));
 });
 
 test("a stored empty filter set loads as every category, so an empty saved set never exists", () => {

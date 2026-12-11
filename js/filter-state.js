@@ -5,7 +5,7 @@
 // The first-run map should feel interesting without becoming visually dense. Keep this
 // list shared by the boot defaults and the onboarding dialog so a skipped setup and a
 // completed setup produce the same initial map.
-const DEFAULT_OVERVIEW_FILTER_KEYS = ["trees", "cows", "events", "pubs", "churches", "campsites"];
+const DEFAULT_OVERVIEW_FILTER_KEYS = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
 
 function sanitizeOverviewFilters(filters) {
   return Array.from(new Set((Array.isArray(filters) ? filters : []).filter((key) => ALL_OVERVIEW_FILTER_KEYS.has(key))));

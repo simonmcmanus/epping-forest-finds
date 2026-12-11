@@ -126,6 +126,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
+- `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
 - `js/location-smoothing.js` — GPS fix ingestion, the glide that eases the You marker to each fix, and the camera that follows it while travelling. Loaded before `app.js`

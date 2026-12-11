@@ -218,12 +218,12 @@ test("generate writes one index.html per page under nearby/<slug>/, and listFind
   assert.deepEqual(listFindSlugs(dir), ["cafes", "cows", "events", "food", "pubs"]);
 });
 
-test("generated bare Nearby uses the same six default filter groups as the app", () => {
+test("generated bare Nearby uses the same seven default filters as the app", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-defaults-"));
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   generate(dir, FAKE_INVENTORY);
 
-  const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites"];
+  const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
   assert.deepEqual(NEARBY_INDEX_FILTERS, expectedDefaults);
   const html = fs.readFileSync(path.join(dir, "nearby-index.html"), "utf8");
   const rules = loadAppRules();
