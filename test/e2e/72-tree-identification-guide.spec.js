@@ -211,6 +211,7 @@ test.describe("How to identify card", () => {
   // Measured on the head at rest, headless Chromium: 140px at 320 and 148px at 375 (the 320 card has smaller photos and a three-line hook).
   // The bound is the measured height plus about 4px, so a regression that grows the card by a line of text or reserves room for the pill fails.
   for (const [width, measured] of [[320, 140], [375, 148]]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): the height bound is the measured height plus 4px.
     test(`the closed card is compact at ${width}px: about ${measured}px tall (under ${measured + 4}px), nothing reserved for the pill`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await openTree(page, BEECH);
@@ -221,6 +222,7 @@ test.describe("How to identify card", () => {
   }
 
   // Regression (fails on the earlier behaviour, where a closed stack photo opened the viewer): the closed stack is part of the card's toggle.
+// REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): 
   for (const kind of ["bark", "leaf"]) {
     test(`a real click on the closed stack's ${kind} photo expands the card and does not open the photo viewer`, async ({ page }) => {
       await openTree(page, BEECH);
@@ -237,6 +239,7 @@ test.describe("How to identify card", () => {
     });
   }
 
+// REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): 
   test("a tap on the closed stack's photos expands the card, and a second tap on the summary closes it, with no viewer", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -254,6 +257,7 @@ test.describe("How to identify card", () => {
     await expect(viewerOf(page)).toBeHidden();
   });
 
+// REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): 
   test("the closed stack is decoration, not controls: no role, tab stop or enlarge glyph, the pointer is the summary's, and the summary keeps its name and Enter toggles it", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -271,6 +275,7 @@ test.describe("How to identify card", () => {
     await expect(viewerOf(page)).toBeHidden();
   });
 
+// REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): 
   test("a press on the closed stack leaves no outline round the card, its title row or anything in it, in light and dark", async ({ page }) => {
     for (const theme of ["light", "dark"]) {
       await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
@@ -288,6 +293,7 @@ test.describe("How to identify card", () => {
     }
   });
 
+// REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): 
   test("keyboard focus on the card shows one quiet ring on the Explore pill, not a box round the card, and a pointer press does not", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -377,6 +383,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 390, 1000]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
     test(`the Explore and Close pill, and the title row it sits on, stay exactly where they are open and closed at ${width}px wide`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 800 });
@@ -441,6 +448,7 @@ test.describe("How to identify card", () => {
 
   for (const direction of ["open", "close"]) {
     for (const width of [320, 390, 1000]) {
+      // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
       test(`during ${direction} at ${width}px the pill and title row never move, and the strip keeps its height until the move ends`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await page.setViewportSize({ width, height: 800 });
@@ -463,6 +471,7 @@ test.describe("How to identify card", () => {
     }
 
     for (const width of [320, 390, 1000]) {
+      // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
       test(`nothing in the header moves while the card ${direction}s at ${width}px: title, hook, label, pill and stack hold their place on the screen at every point of the move`, async ({ page }) => {
         // Every animation is paused and stepped through its own timeline, so a slow machine cannot drop frames out of the measurement.
         // Rects are viewport rects (not card-relative), so a scroll that nudged the card would also be caught.
@@ -770,6 +779,7 @@ test.describe("How to identify card", () => {
     }, { slices, direction });
   };
 
+  // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 bark was drawn behind leaf where the thumbnails overlap and the thumbnail's enlarge glyph was fully shown at the handover.
   for (const direction of ["open", "close"]) {
     test(`on ${direction} each photo is the same box, tilt, frame and layer as its stack photo (and has no glyph yet) where the two meet, and gets there smoothly`, async ({ page }) => {
       const guide = page.locator(".tree-detail .tree-guide");
@@ -803,6 +813,7 @@ test.describe("How to identify card", () => {
       }
     });
 
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, d1f0ae7 already unwound the tilt one way): 
     test(`on ${direction} each photo's tilt eases one way between the stack's tilt and flat, with no jump or reversal`, async ({ page }) => {
       const guide = page.locator(".tree-detail .tree-guide");
       const { stack, frames } = await scrubMove(page, guide, direction, 40);
@@ -817,6 +828,7 @@ test.describe("How to identify card", () => {
     });
   }
 
+  // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
   test("reversing a move half-way turns each photo back smoothly: the tilt does not jump where the click lands and returns to the stack's", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -849,6 +861,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const direction of ["open", "close"]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
     test(`a photo failing in the middle of an animated ${direction} settles cleanly with the title row unchanged`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await openTree(page, BEECH);
@@ -1333,6 +1346,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const direction of ["open", "close"]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
     test(`the Explore and Close words never show over each other while the card ${direction}s: one has gone before the other appears`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await openTree(page, BEECH);
@@ -1365,6 +1379,7 @@ test.describe("How to identify card", () => {
     });
   }
 
+  // Specifies the new focus treatment (ring on the pill, not the title row); fails on d1f0ae7 because it had no ring on the pill.
   test("the keyboard focus ring on the Explore pill stays one stable shape across a keyboard open and close of the card", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -1402,6 +1417,7 @@ test.describe("How to identify card", () => {
     }
   });
 
+  // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
   test("the card's height is the same on the first frame of a move as it was at rest, and settles on the other rest height, in both directions", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -1433,6 +1449,7 @@ test.describe("How to identify card", () => {
     expect(Math.abs((await height()) - closedRest), "closed again settles on the closed rest height").toBeLessThanOrEqual(1);
   });
 
+  // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
   test("the Buds & fruit thumbnail has already loaded while the card is closed, so it is ready before its fade", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -1819,6 +1836,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 375]) {
+    // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 the hook was cut off at a 20px root font.
     test(`with a root font of 20px every species' hook is shown whole, closed, at ${width}px`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
@@ -2132,6 +2150,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 393, 1000]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
     test(`the bark thumbnail takes the stack's place, and every photo description starts where the hook started, at ${width}px`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
@@ -2270,6 +2289,7 @@ test.describe("How to identify card", () => {
     await expect(guide).toContainText("several stems", { ignoreCase: true });
   });
 
+  // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 the link sat inline with the note instead of on its own 44px row.
   test("the pollards link is a quiet text link on its own row under the form note, 44px to touch, not a bordered row", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -2293,6 +2313,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 375]) {
+    // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 the link's tap area reached the Photo credits summary.
     test(`a tap just inside the top of the Photo credits summary hits the summary, not the pollards link above it, at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openTree(page, BEECH);
@@ -2318,6 +2339,7 @@ test.describe("How to identify card", () => {
     });
   }
 
+  // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
   test("the Latin name caption is the same size as the form note and set well apart from it, so it does not read as the note's heading", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -2332,6 +2354,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const [label, key, expected] of [["a pollard", BEECH, true], ["a coppice", COPPICE_BEECH, true], ["a coppard", COPPARD_BEECH, true], ["a maiden oak", NO_FORM_NOTE_OAK, false], ["a remnant beech", NO_FORM_NOTE_BEECH, false]]) {
+    // GUARD (proved: also passes on d1f0ae7's behaviour; it protects the current behaviour from drifting, it did not catch a d1f0ae7 bug): 
     test(`the pollards and coppards link is ${expected ? "" : "not "}shown for ${label}, and no card has the generic Heritage Trust rows`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await openTree(page, key);
