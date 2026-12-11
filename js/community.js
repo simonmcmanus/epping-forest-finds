@@ -4456,7 +4456,7 @@ function communityStoreOlderPaid(local, remote) {
   const key = communityScoped(COMMUNITY_OLDER_PAID_KEY);
   try {
     const next = JSON.stringify(older);
-    const changed = localStorage.getItem(key) !== next;
+    const changed = (localStorage.getItem(key) ?? "[]") !== next;
     localStorage.setItem(key, next);
     return changed;
   } catch { return false; }

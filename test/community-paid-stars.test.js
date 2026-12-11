@@ -323,3 +323,15 @@ test("older paid reports that are the only new data from the server still repain
   await context.communityRefreshLog();
   assert.equal(repaints, 1, "an unchanged list does not repaint again");
 });
+
+test("a log refresh with no older paid reports on a device that has none stored does not repaint", async () => {
+  const { context, storage } = loadCommunity();
+  storage.set("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "local-newer-01", status: "VERIFIED", ts: 20 } }));
+  context.state.selected = { type: "community" };
+  let repaints = 0;
+  for (const name of ["communityRefreshStatusSlots", "communityPointsHudSync", "communityMarksChanged"]) context[name] = () => {};
+  context.communityRenderContributions = () => { repaints += 1; };
+  context.fetch = async () => ({ ok: true, json: async () => ({ reports: [] }) });
+  await context.communityRefreshLog();
+  assert.equal(repaints, 0, "nothing new arrived, so the open screen is left alone");
+});
