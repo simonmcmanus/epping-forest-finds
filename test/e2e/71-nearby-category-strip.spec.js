@@ -1528,18 +1528,23 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
-   * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
+   * The rail's bottom rule rides the list through a move: in every step its painted position is the same distance
    * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
-   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
-   * the rail still animates against the first frame at rest, which must not differ (nothing pops when the move ends).
+   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last step
+   * the rail still animates against the first step at rest, which must not differ (nothing pops when the move ends).
+   *
+   * The clock is the test's: every animation the panel starts is held at its first frame as it is created, then all of
+   * them are moved forward together in fixed steps and sampled at each. Sampling per painted frame would depend on how
+   * the browser spaces its frames, and a slow frame on a loaded runner could land mid-glide.
    */
   async function sampleRule(page, trigger) {
+    const STEP_MS = 10;
     await page.evaluate(() => {
-      // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
+      // Looked up per step: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
-      const sample = () => {
+      window.__ruleSample = () => {
         const nav = rail();
         const ind = nav.querySelector(".rail-ind");
         const strip = nav.querySelector(".rail-strip");
@@ -1557,15 +1562,29 @@ test.describe("Nearby category strip motion", () => {
           strip: strip.getBoundingClientRect().bottom,
         };
       };
-      window.__rule = [sample()];
-      window.__ruleOn = true;
-      const tick = () => { window.__rule.push(sample()); if (window.__ruleOn) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
+      window.__ruleHeld = [];
+      window.__ruleRealAnimate = Element.prototype.animate;
+      Element.prototype.animate = function heldAnimate(...args) {
+        const anim = window.__ruleRealAnimate.apply(this, args);
+        if (this.closest && this.closest("#inspectorBody")) { anim.pause(); window.__ruleHeld.push(anim); }
+        return anim;
+      };
+      window.__rule = [window.__ruleSample()];
     });
     await trigger();
+    await page.evaluate((step) => {
+      const held = window.__ruleHeld.filter((anim) => anim.playState === "paused" && anim.effect);
+      const end = Math.max(...held.map((anim) => anim.effect.getComputedTiming().endTime));
+      for (let t = 0; t < end; t += step) {
+        held.forEach((anim) => { anim.currentTime = t; });
+        window.__rule.push(window.__ruleSample());
+      }
+      Element.prototype.animate = window.__ruleRealAnimate;
+      held.forEach((anim) => { if (anim.playState !== "idle") anim.finish(); });
+    }, STEP_MS);
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
-    return page.evaluate(() => { window.__ruleOn = false; return window.__rule; });
+    return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
 
   function expectRuleRides(samples) {
