@@ -2719,7 +2719,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each filter group should keep its own onboarding screen");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -4368,6 +4368,18 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
   app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
+});
+
+test("a first visit with no stored filters shows Plaques on the map and in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  assert.ok(Array.from(freshApp.loadStoredOverviewFilters()).includes("plaques"), "Plaques is part of the default set");
+  assert.ok(freshApp.state.overviewFilters.includes("plaques"), "the first-visit state starts with Plaques on");
+});
+
+test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
+  const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: ["trees", "cows", "events", "pubs", "churches", "campsites"] }) } });
+  assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.ok(!storedApp.state.overviewFilters.includes("plaques"));
 });
 
 test("a stored empty filter set loads as every category, so an empty saved set never exists", () => {
