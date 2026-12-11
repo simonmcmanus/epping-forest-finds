@@ -67,17 +67,29 @@ const startRecorder = (page) => page.evaluate(() => {
 });
 const armMark = (page) => page.evaluate(() => document.addEventListener("click", () => { window.__mark = window.__rec.length; window.__holdAtClick = !!window.__scroller.querySelector(".tree-guide-scroll-hold"); }, { capture: true, once: true }));
 const stopRecorder = (page) => page.evaluate(() => { window.__stop = true; return { rec: window.__rec, mark: window.__mark, wheelMark: window.__wheelMark, holdAtClick: window.__holdAtClick, holdAtWheel: window.__holdAtWheel }; });
-// Closes the open card (at the end of the scroller) and resolves with the summary's rect once the settle scroll is running.
+// Closes the open card (at the end of the scroller) and resolves once the settle scroll is running. The summary slides down by the
+// remaining glide distance while it glides, so `y` is chosen inside the part of the summary that is on screen both now and at the end of the
+// glide: a press there lands on the summary on every frame, however far the glide has got. `ok` is false when no such row exists.
 const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
   const card = document.querySelector(".tree-detail .tree-guide"); card.querySelector("summary").click();
   let frames = 0;
   const tick = () => {
     frames += 1;
-    if (!card.classList.contains("tree-guide-moving") && window.__scroller.querySelector(".tree-guide-scroll-hold")) { const r = card.querySelector("summary").getBoundingClientRect(); const s = window.__scroller.getBoundingClientRect(); resolve({ x: r.x + r.width / 3, y: r.y + 25, sx: s.x + s.width / 2, sy: s.y + s.height / 2 }); }
+    const sc = window.__scroller;
+    if (!card.classList.contains("tree-guide-moving") && sc.querySelector(".tree-guide-scroll-hold")) {
+      const r = card.querySelector("summary").getBoundingClientRect(); const s = sc.getBoundingClientRect();
+      const spacer = sc.querySelector(".tree-guide-scroll-hold");
+      const glide = Math.max(0, sc.scrollTop - Math.max(0, sc.scrollHeight - spacer.offsetHeight - sc.clientHeight));
+      const top = r.top + glide; const bottom = Math.min(r.bottom, s.bottom);
+      resolve({ ok: bottom - top >= 16, x: r.x + r.width * 0.55, y: (top + bottom) / 2, glide, sx: s.x + s.width / 2, sy: s.y + s.height / 2 });
+    }
     else if (frames > 120) resolve(null); else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }));
+// Records, in the capture phase before anything else can react, whether the spacer was there when the press (pointerdown) landed and
+// whether it landed on the summary.
+const armPressProbe = (page) => page.evaluate(() => { window.__down = null; window.__scroller.addEventListener("pointerdown", (e) => { window.__down = { hold: !!window.__scroller.querySelector(".tree-guide-scroll-hold"), onSummary: !!(e.target.closest && e.target.closest(".tree-guide-summary")), at: window.__rec.length }; }, { capture: true, once: true }); });
 // `summaryAtTop` scrolls the open card's own summary to the top of the scroller instead (as far as the scroll extent allows), so a person can tap it.
 async function openAtScrollEnd(page, { summaryAtTop = false } = {}) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -760,12 +772,16 @@ test.describe("How to identify card", () => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
     const spot = await closeIntoSettle(page);
-    expect(spot, "the settle scroll was running").not.toBeNull();
+    expect(spot && spot.ok, "the settle scroll was running with a summary row to press").toBe(true);
+    await armPressProbe(page);
     await armMark(page);
     await page.mouse.click(spot.x, spot.y);
     await expect(guide).toHaveJSProperty("open", true);
     await noAnimations(guide);
     const r = await stopRecorder(page);
+    const down = await page.evaluate(() => window.__down);
+    expect(down && down.onSummary, "the press landed on the summary").toBe(true);
+    expect(down.hold, "the spacer was there when the press landed").toBe(true);
     expect(r.mark, "the tap landed").toBeGreaterThan(0);
     expect(r.holdAtClick, "the press did not remove the spacer before the click").toBe(true);
     const after = r.rec.slice(r.mark);
@@ -775,22 +791,81 @@ test.describe("How to identify card", () => {
     await expectScrollerReleased(page);
   });
 
-  test("a wheel scroll during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped", async ({ page }) => {
+  test("a slow press on the summary during the settle scroll still reopens the card on release, without a snap", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
     const spot = await closeIntoSettle(page);
-    expect(spot, "the settle scroll was running").not.toBeNull();
-    await page.mouse.move(spot.sx, spot.sy);
-    await page.mouse.wheel(0, -30);
+    expect(spot && spot.ok, "the settle scroll was running with a summary row to press").toBe(true);
+    await armPressProbe(page);
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.down();
+    // hold the button down until the glide has finished or at least eight frames have been drawn: a press is not a takeover
+    await page.waitForFunction(() => window.__down && (window.__rec.length - window.__down.at >= 8 || !window.__scroller.querySelector(".tree-guide-scroll-hold")));
+    await armMark(page);
+    await page.mouse.up();
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    const r = await stopRecorder(page);
+    const down = await page.evaluate(() => window.__down);
+    expect(down.onSummary, "the press landed on the summary").toBe(true);
+    expect(down.hold, "the spacer was there when the press landed").toBe(true);
+    expect(r.mark, "the release landed").toBeGreaterThan(0);
+    const after = r.rec.slice(r.mark);
+    expect(after.length).toBeGreaterThan(6);
+    after.forEach((f) => expect(Math.abs(f.pill - after[0].pill), "pill on screen after the release").toBeLessThanOrEqual(1));
+    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(1);
+    await expectScrollerReleased(page);
+  });
+
+  // A reader scrolling takes the scroller over, wherever the wheel lands (also over the summary, which only exempts a press or Enter/Space).
+  for (const where of ["elsewhere on the scroller", "over the summary"]) {
+    test(`a wheel scroll ${where} during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped`, async ({ page }) => {
+      const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+      await startRecorder(page);
+      const spot = await closeIntoSettle(page);
+      expect(spot && spot.ok, "the settle scroll was running").toBe(true);
+      if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
+      await page.mouse.wheel(0, -30);
+      await expect(guide).toHaveJSProperty("open", false);
+      await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
+      const r = await stopRecorder(page);
+      await expectScrollerReleased(page);
+      expect(r.wheelMark, "the wheel landed").toBeGreaterThan(0);
+      expect(r.holdAtWheel, "the spacer was there when the wheel landed").toBe(true);
+      // the spacer stays while the reader is scrolling: it is not given back on the wheel itself
+      for (const f of r.rec.slice(r.wheelMark, r.wheelMark + 4)) expect(f.hold, "spacer in the frames just after the wheel").toBe(true);
+      const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
+      for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i} is no more than the reader's own scroll and the eased settle`).toBeLessThanOrEqual(45);
+      expect(r.rec.at(-1).hold, "no spacer at the end").toBe(false);
+    });
+  }
+
+  for (const where of ["elsewhere on the scroller", "over the summary"]) {
+  test(`a wheel scroll ${where} that leaves the scroller past its new end is settled by one eased scroll, never a jump`, async ({ page }) => {
+    const guide = await openAtScrollEnd(page, { summaryAtTop: true });
+    await startRecorder(page);
+    const spot = await closeIntoSettle(page);
+    expect(spot && spot.ok, "the settle scroll was running").toBe(true);
+    if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
+    await page.mouse.wheel(0, 10);
     await expect(guide).toHaveJSProperty("open", false);
     await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
     const r = await stopRecorder(page);
     await expectScrollerReleased(page);
     expect(r.wheelMark, "the wheel landed").toBeGreaterThan(0);
+    const end = await page.evaluate(() => window.__scroller.scrollHeight - window.__scroller.clientHeight);
+    const atWheel = r.rec[r.wheelMark].top;
+    expect(atWheel, "the reader left the scroller past its new end").toBeGreaterThan(end + 5);
+    expect(r.rec.at(-1).top, "it ends inside its scroll range").toBeLessThanOrEqual(end + 1);
     const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
-    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i} is no more than the reader's own scroll and the eased settle`).toBeLessThanOrEqual(45);
-    expect(r.rec.at(-1).hold, "no spacer at the end").toBe(false);
+    for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i}`).toBeLessThanOrEqual(45);
+    expect(after.filter((f, i) => i && f.top < after[i - 1].top).length, "the way back is eased over several frames").toBeGreaterThan(2);
+    // the glide does not carry on under the reader: the scroller stays where they left it (past its new end) for a few frames first
+    let run = 0; let longest = 0;
+    after.forEach((f, i) => { if (i && f.top > end + 5 && Math.abs(f.top - after[i - 1].top) < 0.1) { run += 1; longest = Math.max(longest, run); } else run = 0; });
+    expect(longest, "frames the scroller stayed where the reader left it").toBeGreaterThanOrEqual(5);
   });
+  }
 
   test("a move that is running still reverses when the reduced-motion preference is switched on, and nothing is left animating", async ({ page }) => {
     const guide = await openAtScrollEnd(page);
@@ -829,6 +904,33 @@ test.describe("How to identify card", () => {
       const now = await read();
       expect(Math.abs(now.pill - closed.pill), `pill after the instant ${word}`).toBeLessThanOrEqual(1);
     }
+    await expectScrollerReleased(page);
+  });
+
+  test("with reduced motion two instant toggles within two frames leave the pill, the scroll position and the scroller's anchoring as they were", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await waitForUiToSettle(page);
+    const scrollable = await markScroller(guide);
+    expect(scrollable, "scrollable").toBeGreaterThan(40);
+    await page.evaluate(() => { const el = window.__scroller; el.scrollTop = el.scrollHeight; });
+    await scrollerStill(guide);
+    const closed = await guide.evaluate((card) => ({ top: window.__scroller.scrollTop, pill: card.querySelector(".tree-guide-toggle").getBoundingClientRect().y }));
+    // programmatic clicks (a locator click would first scroll the summary into view): open, then close again on the very next frame
+    await page.evaluate(() => new Promise((resolve) => {
+      const card = document.querySelector(".tree-detail .tree-guide"); const sc = window.__scroller;
+      window.__frames = [];
+      const tick = () => { window.__frames.push({ top: sc.scrollTop, pill: card.querySelector(".tree-guide-toggle").getBoundingClientRect().y }); if (window.__frames.length < 14) requestAnimationFrame(tick); else resolve(); };
+      // sampled from the frame that draws the first toggle, so a header that jumps there is seen
+      card.querySelector("summary").click();
+      requestAnimationFrame(() => { tick(); card.querySelector("summary").click(); });
+    }));
+    await expect(guide).toHaveJSProperty("open", false);
+    const frames = await page.evaluate(() => window.__frames);
+    frames.forEach((f) => { expect(Math.abs(f.top - closed.top), "scrollTop across the two toggles").toBeLessThanOrEqual(1); expect(Math.abs(f.pill - closed.pill), "pill across the two toggles").toBeLessThanOrEqual(1); });
     await expectScrollerReleased(page);
   });
 

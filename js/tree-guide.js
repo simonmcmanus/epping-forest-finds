@@ -370,9 +370,17 @@ function treeGuideHoldEnd(hold, owner) {
 // One eased scroll to where the scroller must now end (nothing when it already ends beyond the scroll position). Done when it has arrived,
 // never on a timer that could outlast or undercut a long glide. When the reader takes the scroller over (wheel, touch, press, key), the glide
 // is cancelled in place and the spacer stays; the hold is only given back once the reader's own scrolling has stopped, and then settles again
-// if the reader left the scroller past its new end. A press or key inside a card's summary is about to start a move, so it is not a takeover:
+// if the reader left the scroller past its new end. A press or Enter/Space inside a card's summary is about to start a move, so it is not a takeover (a wheel, touch or other key there is):
 // the click that follows reuses this hold.
 const TREE_GUIDE_TAKEOVER = ["wheel", "touchstart", "pointerdown", "keydown"];
+const TREE_GUIDE_FINGER = ["touchstart", "touchend", "touchcancel", "pointerdown", "pointerup", "pointercancel"];
+// Only a press (pointerdown) or Enter/Space inside a summary is about to start a toggle. A wheel, touch or any other key there (arrows,
+// PageUp/PageDown) is the reader scrolling, and takes over like anywhere else.
+function treeGuidePendingToggle(event) {
+  if (!event.target || !event.target.closest || !event.target.closest(".tree-guide-summary")) return false;
+  if (event.type === "pointerdown") return true;
+  return event.type === "keydown" && (event.key === "Enter" || event.key === " " || event.key === "Spacebar");
+}
 function treeGuideHoldSettle(hold) {
   const el = hold.el;
   const content = el.scrollHeight - hold.spacer.offsetHeight;
@@ -382,9 +390,23 @@ function treeGuideHoldSettle(hold) {
   let last = el.scrollTop;
   let still = 0;
   let phase = "glide";
-  const stop = () => { if (frame !== null) cancelAnimationFrame(frame); frame = null; for (const type of TREE_GUIDE_TAKEOVER) el.removeEventListener(type, takeOver); };
+  let touches = 0;
+  const touchPointers = new Set();
+  const fingerDown = () => touches > 0 || touchPointers.size > 0;
+  const stop = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    for (const type of TREE_GUIDE_TAKEOVER) el.removeEventListener(type, takeOver);
+    for (const type of TREE_GUIDE_FINGER) el.removeEventListener(type, trackFinger, true);
+  };
+  const trackFinger = (event) => {
+    if (event.type.startsWith("touch")) touches = event.touches ? event.touches.length : 0;
+    else if (event.pointerType === "touch") {
+      if (event.type === "pointerdown") touchPointers.add(event.pointerId); else touchPointers.delete(event.pointerId);
+    }
+  };
   const takeOver = (event) => {
-    if (event && event.target && event.target.closest && event.target.closest(".tree-guide-summary")) return;
+    if (event && treeGuidePendingToggle(event)) return;
     if (phase !== "glide") return;
     phase = "reader";
     el.scrollTo({ top: el.scrollTop, behavior: "instant" });
@@ -392,12 +414,13 @@ function treeGuideHoldSettle(hold) {
     last = el.scrollTop;
   };
   hold.settle = { cancel: () => { stop(); if (phase === "glide") el.scrollTo({ top: el.scrollTop, behavior: "instant" }); } };
+  for (const type of TREE_GUIDE_FINGER) el.addEventListener(type, trackFinger, { passive: true, capture: true });
   for (const type of TREE_GUIDE_TAKEOVER) el.addEventListener(type, takeOver, { passive: true });
   el.scrollTo({ top: target, behavior: "smooth" });
   const watch = () => {
     frame = null;
     if (!el.isConnected) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
-    still = Math.abs(el.scrollTop - last) < 0.1 ? still + 1 : 0;
+    still = Math.abs(el.scrollTop - last) < 0.1 && !fingerDown() ? still + 1 : 0;
     last = el.scrollTop;
     if (phase === "glide" && (Math.abs(el.scrollTop - target) <= 1 || still > 30)) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
     if (phase === "reader" && still >= 8) { stop(); hold.settle = null; if (!hold.owners.size) treeGuideHoldSettle(hold); return; }
