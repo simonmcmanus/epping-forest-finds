@@ -2515,7 +2515,7 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(on.weight, "never bold").toBe(off.weight);
     expect(on.weight).toBe("400");
     expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
-    expect(parseFloat(on.iconWidth), "the icon is 22px, bigger than the 16px circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
+    expect(parseFloat(on.iconWidth), "the icon is scaled up past the circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
       expect(state.circleWidth, "the circle scales with the icon (16:22), not a literal").toBeCloseTo(parseFloat(state.iconWidth) * 16 / 22, 0);
@@ -2620,9 +2620,9 @@ test.describe("Nearby radius pill in the panel header", () => {
     const cx = box.x + box.width / 2;
     const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
     const bottom = box.y + box.height;
-    expect(await isPill(cx, bottom - 43), "a point 43px above the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 43), "a point just inside the tap height is the pill").toBe(true);
     expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 47), "the area stops short of 47px").toBe(false);
+    expect(await isPill(cx, bottom - 47), "the area stops just past the tap height").toBe(false);
     // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
     const railTop = (await rail(page).boundingBox()).y;
     expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
@@ -2650,7 +2650,7 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
   });
 
-  for (const [label, size, bigText] of [["320px", { width: 320, height: 640 }, false], ["390px", { width: 390, height: 700 }, false], ["390px at double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide", { width: 390, height: 700 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
     test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
       await page.setViewportSize(size);
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
