@@ -1339,11 +1339,50 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
+   * Failure evidence for the close-motion probes. A CI-only miss is otherwise a bare number, so each sampled frame also
+   * records what the page looked like: frame time, the sheet's scroll, whether the rail is still the node the probe started
+   * on, the rail's clip and the list's transform, whether the card is hidden, and the start state of every animation
+   * running on the rail, the list and the rule. The assertion messages carry it (see motionEvidence).
+   */
+  async function installMotionDiagnostics(page) {
+    await page.evaluate(() => {
+      const start = document.querySelector("#inspectorBody .filter-rail");
+      const round = (n) => (typeof n === "number" ? Math.round(n * 100) / 100 : n);
+      window.__motionDiag = (now) => {
+        const nav = document.querySelector("#inspectorBody .filter-rail");
+        const list = document.querySelector("#inspectorBody .nearest-list");
+        const scroll = document.querySelector(".inspector-scroll");
+        const peek = nav && nav.querySelector(".rail-peek");
+        const running = (el, tag, subtree) => (el ? el.getAnimations({ subtree }).map((a) => ({
+          on: tag + (a.effect && a.effect.pseudoElement ? a.effect.pseudoElement : ""),
+          state: a.playState, pending: a.pending, start: round(a.startTime), time: round(a.currentTime),
+        })) : []);
+        return {
+          t: round(now),
+          scrollTop: scroll ? round(scroll.scrollTop) : null,
+          sameRail: nav === start,
+          clip: nav ? getComputedStyle(nav).clipPath : null,
+          listTransform: list ? getComputedStyle(list).transform : null,
+          cardHidden: peek ? peek.hidden : null,
+          anims: [...running(nav, "nav", true), ...running(list, "list", false)],
+        };
+      };
+    });
+  }
+
+  /** The evidence an assertion on one frame carries: the rest frame, the first three frames and the frame that failed. */
+  function motionEvidence(all, sample) {
+    const keep = (s) => ({ ...s.diag, gap: s.gap });
+    return ` | evidence ${JSON.stringify({ rest: keep(all[all.length - 1]), first: all.slice(0, 3).map(keep), failed: keep(sample) })}`;
+  }
+
+  /**
    * Samples one move frame by frame, inside the page: the clip edge of the rail (what the reader still sees of the
    * card), the list top, the card's opacity and scale, a chip's opacity, the bottom rule (hairline) lift, and the
    * share of the move's own clock that has run.
    */
   async function sampleMove(page, trigger) {
+    await installMotionDiagnostics(page);
     await page.evaluate(() => {
       // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
@@ -1369,6 +1408,7 @@ test.describe("Nearby category strip motion", () => {
           scale: transform === "none" ? 1 : new DOMMatrixReadOnly(transform).a,
           chip: chip ? Number(getComputedStyle(chip).opacity) : 0,
           rule: lift(nav, "::after"),
+          diag: window.__motionDiag(now),
         };
       };
       window.__move = [sample(performance.now())];
@@ -1414,10 +1454,10 @@ test.describe("Nearby category strip motion", () => {
     });
     // The clip edge and the list top are one piece: the gap between them is the same in every frame.
     const gap0 = all[0].gap;
-    frames.forEach((sample, i) => expect(Math.abs(sample.gap - gap0), `frame ${i}: no gap opens between the visible edge and the list`).toBeLessThanOrEqual(distance / 200));
+    frames.forEach((sample, i) => expect(Math.abs(sample.gap - gap0), `frame ${i}: no gap opens between the visible edge and the list${motionEvidence(all, sample)}`).toBeLessThanOrEqual(distance / 200));
     // The hairline rides the same move as the list.
     const startTop = all[0].top;
-    frames.forEach((sample, i) => expect(Math.abs(sample.rule - (sample.top - startTop)), `frame ${i}: the rule is on the list`).toBeLessThanOrEqual(distance / 200));
+    frames.forEach((sample, i) => expect(Math.abs(sample.rule - (sample.top - startTop)), `frame ${i}: the rule is on the list${motionEvidence(all, sample)}`).toBeLessThanOrEqual(distance / 200));
     // No acceleration spike. Time is the move's own clock (not the frame clock, so a dropped frame is not read as a jump):
     // the list's second difference stays within a small multiple of the distance per (share of the move)^2. The soft
     // deceleration peaks near 10; a front-loaded snap such as cubic-bezier(0.32, 0.72, 0, 1) reaches about 37.
@@ -1533,12 +1573,13 @@ test.describe("Nearby category strip motion", () => {
    * the rail still animates against the first frame at rest, which must not differ (nothing pops when the move ends).
    */
   async function sampleRule(page, trigger) {
+    await installMotionDiagnostics(page);
     await page.evaluate(() => {
       // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const list = () => document.querySelector("#inspectorBody .nearest-list");
       const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
-      const sample = () => {
+      const sample = (now = performance.now()) => {
         const nav = rail();
         const ind = nav.querySelector(".rail-ind");
         const strip = nav.querySelector(".rail-strip");
@@ -1554,11 +1595,12 @@ test.describe("Nearby category strip motion", () => {
           hiddenBy: rule - (box.bottom - inset),
           indicator: ind ? ind.getBoundingClientRect().top : 0,
           strip: strip.getBoundingClientRect().bottom,
+          diag: window.__motionDiag(now),
         };
       };
       window.__rule = [sample()];
       window.__ruleOn = true;
-      const tick = () => { window.__rule.push(sample()); if (window.__ruleOn) requestAnimationFrame(tick); };
+      const tick = (now) => { window.__rule.push(sample(now)); if (window.__ruleOn) requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
     await trigger();
@@ -1571,8 +1613,8 @@ test.describe("Nearby category strip motion", () => {
     const rest = samples[samples.length - 1];
     expect(samples.some((sample) => sample.moving), "the move was seen running").toBe(true);
     samples.forEach((sample, i) => {
-      expect(Math.abs(sample.gap - rest.gap), `frame ${i}: the rule keeps its place above the list`).toBeLessThanOrEqual(0.5);
-      expect(sample.hiddenBy, `frame ${i}: the rail's clip does not hide the rule`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(sample.gap - rest.gap), `frame ${i}: the rule keeps its place above the list${motionEvidence(samples, sample)}`).toBeLessThanOrEqual(0.5);
+      expect(sample.hiddenBy, `frame ${i}: the rail's clip does not hide the rule${motionEvidence(samples, sample)}`).toBeLessThanOrEqual(0.5);
     });
     const lastMoving = samples.map((sample) => sample.moving).lastIndexOf(true);
     const after = samples[lastMoving + 1];
