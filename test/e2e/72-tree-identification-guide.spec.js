@@ -259,7 +259,7 @@ test.describe("How to identify card", () => {
         const guide = page.locator(".tree-detail .tree-guide");
         await waitForGuidePhotos(guide);
         if (direction === "close") await expandGuide(guide);
-        await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+        await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
         const samples = await sampleCard(page);
         expect(Math.max(...samples.map((x) => x.bodyHeight)) - Math.min(...samples.map((x) => x.bodyHeight)), "the body really moved").toBeGreaterThan(50);
         for (const sample of samples) {
@@ -312,7 +312,7 @@ test.describe("How to identify card", () => {
       const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide);
       if (direction === "close") await expandGuide(guide);
-      await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+      await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
       const samples = await sampleCard(page);
       for (const sample of samples.filter((x) => x.isOpen)) {
         expect(sample.content, "the growing body is inside the box").toBeLessThanOrEqual(sample.card + 1);
@@ -576,7 +576,7 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await waitForGuidePhotos(guide);
     await expandGuide(guide);
-    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     const samples = await sampleCard(page);
     const openFrames = samples.filter((x) => x.isOpen);
     expect(openFrames[0].thumbs[0].y - openFrames[openFrames.length - 1].thumbs[0].y, "the thumbnail moved up into the header").toBeGreaterThan(40);
@@ -596,7 +596,7 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await waitForGuidePhotos(guide);
     await expandGuide(guide);
-    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     const scrolled = await guide.evaluate((card) => {
       let el = card.parentElement;
       while (el && !(el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
