@@ -155,6 +155,42 @@ async function goldGain(page, keys, plain) {
   return now.map((value, index) => value - plain[index]);
 }
 
+// The quiet green rim a confirmed tree's pin carries: green-leaning pixels in a thin band around the outline, read
+// from the canvas and compared with the same pin before the overlay reached it.
+function greenAroundPins(page, keys) {
+  return page.evaluate((treeKeys) => {
+    const ctx = els.canvas.getContext("2d");
+    const dpr = pixelRatio();
+    const scale = state.canvasMotion.scale || 1;
+    const R = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 0.32;
+    const markers = buildActiveMapMarkers(worldToScreen);
+    return treeKeys.map((key) => {
+      const marker = markers.find((m) => m.items.length === 1 && m.itemType === "tree" && treeHashKey(m.items[0]) === key);
+      if (!marker) return -1;
+      const cx = marker.screenPt.x;
+      const cy = marker.screenPt.y - R * 1.3;
+      const reach = Math.ceil(R * 2.1);
+      const side = Math.round(reach * 2 * scale);
+      const data = ctx.getImageData(Math.round((cx - reach) * scale), Math.round((cy - reach) * scale), side, side).data;
+      let green = 0;
+      for (let y = 0; y < side; y += 1) {
+        for (let x = 0; x < side; x += 1) {
+          const dist = Math.hypot(x / scale - reach, y / scale - reach);
+          if (dist < R * 1.1 || dist > R * 1.45) continue;
+          const i = (y * side + x) * 4;
+          if (data[i + 1] - data[i] > 25 && data[i + 1] - data[i + 2] > 25 && data[i + 3] > 200) green += 1;
+        }
+      }
+      return green;
+    });
+  }, keys);
+}
+const GREEN_GAIN = 8;
+
+async function greenGain(page, keys, before) {
+  return (await greenAroundPins(page, keys)).map((value, index) => value - before[index]);
+}
+
 async function openScene(page, { loads = true, entries = () => ({}) } = {}) {
   const overlay = await mockOverlay(page, { loads });
   await setup(page, "/nearby");
@@ -313,6 +349,7 @@ test.describe("High-value trees on the map", () => {
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
   });
 
+  // The third framed tree is community-confirmed (see `roles`), so this scene also carries the green confirmed rim.
   test("snapshot: map, high-value tree glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
@@ -322,6 +359,44 @@ test.describe("High-value trees on the map", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
+  });
+
+  test("a community-confirmed tree gets a faint green rim, and never the gold cue; other trees get none", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    const picks = await frameThreeLoneTrees(page);
+    const keys = picks.map((p) => p.key);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
+    await settleMapIconsAndDraw(page);
+    const before = await greenAroundPins(page, keys);
+    overlay.entries = roles(picks);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await greenGain(page, keys, before))[2]).toBeGreaterThan(GREEN_GAIN);
+    const gain = await greenGain(page, keys, before);
+    expect(gain[0], "never checked keeps only its gold cue").toBeLessThan(GREEN_GAIN);
+    expect(gain[1], "verified once keeps only its gold cue").toBeLessThan(GREEN_GAIN);
+  });
+
+  test("no green rim before the community overlay has loaded", async ({ page }) => {
+    const overlay = await mockOverlay(page, { loads: false });
+    await setup(page, "/nearby");
+    const picks = await frameThreeLoneTrees(page);
+    const keys = picks.map((p) => p.key);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    const before = await greenAroundPins(page, keys);
+    overlay.entries = roles(picks);
+    overlay.available = true;
+    await page.evaluate(() => { requestDraw(); });
+    await settleMapIconsAndDraw(page);
+    expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
+    for (const gain of await greenGain(page, keys, before)) expect(gain).toBeLessThan(GREEN_GAIN);
   });
 
   test("snapshot: map, no glow before the community overlay loads", async ({ page }) => {
