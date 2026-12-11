@@ -9,7 +9,7 @@ independent surface: never import app CSS/JS or reference app icons there at run
 in the main session. Only skip it for read-only questions.
 
 - Delegate implementation to scoped `implementer` agents; place-fact corrections go to `data-curator`.
-  The lead dispatches, reviews, pushes once and opens one PR. Agents never approve or merge PRs. The `reviewer` runs locally on every head and covers the whole diff (see `docs/agents/review-contract.md`). The owner merges by hand once the preview is checked and the ready gate is green.
+  The lead dispatches, reviews, pushes once and opens one PR. Agents never approve or merge PRs. The `reviewer` runs locally on every head automatically, without asking the owner, and covers the whole diff (see `docs/agents/review-contract.md`). The owner merges by hand once the preview is checked and the ready gate is green.
 - Place facts are corrected in `data/**`, never documented in a spec.
 - CI owns `js/app-cache-version.js`, `js/data-cache-version.js` and screenshot baselines. Never edit them.
 - Tests assert user-visible behaviour, never source text. Prove a regression test fails before the fix.

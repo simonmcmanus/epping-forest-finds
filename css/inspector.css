@@ -2560,15 +2560,35 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; color: var(--c-reward-ink); }
 .community-points-chip .community-points-star { margin-right: 3px; }
 .community-points-chip.is-zero .community-points-star { color: var(--muted); }
-.community-quiet-subrow { display: flow-root; min-width: 0; }
+.community-quiet-subrow { display: contents; }
 .community-quiet-subrow small { display: block; }
-/* The folded row's gold points chip floats right, beside the first line of the distance reason (no extra text line at 320 px). */
-.community-quiet-subrow .community-high-value-lead { float: right; margin: 0 0 0 2px; }
+/* The folded far row is one grid on the toggle: shield tile | title | chip | chevron. Row 1 is the title with the gold chip centred on its line,
+   row 2 the distance under the title, and the walking hint is its own full-width row from the tile's left edge, with room above and below.
+   The copy and subrow dissolve (display: contents) so their parts are grid items; the chevron is centred on the title and distance block.
+   The toggle is the container, so the thresholds below take the tile, gaps and chevron track (72px) off the toggle to get the copy width, and still scale with text size. */
+.community-quiet-toggle { container-type: inline-size; }
+.community-check[data-tier="far"] .community-quiet-toggle { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 24px; column-gap: 0; row-gap: 2px; align-items: center; padding: 12px 0; }
+.community-quiet-toggle > .community-head-icon { grid-column: 1; grid-row: 1 / span 2; align-self: start; margin-right: 8px; }
+.community-quiet-toggle .community-quiet-copy { display: contents; }
+.community-quiet-toggle .community-quiet-title { grid-column: 2; grid-row: 1; }
+/* No chip means the title row is shorter than the 40px tile; pin the title to the tile's top so the tile's span cannot spread its extra height over the rows. */
+.community-quiet-toggle:not(:has(.community-high-value-lead)) .community-quiet-title { align-self: start; }
+.community-quiet-toggle .community-high-value-lead { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 0 0 8px; }
+.community-quiet-toggle .nearest-cue-age { grid-column: 2; }
+.community-quiet-toggle small[data-community-sub] { grid-column: 2; }
+.community-quiet-toggle small[data-community-sub]:has(.community-sub-line) { display: contents; }
+.community-quiet-toggle .community-sub-line { grid-column: 2; }
+.community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 18px; margin-bottom: 0; }
+.community-quiet-toggle > .community-quiet-chevron { grid-column: 4; grid-row: 1 / span 2; justify-self: end; }
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
 .community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
-.community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
-/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
-@media (max-width: 359px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so a narrow title column keeps room for the chip. */
+/* Under about 200px of copy at default text size (a 320px phone; it scales with text size) the title would be squeezed to a three-line sliver beside the chip, so the chip takes its own row under the title. */
+@container (max-width: calc(12.4em + 72px)) {
+  .community-quiet-toggle .community-high-value-lead { grid-column: 2; grid-row: 2; justify-self: start; margin: 2px 0; }
+  .community-quiet-toggle:has(.community-high-value-lead) > .community-head-icon, .community-quiet-toggle:has(.community-high-value-lead) > .community-quiet-chevron { grid-row: 1 / span 3; }
+}
+@container (max-width: calc(14.9em + 72px)) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: var(--c-reward-ink); }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: var(--tint-ok); color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -4395,14 +4415,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-quiet-toggle .community-head-icon .community-icon, .community-placeholder-btn .community-head-icon .community-icon { width: 24px; height: 24px; }
 .tree-detail .community-check .community-quiet-toggle .community-head-icon, .tree-detail .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; border-radius: 10px; }
 .community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
+.community-quiet-title { font-size: 0.82rem; font-weight: 650; text-wrap: balance; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
 .community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 400ms var(--community-fold-open); }
 .community-quiet-toggle[aria-expanded="false"] .community-quiet-chevron { transition-duration: 260ms; transition-timing-function: var(--community-fold-close); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
 .community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
-.community-check[data-tier="far"] .community-quiet-toggle { display: flex; }
 .community-check[data-tier="far"] .community-head { display: none; }
 .community-check[data-tier="far"] .community-body { padding-top: 8px; }
 .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold {
