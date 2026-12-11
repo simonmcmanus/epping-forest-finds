@@ -4427,7 +4427,7 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+test("the walking-radius pill is not part of the Nearby list or its category heading (it lives in the panel header)", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
   app.location.pathname = "/nearby/pubs/";
@@ -4436,16 +4436,14 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
   app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
   assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
-  assert.ok(chip, "the chip is still a button");
-  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
-  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
-  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
+  assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
 });
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
   resetData(app);
+  app.state.railCollapsed = false;
   app.location.pathname = "/nearby";
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "trees"];
@@ -4542,6 +4540,19 @@ test("with every category shown the rail reads as Everything: nothing pressed, n
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = [];
   app.location.pathname = "/";
+});
+
+test("the Nearby rail starts folded on a first visit and on a device that stored the old unfolded default, and remembers an unfold", () => {
+  assert.equal(loadAppForTests().state.railCollapsed, true, "nothing stored: the slim bar");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v1": "0" } }).state.railCollapsed, true, "the old default's \"0\" is not a choice");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "0" } }).state.railCollapsed, false, "an unfold the reader made stays");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "1" } }).state.railCollapsed, true);
+});
+
+test("the History group is drawn with the blue plaque icon, like its Plaques subcategory", () => {
+  const history = app.FILTER_GROUPS.find((group) => group.key === "history");
+  assert.equal(history.icon, "blue-plaques");
+  assert.match(app.filterRailHtml(), /data-rail-key="history"[^]*?<img[^>]*blue-plaques/);
 });
 
 test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {

@@ -28,10 +28,11 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
-const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+// The Nearby category rail starts folded into its slim bar. "0" means the reader unfolded it and it stays open;
+// "1" or nothing stored means folded. v2 so a "0" the old default wrote under v1 does not read as a choice.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 function loadRailCollapsed() {
-  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) !== "0"; } catch { return true; }
 }
 function saveRailCollapsed(collapsed) {
   try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
@@ -3843,16 +3844,11 @@ function closeRailPeek({ always = true } = {}) {
   repaintRail({ animate: true });
 }
 
-function overviewCategoryContentHtml(content, headingExtraHtml = "") {
+function overviewCategoryContentHtml(content) {
   const categoryLabel = nearbyCategoryLabel();
-  // With no category heading to hold it, the walking-radius chip leads the list instead.
-  if (!categoryLabel) return `${headingExtraHtml}${content}`;
-  const heading = `${categoryLabel} nearby`;
-  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
-  // heading's text or the section's accessible name.
-  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
-  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
+  if (!categoryLabel) return content;
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headingHtml}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3870,9 +3866,13 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
+// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
+// the list, and is "" wherever the list has none (no location, no places).
+let lastOverviewRadiusChipHtml = "";
 
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
+  lastOverviewRadiusChipHtml = "";
   const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
@@ -3885,7 +3885,7 @@ function overviewNearestListHtml() {
     if (activeFiltersShowFullListWithoutLocation()) {
       const entries = allEntriesForActiveFilters();
       if (entries.length) {
-        return `${navigationHtml}${overviewCategoryContentHtml(`<p class="source-note">Enable location to sort these by distance and get walking directions.</p><ul class="nearest-list">${renderNearestItemsHtml(entries)}</ul>`)}`;
+        return `${navigationHtml}${overviewCategoryContentHtml(`<p class="source-note">Enable location to sort these by distance and get walking directions.</p><ul class="nearest-list overview-list">${renderNearestItemsHtml(entries)}</ul>`)}`;
       }
     }
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Use your location to list the nearest trees, cows, cafés, transport links, pubs, and landmarks.</p>`)}`;
@@ -3936,8 +3936,8 @@ function overviewNearestListHtml() {
     ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
+  lastOverviewRadiusChipHtml = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
