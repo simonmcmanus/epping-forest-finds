@@ -449,7 +449,7 @@ The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
 the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
 by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
 
-The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier and the star (`pointsCurrencyIconHtml`).
+The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the star (`pointsCurrencyIconHtml`), and the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead).
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in

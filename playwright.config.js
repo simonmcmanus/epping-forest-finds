@@ -173,6 +173,7 @@ module.exports = defineConfig({
         "**/68-consent-touch-targets.spec.js",
         "**/69-consent-stage-snapshots.spec.js",
         "**/47-slide-out-header.spec.js",
+        "**/71-nearby-category-strip.spec.js",
         "**/71-admin-navigation-snapshots.spec.js",
         "**/90-progressive-enhancement-handoff.spec.js",
       ],

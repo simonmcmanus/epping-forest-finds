@@ -260,12 +260,52 @@ test.describe("Nearby loading hold", () => {
     const before = await measure(".nearby-skel-rail", ".nearby-skel-row");
     await fix(page);
     await advanceUntil(page, () => rowsVisible(page));
+    // A first-visit card that lands with the list (the 3D-view offer) makes the sheet a third of the screen while
+    // it is up, which moves every edge and is nothing to do with the skeleton: judge the swap at the same footprint.
+    await page.evaluate(async () => {
+      const card = document.getElementById("consentBanner");
+      if (card) card.hidden = true;
+      await Promise.all(document.getAnimations().map((anim) => anim.finished.catch(() => {})));
+    });
     const after = await measure(".filter-rail", ".nearest-item");
     for (const part of ["heading", "rail", "row"]) {
       expect(Math.abs(before[part].top - after[part].top), `${part} top`).toBeLessThanOrEqual(4);
       expect(Math.abs(before[part].height - after[part].height), `${part} height`).toBeLessThanOrEqual(4);
     }
     expect(after.scrollTop).toBe(before.scrollTop);
+  });
+
+  test("the skeleton's seven icon cells and chevron cell sit where the real strip's icons and chevron land", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
+    const centres = (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, w: r.width, h: r.height }; }), selector);
+    const before = await centres(".nearby-skel-strip .nearby-skel-cell");
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    const after = await centres(".filter-rail .rail-strip .rail-ico, .filter-rail .rail-strip .rail-fold");
+    expect(before).toHaveLength(8);
+    expect(after).toHaveLength(8);
+    before.forEach((cell, index) => {
+      expect(Math.abs(cell.x - after[index].x), `cell ${index} centre`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(cell.w - after[index].w), `cell ${index} width`).toBeLessThanOrEqual(1.5);
+    });
+  });
+
+  test("at a larger icon scale the skeleton's icon discs are as wide as the real rail's", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await page.evaluate(() => document.documentElement.style.setProperty("--icon-scale", "1.5"));
+    await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
+    const width = (selector) => page.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().width, selector);
+    const before = await width(".nearby-skel-ico");
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    const after = await width(".filter-rail .rail-ico-disc");
+    expect(after, "the real disc really is scaled").toBeGreaterThan(50);
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
   });
 
   test("snapshot: Nearby, loading skeleton", async ({ page }) => {
@@ -275,6 +315,16 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-loading-skeleton.png");
+  });
+
+  test("snapshot: Nearby, loading skeleton, rail folded", async ({ page }) => {
+    await prepare(page);
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v1", "1"));
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody .nearby-skel-rail.is-collapsed")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-loading-skeleton-rail-folded.png");
   });
 
   test("snapshot: Nearby, still locating after the wait", async ({ page }) => {
@@ -330,8 +380,10 @@ test.describe("Nearby loading hold on the static index", () => {
     await letDatasetsArrive(page);
     const before = await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText);
     // The live rail (buttons) has replaced the static anchors, so the tap is handled in place.
-    await expect(page.locator('#inspectorBody button.rail-pill[data-rail-key="nature"]')).toBeVisible();
-    await page.click('#inspectorBody button.rail-pill[data-rail-key="nature"]');
+    // Tapping a group only opens its card; a chip in it changes the list.
+    await expect(page.locator('#inspectorBody button.rail-ico[data-rail-key="nature"]')).toBeVisible();
+    await page.click('#inspectorBody button.rail-ico[data-rail-key="nature"]');
+    await page.click('#inspectorBody button.rail-chip[data-rail-sub="trees"]');
     // Well inside the 8s bound and the tree wait: only the tap can have changed the list.
     await page.clock.runFor(500);
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText)).not.toBe(before);

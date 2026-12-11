@@ -20,20 +20,19 @@ test.describe("progressive enhancement handoff", () => {
   // page.route() does not see requests made by the service worker, so keep it out of the way.
   test.use({ serviceWorkers: "block" });
 
-  test("a no-JS visitor never sees the consent card or the Map setup button on a generated page", async ({ browser, baseURL }) => {
+  test("a no-JS visitor never sees the consent card on a generated page", async ({ browser, baseURL }) => {
     for (const path of [FIND_PATH, "/nearby", "/nearby/pubs/"]) {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const page = await context.newPage();
       await page.goto(path);
       await expect(page.locator("#consentBanner"), path).toBeHidden();
-      await expect(page.locator("#filterToggle"), path).toBeHidden();
       await expect(page.locator("#inspectorBody"), path).toBeVisible();
       await context.close();
     }
   });
 
-  // First visit on bare /nearby: boot reveals the consent card and the Map setup button over the server-rendered list.
-  test("boot reveals the consent card and Map setup button on bare /nearby and leaves the server list alone", async ({ page }) => {
+  // First visit on bare /nearby: boot reveals the consent card over the server-rendered list.
+  test("boot reveals the consent card on bare /nearby and leaves the server list alone", async ({ page }) => {
     await mockCowApi(page);
     await page.addInitScript(() => {
       localStorage.removeItem("forest-finds-onboarding-v1");
@@ -44,7 +43,6 @@ test.describe("progressive enhancement handoff", () => {
     const before = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
     expect(before.length).toBeGreaterThan(0);
     await expect(page.locator("#consentBanner")).toBeVisible();
-    await expect(page.locator("#filterToggle")).toBeVisible();
     await page.waitForFunction(() => routerBooting === false);
     const after = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3));

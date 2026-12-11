@@ -127,8 +127,9 @@ test("renderPage replaces the app's initial empty-state message with real, crawl
 
   assert.ok(!html.includes("All veteran trees are shown"), "the generic placeholder text is gone");
   assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);
-  assert.match(html, /data-rail-key="all-nearby"/);
-  assert.match(html, /class="rail-pill is-on" href="\/nearby\?filters=false" data-rail-key="pubs"/);
+  assert.doesNotMatch(html, /all-nearby|rail-meta|rail-link/, "the no-JS rail has no Everything link or meta row");
+  assert.match(html, /data-rail-peek="food"/, "the landing's group card is open in the first HTML");
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page">/);
   assert.match(html, /<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby<\/h3>/);
   assert.match(html, /Find all 42 pubs and bars in Epping Forest/);
   assert.match(html, /href="\/nearby\/cafes\/"/, "a sibling cross-link uses the trailing slash Netlify serves directly");
@@ -143,49 +144,42 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/food\/">/);
   assert.match(html, /"numberOfItems":49/, "the group's count is its members' counts summed");
   assert.match(html, /Find all 49 places to eat, drink and shop in Epping Forest/);
-  assert.match(html, /<a class="rail-pill[^\"]*" href="[^"]*" data-rail-key="pubs">/);
-  assert.match(html, /data-rail-key="cafes"/);
+  assert.match(html, /<a class="rail-ico is-on is-open" href="\/nearby\/food\/" data-rail-key="food" aria-current="page" aria-label="Food: 4 of 4 categories shown">/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/">/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/cafes\/">/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/shops\/">/, "a group landing selects every category in the group");
+  assert.match(html, /<span class="rail-peek-count" aria-live="polite">4 of 4 shown<\/span>/);
 });
 
-test("renderPage includes the All nearby reset in the server-rendered rail", () => {
+test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and the card head with an inert close placeholder", () => {
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
-  assert.match(html, /<a class="rail-pill rail-pill--all" href="\/nearby\?filters=false" data-rail-key="all-nearby"/);
+  assert.match(html, /<span class="rail-fold rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the chevron placeholder ends the strip row");
+  assert.match(html, /<span class="rail-peek-x rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the close placeholder ends the card head");
+  const placeholders = [...html.matchAll(/<span class="[^"]*\brail-ph\b[^"]*"([^>]*)>/g)];
+  assert.ok(placeholders.length >= 2);
+  for (const [, attrs] of placeholders) assert.match(attrs, /aria-hidden="true" inert/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[^]*?<\/svg><\/a>/, "chips carry the tick circle after the label");
 });
 
-test("renderPage puts the Everything pill last in the server-rendered rail", () => {
-  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
-  const html = renderPage(pubs, APP_HTML);
-  const keys = [...html.matchAll(/data-rail-key="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(keys.length > 2);
-  assert.equal(keys[keys.length - 1], "all-nearby");
-});
-
-test("renderNearbyIndexPage puts the Everything pill last in the rail", () => {
-  const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
-  const keys = [...html.matchAll(/data-rail-key="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(keys.length > 2);
-  assert.equal(keys[keys.length - 1], "all-nearby");
-});
-
-test("renderNearbyIndexPage server-renders the top-level rail and All nearby reset", () => {
+test("renderNearbyIndexPage server-renders the top-level rail", () => {
   const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
   assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);
-  assert.match(html, /data-rail-key="all-nearby"/);
-  assert.match(html, /data-rail-key="food"/);
-  assert.match(html, /class="rail-check/);
+  assert.doesNotMatch(html, /all-nearby|rail-meta|Tap a group/);
+  assert.match(html, /<a class="rail-ico[^"]*" href="\/nearby\/food\/" data-rail-key="food"/);
+  assert.match(html, /<div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>/, "plain Nearby has no card open");
 });
 
 test("renderPage's own trees pill marks the current page and never doubles up with the nature group's own type pill", () => {
   const treesPage = { key: "trees", slug: "trees", label: "Trees", title: "trees", count: 24906, groupLabel: "Nature", groupSlug: "nature", siblings: [] };
   const html = renderPage(treesPage, APP_HTML);
-  assert.match(html, /class="rail-pill is-on" href="\/nearby\?filters=false" data-rail-key="trees"/, "the trees page marks its current category as enabled");
-  assert.match(html, /data-rail-key="cows"/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/trees\/" aria-current="page">/, "the trees page marks its current category as enabled");
+  assert.match(html, /<a class="rail-chip" href="\/nearby\/cows\/">/);
 
   const naturePage = { key: "nature", slug: "nature", label: "Nature", title: "trees and water features", count: 25017, isGroup: true, members: [{ key: "trees", slug: "trees", label: "Trees" }, { key: "ponds_streams", slug: "ponds-streams", label: "Ponds & streams" }] };
   const natureHtml = renderPage(naturePage, APP_HTML);
-  assert.equal((natureHtml.match(/data-rail-key="trees"/g) || []).length, 1, "the nature group has one Trees pill");
-  assert.match(natureHtml, /data-rail-key="ponds_streams"/);
+  assert.equal((natureHtml.match(/href="\/nearby\/trees\/"/g) || []).length, 1, "the nature group has one Trees chip");
+  assert.match(natureHtml, /href="\/nearby\/ponds-streams\/"/);
 });
 
 test("renderEventsPage lists real event titles/dates and the server-rendered rail", () => {
@@ -196,7 +190,7 @@ test("renderEventsPage lists real event titles/dates and the server-rendered rai
   assert.match(html, /Autumn Fair \(2026-10-13\)/);
   assert.match(html, /Recurring litter pick<\/li>/, "an event with no date still lists, just without a parenthetical");
   assert.match(html, /href="\/find\/events\/"/);
-  assert.match(html, /data-rail-key="all-nearby"/);
+  assert.doesNotMatch(html, /all-nearby/);
 });
 
 test("renderCowsPage has no fixed count (live-tracked data) but is a real, linkable page", () => {
@@ -205,8 +199,8 @@ test("renderCowsPage has no fixed count (live-tracked data) but is a real, linka
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/cows\/">/);
   assert.match(html, /GPS collar/);
   assert.ok(!html.includes('"numberOfItems"'), "no fixed count to quote for live-tracked positions");
-  assert.match(html, /data-rail-key="trees"/, "links onward to trees");
-  assert.match(html, /class="rail-pill is-on" href="\/nearby\?filters=false" data-rail-key="cows"/, "the cows page marks its current category as enabled");
+  assert.match(html, /<a class="rail-chip" href="\/nearby\/trees\/">/, "links onward to trees");
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/cows\/" aria-current="page">/, "the cows page marks its current category as enabled");
 });
 
 test("generate writes one index.html per page under nearby/<slug>/, and listFindSlugs finds them back", () => {
@@ -231,8 +225,19 @@ test("generated bare Nearby uses the same six default filter groups as the app",
 
   const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites"];
   assert.deepEqual(NEARBY_INDEX_FILTERS, expectedDefaults);
-  // The Map setup button ships hidden (JS-only), so the page no longer advertises a count.
   const html = fs.readFileSync(path.join(dir, "nearby-index.html"), "utf8");
+  const rules = loadAppRules();
+  const expectedGroupCount = rules.FILTER_GROUPS.filter((group) =>
+    group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key))
+  ).length;
+  // The rail's group icons light up for the default set: one per group holding a default filter.
+  const litGroups = [...html.matchAll(/<a class="rail-ico is-on[^"]*"[^>]*data-rail-key="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(litGroups.length, expectedGroupCount, "the generated index must advertise the complete default filter set in its rail");
+  for (const group of rules.FILTER_GROUPS) {
+    const holdsDefault = group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key));
+    assert.equal(litGroups.includes(group.key), holdsDefault, `${group.key} is lit only when it holds a default filter`);
+  }
+  // The Map setup button ships hidden (JS-only), so the page no longer advertises a count.
   assert.doesNotMatch(html, /aria-label="Map setup: \d+ top-level filters selected"/);
 });
 

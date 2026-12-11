@@ -513,8 +513,9 @@ globalThis.__forestFindsTest = {
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
-  railPillKeys,
-  toggleRailFilter,
+  railNextFilters,
+  toggleRailSubfilter,
+  nearbyRailGroup,
   applyStagedFilterSet,
   navigateInApp,
   overviewHeadingText,
@@ -3850,93 +3851,139 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
   app.state.showAllOutsideRadius = false;
 });
 
-test("the plain Nearby filter rail counts how many subcategories each enabled group has on", () => {
+test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
   resetData(app);
   app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "trees"];
   const html = app.filterRailHtml();
-  // The visible text of one pill, without its markup: its label, then its count when on.
-  const pillText = (key) => {
-    const [pill] = queryHtmlAll(html, `[data-rail-key="${key}"]`);
-    return pill ? htmlNodeText(pill) : null;
-  };
   assertHasElement(html, 'nav.filter-rail[aria-label="Filter nearby places"]');
-  assertHasElement(html, '.rail-pill--all[data-rail-key="all-nearby"][aria-pressed="false"]');
-  assertHasElement(html, '.rail-pill.is-on[data-rail-key="nature"][aria-pressed="true"]');
-  assert.equal(pillText("nature"), "Nature 1/3 ✓", "one of Nature's three subcategories is on, and the group keeps its tick");
-  assert.equal(pillText("food"), "Food 1/4 ✓", "one of Food's four subcategories is on, and the group keeps its tick");
-  assertHasElement(html, '[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]', "the count is read out with its meaning");
-  assertHasElement(html, '.is-on[data-rail-key="food"][aria-pressed="true"]');
-  assertHasElement(html, '[data-rail-key="transport"][aria-pressed="false"]', "the rail uses top-level groups");
-  assert.equal(pillText("transport"), "Transport 0/4", "a group with nothing on still shows how many it has, with no tick");
-  const keys = queryHtmlAll(html, "[data-rail-key]").map((pill) => pill.attrs.get("data-rail-key"));
-  assert.equal(new Set(keys).size, keys.length, "no category appears twice");
-  assert.ok(keys.includes("nature") && keys.includes("food"), "the top-level categories are in the row");
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]');
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="food"][aria-label="Food: 1 of 4 categories shown"]');
+  assertHasElement(html, '.rail-ico[data-rail-key="transport"][aria-label="Transport: 0 of 4 categories shown"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, '[data-rail-key="nature"] .rail-ico-n')[0]), "1", "an enabled group carries its count");
+  assertLacksElement(html, '[data-rail-key="transport"] .rail-ico-n', "a group that is off has no count badge");
+  const keys = queryHtmlAll(html, ".rail-ico").map((icon) => icon.attrs.get("data-rail-key"));
+  assert.deepEqual(keys, ["nature", "food", "transport", "history", "locations", "stories", "events"], "the seven groups, each once");
+  assertHasElement(html, '.rail-peek[hidden][data-rail-peek=""]', "no card is open on plain Nearby");
+  assertLacksElement(html, '[data-rail-key="all-nearby"]', "there is no Everything control");
+  for (const gone of [".rail-meta", ".rail-link", ".rail-caption"]) assertLacksElement(html, gone, "no meta row, caption or links");
+  assertLacksElement(html, ".rail-switch", "no whole-group switch");
+  assertHasElement(html, ".rail-strip > .rail-icons", "the icons and the chevron share the strip row");
+  assertHasElement(html, ".rail-strip > .rail-fold", "the strip row ends with the fold chevron");
+  assertHasElement(html, '.rail-fold[aria-expanded="true"][aria-controls="railFold"][aria-label="Hide categories"]');
   app.location.pathname = "/";
   app.state.overviewFilters = [];
 });
 
-test("a category Nearby page shows its subcategories and ticks the enabled ones", () => {
+test("the folded bar's button is named for what it does and what it shows, and describes its fractions in words", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = undefined;
+  app.state.railCollapsed = true;
+  app.state.railVisitUnfold = false;
+  app.state.overviewFilters = ["trees", "pubs", "bus", "plaques"];
+  const html = app.filterRailHtml();
+  const fold = queryHtmlAll(html, ".rail-fold")[0];
+  const visible = htmlNodeText(queryHtmlAll(html, ".rail-summary-text")[0]);
+  assert.equal(fold.attrs.get("aria-label"), `Show categories: ${visible}`, "the name starts with a verb and contains the visible text (WCAG 2.5.3)");
+  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
+  assertHasElement(html, '.rail-fold[aria-expanded="false"][aria-describedby="railFoldHint"]');
+  assert.equal(queryHtmlAll(html, ".rail-summary-icons img.app-icon").length, 4, "one decorative icon per chosen group");
+  assertHasElement(html, '.rail-summary-icons[aria-hidden="true"]');
+  app.state.overviewFilters = [];
+  assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-fold")[0].attrs.get("aria-label"), "Show categories: Everything");
+  assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-summary img").length, 0, "Everything has no icons");
+  app.state.railCollapsed = false;
+  app.location.pathname = "/";
+});
+
+test("a category landing opens that group's card with the enabled subcategories pressed", () => {
   resetData(app);
   app.location.pathname = "/nearby/food/";
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "cafes"];
+  assert.equal(app.nearbyRailGroup().key, "food");
   const html = app.filterRailHtml();
-  assertHasElement(html, '[data-rail-key="all-nearby"][aria-pressed="false"]');
-  assert.deepEqual(Array.from(app.railPillKeys()), ["pubs", "restaurants", "cafes", "shops"]);
-  assertHasElement(html, '[data-rail-key="pubs"][aria-pressed="true"] .rail-check');
-  assertHasElement(html, '[data-rail-key="cafes"][aria-pressed="true"] .rail-check');
-  assertHasElement(html, '[data-rail-key="restaurants"][aria-pressed="false"]');
-  assertLacksElement(html, '[data-rail-key="nature"]');
+  assertHasElement(html, '.rail-ico.is-open[data-rail-key="food"][aria-expanded="true"][aria-controls="railPeek"]');
+  assertHasElement(html, '.rail-peek[data-rail-peek="food"]');
+  assertLacksElement(html, ".rail-peek[hidden]");
+  assert.deepEqual(queryHtmlAll(html, ".rail-chip").map((chip) => chip.attrs.get("data-rail-sub")), ["pubs", "restaurants", "cafes", "shops"]);
+  assertHasElement(html, '.rail-chip.is-on[data-rail-sub="pubs"][aria-pressed="true"]');
+  assertHasElement(html, '.rail-chip[data-rail-sub="restaurants"][aria-pressed="false"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "2 of 4 shown");
+  assertLacksElement(html, ".rail-switch", "the card has no whole-group switch");
+  assertLacksElement(html, ".rail-ico[aria-pressed]");
+  assertHasElement(html, '.filter-rail > .rail-peek-count[aria-live="polite"]');
+  assertLacksElement(html, '.rail-peek-head .rail-peek-count');
+  assert.equal(queryHtmlAll(html, ".rail-chip img.app-icon").length, 4, "every subcategory chip carries its icon");
+
+  // A subcategory landing opens its group's card, with that subcategory pressed.
+  app.location.pathname = "/nearby/cafes/";
+  app.state.overviewFilters = ["cafes"];
+  assert.equal(app.nearbyRailGroup().key, "food");
+  assertHasElement(app.filterRailHtml(), '.rail-chip.is-on[data-rail-sub="cafes"]');
+
+  // Once the reader acts the card they chose wins over the path; null is no card at all.
+  app.state.nearbyRailGroupKey = "nature";
+  assert.equal(app.nearbyRailGroup().key, "nature");
+  app.state.nearbyRailGroupKey = null;
+  assert.equal(app.nearbyRailGroup(), null);
+  app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.state.overviewFilters = [];
 });
 
-test("a filter set covering every category keeps every displayed pill pressed", () => {
+test("with every category shown the rail reads as Everything: nothing pressed, no counts, and 'Everything shown'", () => {
   resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = "nature";
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
   assert.equal(app.railSelection().length, 0);
   const html = app.filterRailHtml();
-  assertHasElement(html, '.rail-pill--all.is-on[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assertHasElement(html, '[aria-pressed="true"]');
-  assertHasElement(html, ".rail-check");
+  assertLacksElement(html, ".rail-ico.is-on");
+  assertLacksElement(html, ".rail-ico-n");
+  assertHasElement(html, '.rail-ico[data-rail-key="nature"][aria-label="Nature: showing everything"]');
+  assertLacksElement(html, '.rail-chip[aria-pressed="true"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "Everything shown · tap one to narrow");
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = [];
+  app.location.pathname = "/";
 });
 
-test("the Everything pill is the last pill in the Nearby filter rail", () => {
-  const keys = queryHtmlAll(app.filterRailHtml(), "[data-rail-key]").map((node) => node.attrs.get("data-rail-key"));
-  assert.ok(keys.length > 2, "the rail has several pills");
-  assert.equal(keys[keys.length - 1], "all-nearby", "Everything closes the rail");
-  assert.equal(keys.filter((key) => key === "all-nearby").length, 1);
+test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {
+  const everything = app.FILTER_SUBFILTERS.map((sub) => sub.key);
+  assert.deepEqual(Array.from(app.railNextFilters([], ["cows"])), ["cows"], "from Everything a chip narrows to just that subcategory");
+  assert.deepEqual(Array.from(app.railNextFilters(["trees", "pubs"], ["cows"])), ["trees", "pubs", "cows"], "a chip adds to the set");
+  assert.deepEqual(Array.from(app.railNextFilters(["trees", "cows", "pubs"], ["cows"])), ["trees", "pubs"], "a chip removes from the set");
+  assert.equal(app.railNextFilters(["trees"], ["trees"]).length, everything.length, "switching the last category off selects Everything");
 });
 
-test("tapping a rail pill narrows to it, a second pill adds to it, and un-pressing the last returns to Everything, all of it saved", () => {
+test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, and un-pressing the last category returns to Everything", () => {
   resetData(app);
   app.location.pathname = "/nearby";
   app.location.search = "";
-  app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
-  app.toggleRailFilter("nature");
-  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows", "ponds_streams"]);
-  assert.equal(app.state.overviewFiltersEphemeral, false, "a rail tap changes the reader's saved filters");
-  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees", "cows", "ponds_streams"]);
-  assert.equal(app.location.pathname, "/nearby", "the plain Nearby rail stays at top-level groups");
-  assert.equal(app.location.search, "", "a rail pick never writes a show= link");
   app.state.nearbyRailGroupKey = "nature";
-  app.toggleRailFilter("ponds_streams");
-  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows"]);
-  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees", "cows"]);
+  app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
+  app.toggleRailSubfilter("trees");
+  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees"]);
+  assert.equal(app.state.overviewFiltersEphemeral, false, "a rail change is the reader's saved choice");
+  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees"]);
+  assert.equal(app.state.nearbyRailGroupKey, "nature", "the card stays open while its chips are used");
   assert.equal(app.location.pathname, "/nearby");
-  assert.equal(app.location.search, "");
-  app.location.pathname = "/nearby";
-  app.state.nearbyRailGroupKey = null;
-  app.toggleRailFilter("nature");
-  assert.equal(app.railSelection().length, 0, "nothing chosen represents all filters");
-  assert.equal(app.state.overviewFilters.length, app.FILTER_SUBFILTERS.length, "un-pressing the last pill selects Everything, never an empty set");
+  assert.equal(app.location.search, "", "a rail change never writes a show= link");
+  app.toggleRailSubfilter("cows");
+  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows"], "a second chip adds to the set");
+  app.toggleRailSubfilter("cows");
+  app.toggleRailSubfilter("trees");
+  assert.equal(app.railSelection().length, 0, "switching the last chip off selects Everything");
+  assert.equal(app.state.overviewFilters.length, app.FILTER_SUBFILTERS.length, "never an empty set");
   assert.equal(app.loadStoredOverviewFilters().length, app.FILTER_SUBFILTERS.length, "Everything is the saved set");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="nature"][aria-pressed="true"]', "every category is on, so Nature shows as pressed");
+  assertLacksElement(app.filterRailHtml(), ".rail-ico.is-on", "Everything reads as nothing pressed");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
+  app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
 });
@@ -3974,20 +4021,21 @@ test("a saved single category without a location is not listed in full, while a 
   app.state.overviewFilters = app.loadStoredOverviewFilters();
 });
 
-test("the Everything rail pill restores every category and keeps a category rail", () => {
+test("switching the last chip off on a landing selects Everything and keeps the card the landing opened", () => {
   resetData(app);
   app.location.pathname = "/nearby/food";
-  app.location.search = "?show=pubs,cafes";
-  app.state.nearbyRailGroupKey = "food";
-  app.state.overviewFilters = ["pubs", "cafes"];
-  app.toggleRailFilter("all-nearby");
+  app.location.search = "?show=pubs";
+  app.state.nearbyRailGroupKey = undefined;
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.nearbyRailGroup().key, "food");
+  app.toggleRailSubfilter("pubs");
   assert.equal(Array.from(app.state.overviewFilters).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","));
   assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","), "Everything is saved");
-  assert.equal(app.state.nearbyRailGroupKey, "food");
+  assert.equal(app.state.nearbyRailGroupKey, "food", "the landing's card stays open after the address moves to plain Nearby");
   assert.equal(app.location.pathname, "/nearby");
   assert.equal(app.location.search, "", "Everything writes plain Nearby, not a view link");
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assert.equal(Array.from(app.railPillKeys()).join(","), "pubs,restaurants,cafes,shops");
+  assertHasElement(app.filterRailHtml(), '.rail-peek[data-rail-peek="food"]');
+  assertLacksElement(app.filterRailHtml(), ".rail-ico.is-on");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
   app.state.nearbyRailGroupKey = undefined;
@@ -9851,7 +9899,7 @@ test("going back does not itself write a history entry", () => {
 test("going back to /nearby/filter never flags the filters already showing as a page's own ephemeral lens", () => {
   // Regression: /nearby/filter's own live ?show= (searchStringForPath) round-trips through
   // applyShowFilterFromQuery on every popstate, including a plain back-navigation retracing a
-  // history entry this same reader's own filterToggle click created. Before the fix, reapplying
+  // history entry this same reader's own Map setup click created. Before the fix, reapplying
   // that round-tripped ?show= set state.overviewFiltersEphemeral regardless of whether anything
   // had actually changed -- which, combined with no location, handed the ordinary 1-3 filter
   // default state the no-location full-list/fit treatment meant only for an actual
@@ -10538,6 +10586,18 @@ test("local dev server flags sw.js with self.__DEV__ without touching the produc
     false,
     "and production must stay cache-first"
   );
+});
+
+test("service worker serves network-first on a Netlify deploy preview and stays cache-first on production hosts", () => {
+  // A preview is rebuilt on every push but the cache version only bumps on main, so a cache-first worker would keep
+  // serving the previous push's CSS and JS. Evaluate the top of the real sw.js against each hostname.
+  const original = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const head = original.slice(0, original.indexOf("importScripts("));
+  const isDev = (hostname) => vm.runInContext(`${head}\nIS_DEV`, vm.createContext({ self: { location: { hostname } } }));
+  assert.equal(isDev("deploy-preview-965--epping-forest-finds.netlify.app"), true, "a deploy preview must be network-first");
+  for (const hostname of ["eppingforestfinds.com", "www.eppingforestfinds.com", "epping-forest-finds.netlify.app", "main--epping-forest-finds.netlify.app", "deploy-preview-1.example.com", "evil-deploy-preview-1.netlify.app", "localhost"]) {
+    assert.equal(isDev(hostname), false, `${hostname} must stay cache-first`);
+  }
 });
 
 test("the local server can explicitly opt browser tests back into the service worker", () => {
