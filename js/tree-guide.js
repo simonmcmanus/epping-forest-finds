@@ -186,6 +186,8 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (strip) {
       strip.classList.add("tree-guide-photos-single");
       // One photo fills the width and nothing scrolls: it is no longer a group worth a tab stop or an announcement.
+      // If the strip itself holds focus, move it to the summary first so it is not dropped to the page.
+      if (active === strip) { const summary = card.querySelector(".tree-guide-summary"); if (summary && summary.focus) summary.focus(); }
       for (const attr of ["tabindex", "role", "aria-label"]) strip.removeAttribute(attr);
     }
     if (strip && [...strip.children].every((child) => child.hidden)) {

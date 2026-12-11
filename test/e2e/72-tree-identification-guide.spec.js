@@ -92,6 +92,7 @@ test.describe("How to identify card", () => {
     for (let i = 0; i < 2; i++) {
       await expect(thumbs.nth(i)).not.toHaveCSS("animation-name", "none");
       await expect(thumbs.nth(i)).toHaveCSS("animation-iteration-count", "3");
+      await expect(thumbs.nth(i)).toHaveCSS("animation-duration", "1.5s"); // 3 x 1.5s: under 5 seconds of auto-start motion
     }
   });
 
@@ -108,8 +109,38 @@ test.describe("How to identify card", () => {
     const before = await strip.evaluate((el) => el.scrollLeft);
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+    // Let the arrow-key scroll (possibly smooth) finish before the next key interrupts it.
+    let last = -1;
+    await expect.poll(async () => { const now = await strip.evaluate((el) => el.scrollLeft); const settled = now === last; last = now; return settled; }).toBe(true);
     await page.keyboard.press("End");
     await expect(guide.locator(".tree-guide-photos").getByRole("img", { name: "Common Beech leaf" })).toBeInViewport({ ratio: 0.9 });
+  });
+
+  test("focus on the carousel moves to the card summary when a photo fails and it stops being a group", async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/beech-leaf.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const strip = guide.getByRole("group", { name: "Bark and leaf photos" });
+    await strip.focus();
+    await expect(strip).toBeFocused();
+    release();
+    await expect(guide.getByRole("group", { name: "Bark and leaf photos" })).toHaveCount(0);
+    await expect(guide.locator("> summary")).toBeFocused();
+  });
+
+  test("the closed card stays compact for the longest hooks on a 320px screen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const key of [MISLABELLED_HORNBEAM, "r17338"]) {
+      await openTree(page, key);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await expect(guide).toBeVisible();
+      await expect(guide).toHaveJSProperty("open", false);
+      const box = await guide.boundingBox();
+      expect(box?.height ?? 999, `closed card for ${key}`).toBeLessThan(96);
+    }
   });
 
   test("when one photo fails the lone photo is not a tab stop and the strip is no longer announced as a group", async ({ page }) => {
@@ -343,6 +374,7 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toBeVisible();
     await expect(guide).toHaveJSProperty("open", false);
+    await guide.scrollIntoViewIfNeeded();
     await waitForGuidePhotos(guide.locator("> summary"));
     await guide.scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);

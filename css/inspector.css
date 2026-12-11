@@ -3615,7 +3615,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-thumb-leaf { left: 24px; z-index: 2; transform: rotate(6deg); --fan-rot: 6deg; }
 .tree-guide-summary:active .tree-guide-fan { transform: scale(var(--tile-press-scale)); }
 .tree-guide-summary-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
-.tree-guide-label { color: #205b3c; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
+.tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
 .tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
 .tree-guide-summary-hook {
   color: var(--muted); font-size: 0.82rem; line-height: 1.3;
@@ -3626,7 +3626,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-summary::after { content: ""; flex: none; width: 28px; height: 28px; border-radius: 50%; background: rgba(var(--tile-accent-rgb), 0.12); }
 .tree-guide-summary::before {
   content: ""; position: absolute; right: calc(var(--tree-inset) + 10px); top: 50%; width: 7px; height: 7px; margin-top: -5px;
-  border-right: 2px solid #205b3c; border-bottom: 2px solid #205b3c; box-sizing: border-box; transform: rotate(45deg);
+  border-right: 2px solid var(--forest-deep); border-bottom: 2px solid var(--forest-deep); box-sizing: border-box; transform: rotate(45deg);
 }
 .tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
 .tree-guide[open] > .tree-guide-summary::before { transform: translateY(4px) rotate(225deg); }
@@ -3634,8 +3634,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @media (prefers-reduced-motion: no-preference) {
   .tree-guide-summary::before, .tree-guide-credits > summary::before, .tree-guide-fan { transition: transform 150ms ease; }
   /* The fan trades emphasis three times, then rests: transform and opacity only, stacking never changes. */
-  .tree-guide-thumb-leaf { animation: tree-guide-fan-leaf 4s ease-in-out 3 forwards; }
-  .tree-guide-thumb-bark { animation: tree-guide-fan-bark 4s ease-in-out 3 forwards; }
+  .tree-guide-thumb-leaf { animation: tree-guide-fan-leaf 1.5s ease-in-out 3 forwards; }
+  .tree-guide-thumb-bark { animation: tree-guide-fan-bark 1.5s ease-in-out 3 forwards; }
   .tree-guide[open] > .tree-guide-body { animation: tree-guide-rise 220ms ease-out both; }
   .tree-guide[open] .tree-guide-photo-fig + .tree-guide-photo-fig { animation: tree-guide-rise 220ms ease-out 70ms both; }
 }
