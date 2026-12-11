@@ -1035,7 +1035,7 @@ function selectOverview(animate = false) {
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list")) return;
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;

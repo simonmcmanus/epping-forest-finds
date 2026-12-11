@@ -1676,7 +1676,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .inspector-header-action .walk-chip::after {
   content: "";
   position: absolute;
-  inset: -9px -4px;
+  /* Exactly 44px tall about the pill's centre, whatever height the pill itself renders at. */
+  top: calc(50% - 22px);
+  bottom: calc(50% - 22px);
+  left: -4px;
+  right: -4px;
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
