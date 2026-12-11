@@ -1936,7 +1936,7 @@ test.describe("Nearby category strip motion", () => {
 
 // The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. The chevron that
 // does it ends the strip row, and the folded bar is that same single row. Map setup is in Settings.
-const FOLD_KEY = "forest-finds-rail-collapsed-v1";
+const FOLD_KEY = "forest-finds-rail-collapsed-v2";
 const fold = (page) => page.locator("#inspectorBody .rail-fold");
 const summary = (page) => page.locator("#inspectorBody .rail-summary");
 
@@ -2133,6 +2133,68 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await waitForUiToSettle(page);
     expect(await skeletonHeight()).toBe(await railHeight(page));
+  });
+
+  /** The first-visit default: the specs' helper otherwise starts every device with the rail unfolded. */
+  async function firstVisit(page) {
+    await page.addInitScript(() => { window.__ffFirstVisitRail = true; });
+  }
+
+  test("a first visit shows the folded bar, not the icon row", async ({ page }) => {
+    await firstVisit(page);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(summary(page)).toBeVisible();
+    await expect(icon(page, "nature")).toBeHidden();
+  });
+
+  test("a device that stored the old unfolded default still starts folded", async ({ page }) => {
+    await firstVisit(page);
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v1", "0"));
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+  });
+
+  test("unfolding the rail is remembered across a reload", async ({ page }) => {
+    await firstVisit(page);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+    await page.reload();
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+  });
+
+  test("the History group is drawn with the blue plaque icon, in the rail and in its card", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const plaque = await page.evaluate(() => appIconHtml("blue-plaques").match(/src="([^"]+)"/)[1]);
+    await expect(icon(page, "history").locator("img.app-icon")).toHaveAttribute("src", plaque);
+    await openCardSettled(page, "history");
+    await expect(page.locator("#inspectorBody .rail-peek-title img.app-icon")).toHaveAttribute("src", plaque);
+  });
+
+  test("group icons fill about 70% of their disc and a card's chip icons are 22px", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const glyph = await page.evaluate(() => {
+      const disc = document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"] .rail-ico-disc');
+      const img = disc.querySelector("img.app-icon");
+      return img.getBoundingClientRect().width / disc.getBoundingClientRect().width;
+    });
+    expect(glyph).toBeGreaterThan(0.68);
+    expect(glyph).toBeLessThan(0.72);
+    await openCardSettled(page, "history");
+    const chipIcon = await page.evaluate(() => Math.round(document.querySelector("#inspectorBody .rail-chip img.app-icon").getBoundingClientRect().width));
+    expect(chipIcon).toBe(22);
+    const first = await page.locator("#inspectorBody .rail-chip").first().boundingBox();
+    expect(first.height, "the chip keeps its tap height").toBeGreaterThanOrEqual(36);
   });
 
   test("a /nearby/<group>/ arrival unfolds the rail to show its card, and the remembered fold applies again on plain Nearby", async ({ page }) => {

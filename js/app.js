@@ -27,10 +27,11 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
-const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+// The Nearby category rail starts folded into its slim bar. "0" means the reader unfolded it and it stays open;
+// "1" or nothing stored means folded. v2 so a "0" the old default wrote under v1 does not read as a choice.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 function loadRailCollapsed() {
-  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) !== "0"; } catch { return true; }
 }
 function saveRailCollapsed(collapsed) {
   try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}

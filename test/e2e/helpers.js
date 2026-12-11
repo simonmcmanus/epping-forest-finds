@@ -25,6 +25,10 @@ async function skipOnboarding(page) {
   await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
+    // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
+    // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
+    // default by setting window.__ffFirstVisitRail in an init script registered before setup().
+    if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });

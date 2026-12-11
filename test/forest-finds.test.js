@@ -3853,6 +3853,7 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
   resetData(app);
+  app.state.railCollapsed = false;
   app.location.pathname = "/nearby";
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "trees"];
@@ -3949,6 +3950,19 @@ test("with every category shown the rail reads as Everything: nothing pressed, n
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = [];
   app.location.pathname = "/";
+});
+
+test("the Nearby rail starts folded on a first visit and on a device that stored the old unfolded default, and remembers an unfold", () => {
+  assert.equal(loadAppForTests().state.railCollapsed, true, "nothing stored: the slim bar");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v1": "0" } }).state.railCollapsed, true, "the old default's \"0\" is not a choice");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "0" } }).state.railCollapsed, false, "an unfold the reader made stays");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "1" } }).state.railCollapsed, true);
+});
+
+test("the History group is drawn with the blue plaque icon, like its Plaques subcategory", () => {
+  const history = app.FILTER_GROUPS.find((group) => group.key === "history");
+  assert.equal(history.icon, "blue-plaques");
+  assert.match(app.filterRailHtml(), /data-rail-key="history"[^]*?<img[^>]*blue-plaques/);
 });
 
 test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {

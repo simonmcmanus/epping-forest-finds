@@ -164,7 +164,8 @@ test("renderPage's server-rendered rail ends its strip row with an inert chevron
 
 test("renderNearbyIndexPage server-renders the top-level rail", () => {
   const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
-  assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);
+  assert.match(html, /<nav class="filter-rail nearby-category-nav is-collapsed" aria-label="Filter nearby places">/, "plain Nearby draws the folded bar the booted app starts with");
+  assert.match(html, /<span class="rail-fold" aria-hidden="true" inert><span class="rail-summary">[^]*?<\/span><svg class="rail-chevron"/, "the bar carries the selection summary and chevron, inert");
   assert.doesNotMatch(html, /all-nearby|rail-meta|Tap a group/);
   assert.match(html, /<a class="rail-ico[^"]*" href="\/nearby\/food\/" data-rail-key="food"/);
   assert.match(html, /<div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>/, "plain Nearby has no card open");

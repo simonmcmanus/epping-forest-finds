@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll
+A rolled historical scroll (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin

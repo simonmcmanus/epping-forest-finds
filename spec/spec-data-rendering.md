@@ -1767,7 +1767,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
     each cell is about 41.1px wide ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet. Narrower than
     7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
-    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (80% of the disc, the same size on and off,
+    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (70% of the disc, the same size on and off,
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the full-colour glyph (no grayscale, full opacity) on a transparent disc, so it reads as available. On: the
     same glyph on a `--tile-press-bg` tint with a 1.5px `--verified-green` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
@@ -1808,7 +1808,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
     are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
-    disc; a chip's icon is 16px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
+    disc; a chip's icon is 22px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
     (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are tick-only (owner feedback).** Every
     chip looks the same on or off: `--panel` fill, a 1px `#8a8e94` outline (3:1 against white as a UI boundary), `--ink` text at
     0.9375rem (15px, never bold) and a full-colour icon. The state is a 16px checkbox-like circle at the chip's end (inline-end, so it follows RTL), always
@@ -1861,8 +1861,9 @@ The full routing model — the URL for each screen, history entries, back/forwar
     with no card open shortens the rail by about 16px (the list moves up or down in one step). Tab order: seven icons, then the fold button;
     Enter or Space folds and unfolds. GPS refreshes, filter saves and Map setup closing keep the folded state and the
     focus on the fold button (the rail node is patched, never rebuilt).
-  - **Remembered on the device.** The choice is written to `localStorage` key `forest-finds-rail-collapsed-v1`
-    (`"1"` folded, `"0"` open; `loadRailCollapsed()`/`saveRailCollapsed()` in `js/app.js`, every access in
+  - **Starts folded; an unfold is remembered on the device.** A first visit shows the slim bar. The choice is written to `localStorage` key `forest-finds-rail-collapsed-v2`
+    (`"0"` the reader unfolded it, `"1"` or nothing stored folded; v2 so the `"0"` the old unfolded default wrote under
+    `-v1` is not read as a choice; `loadRailCollapsed()`/`saveRailCollapsed()` in `js/app.js`, every access in
     try/catch so blocked storage just means the choice is not remembered) and read into `state.railCollapsed` at
     boot. First paint matches it: `nearbySkeletonHtml()` draws the slim-bar skeleton (`.nearby-skel-rail.is-collapsed`,
     the same one-row height as the real bar) when folded is remembered, so the real rail replaces it
@@ -1875,10 +1876,11 @@ The full routing model — the URL for each screen, history entries, back/forwar
     as well as on a reload. The first-visit invite does not unfold it. A card
     can only be opened from an unfolded rail in the UI; if `toggleRailPeek()` is asked to open one while folded it
     unfolds (and remembers it) first. The reader's own fold on a landing pins "no card" and is respected until
-    the next arrival re-derives from the path. The static `/nearby/<slug>/` pages render unfolded; when the
-    booted app hydrates one (`swapStaticChipsForRail()`) a remembered fold is applied in that single swap, with
-    no animation (the list below the rail moves up once, instantly). That one-time jump on the plain `/nearby` static page is
-    accepted: there is no inline script to read the stored choice before first paint.
+    the next arrival re-derives from the path. The static `/nearby/<slug>/` landings render unfolded (their card is open); the plain `/nearby` static page renders the
+    folded bar (`.is-collapsed`, an inert `aria-hidden` bar with the default selection's summary), matching the default,
+    so the booted page does not jump. Without JavaScript (`@media (scripting: none)`) the bar cannot unfold, so the icon
+    links come back and the bar is the invisible placeholder. A reader who unfolded the rail on this device sees one
+    instant unfold when the app hydrates (`swapStaticChipsForRail()`): there is no inline script to read the stored choice before first paint.
   - **Static page placeholders.** The static rail reserves the space of the JavaScript-only controls with inert,
     `aria-hidden`, invisible placeholders (`.rail-ph`: the fold chevron ending the strip row and the card head's
     close), and uses the identical count string, so the strip row, the card's edges and its count do not move at boot

@@ -294,6 +294,7 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
 // same one js/app.js writes (railPeekCountText).
 const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
+const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
 function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
@@ -319,6 +320,19 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
       `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
+  }
+  // No card open (plain /nearby): the booted rail starts folded to its slim bar, so the page is drawn folded
+  // too and nothing jumps at boot. The icon links stay in the markup; a no-JS browser (css/inspector.css,
+  // `scripting: none`) unfolds them again, since the bar itself needs JavaScript. A landing's open card
+  // means an unfolded rail, which is drawn as it always was.
+  if (!displayedGroup) {
+    const groups = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
+    const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+    const rest = groups.length - 2;
+    const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
+    const text = everything ? "Everything" : (rest > 0 ? `${names} +${rest}` : names);
+    const bar = `<span class="rail-fold" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
+    return `<nav class="filter-rail nearby-category-nav is-collapsed" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${bar}</div>${peek}${liveCount}</nav>`;
   }
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${RAIL_PLACEHOLDER_FOLD}</div>${peek}${liveCount}</nav>`;
 }
