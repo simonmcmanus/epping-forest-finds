@@ -282,9 +282,10 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
-    test("the walking-radius chip in the Nearby list switches between the walk time and All", async ({ page }) => {
+    test("the walking-radius pill in the Nearby panel header switches between the walk time and All", async ({ page }) => {
       await setup(page);
-      const chip = page.locator("#inspectorBody [data-action='toggle-radius']");
+      const chip = page.locator(".inspector-title-section [data-action='toggle-radius']");
+      await expect(page.locator("#inspectorBody [data-action='toggle-radius']"), "the pill is not in the list area").toHaveCount(0);
       await expect(chip).toBeVisible();
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(chip).not.toContainText("All");

@@ -39,6 +39,7 @@ const APP_SHELL = [
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
+  "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",
   "./js/categories.js",
