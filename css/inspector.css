@@ -3870,6 +3870,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   font-size: 0.9rem; font-weight: 700; line-height: 1.25;
 }
 .arrival-line:empty { display: none; }
+/* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
+.place-detail > .arrival-line { margin-bottom: -4px; }
 .arrival-line-icon { flex: none; width: 18px; height: 18px; }
 /* One quiet line of history under the measurements. */
 .tree-history { margin: 0 0 12px; font-size: 0.85rem; line-height: 1.35; color: #6a7764; font-style: italic; }
