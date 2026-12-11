@@ -316,6 +316,9 @@ function treeGuideToggleAnimated(card) {
   card.classList.add("tree-guide-moving");
   card.classList.toggle("tree-guide-closing", !opening);
   if (opening) card.open = true;
+  // A first-visit entrance animation still running on the stack photos would give a tilted, offset start: finish it before reading.
+  const entrance = card.querySelector(":scope > summary .tree-guide-stack");
+  if (entrance && entrance.getAnimations) for (const running of entrance.getAnimations({ subtree: true })) running.finish();
   // Read everything once, in the final-closed header layout (stack column at full width) with the body at its natural height.
   const summary = card.querySelector(":scope > summary");
   const stack = summary && summary.querySelector(".tree-guide-stack");
@@ -334,7 +337,11 @@ function treeGuideToggleAnimated(card) {
       const dx = from.left + from.width / 2 - (to.left + to.width / 2);
       const dy = from.top + from.height / 2 - (to.top + to.height / 2);
       const scale = photo.offsetWidth / thumb.offsetWidth;
+      const photoLook = getComputedStyle(photo);
+      const thumbLook = getComputedStyle(thumb);
       flights.push({ kind, thumb, text: thumb.closest(".tree-guide-cue") && thumb.closest(".tree-guide-cue").querySelector(".tree-guide-cue-text"),
+        look: { borderWidth: photoLook.borderTopWidth, borderColor: photoLook.borderTopColor, boxShadow: photoLook.boxShadow, borderRadius: photoLook.borderTopLeftRadius },
+        restLook: { borderWidth: thumbLook.borderTopWidth, borderColor: thumbLook.borderTopColor, boxShadow: thumbLook.boxShadow, borderRadius: thumbLook.borderTopLeftRadius },
         from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
     }
   }
@@ -368,7 +375,8 @@ function treeGuideToggleAnimated(card) {
   const order = opening ? flights : flights.slice().reverse();
   order.forEach((flight, index) => {
     const delay = index * cfg.stagger;
-    play(flight.thumb, [{ transform: flight.from }, { transform: flight.to }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    // the thumbnail wears the stack photo's white border and shadow while it travels, so nothing pops at either handover
+    play(flight.thumb, [{ transform: flight.from, ...flight.look }, { transform: flight.to, ...flight.restLook }], { duration: cfg.photo, delay, easing: cfg.photoEase });
     if (flight.text) play(flight.text, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "translateX(0px)" }], { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
   for (const row of card.querySelectorAll(".tree-guide-cue-text")) {
@@ -517,7 +525,7 @@ function treeGuideHtml(tree) {
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
   const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
-  const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
+  const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
   const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
   const forestHtml = guide.forest ? `<p class="tree-guide-forest"><strong>In Epping Forest</strong> ${escapeHtml(guide.forest)} <a class="tree-guide-source" href="${escapeHtml(TREE_GUIDE_FOREST_TREES_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="Source: Epping Forest Heritage Trust (opens in a new tab)">Source: Epping Forest Heritage Trust</a></p>` : "";
   const links = findOthers + guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
@@ -526,4 +534,15 @@ function treeGuideHtml(tree) {
   // The photo stack comes after the text in the markup (so the summary's text starts "How to identify <species>") and is
   // moved to the left with CSS order.
   return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span>${treeGuideStackHtml(guide)}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}${forestHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+}
+
+// Large text (a root font of 24px or more, 150% of the usual 16px): the header's hook is not clamped, so the words are never cut off.
+function treeGuideSyncLargeText() {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return;
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  document.documentElement.classList.toggle("tree-guide-large-text", size >= 24);
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  treeGuideSyncLargeText();
+  window.addEventListener("resize", treeGuideSyncLargeText);
 }

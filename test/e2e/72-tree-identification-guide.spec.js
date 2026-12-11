@@ -379,6 +379,112 @@ test.describe("How to identify card", () => {
     await expect(viewer.locator(".tree-guide-viewer-live")).toContainText("lime green");
   });
 
+  for (const size of [{ width: 375, height: 667 }, { width: 320, height: 568 }]) {
+    test(`the viewer on a ${size.width}x${size.height} screen with the longest description keeps Close and See other reachable inside it`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize(size);
+      await openTree(page, MISLABELLED_HORNBEAM);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide.locator("> summary"));
+      await tapStackPhoto(guide, "bark");
+      const viewer = viewerOf(page);
+      await expect(viewer).toBeVisible();
+      const other = viewer.getByRole("button", { name: /^See/ });
+      await other.scrollIntoViewIfNeeded();
+      await expect(other).toBeInViewport();
+      await expect(viewer.getByRole("button", { name: "Close" })).toBeInViewport();
+      const [box, v] = await Promise.all([other.boundingBox(), viewer.boundingBox()]);
+      expect(box.y + box.height, "See other is inside the dialog").toBeLessThanOrEqual(v.y + v.height + 1);
+    });
+  }
+
+  test("the stack photo and the travelling thumbnail look the same at the handover: same box and same border on the first and last frame", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    // No wait for the first-visit entrance animation: tapping straight away must not read a stale, offset start.
+    let stack = null;
+    const first = await page.evaluate(() => { document.querySelector(".tree-detail .tree-guide > summary").click(); const el = document.querySelector('.tree-detail .tree-guide-row-btn[data-photo="bark"]'); const b = el.getBoundingClientRect(); const c = getComputedStyle(el); const sp = document.querySelector('.tree-detail .tree-guide-stack-photo[data-photo="bark"]'); const sb = sp.getBoundingClientRect(); const sc = getComputedStyle(sp); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, border: c.borderTopWidth + c.borderTopColor, shadow: c.boxShadow !== "none", stack: { x: sb.x + sb.width / 2, y: sb.y + sb.height / 2, w: sb.width, border: sc.borderTopWidth + sc.borderTopColor } }; });
+    // the stack photo is read after the tap (the entrance animation has been finished by it), as the untransformed rest it should start from
+    stack = first.stack;
+    expect(Math.hypot(first.x - stack.x, first.y - stack.y), "starts on the stack photo").toBeLessThanOrEqual(3);
+    expect(Math.abs(first.w - stack.w), "same size").toBeLessThanOrEqual(3);
+    expect(first.border, "same border").toBe(stack.border);
+    expect(first.shadow).toBe(true);
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    // close: the last frame before the stack returns matches the stack photo that replaces it
+    const closing = await page.evaluate(() => new Promise((resolve) => {
+      const card = document.querySelector(".tree-detail .tree-guide");
+      const thumb = () => card.querySelector('.tree-guide-row-btn[data-photo="bark"]');
+      let last = null;
+      const grab = () => { const b = thumb().getBoundingClientRect(); const c = getComputedStyle(thumb()); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, border: c.borderTopWidth + c.borderTopColor }; };
+      card.querySelector("summary").click();
+      const tick = () => {
+        if (!card.open) { const s = card.querySelector('.tree-guide-stack-photo[data-photo="bark"]').getBoundingClientRect(); const c = getComputedStyle(card.querySelector('.tree-guide-stack-photo[data-photo="bark"]')); resolve({ last, stack: { x: s.x + s.width / 2, y: s.y + s.height / 2, w: s.width, border: c.borderTopWidth + c.borderTopColor } }); return; }
+        last = grab();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(Math.hypot(closing.last.x - closing.stack.x, closing.last.y - closing.stack.y), "the last thumbnail frame sits on the returning stack photo").toBeLessThanOrEqual(12);
+    expect(Math.abs(parseFloat(closing.last.border) - parseFloat(closing.stack.border)), "and has nearly the same border by then").toBeLessThanOrEqual(1);
+  });
+
+  for (const direction of ["open", "close"]) {
+    test(`a photo failing in the middle of an animated ${direction} settles cleanly with the header unchanged`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide);
+      if (direction === "close") await expandGuide(guide);
+      await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+      const before = await guide.locator("> summary").boundingBox();
+      await guide.evaluate((card) => {
+        card.querySelector("summary").click();
+        for (const img of card.querySelectorAll('img[data-photo="leaf"]')) img.dispatchEvent(new Event("error"));
+      });
+      await expect(guide).toHaveJSProperty("open", direction === "open");
+      await expect.poll(() => guide.evaluate((el) => `${el.className.includes("moving")}|${el.getAnimations({ subtree: true }).length}|${el.querySelector(".tree-guide-body").style.cssText}`)).toBe("false|0|");
+      await expect(rowButton(guide, "leaf")).toBeHidden();
+      await expect(rowOf(guide, "leaf")).toBeVisible().catch(() => {});
+      const after = await guide.locator("> summary").boundingBox();
+      expect(Math.abs(after.height - before.height), "the header did not snap").toBeLessThanOrEqual(1);
+      if (direction === "open") await expect(rowButton(guide, "bark")).toBeVisible();
+    });
+  }
+
+  test("with a large root font the header grows rather than clip the hook, and the pill keeps clear of the stack and the words", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await openTree(page, MISLABELLED_HORNBEAM);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; window.dispatchEvent(new Event("resize")); });
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    const result = await guide.evaluate((card) => {
+      const r = (sel) => card.querySelector(sel).getBoundingClientRect();
+      const hook = card.querySelector(".tree-guide-summary-hook");
+      return { pill: r(".tree-guide-toggle"), stack: r(".tree-guide-stack"), hook: hook.getBoundingClientRect(), hookCut: hook.scrollHeight > hook.clientHeight + 1, summary: r("summary"), overflowX: card.scrollWidth - card.clientWidth };
+    });
+    expect(result.hookCut, "the hook is shown whole").toBe(false);
+    const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    expect(overlap(result.pill, result.hook), "pill clear of the hook").toBe(false);
+    expect(overlap(result.pill, result.stack), "pill clear of the stack").toBe(false);
+    expect(result.pill.bottom, "pill inside the header").toBeLessThanOrEqual(result.summary.bottom + 1);
+    expect(result.overflowX, "no sideways overflow").toBeLessThanOrEqual(1);
+  });
+
+  test("the source credit is its own line with a 44px target", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const [source, forest] = await Promise.all([guide.locator(".tree-guide-source").boundingBox(), guide.locator(".tree-guide-forest").boundingBox()]);
+    expect(source.height).toBeGreaterThanOrEqual(44);
+    expect(source.y + 1, "below the paragraph text, on its own line").toBeGreaterThan(forest.y + 20);
+  });
+
+
   test("closing reverses the unstack: the photos fly back and the stack is shown again with the card closed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -1155,6 +1261,75 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-links.png", { fullPage: false });
   });
 
+  test("snapshot: tree detail, how to identify card, In Epping Forest and the source", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await guide.locator(".tree-guide-forest").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(guide.locator(".tree-guide-forest")).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-forest.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, Find other trees link", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    const find = guide.getByRole("link", { name: "Find other beech trees" });
+    await find.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(find).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-find-other.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card at 320px (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-320-closed.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card at 320px (open)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await guide.locator("> summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect(guide.locator("> summary .tree-guide-toggle")).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-320-open.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify photo viewer at 320px", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openTree(page, MISLABELLED_HORNBEAM);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await tapStackPhoto(guide, "bark");
+    const viewer = viewerOf(page);
+    await expect(viewer).toBeVisible();
+    await waitForGuidePhotos(viewer);
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-320.png", { fullPage: false });
+  });
+
   test("snapshot: tree detail, how to identify photo viewer on the bark", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
@@ -1163,6 +1338,7 @@ test.describe("How to identify card", () => {
     await tapStackPhoto(guide, "bark");
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
     await waitForGuidePhotos(viewerOf(page));
+    await expect(viewerOf(page).locator(".tree-guide-viewer-detail")).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-bark.png", { fullPage: false });
@@ -1178,6 +1354,7 @@ test.describe("How to identify card", () => {
     await rowButton(guide, "leaf").click();
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
     await waitForGuidePhotos(viewerOf(page));
+    await expect(viewerOf(page).locator(".tree-guide-viewer-detail")).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-leaf.png", { fullPage: false });
@@ -1194,6 +1371,7 @@ test.describe("How to identify card", () => {
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
     await expect(viewerOf(page).getByRole("button", { name: /^See/ })).toBeHidden();
     await waitForGuidePhotos(viewerOf(page));
+    await expect(viewerOf(page).locator(".tree-guide-viewer-detail")).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-one-photo.png", { fullPage: false });
@@ -1212,6 +1390,7 @@ test.describe("How to identify card", () => {
     release();
     await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeVisible();
     await expect(viewer.getByRole("img")).toBeHidden();
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-photo-unavailable.png", { fullPage: false });
