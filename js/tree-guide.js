@@ -143,13 +143,15 @@ const treeGuideKindLabel = (kind) => (kind === "bark" ? "Bark" : "Leaf");
 const treeGuidePhotoSrc = (guide, kind) => `data/trees/guide/${guide.key}-${kind}.webp`;
 const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 
+const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"/></svg>`;
+
 // The closed card's decorative stack: two overlapping, slightly tilted photos. aria-hidden with alt="", so the summary's
-// accessible name stays text only. Tapping one opens the photo viewer (see the click listener below).
+// accessible name stays text only. Tapping one opens the photo viewer (see the click listener below). A small enlarge glyph on the
+// front (bark) photo says so; it is purely visual (aria-hidden, pointer-events none in CSS), so the stack stays unfocusable.
 function treeGuideStackHtml(guide) {
-  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}</span>`;
+  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}${treeGuideEnlargeIcon.replace("tree-guide-enlarge", "tree-guide-enlarge tree-guide-stack-glyph")}</span>`;
 }
 
-const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"/></svg>`;
 
 // The credit sentence for one photo (title, author, linked licence, what was done to it), shared by the credits disclosure and the viewer.
 function treeGuideCreditTextHtml(guide, kind) {
@@ -195,6 +197,10 @@ function treeGuidePhotoFailed(img) {
   if (active && hidden.some((node) => node.contains(active))) {
     const summary = card.querySelector(".tree-guide-summary");
     if (summary && summary.focus) summary.focus();
+  } else if (viewer && active && viewer.contains(active) && active.hidden) {
+    // The open viewer's "See ..." button went with the other photo: keep focus inside the dialog, on its Close button.
+    const close = viewer.querySelector(".tree-guide-viewer-close");
+    if (close) close.focus();
   }
 }
 
@@ -209,7 +215,7 @@ function treeGuideGuideOf(card) {
   return TREE_GUIDES.find((g) => g.key === card.dataset.guide) || null;
 }
 
-function treeGuideViewerSync(dialog, card) {
+function treeGuideViewerSync(dialog, card, announce = false) {
   const guide = treeGuideGuideOf(card);
   if (!guide) return;
   const kind = dialog.dataset.photo;
@@ -218,6 +224,7 @@ function treeGuideViewerSync(dialog, card) {
   const img = dialog.querySelector(".tree-guide-viewer-photo");
   const failed = treeGuideCardFailed(card, kind);
   img.hidden = failed;
+  dialog.querySelector(".tree-guide-viewer-unavailable").hidden = !failed;
   img.dataset.photo = kind;
   if (!failed) { img.setAttribute("src", treeGuidePhotoSrc(guide, kind)); img.setAttribute("alt", `${guide.name} ${kind}`); }
   dialog.querySelector(".tree-guide-viewer-title").textContent = `${guide.name} ${kind}`;
@@ -229,6 +236,8 @@ function treeGuideViewerSync(dialog, card) {
   button.hidden = treeGuideCardFailed(card, other);
   button.dataset.photo = other;
   button.textContent = `See ${other}`;
+  // Announce a swap once (the dialog's own name does the announcing on first open). Cleared on every open.
+  dialog.querySelector(".tree-guide-viewer-live").textContent = announce ? `${guide.name} ${kind}. ${cue ? cue.text : ""}` : "";
 }
 
 function treeGuideOpenViewer(card, kind, opener) {
@@ -240,7 +249,7 @@ function treeGuideOpenViewer(card, kind, opener) {
     dialog.className = "tree-guide-viewer";
     const id = `tree-guide-viewer-title-${++treeGuideViewerCount}`;
     dialog.setAttribute("aria-labelledby", id);
-    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button></div>`;
+    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
     (card.closest(".tree-detail") || card.parentElement || document.body).appendChild(dialog);
     treeGuideViewers.set(card, dialog);
     treeGuideViewerCards.set(dialog, card);
@@ -277,10 +286,26 @@ if (typeof document !== "undefined" && document.addEventListener) {
     }
     const dialog = target.closest(".tree-guide-viewer");
     if (!dialog) return;
-    if (target === dialog || target.closest(".tree-guide-viewer-close")) { dialog.close(); return; }
+    if (target.closest(".tree-guide-viewer-close")) { dialog.close(); return; }
+    if (target === dialog) {
+      // A backdrop tap closes only when the press AND the release both landed on the backdrop, outside the dialog's box: not a scrollbar
+      // click, and not a text-selection or drag that started inside and ended outside.
+      const r = dialog.getBoundingClientRect();
+      const outside = event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+      if (dialog.treeGuidePressedBackdrop && outside) dialog.close();
+      dialog.treeGuidePressedBackdrop = false;
+      return;
+    }
     const other = target.closest(".tree-guide-viewer-other");
     const card = treeGuideViewerCards.get(dialog);
-    if (other && card) { dialog.dataset.photo = other.dataset.photo; treeGuideViewerSync(dialog, card); }
+    if (other && card) { dialog.dataset.photo = other.dataset.photo; treeGuideViewerSync(dialog, card, true); }
+  }, true);
+
+  // Remember whether a press started on the backdrop (the dialog element itself), for the backdrop-close rule above.
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target;
+    if (target && target.matches && target.matches(".tree-guide-viewer")) target.treeGuidePressedBackdrop = true;
+    else if (target && target.closest) { const d = target.closest(".tree-guide-viewer"); if (d) d.treeGuidePressedBackdrop = false; }
   }, true);
 
   // "close" does not bubble. Focus returns to whatever opened the viewer (the summary, for a closed-stack photo).
