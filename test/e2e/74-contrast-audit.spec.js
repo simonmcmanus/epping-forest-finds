@@ -153,6 +153,21 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     });
   }
 
+  test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    const before = await auditPageContrast(page, { theme: "dark" });
+    expect(before.failures.filter((l) => l.startsWith("nav highlight")), "aligned highlight").toEqual([]);
+    await page.evaluate(() => {
+      const nav = document.querySelector(".inspector-actions");
+      nav.querySelector(".nav-highlight").style.transition = "none";
+      nav.style.setProperty("--nav-highlight-x", "250px");
+    });
+    const after = await auditPageContrast(page, { theme: "dark" });
+    expect(after.failures.join("\n"), "a shifted highlight is reported").toContain("nav highlight not under the selected tab");
+  });
+
   test.describe("dark nav focus", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
   test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
@@ -189,6 +204,19 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       expect(look.selected, "a tab is selected").not.toBeNull();
       expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
     }
+    // Community selected: its pseudo-element ring (not an outline) sits on the bright fill and must clear it too.
+    await page.locator("#reportToggle").click();
+    await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
+    await waitForUiToSettle(page);
+    const community = await checkRing("#reportToggle");
+    expect(community.isSelected, "Community is now the selected tab").toBe(true);
+    expect(community.selected, "a selected fill").not.toBeNull();
+    // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
+    const aligned = await auditPageContrast(page, { theme: "dark" });
+    expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
+    await page.locator("#nearbyToggle").click();
+    await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
+    await waitForUiToSettle(page);
     // Opening a place enables Back, the fifth control in the bar.
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();

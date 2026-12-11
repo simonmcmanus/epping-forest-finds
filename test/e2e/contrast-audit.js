@@ -68,12 +68,23 @@ function auditInPage({ scopeSelector, grounds }) {
       if (e.classList.contains("nav-has-highlight") && el.closest(".screen-active")) {
         const highlight = e.querySelector(":scope > .nav-highlight");
         const hc = highlight && getComputedStyle(highlight).opacity !== "0" ? parse(getComputedStyle(highlight).backgroundColor) : null;
-        if (hc && hc[3] > 0) layers = layers.map((under) => over(hc, under));
+        if (hc && hc[3] > 0) {
+          // Only credit the highlight when it really sits under this tab (centre inside it, about the same size); a shifted
+          // or stale highlight would otherwise vouch for text that is really on the bar.
+          const tab = el.closest(".screen-active").getBoundingClientRect();
+          const box = highlight.getBoundingClientRect();
+          const centred = tab.left + tab.width / 2 >= box.left && tab.left + tab.width / 2 <= box.right
+            && tab.top + tab.height / 2 >= box.top && tab.top + tab.height / 2 <= box.bottom;
+          const sized = Math.abs(box.width - tab.width) <= 4 && Math.abs(box.height - tab.height) <= 4;
+          if (centred && sized) layers = layers.map((under) => over(hc, under));
+          else misplaced.add(`nav highlight not under the selected tab: tab ${Math.round(tab.left)},${Math.round(tab.top)} ${Math.round(tab.width)}x${Math.round(tab.height)} vs highlight ${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}x${Math.round(box.height)}`);
+        }
       }
     }
     return layers;
   };
   const failures = [];
+  const misplaced = new Set();
   let judged = 0;
   const root = scopeSelector ? document.querySelector(scopeSelector) : document.body;
   if (!root) return { failures: [`scope ${scopeSelector} not found`], judged, skipped };
@@ -123,6 +134,7 @@ function auditInPage({ scopeSelector, grounds }) {
       failures.push(`${describe(el)} "${text.slice(0, 32)}" ${worst.toFixed(2)}:1 < ${need} (${large ? "large" : "normal"} ${size}px/${weight}) text ${cs.color} on rgb(${worstBack.slice(0, 3).map(Math.round)})`);
     }
   }
+  for (const line of misplaced) failures.push(line);
   return { failures, judged, skipped };
 }
 
