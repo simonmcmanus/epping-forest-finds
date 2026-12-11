@@ -168,6 +168,33 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     expect(after.failures.join("\n"), "a shifted highlight is reported").toContain("nav highlight not under the selected tab");
   });
 
+  test("dark, reduced motion: a tab selected from the keyboard is legible on the first frame it is selected", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      window.__navFrames = [];
+      const tab = document.getElementById("searchToggle");
+      const highlight = document.querySelector(".inspector-actions .nav-highlight");
+      const tick = () => {
+        window.__navFrames.push({ active: tab.classList.contains("screen-active"), ink: getComputedStyle(tab).color, fill: getComputedStyle(highlight).backgroundColor });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.locator("#nearbyToggle").focus();
+    await page.keyboard.press("Tab"); // onto Search
+    await expect(page.locator("#searchToggle")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+    await waitForUiToSettle(page);
+    const frames = (await page.evaluate(() => window.__navFrames)).filter((f) => f.active);
+    expect(frames.length, "frames recorded while Search was the selected tab").toBeGreaterThan(2);
+    const worst = Math.min(...frames.map((f) => contrastOver(f.ink, f.fill)));
+    expect(worst, `selected tab ink vs fill on its worst frame (${JSON.stringify(frames.find((f) => contrastOver(f.ink, f.fill) === worst))})`).toBeGreaterThanOrEqual(4.5);
+  });
+
   test.describe("dark nav focus", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
   test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
