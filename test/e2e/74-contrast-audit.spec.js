@@ -153,6 +153,30 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     });
   }
 
+  test("dark: a turned-on Nearby category chip's tick is legible on its disc (3:1) and the rail count badge reads (4.5:1)", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page, "/nearby");
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+    // Tapping a chip from the default view narrows to it; an already-narrowed chip is on, so tap only an off one.
+    const trees = page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+    if ((await trees.getAttribute("aria-pressed")) !== "true") await trees.click();
+    await expect(trees).toHaveAttribute("aria-pressed", "true");
+    await waitForUiToSettle(page);
+    const look = await page.evaluate(() => {
+      const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+      const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
+      return {
+        tick: getComputedStyle(chip.querySelector(".rail-chip-tick")).stroke,
+        disc: getComputedStyle(chip.querySelector(".rail-chip-ring")).fill,
+        badgeInk: badge && getComputedStyle(badge).color,
+        badgeFill: badge && getComputedStyle(badge).backgroundColor,
+      };
+    });
+    expect(contrastOver(look.tick, look.disc), `chip tick ${look.tick} on disc ${look.disc}`).toBeGreaterThanOrEqual(3);
+    expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
+    expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
+  });
+
   test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
