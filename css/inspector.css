@@ -141,8 +141,6 @@
 .nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 16px; }
 .nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
 .nearby-skel-summary { width: 110px; height: 0.8em; }
-/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
-.nearby-skel-chip { visibility: hidden; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -1662,6 +1660,21 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   margin-top: 3px;
 }
 
+/* The walking-radius pill: Nearby's header trailing end, centred on the title block. It takes the compass
+   corner's room (Nearby has no compass arrow), and the subtitle wraps in the space left beside it. */
+.inspector-header-action {
+  flex: none;
+  align-self: center;
+}
+
+.inspector-header-action[hidden] {
+  display: none;
+}
+
+.inspector.nearby-overview .inspector-title-section {
+  padding-right: 16px;
+}
+
 /* The title's own bottom rule would double the band's top rule where the two meet. */
 .inspector-screen:has(.filter-rail) .inspector-title-section {
   z-index: 3;
@@ -2179,23 +2192,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   border-color: #245d3e;
 }
 
-.nearby-category-heading-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0 0 8px;
-}
-
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
-}
-
-.nearby-category-results .nearby-category-heading-row h3 {
-  margin: 0;
 }
 
 .verified-note {

@@ -3821,16 +3821,11 @@ function closeRailPeek({ always = true } = {}) {
   repaintRail({ animate: true });
 }
 
-function overviewCategoryContentHtml(content, headingExtraHtml = "") {
+function overviewCategoryContentHtml(content) {
   const categoryLabel = nearbyCategoryLabel();
-  // With no category heading to hold it, the walking-radius chip leads the list instead.
-  if (!categoryLabel) return `${headingExtraHtml}${content}`;
-  const heading = `${categoryLabel} nearby`;
-  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
-  // heading's text or the section's accessible name.
-  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
-  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
+  if (!categoryLabel) return content;
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headingHtml}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3848,9 +3843,13 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
+// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
+// the list, and is "" wherever the list has none (no location, no places).
+let lastOverviewRadiusChipHtml = "";
 
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
+  lastOverviewRadiusChipHtml = "";
   const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
@@ -3914,8 +3913,8 @@ function overviewNearestListHtml() {
     ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
+  lastOverviewRadiusChipHtml = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

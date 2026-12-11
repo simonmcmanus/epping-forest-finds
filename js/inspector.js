@@ -825,7 +825,7 @@ function nearbySkeletonHtml() {
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -1010,7 +1010,7 @@ function selectOverview(animate = false) {
   // The arrow is live whenever the browser back button has an app screen to return to, not only
   // when a browse anchor was moved: a /nearby/<slug>/ link tapped from another landing is a
   // Nearby-to-Nearby step with no anchor of its own, and it still has to be undoable here.
-  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1031,11 +1031,9 @@ function selectOverview(animate = false) {
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml);
 
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
-    const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
-    walkTimeEl.textContent = nearestSummary.match(/<span class="walk-time">([^<]*)<\/span>/)?.[1] ?? "";
-    return;
-  }
+  syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
+  // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -1061,9 +1059,26 @@ function selectOverview(animate = false) {
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
 }
 
-// The list's identity for "did anything change": its markup without the live walk-time chips.
+// The list's identity for "did anything change".
 function overviewListKeyOf(listHtml) {
-  return listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  return listHtml;
+}
+
+// The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
+// change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
+// aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
+function syncHeaderRadiusPill(chipHtml) {
+  const host = document.getElementById("inspectorHeaderAction");
+  if (!host) return;
+  if (!chipHtml) {
+    host.replaceChildren();
+    host.hidden = true;
+    return;
+  }
+  const next = document.createElement("div");
+  next.innerHTML = chipHtml;
+  morphChildren(host, next);
+  host.hidden = false;
 }
 
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
@@ -2054,7 +2069,7 @@ function drawInspectorIconMotion(motion) {
   return true;
 }
 
-function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false }) {
+function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
@@ -2081,6 +2096,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   }
 
   els.inspector.classList.remove("nearby-overview");
+  // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
+  if (!preserveHeaderAction) syncHeaderRadiusPill("");
 
   // Apply chrome updates
   // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier

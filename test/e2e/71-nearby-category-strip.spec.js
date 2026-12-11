@@ -2516,3 +2516,97 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(on.ring).not.toBe("none");
   });
 });
+
+// The walking-radius pill ("5 min" / "All") is the Nearby panel header's trailing control, not part of the list.
+test.describe("Nearby radius pill in the panel header", () => {
+  const pill = (page) => page.locator(".inspector-title-section [data-action='toggle-radius']");
+  const tag = (page) => page.evaluate(() => {
+    const el = document.querySelector(".inspector-title-section [data-action='toggle-radius']");
+    const icon = el && el.querySelector("img, svg");
+    const pin = document.querySelector("#inspectorTitleEmoji img");
+    window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
+    return Boolean(el && icon && pin);
+  });
+  const sameNodes = (page) => page.evaluate(() => ({
+    pill: window.__pill === document.querySelector(".inspector-title-section [data-action='toggle-radius']") && window.__pill.isConnected,
+    icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
+    pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
+  }));
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  test("the pill sits in the Nearby panel header, not in the list, and tapping it still toggles the radius", async ({ page }) => {
+    await expect(pill(page)).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
+    await expect(page.locator("#inspectorType")).toContainText("walk");
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#inspectorType")).not.toContainText("walk");
+    // Focus order: the header pill comes before the rail's first icon.
+    await pill(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#inspectorBody .rail-ico").first()).toBeFocused();
+  });
+
+  test("other screens' headers carry no pill", async ({ page }) => {
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+  });
+
+  test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
+    expect(await tag(page)).toBe(true);
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await chip(page, "cafes").click();
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a sub-category toggle").toEqual({ pill: true, icon: true, pin: true });
+    await chip(page, "pubs").click();
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a second toggle").toEqual({ pill: true, icon: true, pin: true });
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    expect(await sameNodes(page), "after the radius toggle").toEqual({ pill: true, icon: true, pin: true });
+    const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
+    await expect.poll(() => walkOn(page, context)).not.toBe(previous);
+    await waitForUiToSettle(page);
+    expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
+  });
+
+  for (const [label, size, bigText] of [["320px", { width: 320, height: 640 }, false], ["390px", { width: 390, height: 700 }, false], ["390px at double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+    test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
+      await page.setViewportSize(size);
+      if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      await waitForUiToSettle(page);
+      const box = await page.evaluate(() => {
+        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth };
+      });
+      expect(box.pill.r).toBeLessThanOrEqual(box.head.r + 0.5);
+      expect(box.pill.r).toBeLessThanOrEqual(box.vw + 0.5);
+      expect(box.pill.t).toBeGreaterThanOrEqual(box.head.t - 0.5);
+      expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
+      for (const text of [box.type, box.title]) expect(text.r, "text ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+    });
+  }
+
+  test("snapshot: Nearby header, walking radius on", async ({ page }) => {
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-on.png");
+  });
+
+  test("snapshot: Nearby header, walking radius off (All)", async ({ page }) => {
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-off.png");
+  });
+});

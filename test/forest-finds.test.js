@@ -3834,7 +3834,7 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+test("the walking-radius pill is not part of the Nearby list or its category heading (it lives in the panel header)", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
   app.location.pathname = "/nearby/pubs/";
@@ -3843,11 +3843,8 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
   app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
   assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
-  assert.ok(chip, "the chip is still a button");
-  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
-  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
-  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
+  assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
 });
 
