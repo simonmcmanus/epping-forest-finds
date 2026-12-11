@@ -105,6 +105,7 @@ function handleMapClick(event) {
   }
 
   state.clusterZoomed = false;
+  appHaptic("select");
   // The group this pick belongs to: the one just expanded, or the one the current selection came
   // from (a list pick from its place panel). A place outside it ends the group context.
   const pickGroup = state.clusterExpanded || selectionClusterGroup();
@@ -421,6 +422,34 @@ function findClusterHit(screen) {
 
 // --- Detail views ---
 
+// A few dated events in the Forest's story, for the one quiet line beside a tree's estimated age. Generic app
+// copy, not a place fact. Listed oldest first.
+const TREE_HISTORY_EVENTS = [
+  { year: 1215, text: "Magna Carta was sealed in 1215" },
+  { year: 1543, text: "Henry VIII's hunting lodge at Chingford was built in 1543" },
+  { year: 1588, text: "the Spanish Armada sailed in 1588" },
+  { year: 1666, text: "London burned in the Great Fire of 1666" },
+  { year: 1805, text: "the Battle of Trafalgar was fought in 1805" },
+  { year: 1837, text: "Queen Victoria came to the throne in 1837" },
+  { year: 1878, text: "the Epping Forest Act saved the Forest for the public in 1878" },
+  { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882" },
+];
+const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
+
+// The first year out of an estimate such as "~250 years (c.1775)", or null.
+function treeHistoryStartYear(ageText) {
+  const match = String(ageText == null ? "" : ageText).match(/\(c\.(-?\d+)\)/);
+  return match ? Number(match[1]) : null;
+}
+
+// "Probably already growing when ..." for the nearest event at least TREE_HISTORY_MARGIN_YEARS after the tree's
+// estimated first year (the one closest after it started growing); "" when none qualifies or there is no estimate.
+function treeHistoryLine(startYear) {
+  if (startYear == null || !Number.isFinite(Number(startYear))) return "";
+  const event = TREE_HISTORY_EVENTS.find((e) => e.year >= Number(startYear) + TREE_HISTORY_MARGIN_YEARS);
+  return event ? `Probably already growing when ${event.text}.` : "";
+}
+
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -449,6 +478,9 @@ function showTreeDetails(tree, distance, label) {
       : escapeHtml(displayValue(value));
     return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>` : "";
+  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
+  const historyLine = ageRow ? treeHistoryLine(treeHistoryStartYear(ageRow[1])) : "";
+  const historyHtml = historyLine ? `<p class="tree-history">${escapeHtml(historyLine)}</p>` : "";
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -470,7 +502,7 @@ function showTreeDetails(tree, distance, label) {
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${commentsHtml}</section>`;
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${historyHtml}${commentsHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
 }
 
@@ -513,7 +545,7 @@ function showLandmarkDetails(place, distance) {
   const shareBtn = shareLocationHtml();
   const communityPlaceStatus = isEvent ? { chip: "", detail: "", pointer: "" } : communityPlaceStatusSlotsHtml(place);
   const actionsHtml = `<span class="detail-top-actions">${communityPlaceStatus.pointer}${communityPlaceStatus.chip}${mapsLink}${shareBtn}</span>`;
-  const topRow = `<div class="detail-top-row">${distancePill}${actionsHtml}</div>`;
+  const topRow = `<div class="detail-top-row">${distancePill}${actionsHtml}</div>${isEvent ? "" : arrivalSlotHtml()}`;
   const communityPlaceMarker = isEvent ? "" : communityPlaceConfirmationHtml(place);
   const communityPlaceSection = isEvent ? "" : communityPlaceSectionHtml(place);
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);

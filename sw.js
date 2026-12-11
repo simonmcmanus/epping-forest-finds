@@ -68,8 +68,10 @@ const APP_SHELL = [
   "./js/tracker.js",
   "./js/outbox.js",
   "./js/points-currency.js",
+  "./js/haptics.js",
   "./js/community.js",
   "./js/points-hud.js",
+  "./js/arrival.js",
   "./js/adventure.js",
   "./js/app.js",
 ];

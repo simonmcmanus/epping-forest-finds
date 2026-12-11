@@ -1482,9 +1482,9 @@ function setupSearchAndNavHandlers() {
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
   // can land outside the visible scroll area with nothing on screen to show it moved at all.
-  // A light haptic tap on picking a find from the list (native app only; a no-op on the web).
+  // A light haptic tick on picking a find from the list.
   els.inspectorBody.addEventListener("click", (event) => {
-    if (event.target.closest(".nearest-item")) Native.haptics.select();
+    if (event.target.closest(".nearest-item")) appHaptic("select");
   });
 
   els.inspectorBody.addEventListener("focusin", (event) => {

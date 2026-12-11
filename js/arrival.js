@@ -1,0 +1,129 @@
+// The arrival moment: a short "You've found it" line once the walker's real fix is within reach of the
+// tree or place they selected. This file holds the rules (pure, no DOM) and the one-shot settle pulse
+// drawn on the overlay canvas; js/app.js feeds it each fix and js/inspector.js holds the line's slot.
+
+const ARRIVAL_TREE_METRES = typeof COMMUNITY_NEAR_METRES === "number" ? COMMUNITY_NEAR_METRES : 10;      // the same reach as verifying a tree
+const ARRIVAL_PLACE_METRES = typeof COMMUNITY_PLACE_NEAR_METRES === "number" ? COMMUNITY_PLACE_NEAR_METRES : 40;
+const ARRIVAL_LEAVE_FACTOR = 1.5; // hysteresis: the line stays until the walker is this much further out than the radius
+
+function arrivalRadiusMetres(kind) {
+  return kind === "place" ? ARRIVAL_PLACE_METRES : ARRIVAL_TREE_METRES;
+}
+
+// One step of the state machine. `previous` is the state this selection last had (null for a fresh selection),
+// `metres` the straight-line distance to it (non-finite when there is no real fix). Returns
+//   here   whether the line shows
+//   how    "already" (the walker was there when it was selected) or "crossed" (walked in from outside)
+//   fire   true on the one step where the settle pulse and haptic play: the first crossing in, once per selection
+//   known  whether a fix has been seen for this selection
+function arrivalStep(previous, metres, kind = "tree") {
+  const radius = arrivalRadiusMetres(kind);
+  if (!Number.isFinite(metres)) return previous ? { ...previous, fire: false } : { here: false, how: null, fire: false, known: false, celebrated: false };
+  const was = previous || { here: false, how: null, known: false, celebrated: false };
+  if (!was.known) {
+    return metres <= radius
+      ? { here: true, how: "already", fire: false, known: true, celebrated: true }
+      : { here: false, how: null, fire: false, known: true, celebrated: false };
+  }
+  if (was.here) {
+    return metres <= radius * ARRIVAL_LEAVE_FACTOR
+      ? { ...was, fire: false }
+      : { here: false, how: null, fire: false, known: true, celebrated: was.celebrated };
+  }
+  if (metres <= radius) {
+    return { here: true, how: "crossed", fire: !was.celebrated, known: true, celebrated: true };
+  }
+  return { ...was, fire: false };
+}
+
+function arrivalLineText(step) {
+  if (!step || !step.here) return "";
+  return step.how === "already" ? "You're here" : "You've found it";
+}
+
+// Only trees and places arrive; not cows, streets, trails, water or map features.
+function arrivalKindFor(selected) {
+  if (!selected || !selected.item) return "";
+  if (selected.type === "tree") return "tree";
+  if (selected.type === "landmark") return typeof isEventCategory === "function" && isEventCategory(selected.item) ? "" : "place";
+  return "";
+}
+
+// --- The settle pulse: one ring that closes in on the selected pin, then stops ---
+const ARRIVAL_PULSE_MS = 700;
+const arrivalPulse = { item: null, startedAt: 0, frame: null, lastDraw: 0 };
+
+function arrivalPulseActive(now = performance.now()) {
+  return Boolean(arrivalPulse.item) && now - arrivalPulse.startedAt < ARRIVAL_PULSE_MS;
+}
+
+function arrivalPulseStop() {
+  if (arrivalPulse.frame != null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(arrivalPulse.frame);
+  arrivalPulse.frame = null;
+  arrivalPulse.item = null;
+  if (typeof requestDraw === "function") requestDraw();
+}
+
+function arrivalPulseTick(now) {
+  arrivalPulse.frame = null;
+  if (!arrivalPulseActive(now)) { arrivalPulseStop(); return; }
+  // About 30 fps is plenty for a 0.7 s ring, and only the overlay canvas is redrawn.
+  if (now - arrivalPulse.lastDraw >= 33) {
+    arrivalPulse.lastDraw = now;
+    if (typeof drawOverlay === "function") drawOverlay();
+  }
+  arrivalPulse.frame = requestAnimationFrame(arrivalPulseTick);
+}
+
+// Starts the pulse for `item` (the selected tree or place). Skipped entirely under reduced motion.
+function arrivalPulseStart(item) {
+  if (!item || (typeof prefersReducedMotion === "function" && prefersReducedMotion())) return false;
+  if (typeof requestAnimationFrame !== "function") return false;
+  if (arrivalPulse.frame != null) cancelAnimationFrame(arrivalPulse.frame);
+  arrivalPulse.item = item;
+  arrivalPulse.startedAt = performance.now();
+  arrivalPulse.lastDraw = 0;
+  arrivalPulse.frame = requestAnimationFrame(arrivalPulseTick);
+  return true;
+}
+
+// Painted by the overlay's selected-pin pass: a gold ring that closes in on the pin and fades.
+function drawArrivalPulse(ctx, point, item) {
+  if (!arrivalPulseActive() || arrivalPulse.item !== item) return;
+  const t = Math.min(1, (performance.now() - arrivalPulse.startedAt) / ARRIVAL_PULSE_MS);
+  const ease = 1 - Math.pow(1 - t, 3);
+  const dpr = typeof pixelRatio === "function" ? pixelRatio() : 1;
+  let colour = "#806100";
+  try { colour = getComputedStyle(document.documentElement).getPropertyValue("--gold-ink").trim() || colour; } catch { /* keep the default */ }
+  ctx.save();
+  ctx.globalAlpha = 0.75 * (1 - t);
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = (3 - 1.5 * ease) * dpr;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, (40 - 24 * ease) * dpr, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// --- The line in the detail ---
+// The current arrival step for the selected tree or place (state.arrival is kept by syncArrival, js/app.js).
+function arrivalCurrentStep() {
+  const arrival = state.arrival;
+  return arrival && state.selected && arrival.item === state.selected.item ? arrival.step : null;
+}
+
+// Whether the arrival line is showing for the selected tree, so the check card does not say "you're near" again.
+function arrivalLineShowingForTree() {
+  const step = arrivalCurrentStep();
+  return Boolean(step && step.here) && Boolean(state.selected) && state.selected.type === "tree";
+}
+
+function arrivalLineInnerHtml() {
+  const text = arrivalLineText(arrivalCurrentStep());
+  return text ? `${typeof communityIcon === "function" ? communityIcon("check", "community-icon arrival-line-icon") : ""}<span>${escapeHtml(text)}</span>` : "";
+}
+
+// Always rendered (empty until arrival) so the polite live region exists before its text arrives and is announced once.
+function arrivalSlotHtml() {
+  return `<p class="arrival-line" data-live-field="arrival" role="status" aria-live="polite">${arrivalLineInnerHtml()}</p>`;
+}

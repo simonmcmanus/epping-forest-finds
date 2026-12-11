@@ -969,6 +969,13 @@ globalThis.__forestFindsTest = {
   communityAdventureCueText,
   communityAdventureCueHtml,
   estimateTreeAgeFromGirth,
+  arrivalStep,
+  arrivalLineText,
+  arrivalRadiusMetres,
+  COMMUNITY_PLACE_NEAR_METRES,
+  treeHistoryLine,
+  treeHistoryStartYear,
+  appHaptic,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
   communityTreeTarget,
@@ -1094,7 +1101,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -18553,7 +18560,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
     assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
-    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
+    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "Worth 1 star when you're within 10m", "an ordinary far card says what arriving is worth");
     assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
@@ -18572,7 +18579,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "You'll get 0 stars from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "Worth 2 stars when you're within 10m");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 stars from this adventure");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 stars from this adventure", "an unchecked adventure tree also pays the first-check star");
     // Whatever pays the first-check star says so, with no gold cue, but never on a tree this device reported or the adventure tree.
@@ -23824,6 +23831,133 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
   for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
+});
+
+// --- Arrival moment, history line, star-preview copy and haptics ---
+test("arrival: walking in from outside a tree's 10m radius says 'You've found it' once, with the settle moment", () => {
+  let step = app.arrivalStep(null, 40, "tree");
+  assert.equal(step.here, false);
+  assert.equal(step.fire, false);
+  step = app.arrivalStep(step, 11, "tree");
+  assert.equal(step.here, false, "11m is still outside a tree's 10m radius");
+  step = app.arrivalStep(step, 9, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.how, "crossed");
+  assert.equal(step.fire, true, "crossing in plays the pulse and haptic");
+  assert.equal(app.arrivalLineText(step), "You've found it");
+  const settled = app.arrivalStep(step, 8, "tree");
+  assert.equal(settled.here, true);
+  assert.equal(settled.fire, false, "the moment plays once per selection");
+});
+
+test("arrival: selecting something you already stand at says 'You're here' with no pulse or haptic", () => {
+  const step = app.arrivalStep(null, 4, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.how, "already");
+  assert.equal(step.fire, false);
+  assert.equal(app.arrivalLineText(step), "You're here");
+  assert.equal(app.arrivalLineText(app.arrivalStep(null, 30, "tree")), "");
+});
+
+test("arrival: GPS wobble does not flicker the line, and walking well away clears it", () => {
+  let step = app.arrivalStep(app.arrivalStep(null, 30, "tree"), 6, "tree");
+  assert.equal(step.here, true);
+  step = app.arrivalStep(step, 14.9, "tree");
+  assert.equal(step.here, true, "inside 1.5x the radius it stays");
+  step = app.arrivalStep(step, 15.5, "tree");
+  assert.equal(step.here, false, "beyond 1.5x the radius it goes");
+  step = app.arrivalStep(step, 5, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.fire, false, "walking back in does not replay the moment for the same selection");
+});
+
+test("arrival: no fix yet is not arrival, and a fix that then lands on the spot counts as already there", () => {
+  let step = app.arrivalStep(null, NaN, "tree");
+  assert.equal(step.here, false);
+  step = app.arrivalStep(step, 3, "tree");
+  assert.equal(step.how, "already");
+  assert.equal(step.fire, false);
+});
+
+test("arrival: a place counts from the Community place radius, a tree from the 10m tree radius", () => {
+  assert.equal(app.arrivalRadiusMetres("tree"), 10);
+  assert.equal(app.arrivalRadiusMetres("place"), app.COMMUNITY_PLACE_NEAR_METRES);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES - 1, "place").here, true);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
+});
+
+test("history line: names the nearest dated event at least five years after the tree began growing", () => {
+  assert.equal(app.treeHistoryLine(1100), "Probably already growing when Magna Carta was sealed in 1215.");
+  assert.equal(app.treeHistoryLine(1500), "Probably already growing when Henry VIII's hunting lodge at Chingford was built in 1543.");
+  assert.equal(app.treeHistoryLine(1850), "Probably already growing when the Epping Forest Act saved the Forest for the public in 1878.");
+  assert.equal(app.treeHistoryLine(1877), "Probably already growing when Queen Victoria declared the Forest open to the public in 1882.");
+});
+
+test("history line: the five-year margin is inclusive and an event inside it is skipped", () => {
+  assert.equal(app.treeHistoryLine(1210), "Probably already growing when Magna Carta was sealed in 1215.", "exactly five years before");
+  assert.equal(app.treeHistoryLine(1211), "Probably already growing when Henry VIII's hunting lodge at Chingford was built in 1543.", "four years is too close, so the next event is used");
+  assert.equal(app.treeHistoryLine(1800), "Probably already growing when the Battle of Trafalgar was fought in 1805.");
+  assert.equal(app.treeHistoryLine(1801), "Probably already growing when Queen Victoria came to the throne in 1837.");
+});
+
+test("history line: very old trees name the oldest event, and trees younger than every event or without an estimate get no line", () => {
+  assert.equal(app.treeHistoryLine(800), "Probably already growing when Magna Carta was sealed in 1215.");
+  assert.equal(app.treeHistoryLine(1878), "", "only the 1882 event is left and it is within five years");
+  assert.equal(app.treeHistoryLine(1950), "");
+  assert.equal(app.treeHistoryLine(null), "");
+  assert.equal(app.treeHistoryLine(undefined), "");
+  assert.equal(app.treeHistoryLine(NaN), "");
+});
+
+test("history line: it reads the first year out of the tree's estimated age", () => {
+  assert.equal(app.treeHistoryStartYear("~250 years (c.1775)"), 1775);
+  assert.equal(app.treeHistoryStartYear(null), null);
+  assert.equal(app.treeHistoryStartYear("Not recorded"), null);
+});
+
+test("far-state star copy says what the check is worth on arrival, never '0 stars'", () => {
+  assert.equal(app.communityPointsText("VERIFIED", "far", false, ""), "Worth 1 star when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "second"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "unchecked"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "", "first"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText("NOT_HERE", "far", false, ""), "Worth up to 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "far", true, "second"), "Worth 10 stars when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "none", false, ""), "Worth 1 star when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
+});
+
+test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and skips reduced motion for arrival and reward", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const calls = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    app.windowStub.matchMedia = () => ({ matches: false });
+    app.appHaptic("rail");
+    assert.deepEqual(calls, [8], "the rail tick keeps its 8ms feel");
+    calls.length = 0;
+    app.appHaptic("select");
+    app.appHaptic("arrive");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 3);
+    assert.ok(Array.isArray(calls[1]) && calls[1].length === 3, "arrival is a double tick");
+    assert.ok(calls[0] < calls[2], "selecting is the lightest tick");
+    calls.length = 0;
+    app.windowStub.matchMedia = () => ({ matches: true });
+    app.appHaptic("arrive");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 0, "reduced motion: no arrival or reward haptic");
+    app.appHaptic("rail");
+    assert.equal(calls.length, 1, "the rail tick is a direct tap response and stays");
+    nav.vibrate = () => { throw new Error("blocked"); };
+    assert.doesNotThrow(() => app.appHaptic("select"));
+    delete nav.vibrate;
+    assert.doesNotThrow(() => app.appHaptic("select"));
+  } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
 });
 
 runRegisteredTests().catch((error) => {
