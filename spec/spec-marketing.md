@@ -727,10 +727,10 @@ branches.
   using the same list and cap as the live screen, under the heading
   "Nearby" and the type line "Nearest selected filters within 30 min walk
   of High Beach". The page also carries the location and cookie banner
-  (`#consentBanner`, hidden in the static markup and shown only by boot, for a first-time landing
-  visitor, so a returning visitor never sees it flash on and off), the Filters
-  button with its live count, and `data-server-rendered-nearby` on
-  `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
+  (`#consentBanner`), hidden in the static
+  markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
+  visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
+  a card they cannot answer), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
   until a real location fix arrives, and only while the filters are still
   the default set, so nothing repaints as JS starts. The banner hides again
   for a visitor who has already answered the cookie question, and on a

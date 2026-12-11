@@ -223,10 +223,10 @@ test("generated bare Nearby uses the same six default filter groups as the app",
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   generate(dir, FAKE_INVENTORY);
 
-  const html = fs.readFileSync(path.join(dir, "nearby-index.html"), "utf8");
-  const rules = loadAppRules();
   const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites"];
   assert.deepEqual(NEARBY_INDEX_FILTERS, expectedDefaults);
+  const html = fs.readFileSync(path.join(dir, "nearby-index.html"), "utf8");
+  const rules = loadAppRules();
   const expectedGroupCount = rules.FILTER_GROUPS.filter((group) =>
     group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key))
   ).length;
@@ -237,6 +237,8 @@ test("generated bare Nearby uses the same six default filter groups as the app",
     const holdsDefault = group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key));
     assert.equal(litGroups.includes(group.key), holdsDefault, `${group.key} is lit only when it holds a default filter`);
   }
+  // The Map setup button ships hidden (JS-only), so the page no longer advertises a count.
+  assert.doesNotMatch(html, /aria-label="Map setup: \d+ top-level filters selected"/);
 });
 
 test("no generated category slug ever collides with the /nearby/filter or /nearby/search screens", () => {

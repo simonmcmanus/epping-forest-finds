@@ -1527,9 +1527,10 @@ reader's own input during the static hold is applied at once, see below, so that
 - **No "still loading" copy, on purpose.** `loadMapData()` does not wait on the network (`state.dataLoaded` is true almost
   at once; datasets arrive incrementally), so the hold can never run out of time with the data unloaded. If it somehow does,
   the skeleton stays only until the next `selectOverview()` (every dataset arrival calls it) or boot's error path ends it.
-- **Boot failure.** On the production entry (bare `/nearby`, static index) the reader sees boot's "Could not fully load map
-  data" message and nothing is busy; an `app.html` launch ends in the ordinary overview instead (its post-boot render
-  replaces the message). Snapshot: "Nearby, map data failed" (static index).
+- **Boot failure.** Boot's error path ends the hold and leaves nothing busy. It never replaces server-rendered
+  content: on the bare `/nearby` static index, a `/nearby/<slug>/` landing or a `/find/<slug>/` page the generated list or
+  place stays on screen as it was, and the "Could not fully load map data" message appears only in an otherwise empty
+  panel (any other `app.html` route). Snapshot: "Nearby, map data failed" (static index, list retained).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
   "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
 
@@ -1735,6 +1736,11 @@ The full routing model — the URL for each screen, history entries, back/forwar
 - **Nearby filter rail.** The top of every Nearby view (plain `/nearby`, a `/nearby/<slug>/`
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It is a
+  The one empty state that points at the rail reads "Choose a category above to list nearby items.".
+  After a category change `announceNearbyResultStatus()` (js/nav.js) says the Nearby result count (or the
+  empty-state text) through the screen-reader status `#inspectorStatus` once the list settles; GPS
+  refreshes of an unchanged list are silent. A boot load error in the inspector body is announced too.
+  The Nearby cue row (`is-cue`) keeps a 1px gold edge.
   `nav.filter-rail` labelled "Filter nearby places" holding the strip row (`.rail-strip`: the seven group icons in
   `.rail-icons#railFold`, then the fold chevron) and the peek card. **Owner feedback: the expanded area felt too busy.**
   The rail at rest is therefore just the strip row: there is no meta row, no "Tap a group for categories" caption, no
@@ -2010,7 +2016,7 @@ and related-content treatment.
 
 The nav bar's border is `--border-accent`, its shadow `--inspector-shadow`, and `--hover-surface` is the
 hover tint for tabs and Back. The nav's active tab uses `--nav-active-fill` and `--nav-active-ring` (derived from `--nav-active-lo` and `--nav-active-edge`) and `--nav-active-ink`, which replace the text colour `--current-ink` on that
-tab; `--nav-active-hi` and `--nav-active-shadow` remain as palette knobs but the nav no longer reads them. The primary button gradient runs from `--cta-hi` to `--cta`, and no longer uses `--tree`.
+tab. The primary button gradient runs from `--cta-hi` to `--cta`, and no longer uses `--tree`.
 `--action-solid` is the solid action colour. The forest and accent tints are `rgba(var(--forest-rgb), α)`
 and `rgba(var(--accent-rgb), α)`, so a palette can retune a whole family from its R, G, B channels. Every
 panel surface is retuned from `:root`. The map is drawn in JavaScript and does not read these tokens,

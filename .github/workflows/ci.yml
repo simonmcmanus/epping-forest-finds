@@ -7,16 +7,28 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+    # Bot commits that follow every merge (the cache-version bump and the snapshot-baseline
+    # commit) change nothing the suite tests: the merge they sit on already ran CI. Running the
+    # full suite again for each of them tripled the main runs per merge and filled the account's
+    # concurrent-job limit, so PR runs queued for hours. A push that also touches anything else
+    # still runs.
+    paths-ignore:
+      - js/app-cache-version.js
+      - js/data-cache-version.js
+      - test/e2e/__screenshots__/**
   # Manual "Run workflow" button. The weekly-ledger workflow no longer needs
   # it: that job pushes and opens PRs as WEEKLY_LEDGER_PAT rather than its own
   # GITHUB_TOKEN, so the pull_request event above fires normally and its PRs
   # get checks without anyone pressing anything. Kept for ad-hoc re-runs.
   workflow_dispatch: {}
 
-# Superseded PR pushes do not need duplicate test or model runs. Main/manual
-# runs have unique groups so release verification is never cancelled.
+# Superseded PR pushes do not need duplicate test runs, so a new push cancels the PR's
+# running run. Main pushes share one group without cancel-in-progress: a started main run
+# always finishes, and while one runs only the newest main push waits (GitHub replaces an
+# older pending run in the group). That run tests every commit merged before it, so a burst
+# of merges costs two main runs, not one per merge. Manual runs keep unique groups.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

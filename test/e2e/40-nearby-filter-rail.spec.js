@@ -190,6 +190,14 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
   });
 
+  test("a category change is announced through the screen-reader status with its result count", async ({ page }) => {
+    await showAll(page);
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).toHaveText(/nearby: \d+ results?$/i, { timeout: 5000 });
+  });
+
   test("a second group can be added without closing the first group's progress", async ({ page }) => {
     await showAll(page);
     await icon(page, "nature").click();
@@ -311,6 +319,19 @@ test.describe("Nearby filter rail", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
+  });
+
+  // The saved filter set is sanitised on load, so this empty state cannot come from storage or a pill tap
+  // (the rail never leaves zero categories). Seed the runtime state the way a stale in-memory key would.
+  test("snapshot: Nearby, only map layers selected", async ({ page }) => {
+    await showAll(page);
+    await page.evaluate(() => {
+      state.overviewFilters = ["layer-only-key"];
+      selectOverview(false);
+    });
+    await expect(page.locator("#inspectorBody .empty")).toHaveText("Choose a category above to list nearby items.");
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("nearby-only-map-layers-selected.png", { fullPage: false });
   });
 
   test("snapshot: Pixel 5 category strip with the Locations and Stories groups in view", async ({ page, isMobile }) => {

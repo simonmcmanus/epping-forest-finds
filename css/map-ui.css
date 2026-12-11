@@ -309,6 +309,7 @@ a.nearest-item {
     height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
   }
 
+  body.consent-card-revealing .inspector { transition: none; }
 
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */

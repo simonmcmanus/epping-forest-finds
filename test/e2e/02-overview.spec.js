@@ -1111,6 +1111,12 @@ test.describe("Nearby scroll position during live updates", () => {
 // resolved are read back, so these assert what a walker sees. A flat grey fill is how a disabled card looks, and the
 // beyond-radius rows are grey already, so a pressed row has to read as engaged instead: a green tint, a border
 // deeper than the hover's, and a small sink for visitors who allow motion.
+//
+// Why this is a held mouse button and not a held finger (#719, still open): the pressed look is the CSS :active
+// state, and the Playwright/Chromium emulator never applies :active to a touch. On the mobile project
+// (maxTouchPoints 1), a CDP Input.dispatchTouchEvent touchStart held for 700 ms delivers pointerdown and
+// touchstart but leaves element.matches(":active") false, and so does Input.emulateTouchFromMouseEvent
+// (re-checked on this project). A finger press can only be checked on a real device.
 test.describe("Pressing a Nearby row", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

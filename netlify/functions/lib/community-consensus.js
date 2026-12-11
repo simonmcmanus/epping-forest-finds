@@ -399,9 +399,26 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       adventureReports.add(r.id);
     }
   }
+  // Earliest counted near verify per tree over the full history (not only each voter's newest report).
+  const firstVerifies = new Map();
+  for (const r of valid) {
+    if (r.kind !== "tree" || isMovedConfirm(r) || statusClass(r.kind, r.status) !== "confirm" || !counts(r)) continue;
+    const key = targetOf(r);
+    const prev = firstVerifies.get(key);
+    if (!prev || (r.ts || 0) < (prev.ts || 0) || ((r.ts || 0) === (prev.ts || 0) && String(r.id).localeCompare(String(prev.id)) < 0)) firstVerifies.set(key, r);
+  }
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
+    // The first counted verify of a tree earns POINTS.firstCheck on top, once per tree, to whoever made the earliest
+    // counted near verify in the whole history (time, then id), not to whoever's newest report is earliest. A repeat
+    // verify, or a later change of mind to a problem report, never moves it; a later person never earns it. An
+    // adventure report that is the first verifier earns it on top of the adventure reward.
+    const firstVerify = firstVerifies.get(target);
+    if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
+      // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
+      ensure(firstVerify.deviceId).points += POINTS.firstCheck;
+    }
     for (const r of list) {
       const score = ensure(r.deviceId);
       score.reports += 1;
@@ -415,6 +432,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       } else if (cls === "confirm") {
         score.verified += 1;
         score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
+        if (firstVerify && firstVerify.id === r.id) score.points += POINTS.firstCheck;
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
           score.points += POINTS.verifyConfirmed;

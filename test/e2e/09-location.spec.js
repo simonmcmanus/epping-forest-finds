@@ -465,6 +465,11 @@ test.describe("Location and GPS — happy path", () => {
     // helpers.js) answers the request with PERMISSION_DENIED straight away.
 
     test.beforeEach(async ({ page }) => {
+      // Chromium exposes requestPermission itself; these flows are about location alone, so run them as a
+      // browser that has no motion ask (the 3D offer would otherwise follow the invite's "Not now").
+      await page.addInitScript(() => {
+        if (window.DeviceOrientationEvent) delete window.DeviceOrientationEvent.requestPermission;
+      });
       await skipOnboarding(page);
       await mockCowApi(page);
     });
@@ -858,6 +863,108 @@ test.describe("a slow first fix on launch", () => {
     await expect(page.locator("#consentBanner")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  async function stubIosMotion(page, { locationChoice }) {
+    await page.addInitScript((choice) => {
+      if (choice) localStorage.setItem("ff-location-v1", choice);
+      localStorage.setItem("ff-track-v1", "0");
+      // No position ever arrives: the map stays on the High Beach stand-in.
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        setTimeout(() => error({ code: 1, PERMISSION_DENIED: 1, message: "denied" }), 50);
+      };
+      navigator.geolocation.watchPosition = () => 1;
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
+    }, locationChoice);
+  }
+
+  test("the 3D prompt is offered on first load without any location, once", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    expect(await page.evaluate(() => hasRealLocation()), "no real fix yet").toBe(false);
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(card).toBeHidden();
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await waitForUiToSettle(page);
+    await expect(card).toBeHidden();
+  });
+
+  test("tapping OK on a Location is off notice that replaced a fading card does not decline the 3D view", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    // A card is fading out (as after any answer) when a refused location request lands: the notice replaces it.
+    await page.evaluate(() => {
+      tearDownConsentCard();
+      hideNoticeCard(els.consentBanner);
+      showHighBeachNotice();
+    });
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    // OK only closes the notice; the unanswered 3D offer takes the freed slot afterwards.
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 20_000 });
+    expect(await page.evaluate(() => localStorage.getItem("ff-motion-v1")), "OK is not a 3D answer").toBeNull();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  test("the 3D prompt follows the location invite once it is answered", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    await card.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await expect(card).toBeHidden();
+    await waitForUiToSettle(page);
+    // Accepting is a 3D answer: the offer is not raised again by the card leaving.
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
+  });
+
+  test("the 3D prompt follows the first-run card once it is answered, without a location", async ({ page }) => {
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: null });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await expect(card).not.toContainText("Turn on the 3D view");
+    await page.locator("#consentBannerDecline").click();
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 20_000 });
+    expect(await page.evaluate(() => hasRealLocation()), "no real fix").toBe(false);
+  });
+
+  test("snapshot: 3D view offer on first load", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("first-load-3d-offer.png", { fullPage: false });
   });
 
   test("the 3D prompt does not cover the system motion prompt while a locate tap's request is pending", async ({ page }) => {

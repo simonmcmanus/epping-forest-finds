@@ -791,12 +791,11 @@ async function boot() {
     els.loadingOverlay.hidden = false;
   }
 
-  // The banner starts hidden in app.html and in the generated business pages; the generated Nearby
-  // pages show it pre-JS so a no-JS visitor sees the ask too. Only this boot decides whether it stays:
-  // hidden at once when the answer is known now, otherwise once the permission state has answered
-  // (a millisecond or two), so a returning visitor never sees it flash on and off.
-  // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
-  // landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // The banner starts hidden in app.html and in every generated page (bare /nearby included, #993),
+  // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
+  // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
+  // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
   // Category/business landings, selected locations, and secondary screens may still show their own
   // permission card.
   const locationChoice = storedLocationChoice();
@@ -1091,6 +1090,9 @@ async function boot() {
       Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
+    // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
+    // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
+    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1104,7 +1106,10 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
-    if (els.inspectorBody) {
+    // A landing page already carries real, working server-rendered content: a failed boot must not
+    // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
+    const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
+    if (els.inspectorBody && !hasServerRenderedContent) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -2497,6 +2502,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   if (isOverviewScreenActive() && (!state.filterScreenOpen || mapSetupModalActive())) {
     selectOverview();
+    if (filtersChanged && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
     if (routeDefersFilterRefit) {
       // The route being applied (applyRouteFromUrl) frames its own destination under these filters;
       // fitting the old screen here first left a tween running that the route's fit then fought.
@@ -3831,7 +3837,7 @@ function overviewNearestListHtml() {
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
     if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Selected map layers are shown on the map. Choose a category above to list nearby items.</p>`)}`;
+      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Choose a category above to list nearby items.</p>`)}`;
     }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);

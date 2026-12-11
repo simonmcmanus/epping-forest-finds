@@ -62,8 +62,18 @@ async function setStored(page, entries) {
   }, entries);
 }
 
+// Chromium itself exposes DeviceOrientationEvent.requestPermission, which the app reads as "motion access can be
+// asked for" (the iPhone case). Flows about location and analytics alone run as a browser without that ask, so the
+// 3D offer does not join them; the iPhone flows stub it back in themselves, after this.
+async function withoutMotionPermission(page) {
+  await page.addInitScript(() => {
+    if (window.DeviceOrientationEvent) delete window.DeviceOrientationEvent.requestPermission;
+  });
+}
+
 test.describe("first-run onboarding", () => {
   test.beforeEach(async ({ page }) => {
+    await withoutMotionPermission(page);
     await mockCowApi(page);
   });
 
@@ -209,7 +219,8 @@ test.describe("first-run onboarding", () => {
     await card.getByRole("button", { name: "Not now" }).click();
     await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
-    await expect(card).toBeHidden();
+    // OK only closes the notice; the 3D offer then takes the slot and has not been answered.
+    await expect(card).toContainText("Turn on the 3D view");
     expect(await stored(page, "ff-motion-v1")).toBeNull();
   });
 
@@ -293,6 +304,7 @@ test.describe("first-run onboarding", () => {
 
 test.describe("a returning visit", () => {
   test.beforeEach(async ({ page }) => {
+    await withoutMotionPermission(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await setStored(page, { "ff-track-v1": "0" });
@@ -386,6 +398,7 @@ test.describe("a returning visit", () => {
 test.describe("a landing-page arrival", () => {
   // isLandingPageArrival() skips onboarding, so the non-blocking card asks instead.
   test.beforeEach(async ({ page }) => {
+    await withoutMotionPermission(page);
     await mockCowApi(page);
   });
 
@@ -726,6 +739,7 @@ test.describe("touch targets on the permission cards", () => {
 // the taller sheet instead of the outer ones sitting behind it.
 test.describe("Nearby framing when the first-run card closes", () => {
   test.beforeEach(async ({ page }) => {
+    await withoutMotionPermission(page);
     await mockCowApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => {

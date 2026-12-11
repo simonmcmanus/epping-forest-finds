@@ -19,6 +19,10 @@ const FIXTURE_TREE = {
  * Must be called before page.goto().
  */
 async function skipOnboarding(page) {
+  // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
+  // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
+  // locally. This is a context route, so a spec's own page route for the tag (the cookie-consent spec) wins.
+  await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
