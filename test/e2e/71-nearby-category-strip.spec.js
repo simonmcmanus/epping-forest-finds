@@ -1204,7 +1204,9 @@ test.describe("Nearby category strip motion", () => {
     if (process.env.MOVE_LOG) console.log("OPEN " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
     const distance = all[all.length - 1].top - all[0].top;
-    expect(frames.length, "the open was seen running over several frames").toBeGreaterThan(5);
+    // More than two: a loaded runner drops frames, and a 350ms move can be seen on as few as four. A snap (the regression) is
+    // seen on one or none, and the smoothness checks below need three frames to compare.
+    expect(frames.length, "the open was seen running over several frames").toBeGreaterThan(2);
     frames.forEach((sample, i) => expect(Math.abs(sample.scale - 1), `frame ${i}: the card is not scaled`).toBeLessThanOrEqual(0.005));
     const gap0 = all[0].gap;
     frames.forEach((sample, i) => expect(Math.abs(sample.gap - gap0), `frame ${i}: no gap opens between the visible edge and the list`).toBeLessThanOrEqual(distance / 200));
@@ -1217,7 +1219,9 @@ test.describe("Nearby category strip motion", () => {
     if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
     const distance = all[0].top - all[all.length - 1].top;
-    expect(frames.length, "the close was seen running over several frames").toBeGreaterThan(5);
+    // More than two: a loaded runner drops frames, and a 350ms move can be seen on as few as four. A snap (the regression) is
+    // seen on one or none, and the smoothness checks below need three frames to compare.
+    expect(frames.length, "the close was seen running over several frames").toBeGreaterThan(2);
     expect(distance, "the card gave its room back").toBeGreaterThan(80);
     // Text never squashes: the card slides and is cut away, it is not scaled.
     frames.forEach((sample, i) => expect(Math.abs(sample.scale - 1), `frame ${i}: the card is not scaled`).toBeLessThanOrEqual(0.005));
@@ -1404,12 +1408,25 @@ test.describe("Nearby category strip motion", () => {
   test("a list refresh landing while a card closes leaves the rule on the list and the list gliding on", async ({ page }) => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
-    // The app redraws the list whenever late data or a fix arrives, and replaces its node: here a new radius redraws it mid-close.
-    const samples = await sampleRule(page, async () => {
-      await icon(page, "food").click();
-      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
-      await page.evaluate(() => { state.walkingDistanceMinutes += 5; selectOverview(); });
-    });
+    // The app redraws the list whenever late data or a fix arrives, and replaces its node. Here a new radius redraws it in the
+    // first frame after the close, before the rail's own animation has a start time, so the new list joins a pending move.
+    const samples = await sampleRule(page, () => page.evaluate(() => new Promise((resolve) => {
+      document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+      const rail = document.querySelector("#inspectorBody .filter-rail");
+      const move = () => rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+      const tick = () => {
+        if (!move()) return requestAnimationFrame(tick);
+        // A task after that frame was handed on, the way a fetch or a fix lands: the rail's start time is still unset.
+        setTimeout(() => {
+          window.__railWasPending = move().startTime == null;
+          state.walkingDistanceMinutes += 5;
+          selectOverview();
+          resolve();
+        }, 0);
+      };
+      requestAnimationFrame(tick);
+    })));
+    expect(await page.evaluate(() => window.__railWasPending), "the redraw landed before the rail's move had a start time").toBe(true);
     expectRuleRides(samples);
   });
 
