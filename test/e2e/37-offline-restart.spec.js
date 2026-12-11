@@ -52,6 +52,12 @@ test("a warmed app restarts from its cached shell and map data without a network
   // data cache before the offline restart below.
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+  // The guide photos are cached in the background; wait for all 14 to be in the cache before going offline.
+  await expect.poll(() => page.evaluate(async () => {
+    const keys = ["beech", "oak", "hornbeam", "holly", "wild-service", "field-maple", "ash"].flatMap((k) => [`${k}-bark`, `${k}-leaf`]);
+    const hits = await Promise.all(keys.map((k) => caches.match(`/data/trees/guide/${k}.webp`)));
+    return hits.filter(Boolean).length;
+  }), { timeout: 60_000 }).toBe(14);
 
   await context.setOffline(true);
   await page.reload();
@@ -59,4 +65,41 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
   await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
+
+  // The identification guide is bundled in the shell, so a tree's card still draws with no network.
+  await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));
+  await expect(page.locator("#inspectorBody .tree-guide > summary")).toBeVisible();
+  await expect(page.locator("#inspectorBody .tree-guide > summary")).toContainText("How to identify");
+  // Opened offline, the card's photos come from the cache.
+  await page.locator("#inspectorBody .tree-guide > summary").click();
+  const barkPhoto = page.locator("#inspectorBody .tree-guide .tree-guide-row-photo[data-photo='bark']");
+  await expect(barkPhoto).toBeVisible();
+  await expect.poll(() => barkPhoto.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
+});
+
+test("a warmed app restarts offline from a link carrying the developer ?tilt= switch", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.6538, longitude: 0.0400, accuracy: 10 });
+  await page.addInitScript(() => {
+    localStorage.setItem("forest-finds-onboarding-v1", "done");
+    localStorage.setItem("ff-cookie-consent", "granted");
+  });
+
+  await page.goto("/nearby");
+  await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+  await page.reload();
+  await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+
+  // The query string must not stop the worker answering the navigation from its cached shell.
+  await context.setOffline(true);
+  await page.goto("/nearby?tilt=cap:50");
+  await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
+  await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  await page.waitForFunction(() => hasRealLocation(), null, { timeout: 30_000 });
+  expect(await page.evaluate(() => {
+    state.tiltBetaSmoothed = 85;
+    state.tiltLimitBounceSeconds = null;
+    return tiltRotateXDeg();
+  }), "the switch is read from the cached shell's own query").toBeCloseTo(50, 3);
 });

@@ -191,6 +191,23 @@ test.describe("installing", () => {
     assert.ok(await dataCache.match("./data/local-environment-buildings.geojson"), "buildings are cached for offline use");
   });
 
+  test("the named-tree stories file is cached by the first sync and still served with the network down", async () => {
+    let online = true;
+    const sw = loadServiceWorker({
+      network: (url) => {
+        if (!online) throw new TypeError("offline");
+        return /named-trees\.json/.test(url) ? new Response('{"namedTrees":[]}') : new Response("ok");
+      },
+    });
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    online = false;
+    const served = await sw.request("/data/named-trees.json");
+    assert.ok(served.handled, "the worker answers the request itself");
+    assert.equal(await body(served.response), '{"namedTrees":[]}');
+  });
+
   test("a reinstall fetches only the shell files that are not already cached", async () => {
     const sw = loadServiceWorker({ update: true });
     const appShell = sw.constant("APP_SHELL");
@@ -538,6 +555,33 @@ test.describe("background data sync", () => {
     assert.equal(reply.requestId, "r1");
   });
 
+  test("missing species guide photos are fetched before any already-cached file is revalidated", async () => {
+    const { sw } = await seededWorker(() => new Response("x"));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const photoPositions = urls.map((u, i) => (u.includes("/data/trees/guide/") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(photoPositions.length, 14, "every missing photo was requested");
+    const events = urls.findIndex((u) => u.endsWith("/data/events.json"));
+    assert.ok(events > Math.max(...photoPositions), "the cached events file is revalidated after the photos");
+    const roads = urls.findIndex((u) => u.endsWith("/data/local-roads.geojson"));
+    assert.ok(roads > Math.max(...photoPositions), "the large map files follow the photos");
+  });
+
+  test("a guide photo that is already cached is revalidated with the cached files, and cached files come before the other missing files", async () => {
+    const { sw, cache } = await seededWorker(() => new Response("x"));
+    await cache.put("./data/trees/guide/beech-bark.webp", new Response("cached photo", { headers: { ETag: '"p1"' } }));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const at = (suffix) => urls.findIndex((u) => u.endsWith(suffix));
+    const missingPhotos = urls.map((u, i) => (u.includes("/data/trees/guide/") && !u.endsWith("beech-bark.webp") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(missingPhotos.length, 13, "the 13 missing photos are fetched");
+    const cachedPhoto = at("/data/trees/guide/beech-bark.webp");
+    assert.ok(cachedPhoto > Math.max(...missingPhotos), "an already-cached photo is not pulled forward ahead of the missing ones");
+    assert.ok(at("/data/events.json") > Math.max(...missingPhotos), "cached files follow the missing photos");
+    assert.ok(Math.max(cachedPhoto, at("/data/events.json")) < at("/data/local-roads.geojson"), "cached files are revalidated before the other missing files");
+    assert.equal(sw.requested[cachedPhoto].init.headers.get("If-None-Match"), '"p1"', "it is revalidated, not downloaded again");
+  });
+
   test("a changed file replaces the cached copy and open pages are told", async () => {
     const { sw, cache } = await seededWorker((url) =>
       url.endsWith("/events.json") ? new Response("new events", { headers: { ETag: '"v2"' } }) : new Response("x", { status: 404 }));
@@ -717,4 +761,29 @@ test("the app shell includes every script app.html loads, so the app still boots
   const jsRefs = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)(?:\?[^"]*)?"/g)].map((m) => `./${m[1]}`);
   assert.ok(jsRefs.length > 0, "app.html should reference JS files");
   assert.deepEqual(jsRefs.filter((file) => !shell.includes(file)), [], "every app.html script must be in the shell");
+});
+
+test("the species identification photos are precached so the open card works offline", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "trees", "guide")).filter((f) => f.endsWith(".webp"));
+  assert.equal(onDisk.length, 14, "a bark and a leaf photo for each of the seven species");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
+});
+
+test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
+  const sw = loadServiceWorker();
+  const all = Array.from(sw.constant("ALL_DATA_URLS"));
+  const photos = all.filter((u) => u.includes("/trees/guide/"));
+  assert.equal(photos.length, 14);
+  assert.deepEqual(all.slice(0, 14), photos, "the 14 photos lead the list");
+  assert.ok(all.indexOf("./data/local-roads.geojson") > 13);
+});
+
+test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
+  const shell = loadServiceWorker().constant("APP_SHELL");
+  assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");
+  const scripts = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)/g)].map((m) => m[1]);
+  assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");
+  assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
 });

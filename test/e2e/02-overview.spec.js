@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -133,14 +133,8 @@ test.describe("Overview / Nearby screen", () => {
   });
 
   test("screen title icons match the back button size even when Back is hidden", async ({ page }) => {
-    for (const id of ["settingsToggle", "searchToggle", "nearbyToggle", "filterToggle", "reportToggle"]) {
+    for (const id of ["settingsToggle", "searchToggle", "nearbyToggle", "reportToggle"]) {
       await page.locator(`#${id}`).click();
-      if (id === "filterToggle") {
-        await expect(page.locator("#onboardingOverlay")).toBeVisible();
-        await page.getByRole("button", { name: "Close map setup" }).click();
-        await expect(page.locator("#onboardingOverlay")).toBeHidden();
-        continue;
-      }
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
       // The WCAG 2.5.5 minimum touch target.
@@ -170,18 +164,17 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorTitle").last()).toContainText(title);
     }
 
-    // #filterToggle sits inline next to the Nearby heading and opens a modal, so Nearby stays
-    // the current screen while the map setup is in progress.
-    await page.click("#filterToggle");
+    // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
+    await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
-    await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Review each category" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
-    await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#filterToggle")).toHaveAccessibleName(/^Map setup/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("nav press previews clear when released outside, but remain through the tab click", async ({ page }) => {
@@ -341,41 +334,36 @@ test.describe("Overview / Nearby screen", () => {
     });
   });
 
-  test("filter toggle button is visible in overview mode", async ({ page }) => {
-    await expect(page.locator("#filterToggle")).toBeVisible();
-  });
-
-  test("the filter toggle sits inline with the Nearby heading, adding no extra row", async ({ page }) => {
-    // It only ever changes what this screen shows, so it lives next to the heading itself
-    // instead of as a fifth nav-bar tab -- see spec-data-rendering.md, "Filters is reached
-    // from Nearby, not a nav peer".
-    const titleSection = page.locator(".inspector-title-section");
-    await expect(page.locator("#filterToggle")).toBeVisible();
-    const toggleBox = await page.locator("#filterToggle").boundingBox();
-    const sectionBox = await titleSection.boundingBox();
-    expect(toggleBox.y).toBeGreaterThanOrEqual(sectionBox.y - 1);
-    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(sectionBox.y + sectionBox.height + 1);
+  test("the Nearby rail at rest is just the one strip row of icons and chevron, and only Nearby shows it", async ({ page }) => {
+    // It only ever changes what Nearby and the map show. Map setup is in Settings, not a rail link.
+    const rail = page.locator("#inspectorBody .filter-rail");
+    await expect(rail).toBeVisible();
+    const heights = await rail.evaluate((nav) => ({
+      nav: nav.getBoundingClientRect().height,
+      strip: nav.querySelector(".rail-strip").getBoundingClientRect().height,
+      kids: Array.from(nav.children, (el) => el.className),
+    }));
+    expect(heights.nav, "the rail is the strip row plus its borders and padding, nothing under it").toBeLessThan(heights.strip + 6);
+    await expect(rail.getByRole("button", { name: /Map setup/ })).toHaveCount(0);
 
     await page.click("#searchToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
     await page.click("#settingsToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
+    await expect(page.getByRole("button", { name: "Map setup" })).toBeVisible();
     await page.click("#reportToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
 
     await page.click("#nearbyToggle");
-    await expect(page.locator("#filterToggle")).toBeVisible();
-    await page.click("#filterToggle");
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await expect(rail).toBeVisible();
   });
 
   test("Map setup keeps Nearby and the header controls in place behind the modal", async ({ page }) => {
-    await page.click("#filterToggle");
-    await expect(page.locator("#filterToggle")).toBeVisible();
+    await openMapSetup(page);
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
     await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
-    await expect(page.locator("#filterToggle")).toBeVisible();
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("settings button is visible in overview mode", async ({ page }) => {
@@ -596,10 +584,11 @@ test.describe("Overview / Nearby screen", () => {
     });
 
     test("'Use my location' stays on screen across all three, and works from any of them", async ({ page }) => {
-      for (const toggle of ["#filterToggle", "#settingsToggle", "#reportToggle"]) {
-        await page.click(toggle);
+      for (const toggle of ["map-setup", "#settingsToggle", "#reportToggle"]) {
+        if (toggle === "map-setup") await openMapSetup(page);
+        else await page.click(toggle);
         await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
-        if (toggle === "#filterToggle") {
+        if (toggle === "map-setup") {
           await page.getByRole("button", { name: "Close map setup" }).click();
           await expect(page.locator("#onboardingOverlay")).toBeHidden();
         }
@@ -651,9 +640,17 @@ test.describe("Overview / Nearby screen", () => {
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
-    async function measureRing(page) {
+    // setup() closes the first-visit card, which grows the sheet from a third to half the screen after the boot fit
+    // was made for the shorter one. Wait for the sheet to land and take the Nearby fit the app makes for it.
+    async function settleOnNearbyFit(page) {
       await page.waitForFunction(() => Boolean(state.userLocation));
       await waitForUiToSettle(page);
+      await page.evaluate(() => goToInitialView());
+      await waitForUiToSettle(page);
+    }
+
+    async function measureRing(page) {
+      await settleOnNearbyFit(page);
       return page.evaluate(() => {
         stopViewportAnimation();
         const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -696,8 +693,7 @@ test.describe("Overview / Nearby screen", () => {
     test("on a portrait phone with the sheet open, the walking-radius circle sits on the map's bottom edge with a label strip above", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await setup(page);
-      await page.waitForFunction(() => Boolean(state.userLocation));
-      await waitForUiToSettle(page);
+      await settleOnNearbyFit(page);
 
       const edges = await page.evaluate(() => {
         stopViewportAnimation();
@@ -1071,21 +1067,47 @@ test.describe("Nearby scroll position during live updates", () => {
       await waitForUiToSettle(page);
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-      const position = await scroll.evaluate(el => {
-        el.scrollTop = Math.min(180, el.scrollHeight - el.clientHeight);
-        return el.scrollTop;
-      });
+      // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      const box = await scroll.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 180);
+      // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
+      // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
+      // position the reader is left at, and must not bring the card back.
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
+      await waitForUiToSettle(page);
+      const position = await scroll.evaluate(el => el.scrollTop);
+      expect(position, "the reader is scrolled down").toBeGreaterThan(0);
       const previousList = await page.locator("#inspectorBody").innerHTML();
       await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
       await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeCloseTo(position, 0);
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
       await page.click("#settingsToggle");
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
     });
   }
+
+  test("a location update on a category landing keeps its card open and the list where the reader left it", async ({ page, context }) => {
+    await setup(page, "/nearby/pubs/?radius=30");
+    await waitForUiToSettle(page);
+    const scroll = page.locator(".inspector-scroll");
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    // A nudge short of the scroll-closes-the-card threshold (40px from the top).
+    await scroll.evaluate(el => { el.scrollTop = 30; });
+    await waitForUiToSettle(page);
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+    const previousList = await page.locator("#inspectorBody").innerHTML();
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+  });
 });
 
 // A Nearby row held down with the mouse looks the same as under a finger. The colours the browser has actually

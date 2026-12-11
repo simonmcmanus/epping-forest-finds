@@ -650,19 +650,39 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         }
         return on;
       };
+      const pointInside = (pts, x, y) => {
+        let on = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const a = pts[i], b = pts[j];
+          if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) on = !on;
+        }
+        return on;
+      };
+      // Every member's pin head (just inside its corners) lies within its own group's footprint.
+      const head = pinHeadExtent(pixelRatio(), mapEmojiScale());
+      const proj = tiltActive() ? tiltProjectScreenPoint : p => p;
+      const headsCovered = list.every(({ marker, points }) => marker.items.every(item => {
+        const a = proj(worldToScreenFlat(item.point));
+        return [[-0.95, -0.05], [0.95, -0.05], [-0.95, -0.95], [0.95, -0.95]]
+          .every(([fx, fy]) => pointInside(points, a.x + fx * head.halfWidth, a.y + fy * head.height));
+      }));
       let point = null;
       for (const { points } of list) {
         const xs = points.map(p => p.x), ys = points.map(p => p.y);
         for (let y = Math.min(...ys); y <= Math.max(...ys) && !point; y += 3) {
           for (let x = Math.min(...xs); x <= Math.max(...xs); x += 3) {
-            if (inside(points, x, y) && free(x, y)) { point = { x, y }; break; }
+            // Well inside one footprint only: not on its outline, and not where two footprints overlap.
+            const m = 5 * pixelRatio();
+            const well = (pts) => [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].every(([dx, dy]) => inside(pts, x + dx, y + dy));
+            if (well(points) && list.filter(f => inside(f.points, x, y)).length === 1 && free(x, y)) { point = { x, y }; break; }
           }
         }
         if (point) break;
       }
-      return { count: list.length, point };
+      return { count: list.length, point, headsCovered };
     })()`);
     expect(scene.count, 'two close groups both draw a footprint').toBeGreaterThanOrEqual(2);
+    expect(scene.headsCovered, 'every member pin head sits inside its group footprint, none on bare ground').toBe(true);
     expect(scene.point, 'an open-ground spot inside a footprint, away from every face').not.toBeNull();
 
     const painted = await page.evaluate(`((point) => {
@@ -1203,22 +1223,53 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const toScreen = tilted ? worldToScreenForOverlayTilted : worldToScreen;
       const markers = mapMarkersToPaint(toScreen, tilted);
       const projection = footprintProjection(toScreen, tilted);
-      const list = markerFootprints(markers, projection.toFlat, projection.project);
-      const centre = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length });
+      const list = markerFootprints(markers, projection.toFlat, projection.project, null, tilted);
+      const headOf = item => pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
+      // The footprint runs from each member's ground point up to its pin head's top, so its centre is the
+      // centre of its bounding box, compared with the bounding box of the members' head boxes.
+      const boxCentre = pts => {
+        const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      };
+      const headBoxes = (member, at) => member.items.flatMap(item => {
+        const p = at(item.point), h = headOf(item);
+        return [{ x: p.x - h.halfWidth, y: p.y - h.height }, { x: p.x + h.halfWidth, y: p.y }];
+      });
+      const pointInside = (pts, x, y) => {
+        let on = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const a = pts[i], b = pts[j];
+          if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) on = !on;
+        }
+        return on;
+      };
+      // Each member's pin head, sized at that pin's own drawn (tilt) scale, sits inside its footprint.
+      const headsCovered = list.every(({ marker, points }) => marker.items.every(item => {
+        const a = toScreen(item.point);
+        const head = pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
+        return [[-0.95, -0.05], [0.95, -0.05], [-0.95, -0.95], [0.95, -0.95]]
+          .every(([fx, fy]) => pointInside(points, a.x + fx * head.halfWidth, a.y + fy * head.height));
+      }));
+      // ...and does not reach above the tallest of those heads by more than its small ground padding,
+      // so a head sized without the tilt scale (a collapsed far pin drawn full size) is caught.
+      const headsTight = list.every(({ marker, points }) => {
+        const tops = marker.items.map(item => toScreen(item.point).y - pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted)).height);
+        return Math.min(...points.map(p => p.y)) >= Math.min(...tops) - 8 * pixelRatio();
+      });
       let ownOffset = 0, flatOffset = 0, spread = 0;
       for (const { marker, points } of list) {
-        const hull = centre(points);
-        const drawn = centre(marker.items.map(item => toScreen(item.point)));
-        const flat = centre(marker.items.map(item => worldToScreenFlat(item.point)));
+        const hull = boxCentre(points);
+        const drawn = boxCentre(headBoxes(marker, toScreen));
+        const flat = boxCentre(headBoxes(marker, worldToScreenFlat));
         ownOffset = Math.max(ownOffset, Math.hypot(hull.x - drawn.x, hull.y - drawn.y));
         flatOffset = Math.max(flatOffset, Math.hypot(hull.x - flat.x, hull.y - flat.y));
         spread = Math.max(spread, Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)));
       }
-      return { tilted, count: list.length, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
+      return { tilted, count: list.length, headsCovered, headsTight, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
     })()`;
     const flat = await page.evaluate(MEASURE);
     expect(flat.count, 'the default view draws footprints').toBeGreaterThan(0);
-    expect(flat.ownOffset, 'a footprint is centred on its own pins').toBeLessThan(20 * flat.dpr);
+    expect(flat.ownOffset, 'a footprint is centred on its own pins\' heads').toBeLessThan(20 * flat.dpr);
 
     // Zoom in about the centre and settle: the footprints are rebuilt for the new view.
     await page.evaluate(`(() => {
@@ -1239,7 +1290,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const zoomed = await page.evaluate(MEASURE);
     expect(zoomed.scale, 'the view zoomed in').toBeGreaterThan(flat.scale);
     expect(zoomed.count).toBeGreaterThan(0);
-    expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins').toBeLessThan(20 * zoomed.dpr);
+    expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins\' heads').toBeLessThan(20 * zoomed.dpr);
 
     // Tilt: the footprints are ground shapes, so they move with the tilted pins and not with the flat ground.
     await page.evaluate(async () => {
@@ -1255,7 +1306,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const tilted = await page.evaluate(MEASURE);
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
-    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins').toBeLessThan(20 * tilted.dpr);
+    expect(tilted.headsCovered, 'tilted, every pin head at its own tilt scale sits inside its footprint').toBe(true);
+    expect(tilted.headsTight, 'tilted, the footprint reaches no higher than the tallest pin head (at its own tilt scale)').toBe(true);
+    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins\' heads').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });
 
@@ -1279,7 +1332,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const hulls = () => {
         const markers = mapMarkersToPaint(worldToScreenForOverlayTilted, true);
         const projection = footprintProjection(worldToScreenForOverlayTilted, true);
-        return markerFootprints(markers, projection.toFlat, projection.project).map(({ points }) => points);
+        return markerFootprints(markers, projection.toFlat, projection.project, null, true).map(({ points }) => points);
       };
       const settled = hulls();
       state.headingUpEntryAnim = { from: 0, to: 30, delta: 30, startTime: performance.now(), duration: 1e9 };

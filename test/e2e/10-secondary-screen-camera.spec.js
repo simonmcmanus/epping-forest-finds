@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openNearby, sampleEvery } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -30,7 +30,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
   }
 
   test("Settings and Feedback preserve the same camera fit after Map setup closes", async ({ page }) => {
-    await page.click("#filterToggle");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -54,7 +54,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("opening Map setup does not change the Nearby camera", async ({ page }) => {
     const before = await readViewport(page);
-    await page.click("#filterToggle");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
     const during = await readViewport(page);
@@ -111,13 +111,14 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("the walking radius is drawn behind Map setup and Settings, and not on Feedback (the Community screen)", async ({ page }) => {
     const screens = [
-      { toggleId: "#filterToggle", ringDrawn: true },
+      { toggleId: "map-setup", ringDrawn: true },
       { toggleId: "#settingsToggle", ringDrawn: true },
       { toggleId: "#reportToggle", ringDrawn: false },
     ];
     for (const { toggleId, ringDrawn } of screens) {
-      await page.click(toggleId);
-      if (toggleId === "#filterToggle") {
+      if (toggleId === "map-setup") await openMapSetup(page);
+      else await page.click(toggleId);
+      if (toggleId === "map-setup") {
         await expect(page.locator("#onboardingOverlay")).toBeVisible();
         await page.getByRole("button", { name: "Close map setup" }).click();
         await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -243,14 +244,17 @@ for (const [label, location, inForest] of [
 
     test.beforeEach(async ({ page }) => {
       await skipOnboarding(page);
+      // A returning walker who has already said no to the 3D ask: its prompt would otherwise sit over the
+      // recentre button on a phone and change the room the camera fits, and hiding it by hand skips that refit.
+      await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
       await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
       nearbyFit = await readZoom(page);
-      // The 3D-view consent card can sit over the recentre button on a phone; these journeys are not about it.
-      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card && !card.hidden) card.hidden = true; });
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
@@ -469,7 +473,7 @@ test.describe("Screens that draw the ring still resize the radius", () => {
   for (const [name, open] of [
     ["Search", async (page) => { await page.click("#searchToggle"); await expect(page.locator("#mapSearchInput")).toBeVisible(); }],
     ["Map setup", async (page) => {
-      await page.click("#filterToggle");
+      await openMapSetup(page);
       await expect(page.locator("#onboardingOverlay")).toBeVisible();
     }],
   ]) {
@@ -703,7 +707,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await gotoAndWaitForMap(page);
     await waitForUiToSettle(page);
     await dragNearbyMap(page, -260, -200);
-    await page.click("#filterToggle");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -1016,8 +1020,15 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
     await waitForCameraIdle(page);
     await pinchCanvas(page, 40, 140);
-    await page.fill("#mapSearchInput", "oak");
-    await page.click("#mapSearchClear");
+    // Typed and cleared in the same beat, so the clear lands before the typed query's own camera fit (250ms after the
+    // last recompute) can start, however slowly this runner draws frames. Cleared later, the camera has already flown
+    // to the matches and stays there: that case is the next test's.
+    await page.evaluate(() => {
+      const input = document.getElementById("mapSearchInput");
+      input.value = "oak";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("mapSearchClear").click();
+    });
     const after = await settled(page);
     const again = await settled(page);
     expectSameFit(again, after);
@@ -1027,6 +1038,53 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     });
     expectSameFit(after, ringFit);
   });
+
+  // Slow frames are the phone's normal, not an edge case: the edit lands, but the frame that re-renders the results
+  // (and cancels the pending search fit) arrives later than the fit's own 250ms timer. The camera must not fly to
+  // the matches of a query the user has already cleared, blanked or cut below the minimum length. The frame delay
+  // is injected, so this does not depend on how fast the runner draws.
+  for (const [what, edited] of [["clearing", ""], ["backspacing down to one character", "o"], ["replacing with spaces only", "  "]]) {
+    test(`${what} Search before a slow frame renders it does not fly the camera to the old query's matches`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await page.click("#searchToggle");
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      const before = await readZoom(page);
+      await page.evaluate(() => {
+        // A stand-in for a phone whose frames arrive late: every frame requested from here on runs 700ms later.
+        const native = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (callback) => native(() => setTimeout(() => callback(performance.now()), 700));
+        window.__cameraMoves = 0;
+        const orig = moveCamera;
+        moveCamera = function (...args) { window.__cameraMoves += 1; return orig.apply(this, args); };
+      });
+      await page.fill("#mapSearchInput", "oak");
+      // The slow frame has rendered the matches and their camera fit is pending: edit the query at once, while its
+      // own (equally slow) frame is still on its way and the fit's 250ms timer is not.
+      await page.evaluate((value) => new Promise((resolve) => {
+        const poll = () => {
+          if (!state.searchHighlightResults.length) { setTimeout(poll, 5); return; }
+          const input = document.getElementById("mapSearchInput");
+          input.value = value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          resolve();
+        };
+        poll();
+      }), edited);
+      // The delayed frame has now rendered the edited query, and a further one has run after it.
+      await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+      await waitForFrames(page, 2);
+      await waitForCameraIdle(page);
+      expect(await page.evaluate(() => state.searchQuery)).toBe(edited);
+      expect(await page.evaluate(() => window.__cameraMoves), "no camera move for a query that has been replaced").toBe(0);
+      expectSameFit(await readZoom(page), before);
+    });
+  }
 });
 
 test.describe("Opening a ring screen with no location fix", () => {
@@ -1056,6 +1114,10 @@ test.describe("The camera refit from a panned heading-up or tilted map is one sm
     geolocation: FOREST_LOCATION,
     permissions: ["geolocation"],
     contextOptions: { reducedMotion: "no-preference" },
+    // Camera logic, not pixel density: the refit must be seen over several frames, and a software-rendered
+    // 2.75x phone canvas (worst when tilted) draws too few frames inside the move. A 1x canvas keeps the phone
+    // viewport and touch.
+    deviceScaleFactor: 1,
   });
 
   // Per frame: the user's drawn position, the scale, and how far the camera animation is along its own ease.

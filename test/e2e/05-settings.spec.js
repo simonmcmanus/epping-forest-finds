@@ -581,6 +581,30 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test("the Settings Map setup row opens the guided setup and closing it keeps Settings on screen", async ({ page }) => {
+    await page.evaluate(() => { window.__gaScreens = []; const orig = trackGaScreenView; trackGaScreenView = (name) => { window.__gaScreens.push(name); return orig(name); }; });
+    await page.getByRole("button", { name: "Map setup" }).click();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    expect(await page.evaluate(() => window.__gaScreens)).toContain("Map setup");
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(page.locator("#inspectorTitle").last()).toHaveText("Settings");
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  test("snapshot: settings Map setup row", async ({ page }) => {
+    const button = page.locator("#settingsMapSetupButton");
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot("settings-map-setup-row.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+
   test("snapshot: settings screen", async ({ page }) => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
