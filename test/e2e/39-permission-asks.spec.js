@@ -859,6 +859,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
 
 test.describe("answering the first-run card raises no script error", () => {
   test.beforeEach(async ({ page }) => {
+    await withoutMotionPermission(page);
     await mockCowApi(page);
     await page.addInitScript(() => {
       localStorage.removeItem("ff-track-v1");
