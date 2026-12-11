@@ -791,8 +791,10 @@ test.describe("How to identify card", () => {
   });
 
   // A real touch tap (touchstart, pointerdown, touchend, click) on the summary. The touchstart is a takeover that cancels the glide where it
-  // is; the pointerdown and click then reuse the hold. Guard, not regression-proven against 9909a57 (it passes there); mutation-checked
-  // instead: see the report for the mutations that fail it.
+  // is; the pointerdown and click then reuse the hold. This is a guard, not regression-proven against 9909a57 (it passes there). It fails
+  // if a touchstart on the summary finishes the hold (the spacer is removed), or if the glide is left running under the tap. It does not
+  // isolate any single mechanism: dropping only the touchstart takeover, only the pointerdown exemption, or only the HoldBegin discard
+  // still passes.
   test.describe("a touch tap on the summary during the settle scroll", () => {
     test.use({ hasTouch: true });
     test("reopens the card without a snap: the spacer outlives the tap, and the pill and scroll position stay put", async ({ page }) => {
