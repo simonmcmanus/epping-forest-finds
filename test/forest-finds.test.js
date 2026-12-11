@@ -22049,7 +22049,12 @@ function loadOutboxForTests({ noIndexedDB = false } = {}) {
   const storage = new Map();
   const idbStores = new Map();
   const navigatorStub = { onLine: true };
-  const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const reply = (status, body = {}, headers = {}) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    headers: { get: (name) => (Object.prototype.hasOwnProperty.call(headers, name) ? headers[name] : null) },
+  });
   let responder = () => reply(200, {});
   const faults = { failReadwrite: false, noIndexedDB };
 
@@ -22215,6 +22220,62 @@ test("Outbox gives up on a queued item once it has been refused for three days",
   assert.equal(outbox.callsTo("/api/report"), 3);
   assert.deepEqual(await outbox.queuedIds(), [], "three days after its first refusal it is dropped");
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-2", ok: false, response: {} }]);
+});
+
+test("Outbox waits for a 429's Retry-After instead of the backoff, and the refusal does not count as an attempt", async () => {
+  const outbox = loadOutboxForTests();
+  let capped = true;
+  outbox.answerWith(() => (capped ? outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": "7200" }) : outbox.reply(200, { ok: true })));
+  await outbox.queue("report-ra", "/api/report");
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  const [held] = await outbox.queued();
+  assert.equal(held.attempts || 0, 0, "a capped day is not a failed attempt");
+  assert.equal(held.nextAttemptAt - outbox.clock.now, 7200 * 1000, "next attempt is exactly when the server said");
+
+  await outbox.advance(OUTBOX_TEST_HOUR_MS + 30 * 60 * 1000);
+  await outbox.fireOnline(); // coming back online early must not hammer the server either
+  assert.equal(outbox.callsTo("/api/report"), 1, "nothing is sent before the Retry-After time, not even by the backoff timers");
+
+  capped = false;
+  await outbox.advance(31 * 60 * 1000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "sent once the wait is over, with no further trigger");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox does not use up its attempts on repeated Retry-After refusals, but still gives up after 72 hours", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": String(6 * 3600) }));
+  await outbox.queue("report-ra2", "/api/report");
+  await outbox.advance(71 * OUTBOX_TEST_HOUR_MS);
+  assert.ok(outbox.callsTo("/api/report") > 10, "more refusals than the attempt ceiling were waited out");
+  assert.deepEqual(await outbox.queuedIds(), ["report-ra2"], "still within its three days");
+  await outbox.advance(3 * OUTBOX_TEST_HOUR_MS);
+  assert.deepEqual(await outbox.queuedIds(), [], "dropped once three days have passed since the first refusal");
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra2", ok: false, response: { error: "Too many reports today" } }]);
+});
+
+test("Outbox keeps a Retry-After wait across an app reload", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(429, {}, { "Retry-After": "3600" }));
+  await outbox.queue("report-ra3", "/api/report");
+  const [held] = await outbox.queued();
+  assert.ok(held.nextAttemptAt > outbox.clock.now, "the wait is stored with the item");
+  // A reload runs a fresh flush at boot: the stored wait is still honoured.
+  await outbox.fireOnline();
+  assert.equal(outbox.callsTo("/api/report"), 1);
+});
+
+test("Outbox falls back to its backoff and counts the attempt when a 429 has no usable Retry-After", async () => {
+  for (const header of [undefined, "", "0", "-5", "soon", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
+    const outbox = loadOutboxForTests();
+    outbox.answerWith(() => outbox.reply(429, {}, header === undefined ? {} : { "Retry-After": header }));
+    await outbox.queue("report-fb", "/api/report");
+    const [held] = await outbox.queued();
+    assert.equal(held.attempts, 1, `counted for header ${JSON.stringify(header)}`);
+    await outbox.advance(6000);
+    assert.equal(outbox.callsTo("/api/report"), 2, `retried after the 5 second backoff for header ${JSON.stringify(header)}`);
+  }
 });
 
 test("Outbox keeps retrying a queued item while the device is offline", async () => {

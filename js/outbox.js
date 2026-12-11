@@ -8,6 +8,9 @@ const OUTBOX_MAX_ITEMS = 50;
 const OUTBOX_BACKOFF_MS = [5000, 30000, 120000, 600000];
 // A server refusal (5xx, 408, 429) is retried with backoff, but not forever: an item is given up after
 // OUTBOX_MAX_ATTEMPTS refused attempts, or OUTBOX_MAX_AGE_MS after its first refusal, whichever comes first.
+// A 429 that says when to come back (Retry-After, in whole seconds) is the exception to the backoff: the item
+// waits until then (nextAttemptAt, stored with it so a reload keeps the wait), the refusal is not counted as an
+// attempt, and only the age window bounds it.
 const OUTBOX_MAX_ATTEMPTS = 10;
 const OUTBOX_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 const OUTBOX_REQUEST_TIMEOUT_MS = 15000;
@@ -23,6 +26,7 @@ let outboxDbPromise = null;
 let outboxFlushing = false;
 let outboxFlushAgain = false; // something was added (or a flush asked for) while one was already running
 let outboxRetryTimer = null;
+let outboxRetryAt = 0;
 let outboxFailures = 0;
 let outboxRevisionCounter = 0;
 
@@ -152,15 +156,34 @@ function outboxRemove(sent) {
 // { state, updated }: state is as for outboxRemove, and a newer same-id add is left untouched and uncounted
 // (the refusal belongs to the old payload).
 // Network errors are not counted: they never reached the server.
-async function outboxRecordRefusal(item) {
-  const updated = { ...item, attempts: (item.attempts || 0) + 1, firstAttemptAt: item.firstAttemptAt || Date.now() };
+async function outboxRecordRefusal(item, retryAfterMs) {
+  const now = Date.now();
+  const updated = { ...item, attempts: (item.attempts || 0) + (retryAfterMs ? 0 : 1), firstAttemptAt: item.firstAttemptAt || now };
+  if (retryAfterMs) {
+    // Never wait past the end of the age window: the attempt made then is the one that gives the item up.
+    updated.nextAttemptAt = now + Math.min(retryAfterMs, Math.max(updated.firstAttemptAt + OUTBOX_MAX_AGE_MS - now, 1000));
+  } else delete updated.nextAttemptAt;
   const state = await outboxResolve(item, (store) => store.put(updated), (at) => { outboxMemory[at] = updated; });
   return { state, updated };
 }
 
-function outboxScheduleRetry() {
-  if (outboxRetryTimer) return;
-  const delay = OUTBOX_BACKOFF_MS[Math.min(outboxFailures, OUTBOX_BACKOFF_MS.length) - 1] || OUTBOX_BACKOFF_MS[0];
+// Seconds from a Retry-After header as milliseconds, or 0 when it is missing or not a positive whole number.
+function outboxRetryAfterMs(response) {
+  const value = response && response.headers && typeof response.headers.get === "function" ? response.headers.get("Retry-After") : null;
+  if (typeof value !== "string" || !/^\s*\d+\s*$/.test(value)) return 0;
+  const seconds = parseInt(value, 10);
+  return seconds > 0 ? seconds * 1000 : 0;
+}
+
+function outboxScheduleRetry(delayOverride) {
+  const delay = delayOverride || OUTBOX_BACKOFF_MS[Math.min(outboxFailures, OUTBOX_BACKOFF_MS.length) - 1] || OUTBOX_BACKOFF_MS[0];
+  const at = Date.now() + delay;
+  // A timer already waiting for a sooner moment stands; a later one (a long Retry-After) is replaced.
+  if (outboxRetryTimer) {
+    if (outboxRetryAt <= at) return;
+    clearTimeout(outboxRetryTimer);
+  }
+  outboxRetryAt = at;
   outboxRetryTimer = setTimeout(() => { outboxRetryTimer = null; outboxFlush(); }, delay);
 }
 
@@ -168,8 +191,10 @@ async function outboxFlush() {
   if (!navigator.onLine) return;
   if (outboxFlushing) { outboxFlushAgain = true; return; } // run again once this pass is done, so a late add is never stranded
   outboxFlushing = true;
+  let nextDue = 0; // earliest moment a Retry-After wait ends, so a timer can wake the queue then
   try {
     for (const item of await outboxList()) {
+      if (item.nextAttemptAt && item.nextAttemptAt > Date.now()) { nextDue = nextDue ? Math.min(nextDue, item.nextAttemptAt) : item.nextAttemptAt; continue; }
       let response;
       let body = {};
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -201,10 +226,15 @@ async function outboxFlush() {
       // 5xx / 408 / 429 are worth retrying until the ceiling; any other 4xx will never succeed, so drop it.
       // A given-up item is dropped the same way a 4xx is: removed, and reported with ok:false.
       if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
-        const refused = await outboxRecordRefusal(item);
+        const retryAfterMs = response.status === 429 ? outboxRetryAfterMs(response) : 0;
+        const refused = await outboxRecordRefusal(item, retryAfterMs);
         if (refused.state === "replaced") { outboxFlushAgain = true; continue; } // a newer add: send that one next
         if (refused.state === "gone") continue; // already dealt with elsewhere (another tab): nothing to keep
         const giveUp = refused.state === "done" && (refused.updated.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.updated.firstAttemptAt >= OUTBOX_MAX_AGE_MS);
+        if (!giveUp && retryAfterMs && refused.state === "done") {
+          nextDue = nextDue ? Math.min(nextDue, refused.updated.nextAttemptAt) : refused.updated.nextAttemptAt;
+          continue;
+        }
         if (!giveUp) {
           outboxFailures += 1;
           outboxScheduleRetry();
@@ -224,6 +254,7 @@ async function outboxFlush() {
     }
   } finally {
     outboxFlushing = false;
+    if (nextDue) outboxScheduleRetry(Math.max(nextDue - Date.now(), 1000));
     await outboxNotify();
   }
   if (outboxFlushAgain) { outboxFlushAgain = false; await outboxFlush(); }
