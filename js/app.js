@@ -4090,7 +4090,8 @@ function onNativeHeading(reading) {
     state.compassHeadingSource = HEADING_SOURCE_NATIVE;
     discardCompassHeadingFromWorseSource();
   }
-  applyCompassReading(heading % 360, { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
+  // The plugins report the device's top edge (portrait-referenced), so they need the same screen correction.
+  applyCompassReading(screenRelativeHeading(heading), { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
 }
 
 // remove-then-add is deliberate: on iOS re-registering is what nudges the orientation
@@ -4776,10 +4777,34 @@ function shortestCompassDelta(fromHeading, toHeading) {
   return raw;
 }
 
+// How far the screen is turned from the phone's natural (portrait) frame, in degrees. Sensors report
+// where the device's top edge points; when the phone is turned sideways the top of the SCREEN is a
+// different edge. 90 = turned counter-clockwise (device top edge now points left of the screen's
+// top), 270 = clockwise. screen.orientation.angle where available, window.orientation (iOS Safari
+// before it shipped the Screen Orientation API; -90 means 270) otherwise.
+function screenOrientationAngle() {
+  let angle = null;
+  try {
+    if (typeof screen !== "undefined" && screen.orientation && Number.isFinite(screen.orientation.angle)) {
+      angle = screen.orientation.angle;
+    } else if (typeof window !== "undefined" && Number.isFinite(window.orientation)) {
+      angle = window.orientation;
+    }
+  } catch {}
+  return Number.isFinite(angle) ? normalizeDegrees(angle) : 0;
+}
+
+// Turns a heading of the device's top edge into the heading of the screen's top. With the top of
+// the screen toward the user's facing direction, the device top edge sits `angle` degrees
+// anticlockwise of it, so screen heading = device heading + angle. Applied once per heading source.
+function screenRelativeHeading(deviceHeading) {
+  return normalizeDegrees(deviceHeading + screenOrientationAngle());
+}
+
 function extractCompassHeading(event) {
   if (!event) return null;
-  if (Number.isFinite(event.webkitCompassHeading)) return normalizeDegrees(event.webkitCompassHeading);
-  if (Number.isFinite(event.alpha)) return normalizeDegrees(360 - event.alpha);
+  if (Number.isFinite(event.webkitCompassHeading)) return screenRelativeHeading(event.webkitCompassHeading);
+  if (Number.isFinite(event.alpha)) return screenRelativeHeading(360 - event.alpha);
   return null;
 }
 

@@ -1095,8 +1095,8 @@ button.settings-toggle.has-update::after {
   border-radius: 50%;
   background: #56645b;
 }
-.settings-switch input:checked { background: var(--tree); border-color: var(--tree); }
-.settings-switch input:checked::before { transform: translateX(18px); background: #fff; }
+.settings-switch input:checked { background: var(--tree-fill); border-color: var(--tree); }
+.settings-switch input:checked::before { transform: translateX(18px); background: var(--surface); }
 .settings-switch input:focus-visible { outline: 3px solid var(--nav); outline-offset: 4px; }
 .settings-form .walk-radius-row { min-height: 48px; }
 .settings-form .walk-radius-range { min-width: 0; width: 100%; }
@@ -1199,7 +1199,7 @@ button.settings-toggle.has-update::after {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--tree);
+  background: var(--tree-fill);
   border: 3px solid #fff;
   box-shadow: 0 2px 6px rgba(19, 31, 25, 0.3);
   cursor: pointer;
@@ -1209,7 +1209,7 @@ button.settings-toggle.has-update::after {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--tree);
+  background: var(--tree-fill);
   border: 3px solid #fff;
   box-shadow: 0 2px 6px rgba(19, 31, 25, 0.3);
   cursor: pointer;
@@ -2152,7 +2152,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
 .detail-map-link.nearby-link--current {
   border-color: var(--tree);
-  background: var(--tree);
+  background: var(--tree-fill);
   color: #fff;
 }
 
@@ -2303,7 +2303,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .community-medal::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--medal-face)); box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.08); }
 .community-medal-icon { position: relative; width: 28px; height: 28px; }
 .community-medal-sapling { --medal-ring: #7fb08e; --medal-face: #dcefe0; --medal-ink: #25663f; }
-.community-medal-woodward { --medal-ring: #d2a53a; --medal-face: #f6e6b4; --medal-ink: #5c4600; }
+.community-medal-woodward { --medal-ring: #d2a53a; --medal-face: #f6e6b4; --medal-ink: var(--c-reward-ink); }
 .community-medal-warden { --medal-ring: #b8860b; --medal-face: #f2d57a; --medal-ink: #3f2f00; }
 
 /* Points chip: the reward mark. */
@@ -2389,16 +2389,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-mine .community-points-chip { animation: community-chip-rise 520ms ease-out; }
 @keyframes community-chip-rise { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 60% { opacity: 1; transform: translateY(-3px) scale(1.08); } 100% { transform: none; } }
 .community-chip {
-  min-height: 58px; padding: 8px 10px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px;
+  min-height: 58px; padding: 8px 10px; border: 1px solid var(--edge-neutral); border-radius: 12px;
   display: flex; align-items: center; gap: 10px; text-align: left;
-  font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.25; color: var(--ink); background: #fff; cursor: pointer;
+  font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.25; color: var(--ink); background: var(--surface); cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-chip:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
 /* The pressed fill and border are the shared press tokens (css/base.css), so a chip, a verify button and a Nearby row
    press alike. A chip is not a tile: it keeps its own small sink and takes no tile shadow. */
 .community-chip:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
-.community-chip.is-chosen { border-color: var(--tree); background: #f1f7f2; }
+.community-chip.is-chosen { border-color: var(--tree); background: var(--tint-ok); }
 .community-chip-icon {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px;
   display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1);
@@ -2415,10 +2415,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .community-mine {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
-  padding: 12px; border-radius: 12px; background: #fff; border: 1px solid rgba(var(--forest-rgb), 0.18);
+  padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid rgba(var(--forest-rgb), 0.18);
   animation: community-pop 260ms ease-out;
 }
-.community-mine-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--tree); }
+.community-mine-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--tree-fill); }
 .community-mine p, .community-badge p { margin: 0; display: grid; gap: 2px; font-size: 0.9rem; line-height: 1.3; }
 .community-mine p span, .community-badge p span { font-size: 0.82rem; color: var(--muted); font-weight: 400; }
 .community-link {
@@ -2432,7 +2432,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 .community-badge .community-icon { margin-top: 1px; }
 /* Same 30px height and 5px corner radius as the map and share icon buttons beside it. */
-.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tree); background: #e8f3ea; color: #1f4d29; font: inherit; cursor: pointer; animation: community-status-badge-in 360ms ease-out; }
+.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tree); background: #e8f3ea; color: var(--ok-ink); font: inherit; cursor: pointer; animation: community-status-badge-in 360ms ease-out; }
 .community-verified-chip svg { width: 16px; height: 16px; }
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
@@ -2444,9 +2444,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-slot:empty { display: none; }
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
 .nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
-.nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
+.nearest-community-clue { display: inline-flex; align-items: center; color: var(--ok-ink); }
 .nearest-community-clue .community-icon { width: 20px; height: 20px; }
-.nearest-community-clue-problem { color: #5c4600; }
+.nearest-community-clue-problem { color: var(--c-reward-ink); }
 .nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
 .nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -2542,14 +2542,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
 /* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
 @media (max-width: 359px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
-.community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
-.community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
+.community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: var(--c-reward-ink); }
+.community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: var(--tint-ok); color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
 .community-place-confirmed-marker-attention { animation: community-place-confirmed-attention 900ms ease-out 2; }
 @keyframes community-place-confirmed-attention { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 35% { box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.18); } }
-.community-verified-detail { max-height: 0; overflow: hidden; margin: 0; padding: 0 10px; border-radius: 8px; background: #e8f3ea; color: #1f4d29; font-size: 0.82rem; line-height: 1.35; opacity: 0; transition: max-height 220ms ease, margin 220ms ease, padding 220ms ease, opacity 160ms ease; }
+.community-verified-detail { max-height: 0; overflow: hidden; margin: 0; padding: 0 10px; border-radius: 8px; background: #e8f3ea; color: var(--ok-ink); font-size: 0.82rem; line-height: 1.35; opacity: 0; transition: max-height 220ms ease, margin 220ms ease, padding 220ms ease, opacity 160ms ease; }
 .community-verified-detail.is-open { max-height: 4rem; margin: 0 0 10px; padding: 8px 10px; opacity: 1; }
-.community-badge-questioned { background: var(--gold-tint); border-color: #d9a21b; color: #5c4600; }
+.community-badge-questioned { background: var(--gold-tint); border-color: #d9a21b; color: var(--c-reward-ink); }
 
 @keyframes community-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
@@ -2558,7 +2558,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* Feedback screen: add a missing tree */
 .community-new-tree {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
-  padding: 12px; border-radius: 12px; background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.18);
+  padding: 12px; border-radius: 12px; background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.18);
 }
 .community-new-icon { width: 44px; height: 44px; display: grid; place-items: center; }
 .community-new-art { width: 40px; height: 40px; }
@@ -2566,7 +2566,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-new-title { margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
 .community-add {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px;
-  font: inherit; font-weight: 800; color: #fff; background: var(--tree); cursor: pointer;
+  font: inherit; font-weight: 800; color: #fff; background: var(--tree-fill); cursor: pointer;
   box-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
 }
 .community-add .community-icon { width: 18px; height: 18px; }
@@ -2581,14 +2581,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
 .community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
-.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree); transition: width 300ms ease; }
+.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
 .community-streak { margin: 0; font-size: 0.85rem; color: var(--muted, #555); }
 .community-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
 .community-week-day { display: grid; justify-items: center; gap: 3px; font-size: 0.68rem; color: var(--muted); }
 .community-week-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.1); color: #fff; }
 .community-week-dot .community-icon { width: 16px; height: 16px; }
-.community-week-day.is-done .community-week-dot { background: var(--tree); box-shadow: none; }
+.community-week-day.is-done .community-week-dot { background: var(--tree-fill); box-shadow: none; }
 .community-week-day.is-today .community-week-label { font-weight: 800; color: var(--ink); }
 .community-week-day.is-today:not(.is-done) .community-week-dot { box-shadow: inset 0 0 0 2px var(--tree); }
 .community-streak strong { color: var(--ink); }
@@ -2597,7 +2597,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badges-count { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .community-badge-list { display: flex; gap: 10px; margin: 10px -2px 0; padding: 4px 2px 8px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
 .community-badge-item { flex: none; scroll-snap-align: start; }
-.community-badge-tile { width: 92px; min-height: 124px; padding: 10px 6px; display: grid; justify-items: center; align-content: start; gap: 6px; border-radius: var(--c-radius); border: var(--c-hairline); background: #fff; font: inherit; cursor: pointer; text-align: center; }
+.community-badge-tile { width: 92px; min-height: 124px; padding: 10px 6px; display: grid; justify-items: center; align-content: start; gap: 6px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); font: inherit; cursor: pointer; text-align: center; }
 .community-badge-tile[aria-pressed="true"] { border-color: var(--tree); box-shadow: 0 0 0 2px rgba(var(--forest-rgb), 0.25); }
 .community-badge-tile:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-badge-medal { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #8a948d; background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
@@ -2606,10 +2606,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-name { font-size: 0.74rem; font-weight: 800; line-height: 1.15; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-name { color: var(--ink); }
 .community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; }
-.community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree); }
+.community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
-.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
+.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
 .community-badge-detail[hidden] { display: none; }
 .community-badge-detail strong { color: var(--ink); }
 .community-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
@@ -2637,8 +2637,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: 40px; height: 40px; object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
-.community-filter-btn.is-active { background: var(--tree); border-color: var(--tree); color: #fff; }
+.community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: #fff; }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
 .community-log-name { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); overflow-wrap: anywhere; }
@@ -2649,9 +2649,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; }
-.community-outcome-confirmed, .community-outcome-fixed { background: #e3f1e6; color: #1f4d29; }
-.community-outcome-validated { background: #f6e7a8; color: #5c4600; }
-.community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: #6b4a00; }
+.community-outcome-confirmed, .community-outcome-fixed { background: var(--ok-bg); color: var(--ok-ink); }
+.community-outcome-validated { background: #f6e7a8; color: var(--c-reward-ink); }
+.community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: var(--warn-ink); }
 
 .community-empty { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 14px; border-radius: 12px; background: #f6f8f4; border: 1px dashed #cfd8cf; }
 .community-empty-art { width: 44px; height: 44px; flex-shrink: 0; opacity: 0.9; }
@@ -2674,7 +2674,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-intro > .community-icon { width: 18px; height: 18px; color: var(--muted); }
 .community-feedback-link {
   display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px; border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.08); background: #fff; color: var(--ink); text-decoration: none;
+  border: 1px solid var(--edge-neutral); background: var(--surface); color: var(--ink); text-decoration: none;
 }
 .community-feedback-link:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
 .community-feedback-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
@@ -2694,7 +2694,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .community-send {
   min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px;
-  font: inherit; font-weight: 800; color: #fff; background: var(--tree); cursor: pointer;
+  font: inherit; font-weight: 800; color: #fff; background: var(--tree-fill); cursor: pointer;
   box-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
 }
 .community-send:disabled { background: #b9c7be; box-shadow: none; cursor: not-allowed; }
@@ -2702,10 +2702,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .community-add-tree, .community-feedback { padding-top: 6px; margin-top: 0; }
 .community-actions { padding-bottom: 0; }
-.community-action-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: #f1f7f2; color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
+.community-action-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
 .community-action-row:hover { background: #e8f1ea; }
 .community-action-row:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-action-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--tree); }
+.community-action-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--tree-fill); }
 .community-action-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); line-height: 1.3; }
 .community-action-text strong { font-size: 0.95rem; color: var(--ink); }
 .community-action-row > .community-icon:last-child { color: var(--muted); }
@@ -2715,8 +2715,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   font-size: 0.86rem; font-weight: 700; line-height: 1.3;
 }
 .community-location .community-icon { width: 18px; height: 18px; }
-.community-location.is-good { background: #e3f1e6; color: #1f4d29; }
-.community-location.is-wait { background: var(--gold-tint); color: #6b4a00; }
+.community-location.is-good { background: var(--ok-bg); color: var(--ok-ink); }
+.community-location.is-wait { background: var(--gold-tint); color: var(--warn-ink); }
 .community-field { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 800; color: var(--ink); }
 .community-optional { font-weight: 400; color: var(--muted); }
 .community-input { min-height: 44px; resize: none; }
@@ -2725,7 +2725,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .report-issue {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .report-issue-toggle {
@@ -2805,7 +2805,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   font-weight: 800;
   color: var(--ink);
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 details.technical-details {
@@ -2890,7 +2890,7 @@ details.technical-details[open] summary::before {
   gap: 8px;
   margin-bottom: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 .nearby-heading strong {
@@ -2912,7 +2912,7 @@ dl {
   grid-template-columns: 132px 1fr;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 /* A row with no field name (detailsHtml, labels: false) gives its value the whole width. */
@@ -2940,7 +2940,7 @@ dd {
 .departures-section {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .departures-heading {
@@ -2977,7 +2977,7 @@ dd {
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid #edf0eb;
+  border-bottom: 1px solid var(--divider-soft);
 }
 
 .departure-item:last-child {
@@ -3059,7 +3059,7 @@ dd {
 .named-tree {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid #edf0eb;
+  border-top: 1px solid var(--divider-soft);
 }
 
 .story-list {
@@ -3147,7 +3147,7 @@ dd {
 @media (prefers-reduced-motion: reduce) {  .community-check.community-nudge-pulse { animation: none; outline: 2px solid #2f6b3a; } }
 
 /* Recovery code: back up or restore the device id that owns your points. */
-.community-recover { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line, #d9ddd0); border-radius: 12px; background: #fff; }
+.community-recover { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line, #d9ddd0); border-radius: 12px; background: var(--surface); }
 .community-recover summary { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
 .community-recover summary svg { width: 20px; height: 20px; color: #2f6b3a; }
 .community-recover-text { margin: 8px 0; color: #5b665b; font-size: .85rem; line-height: 1.4; }
@@ -3163,10 +3163,10 @@ dd {
 .community-range strong { font-size: .84rem; }
 .community-range svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 .community-range-points { justify-self: start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .7); font-weight: 600; }
-.community-range-near { border-left-color: var(--tree, #2f8a4f); background: #e3f1e6; color: #1f4d29; }
-.community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
+.community-range-near { border-left-color: var(--tree, #2f8a4f); background: var(--ok-bg); color: var(--ok-ink); }
+.community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
-.community-place-status { margin: 6px 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint, #fbf6e3); color: #6b4a00; font-size: .82rem; line-height: 1.35; }
+.community-place-status { margin: 6px 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); font-size: .82rem; line-height: 1.35; }
 .community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 5px 9px; cursor: pointer; list-style: none; }
 .community-place-status > summary::-webkit-details-marker { display: none; }
 .community-place-status-summary > .community-icon:first-child { width: 18px; height: 18px; flex: none; }
@@ -3190,7 +3190,7 @@ dd {
   padding: 5px 9px;
   border: 1px solid rgba(var(--forest-rgb), 0.26);
   border-radius: 8px;
-  background: #f1f7f2;
+  background: var(--tint-ok);
   color: var(--action-solid);
   font-size: .82rem;
   line-height: 1.35;
@@ -3198,7 +3198,7 @@ dd {
 .community-local-status-problem {
   border-color: rgba(197, 139, 0, 0.38);
   background: var(--gold-tint, #fbf6e3);
-  color: #6b4a00;
+  color: var(--warn-ink);
 }
 .community-local-status .community-place-status-summary {
   display: flex;
@@ -3219,9 +3219,9 @@ dd {
 .community-local-status .community-place-status-copy { gap: 1px; }
 .community-local-status .community-place-status-copy strong { font-size: .8rem; }
 .community-local-status .community-place-status-copy small { font-size: .74rem; font-weight: 500; }
-.community-earned-near { color: #1f4d29; }
-.community-earned-far { color: #6b4a00; }
-.community-outcome-far { background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
+.community-earned-near { color: var(--ok-ink); }
+.community-earned-far { color: var(--warn-ink); }
+.community-outcome-far { background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); }
 
 /* A report the server refused: say why, and offer to send it again. */
 .community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 12px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
@@ -3229,11 +3229,11 @@ dd {
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
 .community-account { margin-top: 12px; }
-.community-account-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; background: #fff; }
+.community-account-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--edge-neutral); border-radius: 12px; background: var(--surface); }
 .community-account-text { margin: 0; font-size: 0.9rem; line-height: 1.4; color: var(--ink); }
 .community-account-text strong { color: var(--ink); }
 .community-account-text:has(+ a[href^="/api/auth/login"]) strong { display: block; margin-bottom: 2px; }
-.community-account-card .community-chip { background: #f1f7f2; border-color: rgba(var(--forest-rgb), 0.25); color: var(--tree); justify-self: start; width: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; font-weight: 700; text-decoration: none; }
+.community-account-card .community-chip { background: var(--tint-ok); border-color: rgba(var(--forest-rgb), 0.25); color: var(--tree); justify-self: start; width: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; font-weight: 700; text-decoration: none; }
 .community-account-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--gold-tint); font-size: 0.82rem; line-height: 1.35; color: var(--ink); }
 
 /* Sign-in as a slim banner that can be put away, then a quiet link */
@@ -3316,12 +3316,12 @@ dd {
 .community-find-reasons.is-later { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .community-find-toggle > .community-icon { transition: none; } }
 .community-empty-filter { display: block; margin-top: 12px; padding: 18px 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; color: var(--muted); }
-.community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.08); border-radius: 0; background: none; }
+.community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--edge-neutral); border-radius: 0; background: none; }
 .community-account-card .community-recover summary { font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account-compact { margin-top: 10px; }
 .community-add-actions { display: flex; gap: 8px; }
 .community-new-tree:has(.community-add-actions) { grid-template-columns: 1fr auto; }
-.community-add { min-height: 34px; padding: 0 12px; border-radius: 8px; font-size: 0.86rem; color: var(--tree); background: #fff; border: 1px solid rgba(var(--forest-rgb), 0.35); box-shadow: none; }
+.community-add { min-height: 34px; padding: 0 12px; border-radius: 8px; font-size: 0.86rem; color: var(--tree); background: var(--surface); border: 1px solid rgba(var(--forest-rgb), 0.35); box-shadow: none; }
 .community-add .community-icon { width: 16px; height: 16px; }
 .community-stats .community-icon { grid-row: 1 / span 2; align-self: start; width: 22px; height: 22px; margin: 2px 0 0; color: var(--tree); }
 .community-badges-section:has(#communityBadgesHost:empty) { display: none; }
@@ -3348,7 +3348,7 @@ dd {
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
 .community-badge-chips { gap: 6px; }
 .community-actions { margin: 12px 0; }
-.community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: #f1f7f2; overflow: hidden; }
+.community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
 .community-action-card .community-action-row:hover { background: #e8f1ea; }
 .community-action-card .community-intro { display: block; padding: 10px 14px 14px 66px; font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
@@ -3394,7 +3394,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .report-screen { display: grid; gap: 18px; padding: 4px 2px 12px; }
 .report-type-field label { display: grid; gap: 8px; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
 .report-type-field select { min-height: 48px; padding: 0 12px; }
-.report-screen .report-form { gap: 18px; padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: #fff; }
+.report-screen .report-form { gap: 18px; padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); }
 .report-screen .report-form label { gap: 8px; font-size: 0.95rem; }
 .report-screen .report-intro { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .report-screen textarea.report-textarea { min-height: 150px; padding: 12px; }
@@ -3503,7 +3503,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   padding: 0 16px;
   border: 0;
   border-radius: 10px;
-  background: var(--tree);
+  background: var(--tree-fill);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -4365,7 +4365,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* An eyebrow above the title, the same on trees and places: it takes no height until the card is near. */
 .community-here-cue {
   display: block; width: fit-content; box-sizing: border-box; max-height: 0; margin: 0; padding: 0 10px; overflow: hidden; white-space: nowrap; opacity: 0; visibility: hidden;
-  border-radius: 999px; background: var(--tree); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.6;
+  border-radius: 999px; background: var(--tree-fill); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.6;
   transition: max-height 280ms var(--community-ease), margin 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
 }
 .community-check[data-tier="near"] .community-here-cue { max-height: 1.6em; margin-bottom: 4px; opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -4374,7 +4374,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border-color: var(--tree); background: rgba(var(--forest-rgb), 0.045);
   box-shadow: var(--inspector-shadow-small);
 }
-.community-check[data-tier="near"] .community-head-icon { color: #fff; background: var(--tree); }
+.community-check[data-tier="near"] .community-head-icon { color: #fff; background: var(--tree-fill); }
 
 .community-range-distance, .community-distance-line { display: none; margin: 2px 0 0; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 .community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="near"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
@@ -4611,17 +4611,17 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-slot:empty { display: none; }
 .community-moved.community-badge { grid-template-columns: auto minmax(0, 1fr); margin: 10px 0; }
 .community-moved-body { display: grid; gap: 10px; min-width: 0; }
-.community-moved-figure { margin: 0; padding: 6px; border-radius: 10px; background: #fff; border: 1px solid rgba(217, 162, 27, 0.5); }
+.community-moved-figure { margin: 0; padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid rgba(217, 162, 27, 0.5); }
 .community-moved-fig { display: block; width: 100%; height: auto; max-height: 150px; }
 .community-moved-fig-line { stroke: #7a5208; stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: round; }
 .community-moved-fig-listed { fill: #fff; stroke: #4a4f55; stroke-width: 2.5; }
 .community-moved-fig-reported { fill: var(--c-reward); stroke: #7a5208; stroke-width: 2.5; }
 .community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text { font-family: inherit; font-size: 11px; font-weight: 700; fill: #3b3f45; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
-.community-moved-fig-label.is-reported, .community-moved-fig-length { fill: #5c4600; }
+.community-moved-fig-label.is-reported, .community-moved-fig-length { fill: var(--c-reward-ink); }
 .community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
 .community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: #5c4600; }
+.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
 .community-moved-verify { display: grid; gap: 6px; }
 .community-moved-verify-btn { justify-content: flex-start; }
 .community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
@@ -4630,7 +4630,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-verify-btn[aria-disabled="true"]:hover, .community-moved-verify-btn[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
 .community-moved-guide { margin: 0; font-size: 0.82rem; line-height: 1.3; font-weight: 600; color: var(--ink); }
 .community-moved-status:empty { display: none; }
-.community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: #1f4d29; }
+.community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: var(--ok-ink); }
 .community-moved-reported .community-icon { flex: none; width: 20px; height: 20px; }
 /* The Nearby row of a tree at its reported spot: the row's own gold edge, strengthened (thicker, a stronger glow),
    and the gold "+10 stars" chip in its header. The words "Reported here" are visible in the row's meta line. */
@@ -4644,12 +4644,148 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
    secondary (a plain disclosure, no border or box). */
-.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree-fill); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
 .community-account-line:has(.community-signin-button) { display: block; }
 .community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
 .community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }
 
+/* Settings > Appearance: Auto / Light / Dark as one segmented radio group (44px targets). */
+.settings-segmented { margin: 0; padding: 0; border: 0; min-width: 0; }
+.settings-segmented legend { padding: 0; margin-bottom: 8px; }
+.settings-segments { display: flex; border: 1px solid var(--border-accent); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.settings-segment { position: relative; flex: 1 1 0; display: flex; cursor: pointer; }
+.settings-segment + .settings-segment { border-left: 1px solid var(--border-accent); }
+.settings-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.settings-segment span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; font-weight: 700; color: var(--ink); }
+.settings-segment input:checked + span { background: var(--tree-fill); color: #fff; }
+.settings-segment input:focus-visible + span { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: 10px; }
+
+/* ---- Dark theme (js/theme.js sets <html data-theme="dark">; the tokens are in css/base.css) ----
+   Rules whose colours were hard-coded per selector. Light values above are untouched. */
+:root[data-theme="dark"] .nearby-anchor-bar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .inspector-tools { background: rgba(28, 32, 37, 0.78); }
+:root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
+:root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
+/* The category count badge: white digits need a deep fill; --tree is a light blue in dark. */
+:root[data-theme="dark"] .rail-ico-n { background: var(--tree-fill); }
+:root[data-theme="dark"] :is(.inspector, .inspector-actions) { border-color: var(--panel-edge); }
+:root[data-theme="dark"] .close { background: #2b323a; }
+:root[data-theme="dark"] .close:hover { background: #353d46; }
+:root[data-theme="dark"] button.settings-toggle.has-update::after { border-color: var(--surface); }
+:root[data-theme="dark"] .inspector-actions > :is(button, a) { color: #dfe8f1; }
+:root[data-theme="dark"] :is(.nav-points .nav-points-body.is-zero, .community-points-chip.is-zero, .community-week-dot, .community-badge-medal) { background: var(--surface-tint); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .community-badge-medal { color: #8d99a5; }
+:root[data-theme="dark"] .settings-form > .settings-section { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25); }
+:root[data-theme="dark"] .settings-form > .settings-walking { background: linear-gradient(135deg, #22302a, #1f2a25); border-color: rgba(157, 184, 211, 0.25); }
+:root[data-theme="dark"] :is(.settings-form .settings-btn:hover:not(:disabled), .settings-btn:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] .settings-preview { border-color: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .settings-segment input:checked + span { background: var(--nav); color: #0f1613; }
+:root[data-theme="dark"] .settings-segment input:checked:focus-visible + span { outline-color: #0f1613; }
+:root[data-theme="dark"] .settings-switch input { border-color: #8d9aa5; background: #2b323a; }
+:root[data-theme="dark"] .settings-switch input::before { background: #a9b4bd; }
+:root[data-theme="dark"] .settings-switch input:checked { background: var(--tree-fill); border-color: #b9cde0; }
+:root[data-theme="dark"] .settings-switch input:checked::before { background: #fff; }
+:root[data-theme="dark"] :is(.walk-radius-range::-webkit-slider-thumb, .walk-radius-range::-moz-range-thumb) { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .report-textarea { background: var(--surface-soft); }
+:root[data-theme="dark"] :is(.report-photo-status, .report-location-pill) { color: #9fd3b3; }
+:root[data-theme="dark"] .report-offline-note { color: #f0c85a; }
+:root[data-theme="dark"] .report-status.success { color: #8fd1a5; }
+:root[data-theme="dark"] .button-ghost:hover { background: rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: #3d5469; border-color: #3d5469; }
+:root[data-theme="dark"] .walk-chip { color: #9fd3b3; }
+:root[data-theme="dark"] .walk-chip-spinner { border-top-color: #9fd3b3; }
+:root[data-theme="dark"] .walk-chip-toggle { background: #3a64a8; border-color: #3a64a8; }
+:root[data-theme="dark"] .walk-chip-toggle:hover { background: #4a76bd; border-color: #4a76bd; }
+:root[data-theme="dark"] .walk-chip-toggle--off { border-color: rgba(255, 255, 255, 0.25); }
+:root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
+:root[data-theme="dark"] .report-form { background: var(--surface-soft); }
+:root[data-theme="dark"] .settings-section-title { color: #8fd1a5; }
+:root[data-theme="dark"] .community-medal { --medal-ink: #2e3a46; }
+:root[data-theme="dark"] .community-medal-sapling { --medal-ink: #25663f; }
+:root[data-theme="dark"] .community-medal-woodward { --medal-ink: #5c4600; }
+:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] .community-check { background: var(--surface); }
+:root[data-theme="dark"] .community-verify { color: #9fd3b3; background: var(--tint-ok); }
+:root[data-theme="dark"] .community-verify:hover { background: #26382e; }
+:root[data-theme="dark"] .community-verify-copy small { color: #9db7a9; }
+:root[data-theme="dark"] :is(.community-chip:hover, .community-feedback-link:hover, .community-intro:hover, .community-action-row:hover, .community-action-card .community-action-row:hover) { background: var(--surface-tint); }
+:root[data-theme="dark"] :is(.community-verified-chip, .community-verified-detail) { background: var(--ok-bg); }
+:root[data-theme="dark"] .community-hero { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
+:root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }
+:root[data-theme="dark"] .community-empty { background: var(--surface-soft); border-color: var(--line); }
+:root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
+:root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; }
+:root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-add { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .community-send { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
+:root[data-theme="dark"] .community-recover summary svg, :root[data-theme="dark"] .community-recover-status { color: #8fd1a5; }
+:root[data-theme="dark"] .community-nudge-setting, :root[data-theme="dark"] .community-recover-text { color: var(--muted); }
+:root[data-theme="dark"] .community-range { background: var(--surface-tint); color: var(--muted); }
+:root[data-theme="dark"] .community-range-near { background: var(--ok-bg); color: var(--ok-ink); }
+:root[data-theme="dark"] .community-range-far, :root[data-theme="dark"] .community-range-none { background: var(--gold-tint); color: var(--warn-ink); }
+:root[data-theme="dark"] .community-range-points { background: rgba(0, 0, 0, 0.3); }
+:root[data-theme="dark"] .community-log-error { color: #ff8f7a; }
+:root[data-theme="dark"] .community-outcome-failed { background: rgba(255, 143, 122, 0.16); color: #ff8f7a; }
+:root[data-theme="dark"] .account-avatar { background: rgba(255, 255, 255, 0.1); }
+:root[data-theme="dark"] .report-screen .report-photo-field { background: var(--surface-soft); border-color: rgba(255, 255, 255, 0.3); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"], :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"] { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-correct[aria-disabled="true"]:active, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:active { background: var(--surface-soft); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"] .community-chip-label small { color: var(--muted); }
+:root[data-theme="dark"] .community-correct[aria-disabled="true"] .community-chip-icon { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] .community-moved-fig-line, :root[data-theme="dark"] .community-moved-fig-reported { stroke: #e0b44a; }
+:root[data-theme="dark"] .community-moved-fig-listed { fill: var(--surface); stroke: #cfd4da; }
+:root[data-theme="dark"] :is(.community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text) { fill: #e9ecef; stroke: var(--surface); }
+:root[data-theme="dark"] .community-moved-fig-north path { stroke: #cfd4da; }
+:root[data-theme="dark"] .community-moved-fig-label.is-reported, :root[data-theme="dark"] .community-moved-fig-length { fill: var(--c-reward-ink); }
+:root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
+:root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
+:root[data-theme="dark"] .tree-guide { background: var(--surface); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] :is(.tree-guide-label, .tree-guide-part, .tree-guide-viewer-title, .tree-guide-link-find .tree-guide-link-icon) { color: #8fd1a5; }
+:root[data-theme="dark"] .tree-guide-viewer-other { color: #8fd1a5; border-color: #8fd1a5; }
+:root[data-theme="dark"] :is(.tree-guide-link, .tree-guide-viewer, .tree-guide-viewer-other) { background: var(--surface); }
+:root[data-theme="dark"] .nearest-item.is-cue::after { background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.1) 50%, transparent 65%); }
+:root[data-theme="dark"] .community-check-high-value .community-verify.community-verify-hint::before { background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.2) 50%, transparent 70%); }
+:root[data-theme="dark"] { --inspector-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 26px 60px rgba(0, 0, 0, 0.75), 0 5px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07); --inspector-shadow-small: 0 2px 8px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"] .departure-line { background: var(--surface-tint); }
+:root[data-theme="dark"] .search-field { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.3); }
+:root[data-theme="dark"] .search-results .empty { border-color: rgba(157, 184, 211, 0.45); }
+:root[data-theme="dark"] .community-hero { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
+:root[data-theme="dark"] .tree-facts .tree-tag dd { border-color: #55635a; background: linear-gradient(155deg, #3a4540, #2e3832); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #dce8de; }
+:root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
+:root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Dark nav bar: the selected tab is the bright --nav light-blue tile with near-black ink (about 7:1 against the bar) and a
+   heavier label, so it is not told by colour alone; unselected tabs sit back in a softer ink, and keyboard focus is one ring per tab (white, or near-black on the selected tile). */
+:root[data-theme="dark"] { --nav-active-fill: #8db4f0; --nav-active-ring: #cfe0fa; --nav-active-ink: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active .nav-label { font-weight: 800; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):not(.screen-active) { color: #b4c0cc; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible { outline: none; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible::after { border-color: #fff; }
+/* On the bright selected tile the ring is near-black: white on light blue would vanish. */
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active:focus-visible { outline-color: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > a.report-toggle.screen-active:focus-visible::after { border-color: #0f1613; }
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { color: var(--nav-active-ink); }
+/* While the bright highlight slides to a pressed tab (280ms, 420ms on phones; js/app.js previewNavScreenActive) the dark ink must not sit on the
+   dark bar: the pressed tab keeps the soft ink and the tab the highlight is leaving drops to it at once; the arriving tab takes the
+   dark ink only after a short delay, as the highlight reaches it. */
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: background 140ms ease, color 140ms ease 140ms; }
+:root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: #b4c0cc; }
+:root[data-theme="dark"] .inspector-actions:has(> .nav-pressing:not(.screen-active)) > :is(button, a).screen-active:not(.nav-pressing) { color: #b4c0cc; transition-delay: 0s; }
+/* Reduced motion: the highlight jumps, so the ink does too. Every tab state is legible on the first frame it is shown. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="dark"] .inspector-actions > :is(button, a), :root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: none; }
+  /* A tab held pressed has the highlight under it at once, so it takes the dark ink at once too (Community's a.report-toggle included). */
+  :root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: var(--nav-active-ink); }
+}
+/* The browse banner's gold "Use my location" pill: the dark .walk-chip ink (#9fd3b3, for the pale-green chip) must not
+   reach it, or its label is ~1.1:1 on the gold fill. It keeps the primary-button ink (--cta-ink, black) in dark too. */
+:root[data-theme="dark"] .nearby-anchor-bar .walk-chip-btn { color: var(--cta-ink); }
 /* The Search screen's one-species list ("Find other beech trees" on the guide card). */
 .search-species-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
