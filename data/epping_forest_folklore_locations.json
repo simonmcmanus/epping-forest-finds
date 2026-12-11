@@ -4496,11 +4496,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.7005,
-        "longitude": 0.11,
-        "accuracy": "street/area approximate"
+        "latitude": 51.696345,
+        "longitude": 0.106899,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "45 High Street, Epping",
       "story": "Historian and author Sidney Hills is commemorated at 45 High Street.",
       "plaque": {
@@ -4509,8 +4509,8 @@
         "inscription_or_summary": "Historian and author Sidney Hills is commemorated at 45 High Street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (45 High Street, Epping/CM16); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
       ],
