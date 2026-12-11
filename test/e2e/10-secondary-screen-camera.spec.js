@@ -1038,45 +1038,52 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     expectSameFit(after, ringFit);
   });
 
-  // Slow frames are the phone's normal, not an edge case: the clear lands, but the frame that re-renders the
-  // results (and cancels the pending search fit) arrives later than the fit's own 250ms timer. The camera must not
-  // fly to the matches of a query the user has already cleared. The frame delay is injected, so this does not depend on
-  // how fast the runner draws.
-  test("clearing Search before a slow frame renders it does not fly the camera to the cleared query's matches", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page);
-    await waitForUiToSettle(page);
-    await page.click("#searchToggle");
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
-    await waitForCameraIdle(page);
-    await page.evaluate(() => {
-      // A stand-in for a phone whose frames arrive late: every frame requested from here on runs 700ms later.
-      const native = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (callback) => native(() => setTimeout(() => callback(performance.now()), 700));
-      window.__cameraMoves = 0;
-      const orig = moveCamera;
-      moveCamera = function (...args) { window.__cameraMoves += 1; return orig.apply(this, args); };
+  // Slow frames are the phone's normal, not an edge case: the edit lands, but the frame that re-renders the results
+  // (and cancels the pending search fit) arrives later than the fit's own 250ms timer. The camera must not fly to
+  // the matches of a query the user has already cleared, blanked or cut below the minimum length. The frame delay
+  // is injected, so this does not depend on how fast the runner draws.
+  for (const [what, edited] of [["clearing", ""], ["backspacing down to one character", "o"], ["replacing with spaces only", "  "]]) {
+    test(`${what} Search before a slow frame renders it does not fly the camera to the old query's matches`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await page.click("#searchToggle");
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      const before = await readZoom(page);
+      await page.evaluate(() => {
+        // A stand-in for a phone whose frames arrive late: every frame requested from here on runs 700ms later.
+        const native = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (callback) => native(() => setTimeout(() => callback(performance.now()), 700));
+        window.__cameraMoves = 0;
+        const orig = moveCamera;
+        moveCamera = function (...args) { window.__cameraMoves += 1; return orig.apply(this, args); };
+      });
+      await page.fill("#mapSearchInput", "oak");
+      // The slow frame has rendered the matches and their camera fit is pending: edit the query at once, while its
+      // own (equally slow) frame is still on its way and the fit's 250ms timer is not.
+      await page.evaluate((value) => new Promise((resolve) => {
+        const poll = () => {
+          if (!state.searchHighlightResults.length) { setTimeout(poll, 5); return; }
+          const input = document.getElementById("mapSearchInput");
+          input.value = value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          resolve();
+        };
+        poll();
+      }), edited);
+      // The delayed frame has now rendered the edited query, and a further one has run after it.
+      await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+      await waitForFrames(page, 2);
+      await waitForCameraIdle(page);
+      expect(await page.evaluate(() => state.searchQuery)).toBe(edited);
+      expect(await page.evaluate(() => window.__cameraMoves), "no camera move for a query that has been replaced").toBe(0);
+      expectSameFit(await readZoom(page), before);
     });
-    await page.fill("#mapSearchInput", "oak");
-    // The slow frame has rendered the matches and their camera fit is pending: clear the query at once, while its
-    // own (equally slow) frame is still on its way and the fit's 250ms timer is not.
-    await page.evaluate(() => new Promise((resolve) => {
-      const poll = () => {
-        if (!state.searchHighlightResults.length) { setTimeout(poll, 5); return; }
-        document.getElementById("mapSearchClear").click();
-        resolve();
-      };
-      poll();
-    }));
-    await expect(page.locator("#mapSearchInput")).toHaveValue("");
-    // The delayed frame has now rendered the cleared query, and a further one has run after it.
-    await page.waitForFunction(() => state.searchHighlightResults.length === 0);
-    await waitForFrames(page, 2);
-    expect(await page.evaluate(() => state.searchQuery)).toBe("");
-    expect(await page.evaluate(() => window.__cameraMoves), "no camera move for a query that is already cleared").toBe(0);
-  });
+  }
 });
 
 test.describe("Opening a ring screen with no location fix", () => {

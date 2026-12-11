@@ -556,12 +556,13 @@ function setSearchQuery(value) {
   if (state.searchQuery === next) return;
   state.searchQuery = next;
   syncLiveQueryStringForScreen();
-  // A cleared query has no matches to fit to. The results re-render (which also cancels the pending fit) waits for
-  // a frame, and a slow phone's frame can land after the fit's timer, so cancel it here, not only there.
-  if (!next) {
-    clearTimeout(searchCameraFitTimer);
-    searchCameraFitTimer = null;
-  }
+  // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
+  // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
+  // final query. Cancelling here, not only in that render, matters on a slow phone: its frame can land after the
+  // timer, which would then fly to the old query's matches although the field is already cleared, whitespace or
+  // under SEARCH_MIN_QUERY_LENGTH.
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
   if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
   _searchRenderFrame = requestAnimationFrame(() => {
     _searchRenderFrame = null;
