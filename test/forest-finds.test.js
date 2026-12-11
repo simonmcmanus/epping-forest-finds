@@ -3561,31 +3561,31 @@ test("a live-compass zoom that follows a lift keeps easing to the fit after the 
 test("the loop's rest snap redraws even when it takes the pitch from just above the tilt threshold to just below it", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
-  app.state.compassHeading = 0;
-  app.state.compassHeadingTarget = 0;
+  app.state.compassHeading = null; // pitch only: no heading-up redraws muddy the count
+  app.state.compassHeadingTarget = null;
   app.state.selected = null;
   app.state.map3dEnabled = false;
   app.state.compassLastEventAt = null;
   app.state.tiltBetaVelocity = 0;
-  app.state.tiltBetaSmoothed = 12.04; // tilted, by a hair
-  app.state.tiltBetaTarget = 11.99; // the rest snap lands just below the threshold
+  app.state.tiltBetaSmoothed = 12.15; // tilted, by a hair
+  app.state.tiltBetaTarget = 11.95; // the rest snap lands just below the threshold
   assert.equal(app.tiltActive(), true);
   let draws = 0;
   const frames = [];
-  const originalDraw = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  const originalDraw = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
   const originalRaf = app.swapGlobalFunction("requestAnimationFrame", (fn) => { frames.push(fn); return frames.length; });
   const originalCaf = app.swapGlobalFunction("cancelAnimationFrame", () => {});
   try {
     app.startCompassSmoothing();
-    for (let frame = 0; frames.length && frame < 20; frame += 1) frames.shift()(frame * 16 + 100000);
+    for (let frame = 0; frames.length && frame < 200; frame += 1) frames.shift()(frame * 16 + 100000);
   } finally {
     app.swapGlobalFunction("requestDraw", originalDraw);
     app.swapGlobalFunction("requestAnimationFrame", originalRaf);
     app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
   }
-  assert.equal(app.state.tiltBetaSmoothed, 11.99, "the loop rested on the target");
+  assert.equal(app.state.tiltBetaSmoothed, 11.95, "the loop rested on the target");
   assert.equal(app.tiltActive(), false);
-  assert.ok(draws >= 1, "and the level view was drawn once the snap flattened it");
+  assert.ok(draws >= 1, "and the level view was drawn after the snap flattened it");
 });
 
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
@@ -6135,7 +6135,7 @@ test("on a flat map the selected camera basis snaps instead of asking for redraw
   app.state.selectedBasisPhase = null;
   app.advanceSelectedBasis();
   let draws = 0;
-  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
   try {
     app.state.compassHeading = 90;
     app.advanceSelectedBasis();
@@ -6168,7 +6168,7 @@ test("a pending first-heading fit stops asking for a redraw every frame when the
   app.state.compassAnimationFrame = null;
   app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
   let draws = 0;
-  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; console.log("DRAW", new Error().stack.split("\n").slice(2,4).join("|")); });
   try {
     app.consumePendingHeadingUpEntryFit();
     assert.equal(draws, 1, "asks for the next frame while the move is in flight");
