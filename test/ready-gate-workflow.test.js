@@ -234,7 +234,7 @@ test('a check still queued leaves the ready PR alone after one read, without wai
   assert.ok(lines(res.stdout).includes(`CI has not finished on ${HEAD_SHA}; the guard judges it when that run completes.`));
 });
 
-test('a queued check does not hide a failure from drafting once nothing is pending', () => {
+test('a failed check drafts the PR once nothing is pending', () => {
   const failed = GREEN.map(run => run.name === 'Unit tests' ? {...run, conclusion: 'failure'} : run);
   const res = runStep({runs: failed});
   assert.equal(res.graphql.length, 1);
@@ -249,6 +249,16 @@ test('a missing check is a blocker when the finished run was for the live head',
 
 test('a missing check after an older head\'s run waits for the live head\'s run', () => {
   const res = runStep({runs: GREEN.filter(run => run.name !== 'Unit tests'), runHeadSha: 'older000sha'});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.graphql.length, 0);
+  assert.equal(res.comments.length, 0);
+  assert.ok(lines(res.stdout).includes(`CI has not finished on ${HEAD_SHA}; the guard judges it when that run completes.`));
+});
+
+test('a failed check with another still queued waits for that run, which judges both', () => {
+  const runs = GREEN.map(run => run.name === 'Unit tests' ? {...run, conclusion: 'failure'}
+    : run.name === 'E2E tests (mobile, shard 3)' ? pending(run.name) : run);
+  const res = runStep({runs});
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.graphql.length, 0);
   assert.equal(res.comments.length, 0);

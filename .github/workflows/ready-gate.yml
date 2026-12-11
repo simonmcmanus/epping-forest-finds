@@ -23,7 +23,9 @@ name: Ready gate guard
 # never PR code, and only acts on same-repository PRs (a fork PR's run lists no
 # pull request). Draft PRs, whose CI runs are skipped, start no guard job, and
 # neither does a cancelled run: CI cancels a PR's run only when a newer run on
-# the PR replaces it, and that run's completion is the one to judge.
+# the PR replaces it, and that run's completion is the one to judge. (A run
+# cancelled by hand with no replacement therefore leaves the PR as it is; re-run
+# it and the guard judges the re-run.)
 on:
   workflow_run:
     workflows: [CI]
@@ -119,7 +121,7 @@ jobs:
             }' -f id="$NODE_ID" >/dev/null
           echo "Returned PR #$PR_NUMBER to draft."
           {
-            echo "This PR was marked ready while the gate was open, so it was returned to draft."
+            echo "CI finished on this PR with the gate open, so it was returned to draft."
             echo
             echo "Outstanding on \`$HEAD_SHA\`:"
             jq -r '.blockers[] | "- " + .' <<<"$result"

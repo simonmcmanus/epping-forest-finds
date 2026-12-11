@@ -188,7 +188,8 @@ so. Never claim completion while required checks, actionable findings or the loc
 - A check run on a head records the workflow version that ran on that head, so a failure on an old
   head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
   current defect without reading its log. `.github/workflows/ready-gate.yml` runs when CI completes on a ready PR
-  and returns it to draft if a required check is red, or missing once CI finished on the live head; a check still pending leaves the PR alone until that run completes. The guard matches check runs
+  and returns it to draft if a required check is red, or missing once CI finished on the live head; a check still pending leaves the PR alone until that run completes.
+  CI skips main pushes that only touch the cache-version files or screenshot baselines, and a newer main push replaces a main run still waiting to start, so a red main run can come from any commit merged since the last finished main run, not only its own. The guard matches check runs
   by name and is advisory. The real boundaries are branch protection and the owner's manual merge. It never approves, labels or merges.
   It posts its comment with the workflow token and never fails the job if that comment cannot be
   posted (the PR is already back in draft); the blockers go to the job summary instead.
