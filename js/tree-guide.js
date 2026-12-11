@@ -536,9 +536,17 @@ function treeGuideToggleAnimated(card) {
       const scale = photo.offsetWidth / thumb.offsetWidth;
       const photoLook = getComputedStyle(photo);
       const thumbLook = getComputedStyle(thumb);
+      // The stack photo's frame (2px white border, 8px corners) is drawn on the thumbnail as 1px of border plus animated padding over a white
+      // fill: a border width only changes in whole pixels, which showed as a step, where padding eases. The thumbnail is drawn at `scale`, so
+      // the numbers are divided by it and the frame lands exactly as wide as the stack photo's.
+      const restBorder = parseFloat(thumbLook.borderTopWidth) || 0;
+      const frame = (parseFloat(photoLook.borderTopWidth) || 0) / scale;
+      const radius = (parseFloat(photoLook.borderTopLeftRadius) || 0) / scale;
+      const photoRadius = Math.max(0, radius - frame);
       flights.push({ kind, thumb, text: thumb.closest(".tree-guide-cue") && thumb.closest(".tree-guide-cue").querySelector(".tree-guide-cue-text"),
-        look: { borderWidth: photoLook.borderTopWidth, borderColor: photoLook.borderTopColor, boxShadow: photoLook.boxShadow, borderRadius: photoLook.borderTopLeftRadius },
-        restLook: { borderWidth: thumbLook.borderTopWidth, borderColor: thumbLook.borderTopColor, boxShadow: thumbLook.boxShadow, borderRadius: thumbLook.borderTopLeftRadius },
+        glyph: thumb.querySelector(".tree-guide-enlarge"), image: thumb.querySelector(".tree-guide-row-photo"),
+        look: { padding: `${Math.max(0, frame - restBorder)}px`, borderColor: photoLook.borderTopColor, backgroundColor: photoLook.borderTopColor, borderRadius: `${radius}px`, boxShadow: photoLook.boxShadow, photoRadius: `${photoRadius}px` },
+        restLook: { padding: "0px", borderColor: thumbLook.borderTopColor, backgroundColor: thumbLook.backgroundColor, borderRadius: thumbLook.borderTopLeftRadius, boxShadow: thumbLook.boxShadow, photoRadius: "0px" },
         from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
     }
   }
@@ -568,13 +576,22 @@ function treeGuideToggleAnimated(card) {
   const order = opening ? flights : flights.slice().reverse();
   order.forEach((flight, index) => {
     const delay = index * cfg.stagger;
-    // the thumbnail wears the stack photo's white border and shadow while it travels, so nothing pops at either handover
-    play(flight.thumb, [{ transform: flight.from, borderWidth: flight.look.borderWidth, borderColor: flight.look.borderColor, borderRadius: flight.look.borderRadius }, { transform: flight.to, borderWidth: flight.restLook.borderWidth, borderColor: flight.restLook.borderColor, borderRadius: flight.restLook.borderRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    // the thumbnail wears the stack photo's white frame, corners and shadow while it travels, so nothing pops at either handover
+    play(flight.thumb, [{ transform: flight.from, padding: flight.look.padding, borderColor: flight.look.borderColor, backgroundColor: flight.look.backgroundColor, borderRadius: flight.look.borderRadius }, { transform: flight.to, padding: flight.restLook.padding, borderColor: flight.restLook.borderColor, backgroundColor: flight.restLook.backgroundColor, borderRadius: flight.restLook.borderRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    if (flight.image) play(flight.image, [{ borderRadius: flight.look.photoRadius }, { borderRadius: flight.restLook.photoRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
     // the shadow lifts while the photo is in the air and settles back as it lands (its own animation: a keyframe in the middle of the
     // transform's would restart that curve)
     play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: "0 14px 26px rgba(27, 65, 43, 0.3)", offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
+    // the enlarge glyph is on the front stack photo only: the thumbnails' glyphs fade in as the stack's fades out, so no glyph pops at the handover
+    if (flight.glyph) play(flight.glyph, [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1 }], { duration: cfg.photo, delay, easing: "ease-in-out" });
     if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
+  const stackGlyph = stack && !stack.hidden && stack.querySelector(".tree-guide-stack-glyph");
+  const glyphOwner = flights.find((flight) => flight.kind === "bark") || flights[0];
+  if (stackGlyph && glyphOwner) {
+    const delay = (opening ? flights : flights.slice().reverse()).indexOf(glyphOwner) * cfg.stagger;
+    play(stackGlyph, [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], { duration: cfg.photo, delay, easing: "ease-in-out" });
+  }
   // a row thumbnail with no stack photo to travel from (Buds & fruit) fades in with its description
   for (const thumb of card.querySelectorAll(".tree-guide-row-btn")) {
     if (thumb.hidden || flights.some((flight) => flight.thumb === thumb)) continue;
@@ -729,7 +746,7 @@ function treeGuideSpeciesTrees(key) {
 // One line on what the recorded form means, only for forms we can explain.
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
-  // Coppard, as the Epping Forest Heritage Trust explains it (its pollards page is linked beside the note, see treeGuideHtml).
+  // Coppard, as the Epping Forest Heritage Trust explains it (its pollards page is linked under the note, see treeGuideHtml).
   if (/\bcoppard\b/.test(form)) return "Coppard: several trunks, each cut back like a pollard, growing from one old stump. Together they count as one tree.";
   if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
   if (/\bpollard\b/.test(form)) {
@@ -758,9 +775,9 @@ function treeGuideHtml(tree) {
   const form = treeGuideFormNote(tree.treeForm);
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
   const outbound = (link, extra = "") => `<a class="tree-guide-link${extra}" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a>`;
-  // The pollards page is relevant only where the register records a pollard, coppard or coppice, so its link ends the form note as a plain text link.
+  // The pollards page is relevant only where the register records a pollard, coppard or coppice, so its link sits under the form note as a quiet text link on its own row.
   const pollardsLink = `<a class="tree-guide-form-link" href="${escapeHtml(TREE_GUIDE_POLLARDS_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(TREE_GUIDE_POLLARDS_LINK.label)} (opens in a new tab)">${escapeHtml(TREE_GUIDE_POLLARDS_LINK.label)}</a>`;
-  const formHtml = form ? `<div class="tree-guide-form"><p class="tree-guide-form-note">${escapeHtml(form)} ${pollardsLink}</p></div>` : "";
+  const formHtml = form ? `<div class="tree-guide-form"><p class="tree-guide-form-note">${escapeHtml(form)}</p>${pollardsLink}</div>` : "";
   const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
   const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
   const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
@@ -771,11 +788,13 @@ function treeGuideHtml(tree) {
   return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }
 
-// Large text (a root font of 24px or more, 150% of the usual 16px): the header's hook is not clamped, so the words are never cut off.
+// Larger text (any root font over the usual 16px): the header's hook is not clamped, so the words are never cut off (the clamp is sized for
+// 16px: at 18px to 21px the longest hook already needs more lines than it allows). From 24px (150%) words may also break anywhere.
 function treeGuideSyncLargeText() {
   if (typeof document === "undefined" || typeof getComputedStyle !== "function") return;
   const size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  document.documentElement.classList.toggle("tree-guide-large-text", size >= 24);
+  document.documentElement.classList.toggle("tree-guide-large-text", size > 16);
+  document.documentElement.classList.toggle("tree-guide-huge-text", size >= 24);
 }
 if (typeof window !== "undefined" && window.addEventListener) {
   treeGuideSyncLargeText();

@@ -3890,9 +3890,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    gap is worked out so the hook starts exactly where a row description will (the text column), whichever stack is showing. */
 .tree-guide {
   --tree-guide-thumb: 88px; --tree-guide-cue-gap: 12px; --tree-guide-cue-border: 1px;
-  --tree-guide-photo-w: 80px; --tree-guide-stack-dx: 20px; --tree-guide-stack-dy: 6px; --tree-guide-stack-ml: 0px;
+  --tree-guide-photo-w: 80px; --tree-guide-stack-dx: 17px; --tree-guide-stack-dy: 6px; --tree-guide-stack-ml: var(--tree-guide-tilt-x);
   --tree-guide-glyph-size: 20px; --tree-guide-glyph-inset: 4px;
-  --tree-guide-lead-pad-top: 9px; --tree-guide-lead-pad-bottom: 6px;
+  --tree-guide-row-gap: 8px; --tree-guide-tilt-x: 3px; --tree-guide-tilt-y: 4px;
+  --tree-guide-lead-pad-top: 9px; --tree-guide-lead-pad-bottom: calc(var(--tree-inset) + var(--tree-guide-tilt-y));
   --tree-guide-hook-size: 0.82rem; --tree-guide-hook-leading: 1.3; --tree-guide-hook-lines: 2;
   --tree-guide-note-size: 0.78rem;
 }
@@ -3901,7 +3902,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-stack-ml: calc(var(--tree-inset) + var(--tree-guide-cue-border));
 }
 @media (max-width: 359px) {
-  .tree-guide { --tree-guide-thumb: 72px; --tree-guide-photo-w: 72px; --tree-guide-stack-dx: 12px; --tree-guide-hook-lines: 3; }
+  .tree-guide { --tree-guide-thumb: 72px; --tree-guide-photo-w: 72px; --tree-guide-stack-dx: 10px; --tree-guide-hook-lines: 3; }
 }
 .tree-guide {
   --tree-guide-stack-w: calc(var(--tree-guide-photo-w) + var(--tree-guide-stack-dx));
@@ -3926,7 +3927,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    an open row's border and padding put its thumbnail. Open, the card is at rest and the strip collapses (height 0, still in the accessible name); during a
    move it keeps its closed size and the body is pulled up over it (js/tree-guide.js). */
 .tree-guide-lead {
-  display: flex; align-items: center; box-sizing: border-box; margin-top: 6px; padding: var(--tree-guide-lead-pad-top) 0 var(--tree-guide-lead-pad-bottom); min-height: calc(var(--tree-guide-stack-h) + var(--tree-guide-lead-pad-top) + var(--tree-guide-lead-pad-bottom));
+  display: flex; align-items: center; box-sizing: border-box; margin-top: var(--tree-guide-row-gap); padding: var(--tree-guide-lead-pad-top) 0 var(--tree-guide-lead-pad-bottom); min-height: calc(var(--tree-guide-stack-h) + var(--tree-guide-lead-pad-top) + var(--tree-guide-lead-pad-bottom));
   gap: calc(var(--tree-inset) + var(--tree-guide-cue-border) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap) - var(--tree-guide-stack-ml) - var(--tree-guide-stack-w));
 }
 .tree-guide.tree-guide-no-bark.tree-guide-no-leaf .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
@@ -3936,7 +3937,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
 /* Open, the stack's photos are hidden: they have unstacked into the rows. They are hidden the moment `open` is set and shown the moment
    it is removed, so a photo is never drawn twice or missing. */
-.tree-guide[open] .tree-guide-stack-photo, .tree-guide[open] .tree-guide-stack-glyph { visibility: hidden; }
+.tree-guide[open] .tree-guide-stack-photo, .tree-guide[open]:not(.tree-guide-moving) .tree-guide-stack-glyph { visibility: hidden; }
 .tree-guide-stack-photo {
   position: absolute; display: block; width: var(--tree-guide-photo-w); height: calc(var(--tree-guide-photo-w) * 0.75); object-fit: cover; box-sizing: border-box; cursor: zoom-in;
   border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
@@ -3994,27 +3995,31 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
 @keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.tree-guide-body { padding: 0 var(--tree-inset) 8px; }
+.tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
+/* The travelling thumbnails keep the stack's layering for the whole move (bark in front of leaf, as the stack photos are), so neither
+   passes through the other at the handover. */
+.tree-guide-moving .tree-guide-row-btn[data-photo="bark"] { z-index: 2; }
+.tree-guide-moving .tree-guide-row-btn[data-photo="leaf"] { z-index: 1; }
 /* A photo row whose photo failed keeps its description in the text column, where the hook sits; a row with no photo at all (Shape, In the
    Forest) is full width, so there is never an empty column beside it. With no stack at all (both lead photos failed) the hook is full width too. */
 .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: calc(var(--tree-inset) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap)); }
 .tree-guide:is(.tree-guide-no-bark.tree-guide-no-leaf) .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: var(--tree-inset); }
-.tree-guide-species { margin: 10px 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
+.tree-guide-species { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
-.tree-guide-cues { display: grid; gap: 8px; }
+.tree-guide-cues { display: grid; gap: var(--tree-guide-row-gap); }
 .tree-guide-credits[hidden], .tree-guide-credits li[hidden], .tree-guide-photo-credits[hidden] { display: none; }
-.tree-guide-credits { margin: 2px 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
+.tree-guide-credits { margin: 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
 .tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
 .tree-guide-credits > summary::-webkit-details-marker { display: none; }
 .tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
-.tree-guide-credits[open] { margin-bottom: 6px; }
+.tree-guide-credits[open] { margin-bottom: var(--tree-guide-row-gap); }
 .tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }
 .tree-guide-credits p { margin: 4px 0 0; }
 .tree-guide-credits .tree-guide-forest-credit { margin-top: 6px; }
 .tree-guide-credits a { color: inherit; text-decoration: underline; }
 /* A cue row: the photo thumbnail (a button that enlarges it) on the left, the part label and its description to its right. */
-.tree-guide-cue { display: flex; align-items: flex-start; gap: var(--tree-guide-cue-gap); padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
+.tree-guide-cue { display: flex; align-items: center; gap: var(--tree-guide-cue-gap); padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
 .tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
 .tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
 .tree-guide-row-btn {
@@ -4025,15 +4030,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-row-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-row-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
-/* The form note, set apart from the Latin name above it (so that does not read as its heading), ending in the Heritage Trust page that
-   explains it as a plain text link in the note's own size and colour family (only drawn with a pollard, coppard or coppice). The vertical
-   padding makes the link about 44px to touch without changing the line it sits on. */
-.tree-guide-form { margin: 14px 0 0; }
+/* The form note, set apart from the Latin name above it (so that does not read as its heading), with the Heritage Trust page that explains it
+   as a quiet text link on its own row under it (only drawn with a pollard, coppard or coppice). The row is 44px tall to touch and no wider
+   than its words, so its tap area never reaches the note above or the Photo credits summary below, and its text sits in the note's own size
+   and colour family. */
+.tree-guide-form { margin: var(--tree-inset) 0 0; }
 .tree-guide-form-note { margin: 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
-.tree-guide-form-link { padding: 13px 0; color: var(--forest-deep); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; -webkit-tap-highlight-color: transparent; }
+.tree-guide-form-link { display: flex; align-items: center; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 44px; color: var(--forest-deep); font-size: var(--tree-guide-note-size); line-height: 1.4; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; -webkit-tap-highlight-color: transparent; }
 .tree-guide-form-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-radius: 3px; }
 /* Links: one full-width row each, label left and external-link glyph right. */
-.tree-guide-links { display: grid; gap: 8px; margin-top: 0; }
+.tree-guide-links { display: grid; gap: var(--tree-guide-row-gap); margin-top: 0; }
 .tree-guide-link {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px var(--tree-inset);
   border: 1px solid var(--tree-rule); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.85rem; font-weight: 600; text-decoration: none;
@@ -4074,7 +4080,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Large text (root font 24px or more, set by treeGuideSyncLargeText): let the lead strip grow with the words rather than clip the only
    copy of the hook. The title row stays the same open and closed at every size. */
 .tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }
-.tree-guide-large-text .tree-guide-summary-text, .tree-guide-large-text .tree-guide-summary-hook { overflow-wrap: anywhere; }
+.tree-guide-huge-text .tree-guide-summary-text, .tree-guide-huge-text .tree-guide-summary-hook { overflow-wrap: anywhere; }
 /* Under 360px: smaller photos and row thumbnails and three hook lines (set with the variables above), and a tighter pill. */
 @media (max-width: 359px) {
   .tree-guide-toggle { padding: 0 10px; }
