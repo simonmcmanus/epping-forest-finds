@@ -6,9 +6,9 @@ const { skipOnboarding, mockCowApi } = require("./helpers");
 // one promise it makes: a chosen palette repaints the real app's panels, and Reset gives the app back
 // its own colours. They measure the computed colour inside the app frame, not the lab's own markup.
 
-/** Computed background of the first inspector panel in the app frame. */
+/** Computed background of the first inspector panel body (the area under the title band). */
 async function panelBackground(app) {
-  return app.locator(".inspector").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  return app.locator(".inspector-body").first().evaluate((el) => getComputedStyle(el).backgroundColor);
 }
 
 async function openSettingsInLab(page) {
@@ -17,7 +17,7 @@ async function openSettingsInLab(page) {
   await page.goto("/dev/palette-lab.html");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const app = page.frameLocator("#app-frame");
-  await expect(app.locator(".inspector").first()).toBeVisible();
+  await expect(app.locator(".inspector-body").first()).toBeVisible();
   return app;
 }
 
@@ -28,9 +28,17 @@ test.describe("Palette lab", () => {
 
     await page.getByRole("button", { name: "Warm stone", exact: true }).click();
 
-    // #fffdfa, the Warm stone panel token, as the browser reports it.
-    await expect.poll(() => panelBackground(app)).toBe("rgb(255, 253, 250)");
-    expect(original).not.toBe("rgb(255, 253, 250)");
+    // The panel wears the app's own panel token, which Warm stone has just repainted, as the browser resolves it.
+    const panelToken = () => app.locator("body").evaluate((body) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--panel)";
+      body.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return resolved;
+    });
+    await expect.poll(async () => (await panelBackground(app)) === (await panelToken())).toBe(true);
+    expect(await panelBackground(app)).not.toBe(original);
   });
 
   test("Reset to app defaults gives the panel back its own colour", async ({ page }) => {

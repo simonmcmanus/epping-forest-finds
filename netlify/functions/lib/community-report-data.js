@@ -43,6 +43,7 @@ function buildReportData(computed, lookup = {}, origin = "") {
       listedLon: e.tlon ?? "",
       reportedLat: e.st === "MOVED" ? e.lat ?? "" : "",
       reportedLon: e.st === "MOVED" ? e.lon ?? "" : "",
+      movedVerified: e.st === "MOVED" ? e.mv || 0 : 0,
     }))
     .sort((a, b) => b.reporters - a.reporters || a.recordNumber.localeCompare(b.recordNumber, "en", { numeric: true }));
   const newTrees = entries
@@ -75,23 +76,25 @@ function buildReportData(computed, lookup = {}, origin = "") {
 }
 
 const csvCell = (value) => {
-  const text = String(value ?? "");
+  let text = String(value ?? "");
+  // A text cell a spreadsheet would read as a formula gets a leading quote. Numbers (negative coordinates) are left alone.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-const CSV_HEADER = ["section", "record_number", "tag_number", "common_name", "latin_name", "finding", "independent_reporters", "last_reported", "listed_lat", "listed_lon", "reported_lat", "reported_lon", "map_link"];
+const CSV_HEADER = ["section", "record_number", "tag_number", "common_name", "latin_name", "finding", "independent_reporters", "last_reported", "listed_lat", "listed_lon", "reported_lat", "reported_lon", "moved_verified", "map_link"];
 
 function reportToCsv(report) {
   const rows = [CSV_HEADER];
   for (const t of report.questioned) {
-    rows.push(["questioned", t.recordNumber, t.tagNumber, t.commonName, t.latinName, t.finding, t.reporters, t.lastReported, t.listedLat, t.listedLon, t.reportedLat, t.reportedLon, t.mapUrl]);
+    rows.push(["questioned", t.recordNumber, t.tagNumber, t.commonName, t.latinName, t.finding, t.reporters, t.lastReported, t.listedLat, t.listedLon, t.reportedLat, t.reportedLon, t.movedVerified, t.mapUrl]);
   }
   for (const t of report.newTrees) {
-    rows.push(["new_tree", "", t.tagNumber, "", "", t.confirmed ? "Found by two or more people" : "Found by one person", t.reporters, t.lastReported, "", "", t.lat, t.lon, ""]);
+    rows.push(["new_tree", "", t.tagNumber, "", "", t.confirmed ? "Found by two or more people" : "Found by one person", t.reporters, t.lastReported, "", "", t.lat, t.lon, "", ""]);
   }
   for (const t of report.conflicts) {
     const mixed = Object.entries(t.counts || {}).map(([status, n]) => `${status}: ${n}`).join("; ");
-    rows.push(["conflicting", t.recordNumber, t.tagNumber, t.commonName, t.latinName, `Reports disagree (${mixed})`, "", t.lastReported, t.listedLat, t.listedLon, "", "", t.mapUrl]);
+    rows.push(["conflicting", t.recordNumber, t.tagNumber, t.commonName, t.latinName, `Reports disagree (${mixed})`, "", t.lastReported, t.listedLat, t.listedLon, "", "", "", t.mapUrl]);
   }
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
@@ -101,7 +104,7 @@ function reportToGeoJson(report) {
   const point = (lon, lat) => ({ type: "Point", coordinates: [Number(lon), Number(lat)] });
   for (const t of report.questioned) {
     if (t.listedLat === "" || t.listedLon === "") continue;
-    features.push({ type: "Feature", geometry: point(t.listedLon, t.listedLat), properties: { section: "questioned", recordNumber: t.recordNumber, tagNumber: t.tagNumber, commonName: t.commonName, finding: t.finding, reporters: t.reporters, lastReported: t.lastReported, reportedLat: t.reportedLat, reportedLon: t.reportedLon } });
+    features.push({ type: "Feature", geometry: point(t.listedLon, t.listedLat), properties: { section: "questioned", recordNumber: t.recordNumber, tagNumber: t.tagNumber, commonName: t.commonName, finding: t.finding, reporters: t.reporters, lastReported: t.lastReported, reportedLat: t.reportedLat, reportedLon: t.reportedLon, movedVerified: t.movedVerified } });
   }
   for (const t of report.newTrees) {
     if (!Number.isFinite(t.lat) || !Number.isFinite(t.lon)) continue;
@@ -121,8 +124,8 @@ function renderReportHtml(report, { csvUrl = "?format=csv", geoJsonUrl = "?forma
   const table = (head, rows, empty) => rows.length
     ? `<div class="report-card"><div class="report-scroll"><table class="report-table"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`
     : `<div class="note-card"><p>${empty}</p></div>`;
-  const questioned = table(["Tree", "Record no.", "Finding", "People", "Last reported", "Listed position", "Reported position"], report.questioned.map((t) =>
-    `<tr>${cell("Tree", treeLink(t))}${cell("Record no.", esc(t.recordNumber), "mono")}${cell("Finding", esc(t.finding))}${cell("People", esc(t.reporters), "mono")}${cell("Last reported", esc(t.lastReported), "mono")}${cell("Listed position", place(t.listedLat, t.listedLon), "mono")}${cell("Reported position", place(t.reportedLat, t.reportedLon), "mono")}</tr>`),
+  const questioned = table(["Tree", "Record no.", "Finding", "People", "Last reported", "Listed position", "Reported position", "Verified at reported position"], report.questioned.map((t) =>
+    `<tr>${cell("Tree", treeLink(t))}${cell("Record no.", esc(t.recordNumber), "mono")}${cell("Finding", esc(t.finding))}${cell("People", esc(t.reporters), "mono")}${cell("Last reported", esc(t.lastReported), "mono")}${cell("Listed position", place(t.listedLat, t.listedLon), "mono")}${cell("Reported position", place(t.reportedLat, t.reportedLon), "mono")}${cell("Verified at reported position", t.status === "MOVED" ? esc(t.movedVerified) : "", "mono")}</tr>`),
     "No trees have been questioned by two or more people yet.");
   const added = table(["Tag number", "Position", "People", "Status", "Last reported"], report.newTrees.map((t) =>
     `<tr>${cell("Tag number", esc(t.tagNumber), "mono")}${cell("Position", place(t.lat, t.lon), "mono")}${cell("People", esc(t.reporters), "mono")}${cell("Status", t.confirmed ? "Found by two or more people" : "Found by one person, awaiting a second")}${cell("Last reported", esc(t.lastReported), "mono")}</tr>`),

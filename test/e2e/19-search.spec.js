@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -28,6 +28,39 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(/\/nearby\/search$/);
   });
 
+  test("the focused search field shows a solid ring that contrasts with the idle field by at least 3:1", async ({ page }) => {
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await expect(input).toBeVisible();
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    const read = () => page.evaluate(() => {
+      const field = document.querySelector(".search-field");
+      const inputEl = document.getElementById("mapSearchInput");
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ringOf = (el) => {
+        const s = getComputedStyle(el);
+        return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0
+          ? { width: parseFloat(s.outlineWidth), color: s.outlineColor } : null;
+      };
+      // The ring may sit on the field wrapper or the input itself; take whichever is drawn.
+      const ring = ringOf(field) || ringOf(inputEl);
+      return { ring, ringLum: ring ? lum(rgb(ring.color)) : null };
+    });
+    const idle = await read();
+    expect(idle.ring).toBeNull();
+    await input.focus();
+    const focused = await read();
+    expect(focused.ring).not.toBeNull();
+    expect(focused.ring.width).toBeGreaterThanOrEqual(3);
+    const [hi, lo] = [Math.max(focused.ringLum, 1), Math.min(focused.ringLum, 1)];
+    // Ring against a white surface (the idle field's own background).
+    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
   test("results are listed the way the nearby view lists places", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
@@ -36,6 +69,32 @@ test.describe("Searching the map", () => {
     await expect(result).toContainText(FIXTURE_PLACE);
     await expect(result).toContainText("Pubs");
     await expect(result.locator(":scope > .nearest-icon + .nearest-content")).toBeVisible();
+  });
+
+  test("picking a search result dismisses the keyboard by releasing the search field", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", FIXTURE_PLACE);
+    await page.focus("#mapSearchInput");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_PLACE);
+    // Record whether the field still holds focus at the moment the place opens; once the
+    // results screen is replaced the field is gone, so the end state alone proves nothing.
+    await page.evaluate(() => {
+      window.__focusWhenOpened = null;
+      const original = window.openSearchResult;
+      window.openSearchResult = function (...args) {
+        window.__focusWhenOpened = document.activeElement === document.getElementById("mapSearchInput");
+        return original.apply(this, args);
+      };
+    });
+
+    // iOS Safari does not move focus to a tapped button, so the field keeps it unless the app
+    // lets go. A scripted click reproduces that (Playwright's own click would focus the button).
+    await page.evaluate(() => document.querySelector("#mapSearchResults .nearest-item").click());
+
+    await page.waitForFunction(
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Railway Bell")
+    );
+    expect(await page.evaluate(() => window.__focusWhenOpened)).toBe(false);
   });
 
   test("a place featured in the Ledger links back to its edition", async ({ page }) => {
@@ -284,8 +343,8 @@ test.describe("Searching the map", () => {
   });
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
-    await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await openMapSetup(page);
+    await page.getByRole("button", { name: "Review each category" }).click();
     // Keep only Cows selected, then search for the pub -- a Cows-only map would hide it.
     for (let step = 0; step < 7; step += 1) {
       const chips = page.locator(".onboarding-chip");
@@ -340,22 +399,26 @@ test.describe("Searching the map with a location fix", () => {
     await setup(page);
   });
 
-  // The first match to appear fits the camera immediately (no debounce -- see
-  // updateSearchHighlight's comment); waiting for the animation to actually finish
-  // (viewportAnimationTo clears once it lands) avoids reading the viewport mid-flight, which a
-  // bare "is it onscreen yet" check can pass on well before the animation settles.
-  async function waitForSearchFitToSettle(page) {
+  // The camera fit starts SEARCH_CAMERA_FIT_DEBOUNCE_MS after the last results recompute, then
+  // animates. Wait for the viewport to actually change from its pre-search value, then for the
+  // animation to finish (viewportAnimationTo clears once it lands), so it is never read mid-flight.
+  async function waitForSearchFitToSettle(page, before) {
+    await page.waitForFunction(
+      (prev) => state.viewport.scale !== prev.scale || state.viewport.tx !== prev.tx || state.viewport.ty !== prev.ty,
+      before
+    );
     await page.waitForFunction(() => state.viewportAnimationTo == null);
   }
 
   test("the camera fit keeps the user's own position on screen alongside the matches", async ({ page }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
 
     const onscreen = await page.evaluate(() => {
       const origin = nearbyOrigin();
@@ -367,12 +430,13 @@ test.describe("Searching the map with a location fix", () => {
 
   test("a later GPS fix does not snap the camera back to the Nearby ring", async ({ page, context }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
     const settledScale = await page.evaluate(() => state.viewport.scale);
 
     // A fresh GPS fix -- exactly what a real watchPosition update, or the foreground sensor
@@ -442,5 +506,73 @@ test.describe("Searching while the tree data is still loading", () => {
     await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
     await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
+  });
+
+  // The note is about trees and places only. A slow roads, paths or environment download (the
+  // biggest files, so the usual cause of a slow load) must not keep it on screen once both have landed.
+  test("Search drops its still-loading note once trees and places land, even while the big map layers are still downloading", async ({ page }) => {
+    await page.route(/data\/local-(roads|paths|environment)/, () => { /* never answered */ });
+    const releaseTrees = await openSearchWithTreesHeld(page);
+    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+    releaseTrees();
+    await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
+  });
+});
+
+test.describe("Search field visibility", () => {
+  // WCAG 1.4.11: the outline of an input must reach 3:1 against what it sits next to.
+  async function measureSearchFieldBorder(page) {
+    return page.evaluate(() => {
+      const parse = (c) => {
+        const m = c.match(/rgba?\(([^)]+)\)/);
+        const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        return { r, g, b, a };
+      };
+      const over = (top, under) => ({
+        r: top.r * top.a + under.r * (1 - top.a),
+        g: top.g * top.a + under.g * (1 - top.a),
+        b: top.b * top.a + under.b * (1 - top.a),
+        a: 1,
+      });
+      const lum = ({ r, g, b }) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (a, b) => {
+        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const field = document.querySelector(".search-field");
+      const input = document.getElementById("mapSearchInput");
+      const solidBg = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const c = parse(getComputedStyle(n).backgroundColor);
+          if (c.a > 0) return over(c, { r: 255, g: 255, b: 255, a: 1 });
+        }
+        return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      // The outline a person sees: the wrapper's border when the input has none of its own.
+      const visible = parseFloat(getComputedStyle(input).borderTopWidth) > 0 ? input : field;
+      const cs = getComputedStyle(visible);
+      const inside = solidBg(visible);
+      const outside = solidBg(visible.parentElement);
+      const border = over(parse(cs.borderTopColor), inside);
+      return {
+        width: parseFloat(cs.borderTopWidth),
+        insideRatio: ratio(border, inside),
+        outsideRatio: ratio(border, outside),
+      };
+    });
+  }
+
+  test("the search field outline stands out from the panel and the field fill (3:1)", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    const m = await measureSearchFieldBorder(page);
+    expect(m.width).toBeGreaterThan(0);
+    expect(m.insideRatio).toBeGreaterThanOrEqual(3);
+    expect(m.outsideRatio).toBeGreaterThanOrEqual(3);
   });
 });

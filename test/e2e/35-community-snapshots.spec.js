@@ -4,9 +4,11 @@
 // baselines are written by CI (never by hand). Everything the screen shows is mocked, so nothing here depends on time or
 // on the network.
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+
 
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
@@ -17,13 +19,13 @@ const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
 const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
-async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
+async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [], score = SCORE }) {
   await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
   await page.route(ME_URL, (route) => route.fulfill(json(me)));
   await page.route(LINK_URL, (route) => route.fulfill(json(link.body, link.status)));
   await page.route(MINE_URL, (route) => {
     const url = new URL(route.request().url());
-    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(SCORE));
+    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(score));
   });
 }
 
@@ -51,12 +53,75 @@ test.describe("Community screen snapshots", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
+  });
+
+  test("signed out, signing in is the filled primary button and backing up with a code is a plain, borderless disclosure", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const backup = page.locator(".community-recover summary");
+    await expect(signIn).toBeVisible();
+    await expect(backup).toBeVisible();
+    const look = async (locator) => locator.evaluate((el) => {
+      const own = getComputedStyle(el);
+      const box = getComputedStyle(el.closest("details") || el);
+      const alpha = Number(/([\d.]+)\)$/.exec(own.backgroundColor)?.[1] ?? 1);
+      return { alpha, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+    });
+    const primary = await look(signIn);
+    const secondary = await look(backup);
+    expect(primary.alpha, "the sign-in button is filled").toBeGreaterThan(0);
+    expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
+    expect(secondary.border, "the disclosure has no box").toBe(0);
+    expect(secondary.alpha, "the disclosure has no fill").toBe(0);
+  });
+
+  test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+    await page.locator("#communityRestoreInput").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
+  });
+
+  test("snapshot: account card, signed out, in frame", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await settle(page);
+    // The card is shown where the screen opens, with nothing scrolled past it.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
+  });
+
+  test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
+    const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    expect(await fill()).not.toBe(await token(page, "c-reward"));
+  });
+
+  test("a Community screen with stars shows the hero star's centre in gold", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    expect(await page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill)).toBe(await token(page, "c-reward"));
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
@@ -70,12 +135,30 @@ test.describe("Community screen snapshots", () => {
       ],
     });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
-    await expect(page.locator(".community-rank-points")).toContainText("7 points");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    // One star icon beside the big score and on every gold chip.
+    await expect(page.locator(".community-points-big svg")).toHaveCount(1);
+    await expect(page.locator(".community-points-big")).toContainText("7");
+    await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, signed in with a provider picture", async ({ page }) => {
+    const PICTURE = "https://pictures.example.test/sam.png";
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot", picture: PICTURE } });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-picture.png", { fullPage: false });
   });
 
   test("snapshot: community screen, Your Finds with a report needing attention", async ({ page }) => {
@@ -198,6 +281,32 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
   });
 
+  test("a Your Finds tile shows a visible focus ring when its link is reached with Tab", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-focus-ring")) return;
+      localStorage.setItem("seeded-focus-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "focus-ring-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 1);
+    const link = page.locator(".community-log-name a");
+    await link.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((a) => {
+      const own = getComputedStyle(a);
+      const tile = getComputedStyle(a.closest(".community-log-item"));
+      const shows = (s) => s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
+      return { own: shows(own), tile: shows(tile) };
+    });
+    expect(ring.own || ring.tile, "the focused link or its tile draws a ring").toBe(true);
+  });
+
   test("snapshot: community screen, pressed reported Your Finds tile", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -221,8 +330,8 @@ test.describe("Community screen snapshots", () => {
     await page.mouse.down();
     await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
     // The amber ring stays untinted: the tile's own border is clear and the ring keeps its amber.
-    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el, "::before").borderTopColor)).toBe("rgb(214, 138, 12)");
-    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el, "::before").borderTopColor)).toBe(await token(page, "reported-amber"));
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(await transparent(page));
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed-reported.png");
   });
 
@@ -288,6 +397,104 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-your-finds-loading.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, signed in, account data loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    // The account's score and report list never answer, so the hero and log hold their skeleton for the shot.
+    await page.route(MINE_URL, () => new Promise(() => {}));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-loading.png", { fullPage: false, animations: "disabled" });
+  });
+
+  test("snapshot: community screen, signed in, cached view while refreshing", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      // The held sign-in check must not give up (the app's 6 s bound) before the shot is taken.
+      AbortSignal.timeout = () => new AbortController().signal;
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 7, verified: 4, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ "cached-snap-0001": "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:90001": { id: "cached-snap-0001", status: "VERIFIED", ts: now - 3_600_000, name: "Tree 90001", counted: true, remote: true } }));
+    }, { now: FROZEN_NOW.getTime() });
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    // The sign-in check and the account's score never answer: the screen stays on what the device already holds.
+    await page.route(ME_URL, () => new Promise(() => {}));
+    await page.route(MINE_URL, () => new Promise(() => {}));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-cached-refreshing.png", { fullPage: false, animations: "disabled" });
+  });
+
+  test("snapshot: community screen, signed in, sign-in check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator("#communityAccount [data-action='community-identity-retry']")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-check-failed.png", { fullPage: false, animations: "disabled" });
+  });
+
+  test("snapshot: community account, identity check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await settle(page);
+    await expect(card).toHaveScreenshot("community-account-identity-failed.png", { animations: "disabled" });
+  });
+
+  test("snapshot: community account card, signed out", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await settle(page);
+    await expect(card).toHaveScreenshot("community-account-card-signed-out.png", { animations: "disabled" });
+  });
+
+  test("snapshot: community account card, Your Finds loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Who is signed in never answers, as in the full-screen loading snapshot, so the card holds its loading line.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog .community-skel-rows")).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).toBeVisible();
+    // While who is signed in is unknown the card shows its shimmering line and the back-up-with-a-code section, not a Sign in link.
+    await expect(page.locator("#communityAccount .community-skel-text")).toBeVisible();
+    await expect(page.locator("#communityAccount")).toContainText("Or back up with a code instead");
+    await expect(page.locator("#communityAccount").getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    await settle(page);
+    await expect(page.locator("#communityAccount")).toHaveScreenshot("community-account-card-loading.png", { animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
@@ -348,6 +555,19 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
   });
 
+  // With the walker's location shared the Nearby map shows the walking-radius ring; the Community map must not.
+  test.describe("with the user's location shared", () => {
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("snapshot: community screen, marks grouped with a location and no walking ring", async ({ page }) => {
+      await openMarks(page, { singles: true });
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.userInMapArea);
+      await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
+      await waitForUiToSettle(page);
+      await settle(page);
+      await expect(page).toHaveScreenshot("community-marks-with-location-no-ring.png", { fullPage: false });
+    });
+  });
+
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
@@ -362,6 +582,14 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
   const mine = (status) => ({ id: "a", status, ts: Date.now() });
 
@@ -373,12 +601,14 @@ test.describe("Nearby row clue snapshots", () => {
     }, { lat, lon });
   }
 
-  async function openRow(page, { local = {}, entries = {}, place = false }) {
-    await page.addInitScript((local) => {
+  async function openRow(page, { local = {}, entries = {}, place = false, newWalker = false }) {
+    await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
+      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-    }, local);
+    }, { local, newWalker });
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
     await setup(page, "/nearby");
     if (place) {
@@ -442,6 +672,13 @@ test.describe("Nearby row clue snapshots", () => {
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  test("snapshot: Nearby clue, new walker", async ({ page }) => {
+    const row = await openRow(page, { newWalker: true });
+    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
   // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
@@ -509,7 +746,7 @@ test.describe("Nearby row clue snapshots", () => {
     const row = await openRow(page, {});
     const slot = await holdDown(page, row, "reduce");
     // Pressed fill and border, no sink.
-    await expect(row).toHaveCSS("background-color", "rgb(233, 242, 236)");
+    await expect(row).toHaveCSS("background-color", await token(page, "tile-press-bg"));
     await expect(row).toHaveCSS("transform", "none");
     await expect(slot).toHaveScreenshot("nearby-row-pressed-reduced-motion.png");
   });
@@ -544,19 +781,20 @@ test.describe("Nearby row clue snapshots", () => {
 
   const ringOf = (row) => row.evaluate((el) => {
     const ring = getComputedStyle(el, "::before");
-    return { color: ring.borderTopColor, width: ring.borderTopWidth, opacity: ring.opacity, background: getComputedStyle(el).backgroundColor };
+    return { color: ring.borderTopColor, width: ring.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, opacity: ring.opacity, background: getComputedStyle(el).backgroundColor };
   });
 
-  for (const [label, status, cls, colour] of [["verified", "VERIFIED", /is-verified/, "rgb(47, 121, 83)"], ["reported", "NOT_HERE", /is-reported/, "rgb(214, 138, 12)"]]) {
+  for (const [label, status, cls, colour] of [["verified", "VERIFIED", /is-verified/, "var(--verified-green)"], ["reported", "NOT_HERE", /is-reported/, "var(--reported-amber)"]]) {
     test(`a ${label} Nearby row beyond the walking radius keeps its ${label === "verified" ? "green" : "amber"} ring, drawn quieter than inside the radius`, async ({ page }) => {
       const { row, inside } = await beyondRadiusRow(page, status);
       await expect(row).toHaveClass(cls);
       const beyond = await ringOf(row);
-      expect(inside.color).toBe(colour);
-      expect(inside.opacity, "inside the radius the ring is at full resting strength").toBe("0.55");
-      expect(beyond.color, "beyond it the ring is the same colour").toBe(colour);
-      expect(beyond.width).toBe("2px");
-      expect(beyond.opacity, "but quieter").toBe("0.4675");
+      const want = await renderedColor(page, colour);
+      expect(inside.color).toBe(want);
+      expect(Number(inside.opacity), "inside the radius the ring is at its resting strength").toBe(RING_RESTING_OPACITY);
+      expect(beyond.color, "beyond it the ring is the same colour").toBe(want);
+      expect(beyond.width, "and as thick as inside the radius").toBe(inside.width);
+      expect(Number(beyond.opacity), "but quieter, at the beyond-radius strength").toBe(RING_BEYOND_RADIUS_OPACITY);
       expect(beyond.background, "on the quieter beyond-radius surface").not.toBe(inside.background);
       await expect(row.locator(".nearest-icon")).toHaveCSS("opacity", "0.7");
     });
@@ -573,6 +811,14 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
@@ -643,7 +889,11 @@ test.describe("Nearby place row snapshots", () => {
       const observer = new MutationObserver(() => {
         const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
         if (!row) return;
-        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        // Stay armed until something was really held: a row that carries the class before its animations exist,
+        // or one that is rendered again, must not be left to play out (the class is cleared when the wash ends).
+        const running = row.getAnimations({ subtree: true });
+        if (!running.length) return;
+        running.forEach((a) => { a.pause(); a.currentTime = time; });
         observer.disconnect();
       });
       observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
@@ -673,6 +923,27 @@ test.describe("Nearby place row snapshots", () => {
     // The same fixed point as the tree's reported frame.
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
+  });
+
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
+  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
+  // refresh lands inside the slide often enough to lose the reward for good.
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector(".inspector-screen-ghost")) return;
+        watch.disconnect();
+        selectOverview();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.click("[data-action='community-send-place']");
+    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
   });
 });
 
@@ -732,15 +1003,15 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const row = rowFor(page, "English Oak");
     await expect(row.locator(".community-points-chip")).toHaveText("+2");
-    const toggle = row.getByRole("button", { name: "+2 points, English Oak: why?" });
+    const toggle = row.getByRole("button", { name: "+2 stars, English Oak: why?" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".community-find-points")).toBeHidden();
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("+2 points earned so far");
-    await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
+    await expect(panel).toContainText("+2 stars earned so far");
+    await expect(panel).toContainText("Verified a tree you stood next to within 10m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await toggle.click();
@@ -755,8 +1026,8 @@ test.describe("Your Finds points", () => {
     await expect(row.locator(".community-points-chip")).toHaveText("+0");
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("outside the 10 m check zone");
-    await expect(panel).toContainText("+0 points");
+    await expect(panel).toContainText("outside the 10m check zone");
+    await expect(panel).toContainText("+0 stars");
     await expect(panel).not.toContainText("earned so far");
   });
 
@@ -765,6 +1036,9 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const toggle = rowFor(page, "English Oak").locator(".community-find-toggle");
     await toggle.focus();
+    // Opening the find with the keyboard changes what the list shows, so the redraw has something to rebuild.
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const key = await toggle.getAttribute("data-key");
     const old = await toggle.elementHandle();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
@@ -788,7 +1062,7 @@ test.describe("Your Finds points", () => {
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
     await expect(row.locator(".community-points-chip")).toHaveText("?");
-    await expect(row.getByRole("button", { name: "? points not known, Tree #900004: why?" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "? stars not known, Tree #900004: why?" })).toBeVisible();
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toContainText("Confirmed by others: not known yet");
     await expect(row.locator(".community-find-points")).not.toContainText("earned so far");
@@ -836,10 +1110,14 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    const toggle = await row.locator(".community-find-toggle").boundingBox();
-    const status = await row.locator(".community-log-status").boundingBox();
+    // The three boxes are read in one task. Reading them with separate boundingBox() calls took each at a different
+    // instant, so a sheet still easing back (a sub-pixel shift between two reads) made the panel look 0.6px above the
+    // toggle although the layout is exact; only their positions relative to each other are the behaviour checked.
+    const { toggle, status, panel } = await row.evaluate((el) => {
+      const box = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return { y: r.y, height: r.height }; };
+      return { toggle: box(".community-find-toggle"), status: box(".community-log-status"), panel: box(".community-find-points") };
+    });
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
-    const panel = await row.locator(".community-find-points").boundingBox();
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
   });
@@ -869,6 +1147,78 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-later.png");
   });
 
+  // The server says what it paid per report (firstPaid, confirmPaid, superseded; the app reads them only when all three are there).
+  const paidReport = (find, extra) => ({ id: find.value.id, kind: "tree", target: find.key, status: find.value.status, ts: 1, outcome: "pending", firstPaid: false, confirmPaid: false, superseded: false, ...extra });
+
+  test("snapshot: community screen, Your Finds rows expanded with first-check and confirmation stars", async ({ page }) => {
+    const finds = [
+      { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-both", kind: "tree", status: "VERIFIED" } },
+      { key: "tree:900002", value: { id: "snap-paid-first", kind: "tree", status: "VERIFIED" } },
+      { key: "tree:900003", value: { id: "snap-paid-review", kind: "tree", status: "VERIFIED" } },
+    ];
+    await seedFinds(page, finds, [
+      paidReport(finds[0], { outcome: "confirmed", firstPaid: true, confirmPaid: true }),
+      paidReport(finds[1], { firstPaid: true }),
+      paidReport(finds[2], { outcome: "review", confirmPaid: true }),
+    ]);
+    await openYourFindsLog(page, 3);
+    await openRow(page, rowFor(page, "English Oak"));
+    await openRow(page, rowFor(page, "Tree #900002"));
+    await openRow(page, rowFor(page, "Tree #900003"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("Another person confirms the same tree");
+    await expect(rowFor(page, "Tree #900003").locator(".community-find-points")).toContainText("Another person confirmed the same tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds adventure row expanded with first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-adventure", kind: "tree", status: "VERIFIED", adventure: true } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { adventurePaid: true, firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First nearby-tree adventure");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-adventure-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds flipped tree row expanded with first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-flipped", kind: "tree", status: "NOT_HERE" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-flipped-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds far row expanded with an earlier first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-far", kind: "tree", status: "VERIFIED", far: true } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("earned nothing itself");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-far-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds superseded row expanded", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded", kind: "tree", status: "VERIFIED" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("counts instead");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded.png");
+  });
+
+  test("snapshot: community screen, Your Finds superseded row expanded after the register agreed", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded-validated", kind: "tree", status: "NOT_HERE" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true, outcome: "validated" })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("this check itself adds no");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("The City of London register agrees");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded-validated.png");
+  });
+
   test("snapshot: community screen, Your Finds row expanded for a restored find with no known outcome", async ({ page }) => {
     await openRestoredFind(page);
     const row = page.locator(".community-log-item");
@@ -888,7 +1238,8 @@ test.describe("Your Finds points snapshots", () => {
     await expect(rowFor(page, "English Oak").getByRole("button", { name: "Send again" })).toBeVisible();
     await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("This could not be sent");
     await expect(rowFor(page, "Bald Faced Stag").getByRole("link", { name: "View on GitHub" })).toBeVisible();
-    await expect(rowFor(page, "Bald Faced Stag").locator(".community-find-points")).toContainText("A place report earns points only once it is confirmed.");
+    const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
+    await expect(rowFor(page, "Bald Faced Stag").locator(".community-find-points")).toContainText(`A place report earns ${plural} only once it is confirmed.`);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-unsent.png");
   });
 });
@@ -903,7 +1254,7 @@ test.describe("Pressed search result and related card snapshots", () => {
     await tile.hover();
     await page.mouse.down();
     await expect.poll(() => tile.evaluate((el) => el.matches(":active"))).toBe(true);
-    await expect(tile).toHaveCSS("background-color", "rgb(233, 242, 236)");
+    await expect(tile).toHaveCSS("background-color", await token(page, "tile-press-bg"));
     await expect(tile).toHaveCSS("transform", "matrix(0.985, 0, 0, 0.985, 0, 0)");
   }
 
@@ -994,7 +1345,8 @@ test.describe("Your Finds tile with a long name", () => {
   });
 
   test("the Your Finds loading skeleton rows keep the 5.5rem floor under a larger text size", async ({ page }) => {
-    await seed(page);
+    // Nothing stored on the device: a device holding finds would draw them at once (cache first) rather than show the skeleton.
+    await mockCommunity(page, { me: { signedIn: false } });
     await page.addInitScript(() => {
       const realFetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
@@ -1017,4 +1369,44 @@ test.describe("Your Finds tile with a long name", () => {
     await expect(long.locator(".community-pill")).toBeVisible();
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-long-name.png");
   });
+});
+
+test.describe("Community hero spacing", () => {
+  // The box's top, left and right gaps to its first visible content (medal, rank text, points) are equal.
+  async function insets(page) {
+    return page.evaluate(() => {
+      const hero = document.getElementById("communityContributions");
+      const box = hero.getBoundingClientRect();
+      const visible = [...hero.querySelectorAll(".community-rank-card > *, [data-hero='note']")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !el.hidden && r.width > 0 && r.height > 0;
+      });
+      // Every part of the rank row (medal, rank text, points) starts at the top inset, not just the tallest one.
+      const top = Math.max(...visible.map((el) => el.getBoundingClientRect().top));
+      const left = Math.min(...visible.map((el) => el.getBoundingClientRect().left));
+      const right = Math.max(...visible.map((el) => el.getBoundingClientRect().right));
+      const cs = getComputedStyle(hero);
+      return { top: top - box.top - parseFloat(cs.borderTopWidth), left: left - box.left - parseFloat(cs.borderLeftWidth), right: box.right - right - parseFloat(cs.borderRightWidth) };
+    });
+  }
+  for (const state of ["drawn", "loading", "note"]) {
+    test(`the hero keeps equal top and side spacing, ${state}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+        localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      });
+      await mockCommunity(page, { me: { signedIn: false } });
+      await setup(page, "/community");
+      await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+      if (state !== "drawn") await page.evaluate((s) => communityResetHosts(s === "note" ? "Couldn't check your sign-in just now." : ""), state);
+      if (state === "note") {
+        const note = await page.evaluate(() => { const n = document.querySelector("#communityContributions [data-hero='note']"); const r = n.getBoundingClientRect(); const h = n.parentElement.getBoundingClientRect(); return { top: r.top - h.top, left: r.left - h.left }; });
+          expect(Math.abs(note.top - note.left)).toBeLessThanOrEqual(1);
+        return;
+      }
+      const gap = await insets(page);
+      expect(Math.abs(gap.top - gap.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gap.right - gap.left)).toBeLessThanOrEqual(1);
+    });
+  }
 });

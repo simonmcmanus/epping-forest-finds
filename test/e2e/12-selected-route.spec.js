@@ -464,6 +464,8 @@ test.describe("Selected route line follows the road/path network", () => {
       let previous = null;
       const onFixFrames = [];
       const betweenFrames = [];
+      // Each fix's window: the frame it lands on plus the frames up to the next fix.
+      const windows = [];
 
       for (let frame = 0; frame < FRAMES; frame += 1) {
         if (frame % GPS_EVERY === 0) {
@@ -485,13 +487,20 @@ test.describe("Selected route line follows the road/path network", () => {
         if (previous && frame >= GPS_EVERY) {
           const moved = Math.hypot(screen.x - previous.x, screen.y - previous.y);
           (frame % GPS_EVERY === 0 ? onFixFrames : betweenFrames).push(moved);
+          if (frame % GPS_EVERY === 0) windows.push({ onFix: moved, total: moved });
+          else windows[windows.length - 1].total += moved;
         }
         previous = screen;
       }
 
       const worst = (a) => (a.length ? Math.max(...a) : 0);
       const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+      // The share of a window's movement that happened on the fix frame. Both sides of the share
+      // stretch together when a slow frame covers more time, so unlike a pixel count it does not
+      // depend on how long the browser took to paint.
+      const fixShares = windows.filter((w) => w.total > 0).map((w) => w.onFix / w.total);
       return {
+        fixShare: { worst: worst(fixShares), samples: fixShares.length },
         onFix: { worst: worst(onFixFrames), mean: mean(onFixFrames), samples: onFixFrames.length },
         between: { worst: worst(betweenFrames), mean: mean(betweenFrames), samples: betweenFrames.length },
       };
@@ -499,9 +508,12 @@ test.describe("Selected route line follows the road/path network", () => {
 
     expect(result.onFix.samples, "sanity: the walk should have delivered fixes to measure").toBeGreaterThan(5);
     // The camera may move -- the walker really is walking. What it may not do is do all its
-    // moving in the one frame a fix lands on. Measured on this fixture: 26.2px worst on a
-    // fix frame before, 3.5px after.
-    expect(result.onFix.worst, "no single fix may lurch the map").toBeLessThan(10);
+    // moving in the one frame a fix lands on. Measured as the share of each fix's movement that
+    // lands on the fix frame rather than as pixels, because a pixel count grows with the time the
+    // frame covers and so flaked on a loaded runner. A step puts all of it (1.0)
+    // on that frame; the glide eases in, so it puts about a fifth there at most.
+    expect(result.fixShare.samples, "sanity: the walk should have measured fix windows").toBeGreaterThan(5);
+    expect(result.fixShare.worst, "no single fix may lurch the map").toBeLessThan(0.5);
     // And the giveaway for a step rather than motion is the ratio: before the fix, a frame
     // carrying a GPS update moved ~46x further than one between updates. Now the movement is
     // spread evenly across every frame, so the two are comparable.

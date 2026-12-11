@@ -2,7 +2,7 @@
  * Builds the HTML body of the Ledger email from a published edition page (reports/epping-forest-ledger-DATE.html).
  *
  * The edition page itself cannot be emailed (a <style> block, inline SVG, data: icons, 100KB+), so this reads
- * its content (headlines, cards, stats, sources) and re-lays it out as concise email-safe HTML: one 600px column
+ * its content (headlines, cards, stats) and re-lays it out as concise email-safe HTML: one 600px column
  * of tables, every style inline, absolute https links, a hosted PNG for the map. No dependencies.
  *
  * One fixed concise format, always: each card is its headline plus a lead of at most LEAD_SENTENCES whole
@@ -127,17 +127,6 @@ function parseEdition(rawHtml) {
   const stats = [];
   const sre = /<div class="stat"><div class="n[^"]*">([\s\S]*?)<\/div><div class="lbl">([\s\S]*?)<\/div><\/div>/g;
   while ((m = sre.exec(html))) stats.push({ n: plain(m[1]), label: plain(m[2]) });
-  const minis = [];
-  const mre = /<span class="badge ([\w-]+)"[^>]*>(\d+)<\/span><div class="txt"><strong>([\s\S]*?)<\/strong><span>([\s\S]*?)<\/span>/g;
-  while ((m = mre.exec(mapSection))) minis.push({ kind: m[1], n: m[2], title: m[3], place: m[4] });
-  const app = first(/<section id="app"[^>]*>([\s\S]*?)<\/section>/, html);
-  const appParas = [];
-  const pre = /<p(?: class="[\w-]+")?>([\s\S]*?)<\/p>/g;
-  while ((m = pre.exec(app))) appParas.push(m[1]);
-  const sources = [];
-  const srcBlock = first(/<footer class="sources">([\s\S]*?)<\/footer>/, html);
-  const lre = /<a href="([^"]+)">([\s\S]*?)<\/a>/g;
-  while ((m = lre.exec(srcBlock))) sources.push({ href: m[1], text: m[2] });
   const aiNote = first(/<aside class="ai-note">([\s\S]*?)<\/aside>/, html);
   const aiRe = /<p>([\s\S]*?)<\/p>/g;
   const ai = [];
@@ -145,10 +134,9 @@ function parseEdition(rawHtml) {
   return {
     heading: plain(first(/<h1 class="title">([\s\S]*?)<\/h1>/, html)),
     banner: first(/<p class="banner">([\s\S]*?)<\/p>/, html),
-    stats, sections, mapSection: mapSection ? { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, mapSection)), sub: first(/<p class="section-sub">([\s\S]*?)<\/p>/, mapSection), minis } : null,
-    app: { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, app)), paras: appParas, cta: first(/<a class="app-link" href="([^"]+)">([\s\S]*?)<\/a>/, app) },
+    stats, sections, mapSection: mapSection ? { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, mapSection)), sub: first(/<p class="section-sub">([\s\S]*?)<\/p>/, mapSection) } : null,
     aboutNote: first(/<div class="about-note">([\s\S]*?)<\/div>/, html),
-    sources, ai,
+    ai,
   };
 }
 
@@ -229,35 +217,21 @@ function render(parsed, ctx, opts) {
     `<p style="margin:12px 0 0 0;font-size:14px;color:${SOFT};${FONT}">A short summary of each item. ${readOnline} for the full text, sources and the interactive map.</p>${button}</td></tr>`);
 
   if (mapUrl && parsed.mapSection) {
-    const minis = (opts.noAi ? [] : parsed.mapSection.minis).map((x) =>
-      `<tr><td valign="top" style="padding:2px 8px 2px 0;font-size:14px;font-weight:bold;color:${INK};${FONT}">${esc(x.n)}</td>` +
-      `<td style="padding:2px 0;font-size:14px;line-height:1.4;color:${INK};${FONT}">${plain(x.title) ? esc(plain(x.title)) : ""} <span style="color:${SOFT};">${esc(plain(x.place))}</span></td></tr>`).join("");
-    const alt = "Map of Epping Forest and the surrounding towns with numbered pins for this week's items, listed below the map.";
+    const alt = "Map of Epping Forest and the surrounding towns with numbered pins for this week's items, numbered as the cards below.";
     rows.push(section(parsed.mapSection.title,
       `<p style="margin:0 0 10px 0;font-size:14px;color:${SOFT};${FONT}">${cleanInline(parsed.mapSection.sub, base)}</p>` +
       `<a href="${pageUrl}#map"><img src="${mapUrl}" width="568" alt="${esc(alt)}" style="display:block;width:100%;max-width:568px;height:auto;border:0;"></a>` +
-      (minis ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">${minis}</table>` : "") ));
+      ""));
   }
 
-  // Events lead the email (the page keeps its own order); the sort is stable, so the rest stay in page order.
+  // Events lead the email (older pages list businesses first); the sort is stable, so the rest stay in page order:
+  // businesses, road and access, grazing. Current pages already list events first.
   const ordered = [...parsed.sections].sort((a, b) => (b.id === "event") - (a.id === "event"));
   for (const sec of ordered) {
     const cards = (opts.maxCards === undefined ? sec.cards : keepFirst(sec.cards, opts.maxCards)).map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
     rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${opts.noSub ? "" : cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
   }
 
-  if (parsed.app.title) {
-    const cta = /^https?:/.test(parsed.app.cta) ? `<p style="margin:8px 0 0 0;font-size:15px;${FONT}"><a href="${parsed.app.cta}" style="color:${FOREST};font-weight:bold;">Get early access updates</a></p>` : "";
-    rows.push(section(parsed.app.title, parsed.app.paras.slice(0, 2).map((p) => `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${cleanInline(p, base)}</p>`).join("") + cta));
-  }
-  if (parsed.sources.length && !opts.noSources) {
-    const lis = parsed.sources.map((s) => {
-      const href = safeHref(s.href, base);
-      const label = esc(plain(s.text));
-      return `<li style="margin:3px 0;">${href ? `<a href="${href}" style="color:${FOREST};">${label}</a>` : label}</li>`;
-    }).join("");
-    rows.push(section("Sources used in this report", `<ul style="margin:0 0 8px 0;padding-left:20px;font-size:13px;line-height:1.4;color:${INK};${FONT}">${lis}</ul>`));
-  }
   const notes = (opts.noAi ? [] : [parsed.aboutNote, ...parsed.ai]).filter(Boolean).map((p) => `<p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${SOFT};${FONT}">${cleanInline(p, base)}</p>`).join("");
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px;${FONT}">${notes}</td></tr>`);
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px 24px 16px;${FONT}">` +
@@ -297,7 +271,7 @@ function buildEmailBody(editionHtml, ctx) {
 
 /**
  * Fixed order of reductions, stopping at the first that fits the cap: the full concise format; headlines
- * only; then also no stat strip; then also no Sources list; then also no AI note and no map key list; then
+ * only; then also no stat strip; then also no AI note; then
  * the first N cards of each section (the largest N that fits; subgroup headings, section titles and links,
  * the Read the full Ledger buttons, the map image and unsubscribe stay); and as a final guard no section sub
  * text. The cap is guaranteed for any realistic edition and best-effort beyond that.
@@ -305,7 +279,7 @@ function buildEmailBody(editionHtml, ctx) {
  */
 function reduceToFit(parsed, ctx) {
   const fits = (html) => Buffer.byteLength(html) <= EMAIL_SIZE_CAP;
-  const steps = [{}, { headlinesOnly: true }, { headlinesOnly: true, noStats: true }, { headlinesOnly: true, noStats: true, noSources: true }, { headlinesOnly: true, noStats: true, noSources: true, noAi: true }];
+  const steps = [{}, { headlinesOnly: true }, { headlinesOnly: true, noStats: true }, { headlinesOnly: true, noStats: true, noAi: true }];
   const tried = [];
   for (const options of steps) {
     const html = renderEmail(parsed, ctx, options);

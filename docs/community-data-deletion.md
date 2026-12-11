@@ -22,9 +22,12 @@ curl -X POST https://<site>/api/community/delete \
 The recovery code is shown with dashes in the app; remove them (and lowercase it) before sending.
 
 ## 3. What it removes
-From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`.
+From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`, `complete` (true only when every issue edit succeeded), `retained` (devices whose data is kept because an edit failed) and `deleted` (the same as `complete`).
+
+If an issue edit fails, the request is not finished. The requesting device's and the retained devices' `devicelink` and `accountdevices` markers and the account's `accountalias` records are kept until a retry succeeds, so the request can be sent again. The endpoint still returns HTTP 200 when `complete` is false, so read the body.
 
 ## 4. What you have to do by hand
+- **`complete` is false:** send the same request again with the same recovery code after fixing the cause (for example the `GITHUB_TOKEN`). Until then the listed `retained` devices stay linked and merged logins still resolve. Do not send the section 5 "done" reply until `complete` is true. If an issue edit keeps failing (for example the issue was deleted on GitHub), close or handle it by hand and then resend.
 - **Issues listed under `pending` or `failed`:** open each on GitHub and edit or close it. They contain no device id, but their text is the person's.
 - **Auth0:** if they signed in, delete their user in the Auth0 dashboard. The deletion above removes our link to it, not Auth0's record.
 - **Not covered here:** usage tracking events (privacy page section 1, own retention), Google Analytics, and the mailing list (Brevo, section 12). Handle those through their own routes if the request includes them.

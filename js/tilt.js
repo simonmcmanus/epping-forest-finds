@@ -19,19 +19,53 @@ function tiltActive() {
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
-function tiltBetaMaxDeg() {
-  return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
+// Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
+// TILT_TUNING_LIMITS). Each getter is the shipped constant unless the switch named that value, so the default
+// behaviour is exactly the constants'.
+function tiltTuningFromSearch(search) {
+  const tuning = {};
+  const param = new URLSearchParams(search || "").get("tilt");
+  if (!param) return tuning;
+  for (const pair of param.split(",")) {
+    const [key, raw] = pair.split(":");
+    const limits = Object.prototype.hasOwnProperty.call(TILT_TUNING_LIMITS, key) ? TILT_TUNING_LIMITS[key] : null;
+    if (!limits || raw == null || !/^-?\d+(\.\d+)?$/.test(raw.trim())) continue;
+    tuning[key] = Math.min(limits[1], Math.max(limits[0], Number(raw)));
+  }
+  return tuning;
 }
 
-// The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap. Linear up to
-// TILT_LIMIT_EASE_START, then a cubic that meets the linear part with the same slope and
-// arrives at the cap with zero slope: the plane decelerates into its limit rather than being
-// clamped flat at it, which read as the tilt suddenly stopping.
-function tiltEaseIntoLimit(t) {
-  if (t <= TILT_LIMIT_EASE_START) return t;
-  const s = (t - TILT_LIMIT_EASE_START) / (1 - TILT_LIMIT_EASE_START);
+function tiltTuned(key, fallback) {
+  const value = state.tiltTuning && state.tiltTuning[key];
+  return Number.isFinite(value) ? value : fallback;
+}
+
+// The camera angle the gentle tilt reaches at its cap.
+function tiltGentleRotateXMax() {
+  return tiltTuned("cap", TILT_GENTLE_ROTATEX_MAX);
+}
+
+function tiltBetaMaxDeg() {
+  return state.map3dEnabled ? TILT_BETA_MAX : tiltTuned("beta", TILT_GENTLE_BETA_MAX);
+}
+
+// The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap, as one S-curve.
+// It eases in from flat (a quadratic with zero slope at the threshold, up to TILT_EASE_IN_END),
+// runs linearly, then from TILT_LIMIT_EASE_START a cubic meets the linear part with the same
+// slope and arrives at the cap with zero slope: the plane starts gently out of 2D and decelerates
+// into its limit rather than being clamped flat at it. Continuous, 0 at 0, 1 at 1, monotonic.
+function tiltEaseIntoLimit(t, easeIn = true) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const a = easeIn ? tiltTuned("ease", TILT_EASE_IN_END) : 0;
+  const c = TILT_LIMIT_EASE_START;
+  const k = 1 / (1 - a / 2); // normalises the curve to reach exactly 1 at t = 1
+  if (a > 0 && t <= a) return k * t * t / (2 * a);
+  if (t <= c) return k * (t - a / 2);
+  const s = (t - c) / (1 - c);
   const eased = s + s * s - s * s * s; // slope 1 at s=0, slope 0 at s=1
-  return TILT_LIMIT_EASE_START + (1 - TILT_LIMIT_EASE_START) * eased;
+  const atKnee = k * (c - a / 2);
+  return atKnee + (1 - atKnee) * eased;
 }
 
 // The bounce after the phone reaches its limit: a damped sine that starts moving on past the cap,
@@ -56,11 +90,79 @@ function tiltAdvanceLimitBounce(previousBeta, nextBeta, dt) {
   }
 }
 
+// One step of the phone-pitch filter: a critically damped spring (the exact closed-form solution, so the
+// result is the same at any frame rate) on the smoothed pitch, with the speed it is moving at kept in
+// state.tiltBetaVelocity. The tilt therefore eases its speed in from rest and out into the target, not only its
+// angle. It never carries past the target (a target that stops short ends the move there, with no speed left)
+// and stays within 0-90 degrees, so the limit bounce (tiltAdvanceLimitBounce) is the only overshoot there is.
+function tiltBetaSpringStep(position, velocity, target, dt, omega) {
+  const e0 = position - target;
+  // A critically damped spring overshoots when it is already moving towards the target faster than omega * gap
+  // (a target that stops short of a moving pitch, or a reversal that lands just ahead of it). Rather than cutting
+  // the speed to zero, stiffen the spring for this step to omega' = speed / gap: the same exact solution, with the
+  // speed carried over (no cliff) and decaying so the position runs up to the target without crossing it.
+  let w = omega;
+  if (e0 !== 0 && velocity * e0 < 0 && Math.abs(velocity) > omega * Math.abs(e0)) w = Math.abs(velocity) / Math.abs(e0);
+  const k = velocity + w * e0;
+  const decay = Math.exp(-w * dt);
+  let nextPosition = target + (e0 + k * dt) * decay;
+  let nextVelocity = (velocity - w * k * dt) * decay;
+  if (e0 * (nextPosition - target) < 0) { // only possible through rounding
+    nextPosition = target;
+    nextVelocity = 0;
+  }
+  if (nextPosition < 0 || nextPosition > 90) {
+    nextPosition = nextPosition < 0 ? 0 : 90;
+    nextVelocity = 0;
+  }
+  return { position: nextPosition, velocity: nextVelocity };
+}
+
+// Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
+// Returns the pitch before the step.
+function tiltAdvanceBeta(dt) {
+  const previousBeta = state.tiltBetaSmoothed;
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, state.tiltBetaTarget, dt,
+    tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
+  state.tiltBetaSmoothed = step.position;
+  state.tiltBetaVelocity = step.velocity;
+  tiltAdvanceLimitBounce(previousBeta, step.position, dt);
+  return previousBeta;
+}
+
+// True while the pitch filter still has work: short of its target, or still moving. This one pair of bounds starts,
+// continues and rests the loop (the compass loop, and draw() waking it), so nothing can restart a loop that has
+// just rested.
+function tiltBetaInMotion() {
+  return Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= TILT_BETA_REST_GAP_DEG
+    || Math.abs(state.tiltBetaVelocity) >= TILT_BETA_REST_SPEED_DEG;
+}
+
+// The loop has decided the pitch is at rest: close the (under 0.1 degree, so under about 0.15 degrees of rotateX)
+// residual gap and drop the speed, so every restart check is false afterwards. Returns whether the pitch moved.
+function tiltBetaRest() {
+  const moved = state.tiltBetaSmoothed !== state.tiltBetaTarget;
+  state.tiltBetaSmoothed = state.tiltBetaTarget;
+  state.tiltBetaVelocity = 0;
+  return moved;
+}
+
+// The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
+// ease-in out of flat that the camera angle has (but keeps the ease into the cap): the tilted fit is a
+// little wider than the level frame at the same zoom, so the zoom-in has to start building as soon as the
+// level frame is handed over or the map zooms out a touch just past the threshold before zooming in.
+function tiltFitZoomFraction() {
+  if (!tiltActive()) return 0;
+  const betaMax = tiltBetaMaxDeg();
+  const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
+}
+
 function tiltRotateXDeg() {
   if (!tiltActive()) return 0;
   const betaMax = tiltBetaMaxDeg();
   const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t)
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t)
     + tiltLimitBounceDeg();
 }
 
@@ -133,7 +235,9 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
   // pivot -- is eased along with the origin slide, or entering (and leaving) a browsed spot
   // in 3D would jerk the whole view up or down the screen on a single frame. Hopping between
   // two browsed spots stays put: both ends are the centred pivot.
-  const to = nearbyPivotAnchorFraction(!tiltHidesWhatIsBehind());
+  // The anchor keeps its normal-pan value through a free pan (the cull below is what free pan turns off):
+  // the camera distance is derived from it, and the horizon must not move when a drag begins.
+  const to = nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
   if (useFinalBrowseState) return to;
   const progress = nearbyOriginTransitionEasedProgress();
   if (progress == null) return to;
@@ -168,9 +272,19 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // renderer's own tiltProjection() call leaves it at the default, live-tracking value, since
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
-function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
+function tiltAvailableAheadCssPx(useFinalBrowseState = false, targetBasis = false) {
+  // The selected and Nearby bases are blended by the eased weight (selectedBasisWeight), so the camera distance never steps.
+  const weight = selectedBasisWeight(useFinalBrowseState || targetBasis);
+  if (weight > 0 && weight < 1) {
+    const selected = tiltAvailableAheadCssPxFor(true, useFinalBrowseState);
+    const unselected = tiltAvailableAheadCssPxFor(false, useFinalBrowseState);
+    return unselected + (selected - unselected) * weight;
+  }
+  return tiltAvailableAheadCssPxFor(weight >= 1, useFinalBrowseState);
+}
+
+function tiltAvailableAheadCssPxFor(isSelected, useFinalBrowseState) {
   const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: tiltFitAssumesInspectorOpen });
-  const isSelected = selectedNavigationHeadingUpActive();
   const anchor = headingUpAnchorFraction(isSelected, useFinalBrowseState);
   // max(anchor, 1 - anchor) alone still dips as low as 0.5 for a destination
   // directly to a side (offset ~= +-pi/2, where headingUpAnchorFraction's
@@ -215,9 +329,9 @@ function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
 // (updateHeadingUpCanvasRotationTransform) and by the overlay's manual perspective
 // projection (worldToScreenForOverlayTilted, projectCanvasPoint) -- all three must
 // agree or pins drift away from the tilted terrain beneath them.
-function tiltPerspectivePx(useFinalBrowseState = false) {
+function tiltPerspectivePx(useFinalBrowseState = false, targetBasis = false) {
   if (tiltRotateXDeg() <= 0) return TILT_PERSPECTIVE_MIN_PX;
-  const desired = tiltAvailableAheadCssPx(useFinalBrowseState) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
+  const desired = tiltAvailableAheadCssPx(useFinalBrowseState, targetBasis) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
   return clamp(desired, TILT_PERSPECTIVE_MIN_PX, TILT_PERSPECTIVE_MAX_PX);
 }
 
@@ -234,8 +348,46 @@ function tiltPerspectivePx(useFinalBrowseState = false) {
 // maxNearbyHeadingUpScale) -- so culling half of it would leave the framed circle empty of
 // roads, paths and full-size pins. Shared by the cull, the pin collapse and the camera fit
 // so the three cannot disagree about which half of the view exists.
-function tiltHidesWhatIsBehind() {
+function tiltCullsBehindByAnchor() {
   return Boolean(state.map3dEnabled) && !state.nearbyAnchor;
+}
+
+// A free-panned map is not first-person: the perspective pivot is a fixed point on screen rather than
+// the user, so nothing is "behind the user" and the ground behind them must stay visible while panning.
+function tiltHidesWhatIsBehind() {
+  return !state.freePan && tiltCullsBehindByAnchor();
+}
+
+// How much the cull of the ground behind the user is applied, 0 (everything shown, as on a free-panned map)
+// to 1 (the first-person cull). It eases between the two over TILT_CULL_EASE_MS instead of flipping with
+// state.freePan, so the labels behind the user fade in as a pan begins and out as the recentre lands rather
+// than popping. Frame time counts at most ~30fps per step. The cull only scales the opacity of the labels
+// behind the user, nothing moves, so reduced motion keeps a shorter linear fade (TILT_CULL_EASE_REDUCED_MS)
+// rather than a one-frame pop; the spatial changes of a pan ending (pivot release, horizon) stay instant.
+const TILT_CULL_EASE_MS = 250;
+const TILT_CULL_EASE_REDUCED_MS = 150;
+let _tiltCullStrength = null;
+let _tiltCullAt = null;
+function tiltBehindCullStrength() {
+  const target = tiltHidesWhatIsBehind() ? 1 : 0;
+  const now = performance.now();
+  if (_tiltCullStrength == null) {
+    _tiltCullStrength = target;
+  } else if (_tiltCullStrength !== target) {
+    const step = Math.min(Math.max(now - (_tiltCullAt == null ? now : _tiltCullAt), 0), 34) / (prefersReducedMotion() ? TILT_CULL_EASE_REDUCED_MS : TILT_CULL_EASE_MS);
+    _tiltCullStrength = target > _tiltCullStrength ? Math.min(target, _tiltCullStrength + step) : Math.max(target, _tiltCullStrength - step);
+    requestDraw();
+  }
+  _tiltCullAt = now;
+  return _tiltCullStrength;
+}
+
+// The opacity a label behind the user is drawn at: 1 ahead, and 1 - the cull's strength behind.
+function behindTiltAlpha(worldPoint) {
+  if (!tiltActive() || !state.userLocation || !worldPoint) return 1;
+  const strength = tiltBehindCullStrength();
+  if (strength <= 0 || tiltRotatedHeadingOffset(worldPoint) <= 0) return 1;
+  return 1 - strength;
 }
 
 function isBehindTiltHeading(worldPoint) {
@@ -247,7 +399,10 @@ function isBehindTiltHeading(worldPoint) {
 // Signed distance (world units) of a point from the ahead/behind boundary used by
 // isBehindTiltHeading: negative is ahead, positive is behind, zero is the boundary itself.
 function tiltRotatedHeadingOffset(worldPoint) {
-  const rotation = currentNavigationMapRotationDegrees();
+  // While the map eases into heading-up the pins are drawn at the eased heading, so the ahead/behind
+  // cull follows that drawn heading rather than the live one the map has not yet turned to.
+  const easing = state.headingUpEntryAnim != null && Number.isFinite(state.renderedNavigationHeading);
+  const rotation = easing ? -normalizeDegrees(state.renderedNavigationHeading) : currentNavigationMapRotationDegrees();
   const radians = toRadians(rotation);
   // Measured from the camera pivot, not the GPS fix: "behind" here means behind the point
   // the perspective divide is solved around (cameraOriginPoint), which is what actually
@@ -264,17 +419,54 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // instead of popping in and out. The band is sized in screen px via viewport.scale so it
 // covers a consistent visual width regardless of zoom level.
 //
-// Gated on headingUpActive() rather than tiltActive(), and blended in by tiltInfluence()
-// (0 at TILT_BETA_THRESHOLD, ramping to 1 by TILT_BETA_MAX — the same active-tilt range
-// as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
+// Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
+// tiltActive(), and blended in by tiltInfluence()
+// (0 at TILT_BETA_THRESHOLD, 1 at TILT_BETA_MAX, along the same eased pitch curve (tiltEaseIntoLimit) as the camera
+// angle, normalised by TILT_BETA_MAX rather than by a tuned or gentle limit, so `?tilt=beta` does not retune it;
+// full 3D only: it returns 0 unless map3dEnabled, so it is inert in the shipped gentle tilt) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
 // them toward minimum size near max tilt, instead of hitting minimum collapse the instant
 // tilt engages and sitting there for nearly the whole active-tilt range. Because the ramp's
 // lower bound is exactly TILT_BETA_THRESHOLD (where tiltActive() itself flips), influence
 // is already 0 right as tilt deactivates, so leaving 3D still eases smoothly with no jump.
+// The collapse's relax factor while the heading exit eases, remembered so a heading that returns mid-ease can
+// blend back up from where the exit left it (TILT_INFLUENCE_RETURN_MS) instead of stepping to full strength.
+const TILT_INFLUENCE_RETURN_MS = 400;
+let _tiltExitFactor = null;
+let _tiltReturnBlend = null;
+
 function tiltInfluence() {
-  if (!state.map3dEnabled || !headingUpActive()) return 0;
-  return clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  if (!state.map3dEnabled || !headingUpRendered()) {
+    _tiltExitFactor = null;
+    _tiltReturnBlend = null;
+    return 0;
+  }
+  // The same eased pitch curve the camera angle follows (tiltEaseIntoLimit), so pins do not start shrinking
+  // while the view is still almost level; 0 at the threshold and 1 at the cap, as the linear ramp was.
+  const ramp = tiltEaseIntoLimit(clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1));
+  const now = performance.now();
+  // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
+  // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind
+  // the user to full size while the phone is still raised.
+  if (headingUpEasingOut()) {
+    const anim = state.headingUpEntryAnim;
+    const progress = clamp((now - anim.startTime) / anim.duration, 0, 1);
+    _tiltExitFactor = 1 - headingUpEntryEase(progress);
+    _tiltReturnBlend = null;
+    return ramp * _tiltExitFactor;
+  }
+  // The heading came back mid-ease: carry on from the factor the exit had reached up to full strength.
+  if (_tiltExitFactor != null) {
+    if (_tiltExitFactor < 1) _tiltReturnBlend = { from: _tiltExitFactor, startTime: now };
+    _tiltExitFactor = null;
+  }
+  if (_tiltReturnBlend) {
+    const t = clamp((now - _tiltReturnBlend.startTime) / TILT_INFLUENCE_RETURN_MS, 0, 1);
+    const factor = _tiltReturnBlend.from + (1 - _tiltReturnBlend.from) * headingUpEntryEase(t);
+    if (t >= 1) _tiltReturnBlend = null;
+    return ramp * factor;
+  }
+  return ramp;
 }
 
 function tiltPinScale(worldPoint) {
@@ -350,15 +542,60 @@ function tiltUnprojectDy(yRel, sin, cos, perspectivePx) {
   return (lo + hi) / 2;
 }
 
+// Where the perspective pivot sits on screen (canvas px). Normally it is the camera origin's own screen
+// point, so it travels with the map. A real camera's vanishing point does not: while the map is free
+// panned the pivot is held at the screen point it had when the drag began (state.freePanPivot), so the
+// horizon and the perspective scale stay put while the ground slides beneath them. When free pan ends
+// the held pivot eases onto the camera origin's screen point (state.freePanPivotRelease) so the
+// projection never steps; the origin's point is the moving target, which keeps it continuous.
+function tiltPivotScreenPoint(worldPivot) {
+  if (state.freePan) {
+    if (!state.freePanPivot) state.freePanPivot = { x: worldPivot.x, y: worldPivot.y };
+    return state.freePanPivot;
+  }
+  const release = state.freePanPivotRelease;
+  if (!release) return worldPivot;
+  // Progress counts frames' time, a slow frame at most ~30fps long: a starved page (or a long task) must not
+  // carry the pivot, and with it the horizon, most of the way across in one rendered frame.
+  const now = performance.now();
+  // A release whose ease was never drawn (3D was off, the page hidden) is not carried to a later time.
+  if (now - release.startedAt > release.durationMs * 4 + 1000) {
+    state.freePanPivotRelease = null;
+    return worldPivot;
+  }
+  release.elapsed = (release.elapsed || 0) + Math.min(Math.max(now - (release.lastAt == null ? release.startedAt : release.lastAt), 0), 34);
+  release.lastAt = now;
+  const progress = clamp(release.elapsed / release.durationMs, 0, 1);
+  if (!(progress < 1)) {
+    state.freePanPivotRelease = null;
+    return worldPivot;
+  }
+  const eased = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+  requestDraw();
+  return {
+    x: release.from.x + (worldPivot.x - release.from.x) * eased,
+    y: release.from.y + (worldPivot.y - release.from.y) * eased,
+  };
+}
+
 // Per-frame snapshot of everything the tilt projection needs. This must be cached:
 // tiltPerspectivePx() reaches bestVisibleCanvasRect() and the navigation target points,
 // and pixelRatio() reads a DOM dataset attribute — all far too expensive to repeat for
 // every one of the hundreds of thousands of points a single draw projects. Invalidated
 // wherever _overlapRectCache is (declaration above).
 function tiltProjection() {
-  if (_tiltProjectionCache !== undefined) return _tiltProjectionCache;
+  // The projection is per frame, but a wheel step or a drag can move the viewport (and with it the camera
+  // origin's screen point) before the next frame: a cache built for another viewport is not reused.
+  const vp = state.viewport;
+  if (_tiltProjectionCache !== undefined
+    && (_tiltProjectionCache === null
+      || (_tiltProjectionCache.vpScale === vp.scale && _tiltProjectionCache.vpTx === vp.tx && _tiltProjectionCache.vpTy === vp.ty))) {
+    return _tiltProjectionCache;
+  }
   const tiltDeg = tiltRotateXDeg();
   if (tiltDeg <= 0 || !state.userLocation) {
+    // Nothing draws the pivot while flat, so a release left over from a pan must not wait for 3D to return.
+    state.freePanPivotRelease = null;
     _tiltProjectionCache = null;
     return _tiltProjectionCache;
   }
@@ -370,7 +607,7 @@ function tiltProjection() {
     _tiltProjectionCache = null;
     return _tiltProjectionCache;
   }
-  const origin = rawWorldToScreen(originWorld);
+  const origin = tiltPivotScreenPoint(rawWorldToScreen(originWorld));
   _tiltProjectionCache = {
     sin,
     cos: Math.cos(rad),
@@ -378,6 +615,9 @@ function tiltProjection() {
     originX: origin.x,
     originY: origin.y,
     dpr: pixelRatio(),
+    vpScale: vp.scale,
+    vpTx: vp.tx,
+    vpTy: vp.ty,
   };
   return _tiltProjectionCache;
 }

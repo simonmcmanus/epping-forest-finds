@@ -34,7 +34,7 @@ exports.handler = async (event) => {
       redactIssues: redact,
       fetchJson: makeFetchJson(event),
     });
-    return respond(200, { deleted: true, ...summary });
+    return respond(200, { ...summary, deleted: summary.complete });
   } catch (error) {
     // A bad request is the caller's to fix; a storage failure is nobody's fault and is simply retried.
     return /device id/.test(String(error.message)) ? respond(400, { error: String(error.message) }) : respond(503, { error: "Storage unavailable: nothing was confirmed deleted. Try again." });

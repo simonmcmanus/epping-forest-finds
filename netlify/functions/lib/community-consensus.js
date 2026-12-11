@@ -12,6 +12,9 @@ const STATUSES = {
     DIFFERENT_TREE: "question",
     NOT_HERE: "question",
     MOVED: "question",
+    // A second walker at the REPORTED spot of a moved tree. Evidence for the MOVED claim only: it is
+    // neither a verify nor a question, so it never makes a verified entry or a conflict.
+    MOVED_CONFIRMED: "moved-confirm",
     NEW_TREE: "new",
   },
   place: {
@@ -28,7 +31,8 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX } = require("./community-points");
+const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, MOVED_CONFIRM_PAID_MAX, FOREST_BOX } = require("./community-points");
+const { isDeviceId } = require("./device-id");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -57,11 +61,14 @@ function distanceMetres(lat1, lon1, lat2, lon2) {
 function validateReport(r) {
   if (!r || typeof r !== "object") return "report must be an object";
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(r.id || "")) || RESERVED_KEYS.has(r.id)) return "bad id";
-  if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(r.deviceId || "")) || RESERVED_KEYS.has(r.deviceId)) return "bad deviceId";
+  if (!isDeviceId(r.deviceId) || RESERVED_KEYS.has(r.deviceId)) return "bad deviceId";
   const cls = statusClass(r.kind, r.status);
   if (!cls) return "unknown kind/status";
   // Accuracy is optional, but when sent it is a finite, non-negative number (never a boolean).
   if (r.accuracy !== undefined && (typeof r.accuracy !== "number" || !Number.isFinite(r.accuracy) || r.accuracy < 0)) return "bad accuracy";
+  // A real GPS fix never reports exactly 0 m; spoofing tools do. Every status that earns something from the
+  // reporter's position (new, verify, question, moved, moved-confirm) is refused with it.
+  if (r.accuracy === 0) return "bad accuracy";
   if (cls === "new") {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "new reports need a position";
     if (r.kind === "tree") {
@@ -80,6 +87,12 @@ function validateReport(r) {
   }
   for (const [key, limit] of [["lat", 90], ["lon", 180], ["newLat", 90], ["newLon", 180], ["targetLat", 90], ["targetLon", 180]]) {
     if (r[key] != null && !(Number.isFinite(r[key]) && Math.abs(r[key]) <= limit)) return `${key} is out of range`;
+  }
+  if (r.kind === "tree" && r.status === "MOVED_CONFIRMED") {
+    // The walker's own fix is the whole evidence, so it must be present, in the Forest, with an accuracy.
+    if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "MOVED_CONFIRMED needs your position";
+    if (r.lat < FOREST_BOX.minLat || r.lat > FOREST_BOX.maxLat || r.lon < FOREST_BOX.minLon || r.lon > FOREST_BOX.maxLon) return "MOVED_CONFIRMED position is outside the Forest";
+    if (!Number.isFinite(r.accuracy)) return "MOVED_CONFIRMED needs a position accuracy";
   }
   if (r.kind === "tree" && r.status === "MOVED") {
     if (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon)) return "MOVED needs newLat/newLon";
@@ -101,6 +114,11 @@ function validateReport(r) {
 // better. With no reporter position, no accuracy, or standing elsewhere, it does not count. (Reach to
 // the register's position is checked in computeCommunityState, which has the register.)
 function isNear(r) {
+  if (r.kind === "tree" && r.status === "MOVED_CONFIRMED") {
+    // Standing at the reported spot, not the listed one: the reach to the reported spot is checked in
+    // computeCommunityState, which knows the overlay entry. Here: a usable fix.
+    return Number.isFinite(r.lat) && Number.isFinite(r.lon) && Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES;
+  }
   if (r.kind === "tree" && r.status === "MOVED") {
     if (![r.lat, r.lon, r.newLat, r.newLon].every(Number.isFinite)) return false;
     if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
@@ -154,7 +172,9 @@ function targetOf(r) {
 function latestPerDevice(reports, voterOf = (id) => id) {
   const latest = new Map();
   for (const r of reports) {
-    const key = `${voterOf(r.deviceId)}|${targetOf(r)}`;
+    // A confirmation of a moved tree is its own voice on the target: it must not replace the same
+    // person's MOVED claim (or verify) there, nor be replaced by it.
+    const key = `${voterOf(r.deviceId)}|${targetOf(r)}${statusClass(r.kind, r.status) === "moved-confirm" ? "|mc" : ""}`;
     const prev = latest.get(key);
     if (!prev || (r.ts || 0) >= (prev.ts || 0)) latest.set(key, r);
   }
@@ -197,7 +217,9 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   for (const r of valid) if (r.kind === "tree" && r.status === "MOVED" && isNear(r) && !movedReaches(r)) movedUncounted.add(r.id);
   const movedAgreed = new Set(); // ids of the MOVED reports that formed an overlay entry
   const voterOf = (deviceId) => (owners && owners[deviceId]) || deviceId;
-  const latest = latestPerDevice(valid, voterOf);
+  const isMovedConfirm = (r) => statusClass(r.kind, r.status) === "moved-confirm";
+  const latest = latestPerDevice(valid.filter((r) => !isMovedConfirm(r)), voterOf);
+  const latestConfirms = latestPerDevice(valid.filter(isMovedConfirm), voterOf);
   const byTarget = new Map();
   for (const r of latest) {
     const key = targetOf(r);
@@ -269,6 +291,55 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     }
   }
 
+  // Confirmations of a moved tree. They count only against a MOVED entry that exists now: the walker is
+  // within NEAR_METRES of the entry's reported spot with an accurate fix, and is not one of the voices
+  // whose MOVED claim formed the entry (those already count). One per voice per target (latest report).
+  const movedConfirmed = new Set(); // ids of the confirmations that counted
+  const movedConfirmPaid = new Set(); // the first MOVED_CONFIRM_PAID_MAX per tree (earliest first) that earn points
+  const movedVoices = new Map(); // target -> voices that authored an agreeing MOVED claim
+  for (const r of latest) {
+    if (r.kind === "tree" && r.status === "MOVED" && movedAgreed.has(r.id)) {
+      if (!movedVoices.has(r.target)) movedVoices.set(r.target, new Set());
+      movedVoices.get(r.target).add(voterOf(r.deviceId));
+    }
+  }
+  const confirmsInOrder = [...latestConfirms].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+  const paidPerTarget = new Map();
+  for (const r of confirmsInOrder) {
+    const entry = overlay[r.target];
+    if (!entry || entry.s !== "questioned" || entry.st !== "MOVED" || !isNear(r)) continue;
+    if (distanceMetres(r.lat, r.lon, entry.lat, entry.lon) > NEAR_METRES) continue;
+    if (movedVoices.get(r.target)?.has(voterOf(r.deviceId))) continue;
+    movedConfirmed.add(r.id);
+    entry.mv = (entry.mv || 0) + 1;
+    if ((paidPerTarget.get(r.target) || 0) < MOVED_CONFIRM_PAID_MAX) {
+      paidPerTarget.set(r.target, (paidPerTarget.get(r.target) || 0) + 1);
+      movedConfirmPaid.add(r.id);
+    }
+  }
+
+  // One row per moved tree for the admin's list. Whitelisted fields only (never a device, account, note,
+  // photo or report id); `d` is the distance in metres between the listed and the reported spot.
+  const adminMoved = [];
+  for (const [target, entry] of Object.entries(overlay)) {
+    if (entry.s !== "questioned" || entry.st !== "MOVED" || !target.startsWith("tree:")) continue;
+    const tagged = (byTarget.get(target) || []).filter((r) => movedAgreed.has(r.id) && normalizeTag(r.tagNumber))
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))[0];
+    adminMoved.push({
+      target,
+      ...(tagged ? { tag: normalizeTag(tagged.tagNumber) } : {}),
+      tlat: entry.tlat ?? null,
+      tlon: entry.tlon ?? null,
+      lat: entry.lat,
+      lon: entry.lon,
+      n: entry.n,
+      mv: entry.mv || 0,
+      t: entry.t,
+      d: Number.isFinite(entry.tlat) && Number.isFinite(entry.tlon) ? Math.round(distanceMetres(entry.tlat, entry.tlon, entry.lat, entry.lon)) : null,
+    });
+  }
+  adminMoved.sort((a, b) => b.t - a.t || a.target.localeCompare(b.target));
+
   // One pin per place target for the admin map's Reports layer (spec-admin.md). Whitelisted fields only: no
   // device, account, note, photo or report id ever goes in. The position is the place's own (the target
   // position the reporters saw), or for a missing place the reporter's fix; null when the snapshot has none.
@@ -321,6 +392,16 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const scores = Object.create(null);
   const adventureAwarded = new Set();
   const adventureReports = new Set();
+  // What the server paid, by report id, so the app shows the same stars it was paid (spec-community.md, "Your Finds").
+  // firstCheckPaid: the report the first-check star belongs to (the first verifier's newest report on that tree, which
+  // is a later problem report if they changed their mind). confirmationPaid: reports paid the confirmation (a verify
+  // another person also made) or the second-finder bonus (a new tree two people found).
+  const firstCheckPaid = new Set();
+  const confirmationPaid = new Set();
+  // A tree report that is its own device's newest on the target but not its voice's: another device on the same account
+  // reported on that tree later, and only that later report scores. The row for the older device says so.
+  const latestIds = new Set(latest.map((r) => r.id));
+  const supersededReports = new Set(latestPerDevice(valid.filter((r) => r.kind === "tree" && !isMovedConfirm(r))).filter((r) => !latestIds.has(r.id)).map((r) => r.id));
   for (const r of [...latest].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
     const voter = voterOf(r.deviceId);
     const eligible = adventureReportIds instanceof Set
@@ -331,9 +412,30 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       adventureReports.add(r.id);
     }
   }
+  // Earliest counted near verify per tree over the full history (not only each voter's newest report).
+  const firstVerifies = new Map();
+  for (const r of valid) {
+    if (r.kind !== "tree" || isMovedConfirm(r) || statusClass(r.kind, r.status) !== "confirm" || !counts(r)) continue;
+    const key = targetOf(r);
+    const prev = firstVerifies.get(key);
+    if (!prev || (r.ts || 0) < (prev.ts || 0) || ((r.ts || 0) === (prev.ts || 0) && String(r.id).localeCompare(String(prev.id)) < 0)) firstVerifies.set(key, r);
+  }
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
+    // The first counted verify of a tree earns POINTS.firstCheck on top, once per tree, to whoever made the earliest
+    // counted near verify in the whole history (time, then id), not to whoever's newest report is earliest. A repeat
+    // verify, or a later change of mind to a problem report, never moves it; a later person never earns it. An
+    // adventure report that is the first verifier earns it on top of the adventure reward.
+    const firstVerify = firstVerifies.get(target);
+    if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
+      // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
+      ensure(firstVerify.deviceId).points += POINTS.firstCheck;
+      // The star shows on that device's newest report for the tree, the row it has there.
+      const theirs = valid.filter((o) => o.deviceId === firstVerify.deviceId && !isMovedConfirm(o) && targetOf(o) === target);
+      theirs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || String(b.id).localeCompare(String(a.id)));
+      firstCheckPaid.add(theirs[0].id);
+    }
     for (const r of list) {
       const score = ensure(r.deviceId);
       score.reports += 1;
@@ -342,20 +444,21 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       // points: the reward for a place report is the one paid when its issue is closed as completed.
       if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
-      if (cls === "confirm" && r.kind === "place") {
-        continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
-      } else if (cls === "confirm") {
+      if (cls === "confirm") {
         score.verified += 1;
         score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
+        if (firstVerify && firstVerify.id === r.id) { score.points += POINTS.firstCheck; firstCheckPaid.add(r.id); }
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
           score.points += POINTS.verifyConfirmed;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "new") {
         score.points += POINTS.newTree;
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId))) {
           score.confirmed += 1;
           score.points += POINTS.newTreeSecondFinder;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "question") {
         const res = resolved.get(target);
@@ -368,6 +471,12 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   }
   // Rewards that arrived later. A register update that agrees with a report also resolves it: the
   // register now says what walkers found, so the "questioned" note and the pending new tree go.
+  for (const r of latestConfirms) {
+    const score = ensure(r.deviceId);
+    score.reports += 1;
+    if (movedConfirmed.has(r.id)) score.confirmed += 1;
+    if (movedConfirmPaid.has(r.id)) score.points += POINTS.movedConfirm;
+  }
   const rewards = { register: 0, fix: 0, placeConfirmed: 0 };
   for (const item of validations) {
     const points = REWARD_POINTS[item.kind];
@@ -383,7 +492,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], adminPlaces };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -399,8 +508,16 @@ function canonicalTarget(report) {
 // `movedAgreed` (optional Set of report ids from the snapshot): the MOVED reports that formed an overlay
 // entry. A MOVED report is upheld only if it is in that set (without the field, an older snapshot,
 // the distance to the entry is used instead).
-function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null, movedAgreed = null) {
+function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null, movedAgreed = null, movedConfirmed = null, movedConfirmPaid = null) {
   if (report.kind === "tree" && !isNear(report)) return "far";
+  if (report.kind === "tree" && report.status === "MOVED_CONFIRMED") {
+    // Counted by the rebuild, or not: with a moved entry to confirm and no count, the walker was too far
+    // from its reported spot (or is one of its authors); with no entry it waits.
+    // "confirmed" = counted and paid; "counted" = counted (it raises mv) but past the paid cap, so 0 points.
+    // An older snapshot without the paid list reads every counted one as confirmed.
+    if (movedConfirmed && movedConfirmed.has(report.id)) return !movedConfirmPaid || movedConfirmPaid.has(report.id) ? "confirmed" : "counted";
+    return movedConfirmed && entry && entry.s === "questioned" && entry.st === "MOVED" ? "far" : "pending";
+  }
   if (report.kind === "tree" && report.status === "MOVED" && movedUncounted && movedUncounted.has(report.id)) return "far";
   const target = canonicalTarget(report);
   if (validatedKeys && validatedKeys.has(`${report.deviceId}|${target}|${report.status}`)) return "validated";

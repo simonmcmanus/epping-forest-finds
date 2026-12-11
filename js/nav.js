@@ -1,7 +1,5 @@
 // Walking-radius is a continuous minutes value (both the Settings slider and the Nearby
-// view's pinch gesture set it directly -- neither snaps to a fixed stop anymore). These
-// remaining "steps" are only tick-mark/label suggestions shown on the Settings slider.
-const WALKING_RADIUS_PRESET_MINUTES = [1, 2, 5, 10, 15, 20, 30];
+// view's pinch gesture set it directly -- neither snaps to a fixed stop anymore).
 
 // The floor's fallback when there is nothing real to measure against -- not a limit on how far
 // in the user can go. A highlighted location closer than a minute's walk lowers the floor all
@@ -98,10 +96,46 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
+// stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
+// Coming back needs only to be inside the edge.
+const ON_MAP_LEAVE_MARGIN_METRES = 60;
+
+// The fix the gate is judged from: the latest one the device delivered. Between fixes the smoothing glide
+// eases state.userLocation towards it, and the gate must not change mid-glide without a recentre.
+function gateFixPoint() {
+  const raw = state.rawUserLocation;
+  if (state.locationGlide && raw && raw.point) return raw.point;
+  return state.userLocation && state.userLocation.point;
+}
+
+// The one on-map judgement for a point, used by every path that sets state.userInMapArea. A visitor who was
+// guided (state.guidingSeen) stays on the map until the point is ON_MAP_LEAVE_MARGIN_METRES past its edge.
+function pointOnMap(point) {
+  if (!point) return false;
+  if (pointInsideBounds(point, state.bounds)) return true;
+  if (state.guidingSeen !== true || !state.bounds) return false;
+  const metresPerDegree = 111320 * Math.cos(unprojectPoint(point).latitude * Math.PI / 180);
+  return pointInsideBounds(point, state.bounds, ON_MAP_LEAVE_MARGIN_METRES / metresPerDegree);
+}
+
+// True when a real fix lies on the map. Judged from the fix and state.bounds directly, so it is current
+// whatever last moved either (a fix, the bounds landing after the fix); state.userInMapArea is the same value
+// cached for the renderer and set by every fix path (updateFarFromForest, js/app.js, is the one that recentres).
+function visitorOnMap() {
+  return hasRealLocation() && pointOnMap(gateFixPoint());
+}
+
+// True when a real fix lies outside the map. Off the map a picked place is only focused.
+function visitorOffMap() {
+  return hasRealLocation() && !visitorOnMap();
+}
+
 // Whether the app may give directions (route line, compass arrow, walk chip, keep-awake): needs a
-// real fix that is also within walking reach of the forest.
+// real fix that is on the map. Off the map a picked place is only focused: no route, no compass
+// turn, no High Beach framing. (The far-from-the-forest notice is a separate, distance-based flag.)
 function canGuideToPlaces() {
-  return hasRealLocation() && !state.farFromForest;
+  return visitorOnMap();
 }
 
 // DEFAULT_LOCATION as a location object, for Nearby while the visitor is far from the forest.
@@ -285,10 +319,27 @@ function renderAppUpdateStatus() {
   }
 }
 
+// The red dot on the Settings tab is purely visual, so while it shows the tab also carries a
+// description ("Update available") for screen readers. The tab keeps "Settings" as its name.
+function flagSettingsUpdate() {
+  const toggle = els.settingsToggle;
+  if (!toggle) return;
+  toggle.classList.add("has-update");
+  let hint = document.getElementById("settingsUpdateHint");
+  if (!hint) {
+    hint = document.createElement("span");
+    hint.id = "settingsUpdateHint";
+    hint.hidden = true;
+    hint.textContent = "Update available";
+    toggle.appendChild(hint);
+  }
+  toggle.setAttribute("aria-describedby", "settingsUpdateHint");
+}
+
 function _markSwUpdateAvailable(waiting) {
   if (waiting) state.swWaiting = waiting;
   state.swUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   setAppUpdateStatus("ready");
   refreshSettingsVersionDisplay();
   showUpdateBanner();
@@ -865,7 +916,7 @@ function setupBackgroundDataSync() {
 // on the next load, so flag it the same way a pending app update is flagged.
 function _markDataUpdateAvailable() {
   state.dataUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   refreshSettingsVersionDisplay();
   if (!state.swWaiting || state.swUpdateAvailable) showUpdateBanner();
 }
@@ -947,8 +998,6 @@ function setupPwa() {
       .then(() => caches.keys())
       .then(keys => {
         const { appVer, dataVer, versionString } = cacheVersionLabel(keys);
-        const swVerEl = document.getElementById("sw-version");
-        if (swVerEl) swVerEl.textContent = versionString;
         state.swVersion = versionString;
         state.appCacheVersion = appVer;
         state.dataCacheVersion = dataVer;
@@ -1001,27 +1050,6 @@ function setupUiZoomLock() {
   }, { passive: false });
 }
 
-function showFilterHintIfFirstVisit() {
-  try {
-    if (localStorage.getItem(FILTER_HINT_KEY)) return;
-    localStorage.setItem(FILTER_HINT_KEY, "1");
-  } catch {}
-  setTimeout(() => {
-    pulseFilterSetupButton();
-  }, 20_000);
-}
-
-function pulseFilterSetupButton() {
-  const button = els.filterToggle;
-  if (!button || button.hidden) return;
-  button.classList.remove("filter-toggle-hint");
-  void button.offsetWidth;
-  button.classList.add("filter-toggle-hint");
-  button.addEventListener("animationend", () => {
-    button.classList.remove("filter-toggle-hint");
-  }, { once: true });
-}
-
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
@@ -1032,14 +1060,15 @@ function setupInteractions() {
   setupInspectorDragResize();
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
-  setupRailLongPress();
+  setupRailPressGuards();
+  setupRailScrollClose();
   setupMapCanvasHandlers();
 }
 
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle, els.filterToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", () => {
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
@@ -1093,6 +1122,14 @@ function setupReportKeyboardAvoidance() {
   if (!window.visualViewport) return;
   window.visualViewport.addEventListener("resize", handleReportViewportChange);
   window.visualViewport.addEventListener("scroll", handleReportViewportChange);
+  // iOS Safari can close the keyboard without a final visualViewport event (or fire it before the
+  // layout settles), leaving the sheet raised and the map canvas at its keyboard-open height. When a
+  // text field loses focus, re-read the viewport once the keyboard has had time to animate away.
+  document.addEventListener("focusout", (event) => {
+    if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
+    if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
+    [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(handleReportViewportChange), delay));
+  });
 }
 
 function handleReportViewportChange() {
@@ -1119,30 +1156,38 @@ function clearReportKeyboardInset() {
   if (!els.inspector || !els.inspector.classList.contains("keyboard-avoiding")) return;
   els.inspector.classList.remove("keyboard-avoiding");
   els.inspector.style.removeProperty("--keyboard-inset");
+  // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
+  // so re-measure the canvas now that the sheet is back in place. Only the size and a redraw: a
+  // refit here would override the framing of a place the user just opened from the search results.
+  requestAnimationFrame(() => {
+    resizeCanvas();
+    requestDraw();
+  });
 }
 
 function setupResizeHandler() {
-  updateFilterUi();
-  window.addEventListener("resize", () => {
-    const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
-    if (activeNavTab) navHighlightPosition(activeNavTab);
-    resizeCanvas();
-    if (state.bounds) {
-      if (typeof headingUpActive === "function" && headingUpActive()) {
-        // A resize changes the room the fit solves against, so it refits outright: the compass
-        // follow's hold band would keep the old scale, and the fit is never animated.
-        // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
-        alignHeadingUpNavigationViewport(secondaryScreenActive() ? {} : { force: true, animate: false });
-      } else if (state.userLocation && selectedCompassTarget()) {
-        ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
-      } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-        ensureOverviewTargetsVisible({ animate: false });
-      } else {
-        fitToBounds(false);
-      }
+  window.addEventListener("resize", refreshStageLayout);
+}
+
+function refreshStageLayout() {
+  const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
+  if (activeNavTab) navHighlightPosition(activeNavTab);
+  resizeCanvas();
+  if (state.bounds) {
+    if (typeof headingUpActive === "function" && headingUpActive()) {
+      // A resize changes the room the fit solves against, so it refits outright: the compass
+      // follow's hold band would keep the old scale, and the fit is never animated.
+      // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
+      alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
+    } else if (state.userLocation && selectedCompassTarget()) {
+      ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
+    } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
+      ensureOverviewTargetsVisible({ animate: false });
+    } else {
+      fitToBounds(false);
     }
-    requestDraw();
-  });
+  }
+  requestDraw();
 }
 
 function setupInspectorHandlers() {
@@ -1191,45 +1236,38 @@ function setupInspectorHandlers() {
       if (typeof dismissCompassCalibrationPrompt === "function") dismissCompassCalibrationPrompt();
     });
   }
-
-  if (els.eventNearbyBannerOpen) {
-    els.eventNearbyBannerOpen.addEventListener("click", () => {
-      if (typeof openEventNearbyBanner === "function") openEventNearbyBanner();
-    });
-  }
-
-  if (els.eventNearbyBannerDismiss) {
-    els.eventNearbyBannerDismiss.addEventListener("click", () => {
-      if (typeof hideEventNearbyBanner === "function") hideEventNearbyBanner();
-    });
-  }
 }
 
+let sheetShakeEndHandler = null;
+
 function shakeInspectorSheet() {
-  els.inspector.classList.remove("sheet-shake");
-  void els.inspector.offsetWidth;
-  els.inspector.classList.add("sheet-shake");
-  els.inspector.addEventListener("animationend", () => els.inspector.classList.remove("sheet-shake"), { once: true });
+  const inspector = els.inspector;
+  // One listener at a time: a repeat tap replaces the earlier shake's listener instead of stacking another.
+  if (sheetShakeEndHandler) inspector.removeEventListener("animationend", sheetShakeEndHandler);
+  inspector.classList.remove("sheet-shake");
+  void inspector.offsetWidth;
+  inspector.classList.add("sheet-shake");
+  // animationend bubbles, so only the sheet's own shake may end it. A child animation finishing in the
+  // same frame as the tap must not remove the class before the shake has started.
+  sheetShakeEndHandler = (event) => {
+    if (event.target !== inspector || event.animationName !== "sheet-shake") return;
+    inspector.classList.remove("sheet-shake");
+    inspector.removeEventListener("animationend", sheetShakeEndHandler);
+    sheetShakeEndHandler = null;
+  };
+  inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
 function setupFilterPanelHandlers() {
-  els.filterToggle.addEventListener("click", () => {
-    if (els.filterToggle.classList.contains("screen-active") && !els.inspector.classList.contains("minimized")) {
-      shakeInspectorSheet();
-      return;
-    }
-    // The filter overlay makes no camera move of its own, so the expand must not re-centre on a selection.
-    springInspectorBack({ reframe: false });
-    openFiltersScreen();
-  });
-
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
       // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
       // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
       // take the full return, which restores the saved filters and clears the view state.
-      if (els.nearbyToggle.classList.contains("screen-active")) {
+      // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
+      // tap leaves it, so it takes the full return rather than the refit.
+      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected) {
         if (!isNearbyCategoryLandingPath()) {
           nearbyRetap();
           return;
@@ -1237,11 +1275,11 @@ function setupFilterPanelHandlers() {
         // A landing re-tap on the open sheet still takes the full return, but without the slide.
         if (!els.inspector.classList.contains("minimized")) {
           shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false });
+          goToInitialView(true, { enterAnimated: false, closeCard: true });
           return;
         }
       }
-      goToInitialView();
+      goToInitialView(true, { closeCard: true });
     });
   }
 
@@ -1325,58 +1363,99 @@ function handleNearestListArrowKey(event) {
   }
 }
 
-// Holding a Nearby filter-rail pill for RAIL_LONG_PRESS_MS opens the map setup dialog at that pill's
-// category (openFilterSetup in js/app.js), so a reader can change a category's subcategories
-// without tapping through the whole dialog. The hold is cancelled once the finger drifts, so
-// scrolling the rail never opens it, and the click a completed hold would send is swallowed, so the
-// pill is not also toggled. The Everything pill has no category and keeps its plain tap.
-const RAIL_LONG_PRESS_MS = 450;
-const RAIL_LONG_PRESS_SLOP_PX = 10;
-const railLongPress = { timer: null, x: 0, y: 0, swallowClick: false };
-
-function cancelRailLongPress() {
-  if (railLongPress.timer !== null) clearTimeout(railLongPress.timer);
-  railLongPress.timer = null;
-}
-
-function setupRailLongPress() {
-  const railPillSelector = ".filter-rail button[data-rail-key]";
-  // The rail is inside #inspectorBody, which is replaced whole on each screen change, so it is
-  // bound by delegation.
-  els.inspectorBody.addEventListener("pointerdown", (event) => {
-    cancelRailLongPress();
-    railLongPress.swallowClick = false;
-    const pill = event.target.closest?.(railPillSelector);
-    if (!pill || event.button > 0) return;
-    const groupKey = railPillGroupKey(pill.dataset.railKey);
-    if (!groupKey) return;
-    railLongPress.x = event.clientX;
-    railLongPress.y = event.clientY;
-    railLongPress.timer = setTimeout(() => {
-      railLongPress.timer = null;
-      railLongPress.swallowClick = true;
-      if (typeof navigator.vibrate === "function") navigator.vibrate(12);
-      openCategorySetup(groupKey);
-    }, RAIL_LONG_PRESS_MS);
-  });
-  els.inspectorBody.addEventListener("pointermove", (event) => {
-    if (railLongPress.timer === null) return;
-    if (Math.hypot(event.clientX - railLongPress.x, event.clientY - railLongPress.y) > RAIL_LONG_PRESS_SLOP_PX) {
-      cancelRailLongPress();
-    }
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    els.inspectorBody.addEventListener(type, cancelRailLongPress);
-  }
-  // A held pill should not open the phone's own long-press menu or start a text selection. The CSS
-  // covers the browsers that honour it; cancelling selectstart also stops a selection from starting
-  // on a pill in any browser, so the press selects nothing.
+// A press on anything in the rail must not start a text selection or the phone's own long-press menu. The CSS
+// covers the browsers that honour it; cancelling these two events covers the rest.
+function setupRailPressGuards() {
+  const railControlSelector = ".filter-rail button";
   els.inspectorBody.addEventListener("contextmenu", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
   els.inspectorBody.addEventListener("selectstart", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
+}
+
+// The reader scrolling the list down on purpose closes the open card, so it does not sit over the rows being
+// read. Only the reader's own scrolling counts: a scroll event is read as theirs when a wheel, touch, scrollbar
+// drag or scroll key has just happened (RAIL_SCROLL_INTENT_MS). The browser scrolling a focused chip into view,
+// scroll anchoring and late layout shifts have no such input, so they never close the card. Hysteresis: it takes
+// a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
+// settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
+// inside the card goes to its icon.
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const RAIL_SCROLL_CLOSE_RUN_PX = 12;
+const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_SCROLL_INTENT_MS = 600;
+// A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
+// event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
+const RAIL_SCROLL_HOLD_MAX_MS = 3000;
+const RAIL_FOCUS_FREEZE_MS = 400;
+const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
+
+function setupRailScrollClose() {
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (!scroller) return;
+  railScroll.lastTop = scroller.scrollTop;
+  const markIntent = () => { railScroll.intentUntil = performance.now() + RAIL_SCROLL_INTENT_MS; };
+  const hold = () => { railScroll.holdUntil = performance.now() + RAIL_SCROLL_HOLD_MAX_MS; markIntent(); };
+  const release = () => { railScroll.holdUntil = 0; markIntent(); };
+  const onScroller = (event) => event.target instanceof Node && scroller.contains(event.target);
+
+  scroller.addEventListener("wheel", markIntent, { passive: true });
+  // Touch state follows the fingers still down, read from the event itself rather than counted, and is heard on
+  // the document so an end that bubbles from a node since replaced still lands when it does arrive.
+  const touch = (event) => {
+    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : performance.now() < railScroll.holdUntil) hold(); }
+    else if (railScroll.holdUntil > 0) release();
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    document.addEventListener(type, touch, { passive: true, capture: true });
+  }
+  // A press on the scroller itself (not on something inside it) is the scrollbar being dragged or clicked.
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.target !== scroller || event.pointerType === "touch") return;
+    hold();
+    const done = () => {
+      window.removeEventListener("pointerup", done, true);
+      window.removeEventListener("pointercancel", done, true);
+      release();
+    };
+    window.addEventListener("pointerup", done, true);
+    window.addEventListener("pointercancel", done, true);
+  }, { passive: true });
+  // Scroll keys scroll the list only when focus is not on the card or the rail, or in something being typed in.
+  document.addEventListener("keydown", (event) => {
+    if (!RAIL_SCROLL_KEYS.has(event.key)) return;
+    const target = event.target;
+    if (target?.closest?.(".filter-rail, .rail-peek, input, textarea, select, [contenteditable]")) return;
+    markIntent();
+  }, { passive: true });
+  // Focus moving inside the rail makes the browser scroll the chip into view: that is not the reader scrolling.
+  els.inspectorBody.addEventListener("focusin", (event) => {
+    if (!event.target.closest?.(".filter-rail, .rail-peek")) return;
+    railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
+    railScroll.intentUntil = 0;
+    railScroll.holdUntil = 0;
+  }, { passive: true });
+
+  scroller.addEventListener("scroll", () => {
+    const top = scroller.scrollTop;
+    const delta = top - railScroll.lastTop;
+    railScroll.lastTop = top;
+    const now = performance.now();
+    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+      railScroll.run = 0;
+      return;
+    }
+    if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
+    railScroll.run += delta;
+    if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
+      railScroll.run = 0;
+      closeRailPeek({ always: false });
+      railScroll.lastTop = scroller.scrollTop;
+    }
+  }, { passive: true });
 }
 
 function setupSearchAndNavHandlers() {
@@ -1414,6 +1493,12 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("keydown", (event) => {
+    // Escape inside the rail closes the open card and puts focus back on its icon.
+    if (event.key === "Escape" && event.target.closest?.(".filter-rail") && nearbyRailGroup()) {
+      event.preventDefault();
+      closeRailPeek();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       handleNearestListArrowKey(event);
       return;
@@ -1458,6 +1543,12 @@ function setupSearchAndNavHandlers() {
       setSearchQuery("");
       return;
     }
+    if (event.target.closest("[data-search-species-clear]")) {
+      setSearchSpecies("");
+      const field = document.getElementById("mapSearchInput");
+      if (field) field.focus();
+      return;
+    }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
@@ -1467,6 +1558,10 @@ function setupSearchAndNavHandlers() {
     }
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
+      // iOS leaves focus in the field when a button is tapped, which keeps the keyboard up over
+      // the opened place; release it first, as Enter does.
+      const searchInput = document.getElementById("mapSearchInput");
+      if (searchInput && document.activeElement === searchInput) searchInput.blur();
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
@@ -1531,14 +1626,17 @@ function setupSearchAndNavHandlers() {
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
-    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
-    // toggle; leave static anchors to the ordinary internal-link handler below, including
-    // modified clicks that should open the link in a new tab.
-    const railPill = event.target.closest("button[data-rail-key]");
-    if (railPill) {
-      // A completed hold has already opened the dialog; its click must not also toggle the pill.
-      if (railLongPress.swallowClick) { railLongPress.swallowClick = false; return; }
-      toggleRailFilter(railPill.dataset.railKey);
+    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
+    // anchors to the ordinary internal-link handler below, including modified clicks that should open
+    // the link in a new tab.
+    const railControl = event.target.closest(".filter-rail button");
+    if (railControl) {
+      const { railKey, railSub, railAct } = railControl.dataset;
+      if (railSub) toggleRailSubfilter(railSub);
+      else if (railAct === "peek-close") closeRailPeek();
+      else if (railAct === "fold") toggleRailCollapsed();
+      // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
+      else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
     const radiusToggle = event.target.closest("[data-action='toggle-radius']");
@@ -1606,6 +1704,7 @@ function refreshNearbyRadiusView(options = {}) {
     animate,
     durationMs: options.durationMs || OVERVIEW_REFIT_ANIMATION_MS,
     force: true,
+    ringOnly: Boolean(options.ringOnly),
     stagePanThenZoom: Boolean(options.stagePanThenZoom),
   });
   requestDraw();
@@ -1707,7 +1806,10 @@ function ensureWalkingRadiusCoversNearest() {
 // so without this its thumb, its floor and its label drift away from the ring drawn behind it.
 // Deliberately not called from refreshNearbyRadiusView: a live slider drag goes through there on
 // every "input", and writing the value back mid-drag would tug the thumb under the finger.
-function syncSettingsWalkSlider() {
+// The floor note ("this is as close as it gets") answers the person's own act of shrinking the
+// radius, so only the gesture-end callers pass { userChange: true } to reveal it; every automatic
+// path may hide it but never shows it, and it is never showing on arrival.
+function syncSettingsWalkSlider({ userChange = false } = {}) {
   const range = document.getElementById("settingsWalkMins");
   if (!range) return;
   const minutes = state.walkingDistanceMinutes;
@@ -1719,7 +1821,7 @@ function syncSettingsWalkSlider() {
   const valueLabel = document.getElementById("settingsWalkMinsValue");
   if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
   const floorNote = document.getElementById("settingsWalkMinsFloorNote");
-  if (floorNote) floorNote.hidden = minutes > floorMinutes;
+  if (floorNote) floorNote.hidden = minutes > floorMinutes || !(userChange || !floorNote.hidden);
 }
 
 // Moves the Nearby view's browse anchor to an arbitrary map point (see nearbyOrigin above),
@@ -1727,11 +1829,14 @@ function syncSettingsWalkSlider() {
 // *origin* rather than the camera (startNearbyOriginTransition, index.html), which keeps the
 // walking-radius circle still on screen and moves the map behind it -- so the camera itself is
 // re-derived per frame from the interpolated origin and must not also be animated here.
-function setNearbyAnchor(latitude, longitude, point, label = null) {
+// originFrom: where the origin was drawn when the caller just cleared a selection (clearSelectionForNearbyIfSelected),
+// so the one slide starts from there rather than from the browse origin.
+function setNearbyAnchor(latitude, longitude, point, label = null, { originFrom = null } = {}) {
+  endFreePan();
   // Browsing a spot keeps the zoom you have: auto zoom stands down, so the slide moves the map
   // behind a framing that does not change (see markNearbyAutoZoomOff). Not a zoom gesture: it ends with the browse.
   markNearbyAutoZoomOff(false);
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  startNearbyOriginTransition(originFrom || nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point, label };
   // Same reasoning as applyWalkingRadiusChange: moving the browse point is the user choosing
   // what the camera should be looking at.
@@ -1746,14 +1851,13 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 // focusNearbyOnClusterGroup folds an anchor move and a radius change together for a cluster tap,
 // rather than calling each of those two functions in turn and refreshing twice.
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
-  const hadSelection = Boolean(state.selected);
-  state.selected = null;
-  clearSelectionClusterRecord();
+  // Before the selection clears: the camera origin eases from where it was drawn (clearSelectionForNearby).
+  const drawnFrom = clearSelectionForNearbyIfSelected();
   springInspectorBack();
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  startNearbyOriginTransition(drawnFrom || nearbyRenderOriginPoint());
   // A browse view holds the zoom the reader had -- but not the zoom of a place that was open (that is not a Nearby
   // framing, and the radius is about to change): browsing from a place frames the walking ring, as it always did.
-  holdZoomForBrowse(hadSelection);
+  holdZoomForBrowse(Boolean(drawnFrom));
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1778,10 +1882,10 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
 // Clears any real selection first, same as showRoutedSelection clears the anchor for the
 // reverse case.
 function applyNearbyAnchorFromRoute(anchor) {
-  state.selected = null;
-  clearSelectionClusterRecord();
+  // Same ease as the equivalent tap: the origin slides from where it was drawn (clearSelectionForNearby).
+  const drawnFrom = clearSelectionForNearbyIfSelected();
   springInspectorBack();
-  setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null);
+  setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null, { originFrom: drawnFrom });
 }
 
 // The counterpart to pushNearbyAnchorHistory (js/app.js), run on every popstate before the URL
@@ -1960,7 +2064,7 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false, c
   if (forgetInHistory) refreshHistoryEntryAnchorSnapshot();
 }
 
-function focusNearbyOnClusterGroup(cluster) {
+function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   const items = (cluster.items || []).filter(item => item && item.point
     && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
   if (!items.length) return false;
@@ -1993,15 +2097,16 @@ function focusNearbyOnClusterGroup(cluster) {
   state.filterScreenOpen = false;
   state.searchScreenOpen = false;
   if (state.selected && ["settings", "report", "community"].includes(state.selected.type)) {
-    state.selected = null;
-    clearSelectionClusterRecord();
+    capturedOrigin = clearSelectionForNearbyIfSelected() || capturedOrigin;
   }
   // Same slide restoreNearbyAnchorFromHistory/setNearbyAnchor use for any other anchor move --
   // started from wherever the ring is currently drawn so it continues smoothly even if this
   // lands mid an earlier slide, rather than cutting straight to the new centre. The tapped group
   // grows into the ring, and like every programmatic move the old set fades out once and the fresh
   // set reveals once after the last leg lands (markerGroupingPaused).
-  startNearbyOriginTransition(drawnOrigin, drawnPivot);
+  // A selection cleared just before (by the caller or the branch above) slides from where the origin was drawn
+  // then, which is not what is read now: the clear dropped any in-flight Nearby slide.
+  startNearbyOriginTransition(capturedOrigin || drawnOrigin, capturedOrigin ? capturedOrigin.pivot : drawnPivot);
   markNearbyAutoZoomOff(false, { carryScale: false }); // the camera frames the group: nothing to carry
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
@@ -2124,9 +2229,11 @@ function updateNearbyAnchorBar() {
 
 // The Nearby view's "nearest area" is the walking-radius ring drawn around nearbyOrigin().
 // Everything the view is about -- the list, the highlighted locations -- lives inside it, so a tap beyond it reads as "show me what's over there", never as "navigate to
-// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap whatever it
-// landed on: streets and waymarked trails are drawn right across the map and would otherwise
-// keep opening a navigation view from the far corners of the Nearby screen.
+// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap unless it landed
+// on a location pin (tree, added tree, cow, landmark), which still selects: open ground, streets,
+// and trail/water/environment hits all move the view, because streets and waymarked trails are
+// drawn right across the map and would otherwise keep opening a navigation view from the far
+// corners of the Nearby screen.
 function isOutsideNearestArea(lonLat) {
   const origin = nearbyOrigin();
   if (!origin) return false;
@@ -2135,8 +2242,9 @@ function isOutsideNearestArea(lonLat) {
 }
 
 // Called from handleMapClick (js/inspector.js) whenever a map tap should move the Nearby view
-// rather than select something: a tap on open ground anywhere, or any tap at all outside the
-// nearest area (above). The tapped spot becomes the Nearby view's browse origin -- the walking
+// rather than select something: a tap on open ground anywhere, or a tap outside the nearest
+// area (above) that is not on a location pin -- pins there select instead. The tapped spot becomes the
+// Nearby view's browse origin -- the walking
 // radius is redrawn around it and the nearby list re-reads from it, without touching the real
 // GPS fix. An open-ground tap relocates at any distance, including inside the current radius.
 //
@@ -2144,6 +2252,9 @@ function isOutsideNearestArea(lonLat) {
 // is set *before* goToInitialView() so its single re-fit already frames the tapped spot,
 // rather than fitting the old origin and then animating a second time.
 function focusNearbyOnMapPoint(lonLat, worldPoint) {
+  // A deliberate map tap that refocuses Nearby leaves a failed-boot error, like a Nearby re-tap does.
+  _bootFailureShown = false;
+  endFreePan();
   // Defensive reset: state.clusterZoomed should already be false by the time any tap lands
   // (focusNearbyOnClusterGroup clears it itself, synchronously, before its own camera ease
   // starts), but clearing it here too means a plain open-ground tap can never be silently
@@ -2187,6 +2298,8 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 // one ends the pins return in one reveal. Each input names itself, so overlapping inputs (a wheel
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
 const _zoomGestureSources = new Set();
+// Counts gestures (a run of live zoom inputs): the radius entry blend tells "still the same gesture" from "a new one".
+let _zoomGestureSerial = 0;
 // The walking-radius floor, scanned lazily on the first tick of a gesture and reused for as long as
 // the filters, cow data and anchor are unchanged (_zoomGestureFloorKey). A GPS fix or glide step
 // never rescans it: the floor is held for the whole gesture and refreshed when it ends.
@@ -2205,10 +2318,12 @@ function zoomGestureLive() {
 // changes frame to frame, so rebuilding each frame would visibly merge, split and re-form groups.
 // The two share one state, markerGroupingPaused(): the set that was on screen is frozen and leaves
 // in the shared fade, nothing is built or tappable, and one reveal brings the fresh set back when
-// the last reason ends. A pure pan with no scale change never pauses (it never regroups).
+// the last reason ends. A programmatic pan with no scale change never pauses (it never regroups);
+// a user's free pan (below) does, so the pins for what the map settles on are scanned once.
 //
 // Each reason names itself so overlapping ones count: "camera" (moveCamera, js/app.js) and
-// "originSlide" (startNearbyOriginTransition, js/app.js), plus the gesture sources above. A compound
+// "originSlide" (startNearbyOriginTransition, js/app.js), "pan" (a free-panned map being dragged
+// or settling, panPauseHeld), plus the gesture sources above. A compound
 // transition (a cluster tap's slide with its staged pan then zoom, Back/forward mid-flight) holds the
 // pause across all of its legs: one hide at the start, one reveal after the last leg lands.
 const _markerPauseSources = new Set();
@@ -2259,6 +2374,8 @@ function reconcileMarkerPausesNow() {
   // the slide object is dropped as soon as a tween runs (prepareCanvasForDraw), so the slide is judged
   // by its own end time (nearbyOriginSlideHoldsPause, js/app.js), not by whether the object survives.
   if (_markerPauseSources.has("originSlide") && (!nearbyOriginSlideHoldsPause() || selectionOwns)) endMarkerPause("originSlide");
+  // A pan pause whose drag and settle timer are both gone (or whose free pan has ended) would leave the pins hidden.
+  if (_markerPauseSources.has("pan") && (!panPauseHeld() || selectionOwns)) endMarkerPause("pan");
 }
 
 function beginZoomGesture(source) {
@@ -2267,6 +2384,7 @@ function beginZoomGesture(source) {
   const wasHiding = wasLive || _markerPauseSources.size > 0;
   _zoomGestureSources.add(source);
   if (wasLive) return;
+  _zoomGestureSerial += 1;
   _zoomGestureFloor = null;
   if (!wasHiding) hideMapPinsForZoom();
 }
@@ -2302,19 +2420,38 @@ function zoomGestureFloorMinutes() {
   return _zoomGestureFloor;
 }
 
+// A ring pinch ended by endAllZoomGestures while both fingers were still down (see endMapPointer).
+let _ringPinchEndedEarly = false;
+
 // Ends every zoom input still holding the gesture open, the way its own end event would. The safety
 // net for a gesture whose end never arrives (the tab hidden or blurred mid-pinch, pointers lost with
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
-  setWalkingRadiusLimitFeedback(false);
-  const wheelPending = Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null;
-  if (!zoomGestureLive() && !state.pinchActive && !Number.isFinite(state.gestureRadiusBaseMinutes) && !wheelPending) return;
+  const heldPause = state.freePan && (_markerPauseSources.has("pan") || state.dragging);
   if (dropPointers) {
+    state.pinchHandover = null;
+    _ringPinchEndedEarly = false;
+    // Lost fingers go whatever is (or is not) live below: left behind they would make the next single-finger press
+    // count as multi-touch, and the map would not drag.
     state.activePointers.clear();
     state.dragging = false;
+    state.anchoredDragHold = false;
     state.multiTouchOccurred = false;
+    els.canvas.classList.remove("dragging");
   }
+  setWalkingRadiusLimitFeedback(false);
+  // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
+  endFreePanPinch();
+  // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
+  // The pointers go whether or not a pan pause is open: a selected place's pinch holds no pause, and pointers the
+  // page will never hear lifted would keep settlePan waiting for them for ever.
+  if (heldPause) schedulePanSettle();
+  const wheelPending = Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null;
+  if (!zoomGestureLive() && !state.pinchActive && !Number.isFinite(state.gestureRadiusBaseMinutes) && !wheelPending) return;
+  // Fingers still down on a ring pinch that ends early: endMapPointer must still treat the finger left after one
+  // lifts as a ring pinch's leftover (the dead zone), not a fresh drag.
+  if (state.pinchActive && state.activePointers.size >= 2) _ringPinchEndedEarly = true;
   endNearbyRadiusPinch();
   endNearbyRadiusGesture();
   if (Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null) {
@@ -2333,7 +2470,9 @@ function finishRadiusGesture(options = {}) {
   try { syncLiveQueryStringForScreen(); } catch {}
   // A selection the user has since opened is its own view: the Nearby refresh would replace it.
   if (!isOverviewScreenActive() && !secondaryScreenActive()) return;
-  refreshNearbyRadiusView(options);
+  refreshNearbyRadiusView({ ...options, ringOnly: true });
+  // The refresh fits the ring afresh: a blend still running carries on from where the camera was.
+  blendRadiusEntryView();
 }
 
 // The floor notice is the one list change a live gesture makes, and it is patched in place (one
@@ -2370,6 +2509,7 @@ function startNearbyRadiusPinch() {
   const distance = currentPinchDistance();
   if (distance == null) return;
   state.pinchActive = true;
+  endNearbyHoldForInput();
   _radiusGesturePending = null;
   beginZoomGesture("pinch");
   state.pinchBaseDistance = distance;
@@ -2481,9 +2621,92 @@ function applyWalkingRadiusGesture(rawMinutes) {
   // No URL write here: it happens once, when the gesture ends (finishRadiusGesture).
   if (flagChanged) patchFloorNoticeInPlace();
   state.outOfRadiusRevealFilters = [];
-  ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  const entering = beginRadiusEntryView();
+  ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
+  blendRadiusEntryView(entering);
   requestDraw();
   return floor;
+}
+
+// -- Entering a radius zoom from a camera that is not at the ring's framing ----------------------------
+//
+// A radius gesture frames the ring afresh on every step. When it begins with the camera somewhere else
+// (a recentre still easing home, a map that was zoomed out and has just been taken back), that first
+// step used to put the camera on the ring's framing in one frame: a jump from far out to close in. The
+// view the gesture begins from is kept and eased onto the ring's framing instead, in log-scale about the
+// camera origin (the screen point the heading-up rotation and the tilt turn about), so the fit stays
+// the target and the map is continuous. A camera already at the ring's framing is not touched.
+const RADIUS_ENTRY_BLEND_MS = 450;
+const RADIUS_ENTRY_BLEND_MIN_LOG_JUMP = 0.2;
+const RADIUS_ENTRY_NEW_GESTURE_GAP_MS = 400;
+let _radiusEntry = null;
+let _radiusEntryFrame = null;
+
+// Called just before a radius step is fitted: starts a new entry when this is the first step of a
+// gesture, and returns the entry holding the view the step is fitting from.
+function beginRadiusEntryView() {
+  const now = performance.now();
+  // A stall inside the gesture that began the entry (a slow frame) carries on: only a gap after it ended starts anew.
+  const sameLiveGesture = _radiusEntry && zoomGestureLive() && _radiusEntry.gesture === _zoomGestureSerial;
+  if (!_radiusEntry || (!sameLiveGesture && now - _radiusEntry.lastAt > RADIUS_ENTRY_NEW_GESTURE_GAP_MS)) {
+    _radiusEntry = { at: now, lastAt: now, gesture: _zoomGestureSerial, from: { ...state.viewport }, origin: cameraOriginPoint(), blend: null };
+  }
+  _radiusEntry.lastAt = now;
+  return _radiusEntry;
+}
+
+function blendRadiusEntryView(entry = _radiusEntry) {
+  if (!entry || entry !== _radiusEntry || entry.blend === false || prefersReducedMotion()) return;
+  // A camera tween (the animated refit a gesture's end asks for) starts from the view as blended so far and
+  // owns the camera from there: one writer at a time.
+  if (state.viewportAnimationTo != null) {
+    entry.blend = false;
+    return;
+  }
+  const fit = { ...state.viewport };
+  if (entry.blend == null) {
+    entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
+    if (!entry.blend) return;
+  }
+  // Progress counts frames' time, a slow frame at most ~30fps long, so a stalled page never carries a big step.
+  const now = performance.now();
+  entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
+  entry.blendedAt = now;
+  const t = clamp(entry.elapsed / RADIUS_ENTRY_BLEND_MS, 0, 1);
+  if (t >= 1) {
+    entry.blend = false;
+    return;
+  }
+  const weight = t * t * (3 - 2 * t);
+  const from = entry.from;
+  const scale = Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
+  const origin = cameraOriginPoint();
+  if (origin && entry.origin) {
+    const fromAt = { x: entry.origin.x * from.scale + from.tx, y: entry.origin.y * from.scale + from.ty };
+    const fitAt = { x: origin.x * fit.scale + fit.tx, y: origin.y * fit.scale + fit.ty };
+    state.viewport.tx = fromAt.x + (fitAt.x - fromAt.x) * weight - origin.x * scale;
+    state.viewport.ty = fromAt.y + (fitAt.y - fromAt.y) * weight - origin.y * scale;
+  } else {
+    state.viewport.tx = from.tx + (fit.tx - from.tx) * weight;
+    state.viewport.ty = from.ty + (fit.ty - from.ty) * weight;
+  }
+  state.viewport.scale = scale;
+  keepRadiusEntryBlending();
+}
+
+// The blend outlasts a gesture that has gone quiet (one wheel notch, a pinch that lets go early): every
+// frame the ring's framing is solved again and the view eased towards it until the blend is done.
+function keepRadiusEntryBlending() {
+  if (_radiusEntryFrame != null) return;
+  _radiusEntryFrame = requestAnimationFrame(() => {
+    _radiusEntryFrame = null;
+    const entry = _radiusEntry;
+    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected || state.viewportAnimationTo != null) return;
+    if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
+    ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
+    blendRadiusEntryView(entry);
+    requestDraw();
+  });
 }
 
 // --- Wheel and trackpad ------------------------------------------------------------------
@@ -2548,6 +2771,7 @@ function updateNearbyRadiusWheel(event) {
   // but a wheel only accumulates, so an unclamped value would leave the user scrolling back
   // through everything they overshot by before the ring moved again.
   state.wheelRadiusTargetMinutes = clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES);
+  endNearbyHoldForInput();
   clearTimeout(state.wheelRadiusSettleTimer);
   state.wheelRadiusSettleTimer = null;
   const now = performance.now();
@@ -2625,7 +2849,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
   // The glide's last tick already fitted the camera to this radius (and the pins were revealed at
   // arrival), so the settle re-fits instantly instead of animating a camera move under the reveal.
   finishRadiusGesture({ animate: false });
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Safari on a Mac does not report a trackpad pinch as a ctrl+wheel the way Chrome and Firefox do
@@ -2634,6 +2858,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
 // spreading apart (scale > 1) shrinks the radius.
 function startNearbyRadiusGesture() {
   state.gestureRadiusBaseMinutes = state.walkingDistanceMinutes;
+  endNearbyHoldForInput();
   _radiusGesturePending = null;
   beginZoomGesture("safari");
   armSafariGestureWatchdog();
@@ -2669,14 +2894,109 @@ function endNearbyRadiusGesture() {
   setWalkingRadiusLimitFeedback(false);
   endZoomGesture("safari");
   finishRadiusGesture();
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
 // anywhere else (a real selection, which replaces the view) the wheel still zooms the map as it
 // always has. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
+//
+// The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
+// Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && (isOverviewScreenActive() || secondaryScreenActive()));
+}
+
+// -- Zooming a free-panned map about where the user is looking --------------------------------------
+//
+// While the map is panned away, a pinch (two fingers, Safari's trackpad gesture) zooms the camera
+// about the middle of the fingers instead of resizing the walking radius around the user, and the
+// middle moving pans. The radius, the list and the free pan itself are left alone; the pins stay
+// hidden for it and one rescan runs when it settles. Wheel steps do the same through zoomAt.
+const FREE_PAN_GESTURE_IDLE_MS = 1500;
+let _freePanGestureWatchdog = null;
+
+function freePanZoomFocus(point) {
+  let world = screenToWorld(point.x, point.y);
+  let at = point;
+  // Tilt can put the point on the horizon, where the unprojection has no ground: use the view centre.
+  if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.y)) {
+    at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+    world = screenToWorld(at.x, at.y);
+  }
+  return { world, at };
+}
+
+function startFreePanPinch(kind, point, distance) {
+  if (state.freePanPinch) {
+    // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
+      const focus = freePanZoomFocus(point);
+      const live = state.freePanPinch;
+      live.baseScale = state.viewport.scale;
+      live.baseDistance = distance;
+      live.world = focus.world;
+      live.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
+    }
+    return;
+  }
+  // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
+  // recentre button) to begin: the pinch just zooms the map where it is.
+  if (freePanEligible()) beginFreePan();
+  stopViewportAnimation();
+  cancelZoomChase();
+  const focus = freePanZoomFocus(point);
+  state.freePanPinch = {
+    kind,
+    baseScale: state.viewport.scale,
+    baseDistance: distance,
+    world: focus.world,
+    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
+    screen: freePanScreenKey(),
+    // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
+    offset: { x: focus.at.x - point.x, y: focus.at.y - point.y },
+  };
+  beginZoomGesture("freePanPinch");
+  // The pin pause above already hides the pins; nothing in the radius or list changes.
+}
+
+function applyFreePanPinch(ratio, point) {
+  const pinch = state.freePanPinch;
+  if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
+  const scale = clamp(pinch.baseScale * ratio, freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
+  const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
+  state.viewport.scale = scale;
+  state.viewport.tx = to.tx;
+  state.viewport.ty = to.ty;
+  requestDraw();
+}
+
+function currentPinchMidpoint() {
+  const points = Array.from(state.activePointers.values());
+  if (points.length < 2) return null;
+  return canvasPoint({ clientX: (points[0].x + points[1].x) / 2, clientY: (points[0].y + points[1].y) / 2 });
+}
+
+function updateFreePanPinch() {
+  const pinch = state.freePanPinch;
+  const distance = currentPinchDistance();
+  const mid = currentPinchMidpoint();
+  if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
+  applyFreePanPinch(distance / pinch.baseDistance, mid);
+}
+
+function endFreePanPinch({ settle = true } = {}) {
+  clearTimeout(_freePanGestureWatchdog);
+  _freePanGestureWatchdog = null;
+  if (!state.freePanPinch) return;
+  state.freePanPinch = null;
+  if (settle && state.freePan) schedulePanSettle();
+  endZoomGesture("freePanPinch");
+}
+
+function armFreePanGestureWatchdog() {
+  clearTimeout(_freePanGestureWatchdog);
+  _freePanGestureWatchdog = setTimeout(endFreePanPinch, FREE_PAN_GESTURE_IDLE_MS);
 }
 
 function endNearbyRadiusPinch() {
@@ -2697,7 +3017,7 @@ function endNearbyRadiusPinch() {
   finishRadiusGesture();
   // The gesture runs over the Settings screen too, where its own slider must not be left
   // showing the radius the ring had before the pinch.
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Pointer capture throws (NotFoundError) for a pointer the browser has already finished with --
@@ -2722,6 +3042,10 @@ function releasePointerSafely(element, pointerId) {
 // back to one finger: without the latter, lifting one of two fingers left state.dragging false
 // while a finger was still on the glass, so the map went completely dead to that finger --
 // the user had to lift off entirely and start again.
+// After a radius pinch, the leftover finger drifts a little as the other lifts. It may not start a
+// pan (and so hide the ring) until it has travelled this far (CSS px).
+const PINCH_HANDOVER_SLOP_PX = 40;
+
 function beginMapDrag(clientX, clientY) {
   // A new drag also interrupts wheel light whose list has already settled.
   setWalkingRadiusLimitFeedback(false);
@@ -2769,17 +3093,373 @@ function isTouchTapBesidePanel(event) {
 // secondary screens hold the camera wherever the user left it, so they are not pulled back.
 const ANCHORED_DRAG_RETURN_MS = 400;
 
-function returnAnchoredMapAfterDrag() {
-  if (state.searchScreenOpen || secondaryScreenActive()) return;
+// recentre: the recentre button's return, which frames the ring behind a Search/Settings/Community panel too;
+// a plain drag release there leaves the camera where the finger put it.
+function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
+  if (!recentre && (state.searchScreenOpen || secondaryScreenActive())) return;
+  // Reduced motion: the camera lands in one frame, with no ease to wait for.
+  const animate = !prefersReducedMotion();
   alignHeadingUpNavigationViewport({
-    animate: true,
+    animate,
     force: true,
     releaseDrag: true,
+    recentre,
     durationMs: ANCHORED_DRAG_RETURN_MS,
+  });
+  if (!animate) requestDraw();
+}
+
+// --- Free pan -------------------------------------------------------------------------------------
+//
+// Dragging the Nearby map (the overview screen with a fix, nothing selected), or a selected place with anchored
+// navigation, pans it freely and it
+// stays where the finger left it, north-up and heading-up alike. While it is free-panned
+// (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
+// keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
+// the recentre button is shown. A deliberate move (a refit with force/animate, a selection, a
+// screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
+// PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
+const PAN_SETTLE_MS = 250;
+// The most the pan-reach scan covers on a flat view (about the whole forest and its surroundings), and what it
+// covers when a corner of the view has no ground under it (a steep tilt looking at the sky). A free-panned map
+// cannot be zoomed out past the point where the farthest corner of a flat canvas is beyond this
+// (freePanScaleFloor, js/app.js), so a settled flat view is scanned in full. The floor ignores the tilt, so a
+// tilted map zooms out as far as a flat one; a tilted view's scan is not capped here but reaches the farthest
+// drawn ground, the row where the ground fades out towards the horizon (panReachTopRow), so nothing on screen
+// looks falsely empty.
+const PAN_REACH_MAX_METRES = 12000;
+const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
+let _panSettleTimer = null;
+// The tilt (beta, degrees) the settled pan reach was scanned at, so a later tilt change can tell it is stale.
+let _panReachTiltBeta = 0;
+// The tilt must move this far from the scanned one before the reach is rescanned (sensor jitter does not).
+const PAN_REACH_RESCAN_TILT_DEG = 1;
+// Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
+// so it is the one that fades it back.
+let _freePanFadedRing = false;
+
+// The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
+// (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
+// pan reach behave identically on every one of them. So is a drag on a selected place (the location screen)
+// while anchored selected navigation is on (a fix, a compass target and a heading): the map stays where it
+// was left instead of easing back to the anchor.
+function freePanEligible() {
+  if (state.clusterExpanded) return false;
+  // A selected place with a fix pans freely with or without a compass heading, as the Nearby pan needs only a
+  // fix, and the pan outlives a heading lost mid-pan (a stale sensor, a recalibration).
+  if (selectedCompassTarget()) {
+    return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen);
+  }
+  return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
+}
+
+// Which screen a free pan began on: opening or leaving a screen, or choosing another place, is a deliberate
+// move that ends it. A selected place is keyed on the selection itself (as manualCameraOverrideFor is), so
+// another place of the same type is another screen.
+function freePanScreenKey() {
+  if (state.searchScreenOpen) return "search";
+  if (state.filterScreenOpen && !mapSetupModalActive()) return "filter";
+  if (selectedCompassTarget()) return state.selected;
+  return state.selected ? state.selected.type : "nearby";
+}
+
+// Held while a free-panned map is being dragged or settling, and while the camera eases home after
+// the recentre button (free pan has ended by then, but its pause waits for the landing).
+function panPauseHeld() {
+  return (state.freePan && state.dragging) || _panSettleTimer != null || state.freePanPinch != null;
+}
+
+function clearPanSettleTimer() {
+  if (_panSettleTimer != null) clearTimeout(_panSettleTimer);
+  _panSettleTimer = null;
+}
+
+// "Back to route" only where a route to the place is drawn (none when far from the forest, none before the
+// walking graph is ready); otherwise the plain "Recentre map" icon.
+function recentreShowsRoute() {
+  return Boolean(selectedCompassTarget() && canGuideToPlaces() && state.routingGraphReady);
+}
+
+function beginFreePan() {
+  // A recentre's ring and pin return still waiting on its landing: this pan cancels that timer below.
+  const returnPending = !state.freePan && _panSettleTimer != null;
+  if (!state.freePan) {
+    // Hold the perspective pivot where it is drawn now, so the vanishing point stays put as the ground slides.
+    _tiltProjectionCache = undefined;
+    const cam = tiltActive() ? tiltProjection() : null;
+    state.freePanPivot = cam ? { x: cam.originX, y: cam.originY } : null;
+    state.freePanPivotRelease = null;
+    _tiltProjectionCache = undefined;
+    state.freePan = true;
+    state.freePanScreen = freePanScreenKey();
+    state.freePanHeading = headingUpActive()
+      ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
+      : 0;
+    state.headingUpEntryAnim = null;
+    setRecentreMapButtonLabel(recentreShowsRoute());
+    if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    _freePanFadedRing = !selectedCompassTarget();
+    if (_freePanFadedRing) fadeWalkingRingTo(0);
+  }
+  // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
+  pendingNearbyRefitOptions = null;
+  // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
+  clearPanSettleTimer();
+  // A selected place's pan does not fade the ring or pause pins, so it settles what a recentre just left pending.
+  if (returnPending && selectedCompassTarget()) {
+    fadeWalkingRingTo(1);
+    endMarkerPause("pan");
+  }
+  // The pins wait for a rescan only where there is one. Behind a panel, and on a selected place, the screen
+  // owns the marks and nothing is scanned (panReachActive), so they stay and travel with the map.
+  if (!secondaryScreenActive() && !selectedCompassTarget()) beginMarkerPause("pan");
+}
+
+// The control reads "Back to route" on a selected place, where the map has left the route to the place, and
+// stays the round "Recentre map" icon on Nearby and behind the panels.
+function setRecentreMapButtonLabel(route) {
+  const button = els.recentreMapButton;
+  if (!button) return;
+  // Called every frame of a pan (reconcileFreePan): only touch the page when the state changes.
+  if (button.classList.contains("is-route") === route) return;
+  const name = route ? "Back to route" : "Recentre map";
+  button.setAttribute("aria-label", name);
+  button.title = name;
+  button.classList.toggle("is-route", route);
+  const label = button.querySelector(".recentre-map-label");
+  if (label) label.hidden = !route;
+}
+
+function hideRecentreMapButton() {
+  const button = els.recentreMapButton;
+  if (!button || button.hidden) return;
+  // A keyboard user who just used the button must not lose their place to <body>.
+  const hadFocus = document.activeElement === button;
+  button.hidden = true;
+  setRecentreMapButtonLabel(false);
+  if (!hadFocus) return;
+  // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
+  // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
+  const heading = secondaryScreenActive() ? document.getElementById("inspectorTitle") : null;
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  } else if (els.canvas) els.canvas.focus({ preventScroll: true });
+}
+
+function schedulePanSettle() {
+  clearPanSettleTimer();
+  _panSettleTimer = setTimeout(settlePan, PAN_SETTLE_MS);
+}
+
+// The map has stopped: scan around what is on screen once and reveal the pins for it.
+function settlePan() {
+  _panSettleTimer = null;
+  if (!state.freePan) {
+    // The camera is still easing home from the recentre button: reveal once it has landed.
+    // (or a refit deferred behind an earlier move has yet to run)
+    if (state.viewportAnimationTo != null || pendingNearbyRefitOptions != null) schedulePanSettle();
+    else {
+      fadeWalkingRingTo(1);
+      endMarkerPause("pan");
+    }
+    return;
+  }
+  // Still being moved (a finger down, a camera tween, a wheel glide): wait for it.
+  if (state.dragging || state.activePointers.size || state.freePanPinch || state.viewportAnimationTo != null || state.zoomChase) {
+    schedulePanSettle();
+    return;
+  }
+  const reach = panReachFromViewport();
+  // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
+  state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
+  _panReachTiltBeta = state.tiltBetaSmoothed;
+  // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
+  if (panReachActive()) panReachScanEntries(state.panReach);
+  endMarkerPause("pan");
+  requestDraw();
+}
+
+// The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
+// scan again once it has stopped moving (the same debounced settle, never inside a draw). Called as the tilt
+// eases (previousBeta is last tick's tilt); a change under PAN_REACH_RESCAN_TILT_DEG (sensor jitter) is left
+// alone. While the tilt is still moving each tick re-arms the debounce; once it is held the loop may keep
+// ticking (a live sensor), so the settle is armed once and its pending timer is never pushed back.
+function rescanPanReachForTilt(previousBeta) {
+  if (!state.freePan || !state.panReach) return;
+  if (Math.abs(state.tiltBetaSmoothed - _panReachTiltBeta) < PAN_REACH_RESCAN_TILT_DEG) return;
+  if (Math.abs(state.tiltBetaSmoothed - previousBeta) > 0.01 || _panSettleTimer == null) schedulePanSettle();
+}
+
+// The canvas row that still shows ground at the top of the view. Flat, that is the top edge. Tilted, the
+// ground runs on towards the horizon and is drawn out to the far clip (tiltFarClipCssPx), beyond which the
+// distance fade has erased it, so the farthest drawn ground is that row, or the top edge if the clip lies off
+// the top of the canvas.
+function panReachTopRow() {
+  if (typeof tiltActive !== "function" || !tiltActive()) return 0;
+  const cam = tiltProjection();
+  const clip = tiltFarClipCssPx();
+  if (!cam || !Number.isFinite(clip)) return 0;
+  const far = tiltProjectScreenPoint({ x: cam.originX, y: cam.originY - clip * cam.dpr });
+  return Number.isFinite(far.y) ? clamp(far.y, 0, state.canvasLogicalHeight) : 0;
+}
+
+// How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
+// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
+// ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
+// (or the canvas has no size). What the scan of a tilted view covers
+// (panReachFromViewport); a flat view's scan is held to PAN_REACH_MAX_METRES by the zoom-out floor instead.
+function panReachScanMetres(toWorld = screenToWorld) {
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!(width > 0 && height > 0)) return null;
+  const centre = unprojectPoint(toWorld(width / 2, height / 2));
+  if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
+  const top = panReachTopRow();
+  let metres = 0;
+  for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
+    const corner = unprojectPoint(toWorld(x, y));
+    const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
+    if (Number.isFinite(away)) metres = Math.max(metres, away);
+  }
+  return { centre, metres: metres > 0 ? metres : null };
+}
+
+// The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to the
+// farthest drawn ground. Flat, that is capped at PAN_REACH_MAX_METRES (the zoom-out floor keeps the canvas
+// corners inside it); tilted, it is the full distance towards the horizon, uncapped, because the floor lets a
+// tilted map zoom out as far as a flat one. With no ground under any corner it is PAN_REACH_FALLBACK_METRES.
+// Rounded so a tiny nudge keeps the same scan.
+function panReachFromViewport(toWorld = screenToWorld) {
+  const scan = panReachScanMetres(toWorld);
+  if (!scan) return null;
+  const { centre } = scan;
+  const metres = scan.metres == null ? PAN_REACH_FALLBACK_METRES : scan.metres;
+  const cap = scan.metres != null && tiltActive() ? Infinity : PAN_REACH_MAX_METRES;
+  return {
+    latitude: Math.round(centre.latitude * 1e5) / 1e5,
+    longitude: Math.round(centre.longitude * 1e5) / 1e5,
+    metres: Math.min(Math.max(Math.ceil(metres / 10) * 10, 10), cap),
+  };
+}
+
+// Ends free pan. With fade (the recentre button, goToInitialView) the pins that were drawn out there
+// fade away and the ring's own set returns once the camera has landed; otherwise the set simply
+// changes. The held heading always eases to the live one (headingUpEntryAnim, over durationMs, none
+// under reduced motion) while the camera fit that follows is solved against the live heading, so
+// the landing framing is the final one and the rotation never steps.
+function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {}) {
+  if (!state.freePan) return;
+  const heldHeading = state.freePanHeading;
+  const heldPivot = state.freePanPivot;
+  state.freePan = false;
+  state.freePanPivot = null;
+  state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
+    ? { from: heldPivot, startedAt: performance.now(), durationMs }
+    : null;
+  _tiltProjectionCache = undefined;
+  endFreePanPinch({ settle: false });
+  state.panReach = null;
+  state.freePanHeading = null;
+  hideRecentreMapButton();
+  clearPanSettleTimer();
+  const reduced = prefersReducedMotion();
+  if (!reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
+      && Math.abs(shortestCompassDelta(heldHeading, state.compassHeading)) > 0.5) {
+    state.headingUpEntryAnim = {
+      from: heldHeading,
+      to: normalizeDegrees(state.compassHeading),
+      delta: shortestCompassDelta(heldHeading, state.compassHeading),
+      startTime: performance.now(),
+      duration: durationMs,
+    };
+  }
+  const fadedRing = _freePanFadedRing;
+  _freePanFadedRing = false;
+  if (fade && !reduced && fadedRing) {
+    // Held until the camera lands (settlePan waits out the tween), whether or not a pan pause was already open.
+    beginMarkerPause("pan");
+    _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);
+  } else {
+    // Nothing is flying home: the ring is simply back.
+    if (fadedRing) fadeWalkingRingTo(1);
+    endMarkerPause("pan");
+  }
+  requestDraw();
+}
+
+// Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
+function reconcileFreePan() {
+  if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
+  // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
+  // changes, and would go on writing the viewport against the new screen's refit.
+  if (state.freePanPinch && state.freePanPinch.screen !== freePanScreenKey()) endFreePanPinch({ settle: false });
+  if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) {
+    // Arriving on a screen that draws the ring (Settings, Filters, Search, Report) from a panned or zoomed
+    // camera: the pan ending alone left the zoomed ground with no user, ring or recentre button on it, so the
+    // screen's own framing is eased to in one move, as leaving Community for Nearby does.
+    const refit = state.freePanScreen !== freePanScreenKey() && freePanEligible()
+      && secondaryScreenActive() && !walkingRingHiddenOnScreen();
+    // The fade holds the pan-reach pins and the ring until the camera has landed, not the first frame of the move.
+    endFreePan({ fade: refit });
+    // Report included: opening Report from an un-panned Nearby does not move the camera, so the ring's framing is the
+    // closest a panned map can land to that. The survey reach would zoom out to the nearest match of every filter.
+    if (refit) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, ringOnly: true, durationMs: ANCHORED_DRAG_RETURN_MS });
+  }
+}
+
+function recentreMap() {
+  // A drag still in progress owns the camera: the button is ignored until it lets go.
+  if (!state.freePan || state.dragging || state.activePointers.size) return;
+  endFreePan({ fade: true });
+  if (navigationAnchorActive()) returnAnchoredMapAfterDrag({ recentre: true });
+  // A selected place whose heading was lost mid-pan has no anchored framing: the plain selection fit is the way back.
+  else ensureUserAndSelectionVisible({
+    animate: !prefersReducedMotion(),
+    force: true,
+    durationMs: ANCHORED_DRAG_RETURN_MS,
+    deliberate: true,
   });
 }
 
+// A selected place takes every map gesture (wheel, trackpad pinch, two fingers) as free pan without a drag first,
+// so zooming it never refits it back, and the way back is offered.
+function selectedPlaceTakesGestures() {
+  return Boolean(selectedCompassTarget() && freePanEligible());
+}
+
+// The Community screen draws no ring, so its map gestures zoom the map the same way: as free pan from the
+// first touch while the camera is anchored on the user (the recentre button is the way back).
+function communityTakesGestures() {
+  return Boolean(communityScreenOpen() && freePanEligible());
+}
+
+function mapTakesGesturesAsFreePan() {
+  return selectedPlaceTakesGestures() || communityTakesGestures();
+}
+
+// Whether a two-finger pinch or Safari gesture zooms the camera (the free-pan path) instead of resizing the
+// radius. Community always does: far from the forest (or with a cluster open) it zooms in place with no free pan.
+// A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
+// reconcileFreePan would end next frame.
+function mapGestureZoomsCamera() {
+  if (communityScreenOpen()) {
+    if (state.freePan && !freePanEligible()) endFreePan();
+    return true;
+  }
+  return Boolean((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible());
+}
+
+// The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
+function renderRecentreMapIcon() {
+  const button = els.recentreMapButton;
+  if (!button || button.querySelector("svg")) return;
+  button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+}
+
 function setupMapCanvasHandlers() {
+  renderRecentreMapIcon();
+  if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
@@ -2792,6 +3472,8 @@ function setupMapCanvasHandlers() {
     // it landed while the marks were hidden (see tapStartedWhileMarkersPaused).
     _pressStartedWhilePaused = markerGroupingPaused();
     stopViewportAnimation();
+    // A new press on a free-panned map holds the pins hidden until it lets go and settles again.
+    if (state.freePan) clearPanSettleTimer();
     capturePointerSafely(els.canvas, event.pointerId);
     state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
@@ -2805,14 +3487,25 @@ function setupMapCanvasHandlers() {
       state.multiTouchOccurred = true;
       state.dragging = false;
       state.anchoredDragHold = false;
+      state.pinchHandover = null;
       els.canvas.classList.remove("dragging");
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
       // blow those screens' own content away when it re-derives the view.
+      if (mapGestureZoomsCamera()) {
+        // A panned map (or a selected place, or Community): the pinch zooms the map about the fingers, and free
+        // pan carries on.
+        if (state.activePointers.size === 2) {
+          startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
+        }
+        return;
+      }
       if (state.activePointers.size === 2 && state.userLocation
         && (isOverviewScreenActive() || secondaryScreenActive())) {
         startNearbyRadiusPinch();
       }
+      // Resizing the radius is a deliberate move: the pinch (already hiding the pins) takes over.
+      endFreePan();
       return;
     }
 
@@ -2824,9 +3517,21 @@ function setupMapCanvasHandlers() {
     if (!state.activePointers.has(event.pointerId)) return;
     state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
+    if (state.freePanPinch) {
+      updateFreePanPinch();
+      return;
+    }
+
     if (state.pinchActive) {
       updateNearbyRadiusPinch();
       return;
+    }
+
+    if (state.pinchHandover) {
+      const origin = state.pinchHandover;
+      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) <= PINCH_HANDOVER_SLOP_PX) return;
+      state.pinchHandover = null;
+      beginMapDrag(event.clientX, event.clientY);
     }
 
     if (!state.dragging) return;
@@ -2861,6 +3566,7 @@ function setupMapCanvasHandlers() {
       dx = event.clientX - state.dragStart.x;
       dy = event.clientY - state.dragStart.y;
     }
+    if (state.moved && (state.anchoredDragHold || selectedCompassTarget()) && freePanEligible() && (!state.freePan || !_markerPauseSources.has("pan"))) beginFreePan();
     // An anchored drag (state.anchoredDragHold) pans below like any other and is eased home on
     // release; only a drag that began before the anchor existed keeps the pinned behaviour.
     if (!state.anchoredDragHold && typeof headingUpActive === "function" && headingUpActive()) {
@@ -2886,7 +3592,25 @@ function setupMapCanvasHandlers() {
   function endMapPointer(event) {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
-    if (state.activePointers.size < 2) endNearbyRadiusPinch();
+    const wasRingPinch = state.pinchActive || _ringPinchEndedEarly;
+    if (state.activePointers.size === 0) _ringPinchEndedEarly = false;
+    if (state.activePointers.size < 2) {
+      endNearbyRadiusPinch();
+      // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
+      // watchdog), so a pointercancel when the browser claims the touch cannot freeze it mid-gesture.
+      const pinch = state.freePanPinch;
+      if (pinch && pinch.kind === "pointers") {
+        if (pinch.gestureBaseScale != null) {
+          // Safari's gesture is still reporting these fingers (iOS: pointers first, then gesturestart, then
+          // pointercancel as the browser takes the touches): hand the pinch to it. Its gestureend, or the idle
+          // watchdog, ends it.
+          pinch.kind = "gesture";
+          pinch.baseScale = pinch.gestureBaseScale;
+          armFreePanGestureWatchdog();
+        } else endFreePanPinch();
+      }
+    }
+    if (state.activePointers.size === 0) state.pinchHandover = null;
 
     if (state.activePointers.size === 1) {
       // Dropped from a multi-touch gesture back to one finger. That finger is still down and
@@ -2895,6 +3619,12 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
+      if (wasRingPinch || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
+        // A radius pinch only resizes the ring, and a pinch Safari's gesture still owns keeps zooming: the leftover
+        // finger must not pan (a drag started now would be stale by the time the gesture ends) until it clearly moves.
+        state.pinchHandover = { x: remaining.x, y: remaining.y };
+        return;
+      }
       beginMapDrag(remaining.x, remaining.y);
       return;
     }
@@ -2903,7 +3633,12 @@ function setupMapCanvasHandlers() {
     els.canvas.classList.remove("dragging");
     const wasHeld = state.anchoredDragHold;
     state.anchoredDragHold = false;
-    if (wasHeld && state.moved) returnAnchoredMapAfterDrag();
+    if (state.freePan) {
+      // The map stays where it was left; the pins come back once it has settled.
+      if (_markerPauseSources.has("pan") || (wasHeld && state.moved)) schedulePanSettle();
+    } else if (wasHeld && state.moved) {
+      returnAnchoredMapAfterDrag();
+    }
   }
 
   els.canvas.addEventListener("pointerup", (event) => {
@@ -2943,7 +3678,7 @@ function setupMapCanvasHandlers() {
     if (state.anchoredDragHold) return;
     state.clusterZoomed = false;
     exitClusterExpansion({ forgetInHistory: true, carryZoom: true });
-    if (zoomInputResizesNearbyRadius()) {
+    if (zoomInputResizesNearbyRadius() && !state.freePan) {
       updateNearbyRadiusWheel(event);
       return;
     }
@@ -2952,6 +3687,13 @@ function setupMapCanvasHandlers() {
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
+    if (state.freePan || mapTakesGesturesAsFreePan()) {
+      // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
+      beginFreePan();
+      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
+      schedulePanSettle();
+      return;
+    }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
   }, { passive: false });
 
@@ -2959,18 +3701,55 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
+    if (!state.anchoredDragHold && mapGestureZoomsCamera()) {
+      event.preventDefault();
+      startFreePanPinch("gesture", canvasPoint(event), 1);
+      // iOS fires these for the same two fingers that already started a "pointers" pinch: that pinch keeps
+      // the zoom (fingers still moving), and the idle watchdog only ever guards a pinch these events own.
+      const live = state.freePanPinch;
+      if (live && live.kind === "gesture") armFreePanGestureWatchdog();
+      // Remember where the camera was when Safari's gesture began (every gesturestart refreshes it): its `scale` is relative to that, and if the
+      // browser then claims the touches (pointercancel) the gesture takes the pinch over from here.
+      else if (live) live.gestureBaseScale = state.viewport.scale;
+      return;
+    }
     if (!zoomInputResizesNearbyRadius()) return;
     event.preventDefault();
     startNearbyRadiusGesture();
   }, { passive: false });
 
   els.canvas.addEventListener("gesturechange", (event) => {
+    if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
+      event.preventDefault();
+      const scale = Number(event.scale);
+      if (Number.isFinite(scale) && scale > 0) applyFreePanPinch(scale, canvasPoint(event));
+      armFreePanGestureWatchdog();
+      return;
+    }
+    // A pointer pinch owns the zoom: keep Safari from page-zooming, change nothing else.
+    if (state.freePanPinch) { event.preventDefault(); return; }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     updateNearbyRadiusGesture(event);
   }, { passive: false });
 
   els.canvas.addEventListener("gestureend", (event) => {
+    if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
+      event.preventDefault();
+      endFreePanPinch();
+      // Two fingers are still down (they pressed during the gesture, or it began before them): the pointers take
+      // the pinch over, so the zoom does not wait for them to lift and press again.
+      if (state.activePointers.size === 2 && mapGestureZoomsCamera()) {
+        startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
+      }
+      return;
+    }
+    if (state.freePanPinch) {
+      event.preventDefault();
+      // Safari is done with these fingers: the pointer lift ends the pinch normally (no handover to a finished gesture).
+      delete state.freePanPinch.gestureBaseScale;
+      return;
+    }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     endNearbyRadiusGesture();
@@ -3069,9 +3848,27 @@ function afterInspectorHeightSettles(callback) {
   }, INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS);
 }
 
+// The sheet's real height as a percentage of the map area it sits in, so the handle's aria-valuenow is
+// true before anyone drags it (the default footprint is set in CSS, not by setInspectorHeight).
+function syncInspectorDragHandleValue() {
+  const handle = els.inspectorDragHandle;
+  const parent = els.inspector && els.inspector.offsetParent;
+  if (!handle || !parent) return;
+  const sheetHeight = els.inspector.getBoundingClientRect().height;
+  const areaHeight = parent.getBoundingClientRect().height;
+  if (!sheetHeight || !areaHeight) return;
+  const percent = Math.max(20, Math.min(85, Math.round((sheetHeight / areaHeight) * 100)));
+  handle.setAttribute("aria-valuenow", String(percent));
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
+  syncInspectorDragHandleValue();
+  // The default height eases in (and out again after a spring-back), so read it once it has settled.
+  els.inspector.addEventListener("transitionend", (event) => {
+    if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
+  });
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
@@ -3166,8 +3963,8 @@ function setupInspectorDragResize() {
       els.inspector.style.removeProperty("--inspector-height");
       if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
-      dragHandle.setAttribute("aria-valuenow", "50");
     }
+    syncInspectorDragHandleValue();
   });
 }
 
@@ -3181,7 +3978,7 @@ function restoreInspectorDefaultHeight() {
   // inherits it from the stage: clearing only the sheet's own left the sheet at the dragged height.
   if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
-  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+  syncInspectorDragHandleValue();
   // The Nearby return button's room changes with the sheet: re-check it from a draw, now and once the height has settled.
   // Not by calling syncNearbyZoomButton here: nearly every caller (a place picked, a search result, Back onto a browse spot)
   // has just cleared the browse point and the selection and is about to set the next ones, and a sync in that gap reads
@@ -3269,6 +4066,7 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  _bootFailureShown = false;
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
@@ -3283,7 +4081,7 @@ function nearbyRetap() {
     return;
   }
   shakeInspectorSheet();
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit();
   exitClusterExpansion({ forgetInHistory: true });
   state.clusterZoomed = false;
   railPatchPending = true;
@@ -3300,6 +4098,26 @@ function nearbyRetap() {
 // camera override. Shared by goToInitialView and the history restore of an expanded group
 // (restoreNearbyAnchorFromHistory) so the two can never disagree about what "leaving a
 // selection" resets.
+// Clears a real selection for a Nearby move and returns the point the camera origin was drawn at, for the
+// caller's one Nearby origin slide to start from (null when nothing was selected: the plain clear only, no
+// free-pan end, no manual-override clear, no in-flight slide dropped, and the caller slides from the render
+// origin as it always did). The camera-origin capture that clearSelectionForNearby makes is handed over to
+// that Nearby slide rather than left running beside it: two nested eases of the same move would bend its curve,
+// and only the Nearby slide carries the zoom ease (fromScale) and the pin fade pause.
+function clearSelectionForNearbyIfSelected() {
+  if (!state.selected) {
+    clearSelectionClusterRecord();
+    return null;
+  }
+  // The 3D pivot is read with the origin, before the clear drops any in-flight Nearby slide.
+  const pivot = tiltRampedAnchor(false);
+  clearSelectionForNearby();
+  const captured = state.cameraOriginTransition;
+  state.cameraOriginTransition = null;
+  const origin = captured ? { x: captured.fromX, y: captured.fromY } : (nearbyRenderOriginPoint() || null);
+  return origin ? { ...origin, pivot } : null;
+}
+
 function clearSelectionForNearby() {
   // Before state.selected changes below -- see startCameraOriginTransition (js/app.js).
   startCameraOriginTransition();
@@ -3313,10 +4131,12 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
+  _bootFailureShown = false;
+  endFreePan({ fade: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
   // screen for good: boot's own re-selects of it must not undo this.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
@@ -3328,11 +4148,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
       ? Infinity
       : (performance.now() - state.compassLastEventAt);
     if (compassAge > 5000) {
-      state.compassHeading = null;
-      state.compassHeadingTarget = null;
-      state.nearbyListHeading = null;
-      state.renderedNavigationHeading = null;
-      state.headingUpEntryAnim = null;
+      dropCompassHeading();
       if (typeof resetCompassCalibration === "function") resetCompassCalibration();
     }
   }
@@ -3345,7 +4161,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Returning to Nearby through the main navigation or an ordinary route should read the rail
   // level from the destination path again. A rail tap itself never calls this function, so its
   // group/subcategory level remains stable while the query string is rewritten.
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit({ closeCard });
   // A /nearby/<slug> page's single category is that page's own lens, not a preference the reader
   // chose -- the Nearby nav button is "take me to the real Nearby", so it puts their actual
   // filters back rather than carrying that category over (see setOverviewFilters' persist:false
@@ -3453,3 +4269,55 @@ function activateModalFocus(container, { onEscape } = {}) {
   };
 }
 if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateModalFocus;
+
+// The inspector is rewritten wholesale on every screen change and keystroke, so it is not a live
+// region itself. This visually hidden status carries a short message instead (the new screen's
+// heading, a result count), debounced so a burst of changes is announced once.
+let _inspectorStatusTimer = null;
+function announceInspectorStatus(text, delay = 250) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_inspectorStatusTimer);
+  // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
+  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
+}
+
+// After a filter change: say how many Nearby results the new filters give, or the empty-state text. Read from the
+// rendered list once it has settled (a skeleton hold can defer it), and only on a filter change, so GPS refreshes
+// of an unchanged list stay silent (announceInspectorStatus also drops text identical to the last message).
+let _nearbyResultStatusTimer = null;
+function announceNearbyResultStatus(delay = 700) {
+  clearTimeout(_nearbyResultStatusTimer);
+  _nearbyResultStatusTimer = setTimeout(() => {
+    const body = document.getElementById("inspectorBody");
+    if (!body) return;
+    const empty = body.querySelector(".nearby-category-results p.empty, :scope > p.empty");
+    const heading = body.querySelector("#nearbyResultsHeading");
+    const label = heading ? heading.textContent.trim() : "Nearby";
+    if (empty) { announceInspectorStatus(`${label}: ${empty.textContent.trim()}`, 0); return; }
+    const count = body.querySelectorAll(".nearest-list .nearest-item").length;
+    if (!count) return;
+    announceInspectorStatus(`${label}: ${count} ${count === 1 ? "result" : "results"}`, 0);
+  }, delay);
+}
+if (typeof globalThis !== "undefined") globalThis.announceNearbyResultStatus = announceNearbyResultStatus;
+
+// A load error replaces the whole inspector body with a single message; read it out once.
+function watchInspectorBodyForError() {
+  const body = document.getElementById("inspectorBody");
+  if (!body || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => {
+    const only = body.children.length === 1 ? body.firstElementChild : null;
+    if (only && only.matches("p.empty") && /could not|couldn't/i.test(only.textContent)) {
+      announceInspectorStatus(only.textContent.trim(), 250);
+    }
+  }).observe(body, { childList: true });
+}
+
+function watchInspectorHeadingForStatus() {
+  const title = document.getElementById("inspectorTitle");
+  if (!title || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
+    .observe(title, { childList: true, characterData: true, subtree: true });
+  watchInspectorBodyForError();
+}

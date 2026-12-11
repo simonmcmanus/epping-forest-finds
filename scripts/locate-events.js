@@ -11,7 +11,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { ukDate } = require("./lib/uk-time.js");
+const { ukDate, lastDay } = require("./lib/uk-time.js");
 
 const AREA_BOUNDS = { minLat: 51.54, maxLat: 51.78, minLon: -0.05, maxLon: 0.20 };
 const USER_AGENT = "EppingForestFinds/1.0 (+https://www.eppingforestfinds.uk)";
@@ -44,7 +44,7 @@ function candidateQueries(entry) {
 }
 
 function needsLocation(entry, today) {
-  return Boolean(entry.date) && entry.date >= today && !(Number.isFinite(entry.lat) && Number.isFinite(entry.lon));
+  return Boolean(entry.date) && lastDay(entry) >= today && !(Number.isFinite(entry.lat) && Number.isFinite(entry.lon));
 }
 
 const round6 = (n) => Math.round(n * 1e6) / 1e6;

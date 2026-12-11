@@ -2,6 +2,18 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForUiToSettle } = require("./helpers");
 
+// Resolve a CSS colour the way the page would: through a probe element's computed colour.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+
 test.describe("Loading experience", () => {
   test.beforeEach(async ({ page }) => {
     await skipOnboarding(page);
@@ -47,11 +59,6 @@ test.describe("Loading experience", () => {
     await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
   });
 
-  test("overlay shows a version badge element", async ({ page }) => {
-    await page.goto("/nearby");
-    await expect(page.locator("#sw-version")).toBeAttached();
-  });
-
   test("loading indicators use clear artwork and respect reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/data/**/*.json", route => route.abort());
@@ -74,7 +81,7 @@ test.describe("Loading experience", () => {
     expect(indicators.decoded).toEqual([true, true]);
     expect(indicators.animation).toBe("none");
     expect(indicators.width).toBeGreaterThanOrEqual(20);
-    expect(indicators.background).toBe("rgba(0, 0, 0, 0)");
+    expect(indicators.background).toBe(await transparent(page));
   });
 
   test("overlay dismisses automatically after all steps complete", async ({ page }) => {
@@ -172,5 +179,46 @@ test.describe("Loading experience", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-ready.png", { fullPage: false });
+  });
+});
+
+test.describe("version badge", () => {
+  test.use({ serviceWorkers: "allow" });
+  test.beforeEach(async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+  });
+
+  test("overlay does not show a version badge", async ({ page }) => {
+    await page.goto("/nearby");
+    // The old badge was filled once the service worker was ready and the versioned caches
+    // existed, so wait for that condition; otherwise the absence check could pass too early.
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(async () => (await caches.keys()).some((key) => /forest-finds-(dev-)?(app|data)-v\d+/.test(key)));
+    await expect(page.locator("#loadingOverlay")).not.toContainText(/\bv\d+\b/);
+    await expect(page.locator("#sw-version")).toHaveCount(0);
+  });
+  test("the loading overlay is a named group whose progress bar and steps expose their state to screen readers", async ({ page }) => {
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    await expect(page.locator("#loadingOverlay")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Loading map data" })).toBeVisible();
+    // Not a live region: each step's hidden "done" text would otherwise be read out as a stray fragment.
+    await expect(page.locator("#loadingOverlay")).not.toHaveAttribute("aria-live", /.*/);
+    const bar = page.getByRole("progressbar", { name: "Loading progress" });
+    await expect(bar).toHaveAttribute("aria-valuemin", "0");
+    await expect(bar).toHaveAttribute("aria-valuemax", "100");
+    await expect(bar).toHaveAttribute("aria-valuenow", /^\d+$/);
+    const finished = page.locator(".loading-step.done").first();
+    await expect(finished).toBeVisible();
+    await expect(finished).toContainText("done");
+    expect(Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    await expect(page.locator('[data-load-step="places"]')).not.toContainText("done");
+    releasePlaces();
   });
 });

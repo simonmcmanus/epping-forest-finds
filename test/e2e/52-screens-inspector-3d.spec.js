@@ -123,6 +123,7 @@ async function selectPlace(page) {
   await row.click();
   await page.waitForFunction(() => Boolean(state.selected));
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await waitForUiToSettle(page);
   // The selection's own camera move may not have started yet (it waits for the pins to fade out): wait for it too.
   await waitForSelectionCameraSettled(page);
 }

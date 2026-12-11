@@ -1,14 +1,13 @@
 // POST /api/community/report — store one community report (tree or place verification).
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
-const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, putIfNew, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { validateReport } = require("./lib/community-consensus");
-const { checkRateLimit, configuredCommunityLimits, clientIp } = require("./lib/report-rate-limit");
-const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS } = require("./lib/report-photo");
+const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
+const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
 
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
-const MAX_REPORTS_PER_DEVICE_PER_DAY = 200;
 
 function respond(statusCode, body) {
   return {
@@ -24,6 +23,34 @@ exports.setStore = (store) => { storeOverride = store; };
 
 // null and "" mean "not given" (Number(null) is 0, a point in the Atlantic), so they stay missing.
 const given = (v) => (v == null || v === "" ? undefined : Number(v));
+
+// Per-device index so a contributor can read their own log back without scanning the ledger.
+// A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
+// Built from the stored report and deduped by id, so a retry after a crash between the create and this
+// update repairs the log without adding a second entry. Only the report's own device is ever written.
+async function ensureMine(store, stored, deviceId) {
+  if (!stored || stored.deviceId !== deviceId) return;
+  const movedFields = stored.status === "MOVED" || stored.status === "MOVED_CONFIRMED" ? { newLat: stored.newLat, newLon: stored.newLon, accuracy: stored.accuracy } : {};
+  const entry = { id: stored.id, kind: stored.kind, target: stored.target, status: stored.status, ts: stored.ts, lat: stored.lat, lon: stored.lon, targetLat: stored.targetLat, targetLon: stored.targetLon, tagNumber: stored.tagNumber, ...movedFields };
+  await updateKey(store, `mine/${deviceId}`, (current) => {
+    const mine = Array.isArray(current) ? current : [];
+    if (!mine.some((m) => m && m.id === stored.id)) mine.push(entry);
+    return mine.slice(-MINE_LOG_MAX);
+  });
+}
+
+// Today's count documents, one per scope: the device, its linked account and the (hashed) client IP.
+// An empty account or IP has no key, so it is skipped rather than pooling every unknown caller.
+function dailyCaps(event, deviceId, link) {
+  const day = new Date().toISOString().slice(0, 10);
+  const limits = configuredCommunityDailyLimits();
+  const ip = clientIp(event);
+  const account = link && link.account ? String(link.account) : "";
+  const caps = [{ key: `devices/${deviceId}-${day}`, max: limits.perDevice }];
+  if (account) caps.push({ key: `accounts/${dailyKeyHash(account)}-${day}`, max: limits.perAccount });
+  if (ip) caps.push({ key: `ips/${dailyKeyHash(ip)}-${day}`, max: limits.perIp });
+  return caps;
+}
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return respond(405, { error: "POST only" });
@@ -59,37 +86,57 @@ exports.handler = async (event) => {
 
   const store = storeOverride || openStore(event);
   const key = `reports/${report.id}`;
-  if (await store.get(key)) return respond(200, { ok: true, duplicate: true });
+  const existing = await store.get(key);
+  if (existing) {
+    await ensureMine(store, existing, report.deviceId);
+    return respond(200, { ok: true, duplicate: true });
+  }
+
+  // Cheap daily caps (device, account, IP), each a small count document so we never list every report. The check
+  // is a cheap early refusal and runs before the hourly counters are touched, so a refused request burns no hourly
+  // allowance; the authoritative count is incremented after the report is stored.
+  const link = await store.get(`devicelink/${report.deviceId}`);
+  const caps = dailyCaps(event, report.deviceId, link);
+  for (const { key: capKey, max } of caps) {
+    const day = (await store.get(capKey)) || { n: 0 };
+    if (day.n >= max) {
+      const now = new Date();
+      const refused = respond(429, { error: "Too many reports today" });
+      refused.headers["Retry-After"] = String(Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000)));
+      return refused;
+    }
+  }
 
   // The device id is chosen by the caller, so it cannot prove a second report is from a second person.
   // Cap what one network and the whole site can add per hour, so fresh ids cannot be minted without
   // limit to confirm, question or farm points (lib/report-rate-limit.js).
-  const link = await store.get(`devicelink/${report.deviceId}`);
   const limited = await checkRateLimit(store, { ip: clientIp(event), deviceId: report.deviceId, account: link && link.account ? link.account : "", limits: configuredCommunityLimits(), key: "community-report-rate" });
+  if (!limited.ok && limited.unavailable) {
+    const unavailable = respond(503, { error: "Reports cannot be accepted right now. Please try again in a little while." });
+    unavailable.headers["Retry-After"] = String(limited.retryAfter);
+    return unavailable;
+  }
   if (!limited.ok) {
     const refused = respond(429, { error: "Too many reports right now. Please try again in a little while." });
     refused.headers["Retry-After"] = String(limited.retryAfter);
     return refused;
   }
 
-  // Cheap per-device cap, counted from the device's own index so we never list every report.
-  const dayKey = `devices/${report.deviceId}-${new Date().toISOString().slice(0, 10)}`;
-  const day = (await store.get(dayKey)) || { n: 0 };
-  if (day.n >= MAX_REPORTS_PER_DEVICE_PER_DAY) return respond(429, { error: "Too many reports today" });
   // The photo of the tree tag is kept for the review. It is stored privately and never published: a tree
   // report is not a public issue (spec/spec-community.md). Saved after the duplicate check, so a retry
   // does not store a second copy; a storage failure is a 503, so the outbox sends the report again.
   if (photo) {
     try { report.photoId = await savePhoto(event, photo, { namespace: PRIVATE_TREE_PHOTOS }); } catch { return respond(503, { error: "Could not save the photo. Please try again." }); }
   }
-  await store.put(dayKey, { n: day.n + 1 });
-  await store.put(key, report);
-  // Per-device index so a contributor can read their own log back without scanning the ledger.
-  const mineKey = `mine/${report.deviceId}`;
-  const mine = (await store.get(mineKey)) || [];
-  // A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
-  const movedFields = report.status === "MOVED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
-  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields });
-  await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
+  // The authoritative duplicate check is the conditional create: of two concurrent requests for one id,
+  // only one creates the report and counts it. The other gives its photo back and answers as a duplicate.
+  if (!(await putIfNew(store, key, report))) {
+    // Best effort: a failed cleanup only leaves an unreferenced private photo.
+    if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
+    await ensureMine(store, (await store.get(key)) || report, report.deviceId);
+    return respond(200, { ok: true, duplicate: true });
+  }
+  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
+  await ensureMine(store, report, report.deviceId);
   return respond(200, { ok: true });
 };

@@ -18,7 +18,7 @@ test.describe("Community sign-in", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) })
     );
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toBeVisible();
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
@@ -43,7 +43,7 @@ test.describe("Community sign-in", () => {
     expect(skeleton.loading).toBe(true);
     expect(skeleton.slots).toEqual(expect.arrayContaining(["rank", "points", "verified", "confirmed", "reports", "bar", "chips"]));
     expect(skeleton.filled).toEqual(["", ""]);
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
     await expect(page.locator("#communityContributions [data-hero='rank']")).toHaveText("Seedling");
     // Rendering again writes into the same elements rather than replacing them.
@@ -52,7 +52,159 @@ test.describe("Community sign-in", () => {
     await expect(page.locator("#communityContributions [data-hero='points'][data-kept='1']")).toHaveCount(1);
   });
 
-  test("a signed-in visitor sees their name, can sign out, and their device is linked once", async ({ page }) => {
+  test("a signed-in visitor sees the loading skeleton, not zero points or an empty log, until their server totals arrive", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The account's score and report list are held until the test lets them go.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let held = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      held += 1;
+      await gate;
+      const list = new URL(route.request().url()).searchParams.get("list");
+      const body = list
+        ? { generatedAt: 1, reports: [{ id: "acct-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] }
+        : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => held).toBe(2);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "true");
+    await expect(log).toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("");
+    release();
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("7");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the server totals fail", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-empty")).toBeVisible();
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the Your Finds list request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The totals answer, but the report list request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let listHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("list")) {
+        listHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points: 7, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => listHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(log).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator(".community-empty")).toBeVisible();
+    release();
+  });
+
+  test("a signed-in visitor keeps the skeleton while an earlier open finishes and a later open is still loading", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // Each open's score and list requests wait on that open's own gate: the first is released while the second is held.
+    let release1 = () => {};
+    let release2 = () => {};
+    const gate1 = new Promise((resolve) => { release1 = resolve; });
+    const gate2 = new Promise((resolve) => { release2 = resolve; });
+    let held = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      held += 1;
+      await (held <= 2 ? gate1 : gate2);
+      const list = new URL(route.request().url()).searchParams.get("list");
+      const body = list
+        ? { generatedAt: 1, reports: [{ id: "acct-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] }
+        : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => held).toBe(2);
+    // Open the screen a second time while the first open is still waiting on the server.
+    await page.evaluate(() => { communityOpenContributions(); });
+    await expect.poll(() => held).toBe(4);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    release1();
+    // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
+    await waitForFrames(page, 20);
+    await expect(hero).toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "true");
+    await expect(log).toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "true");
+    await expect(hero.locator("[data-hero='points']")).toHaveText("");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    release2();
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("7");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the account score request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The report list answers, but the score request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let scoreHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (!new URL(route.request().url()).searchParams.get("list")) {
+        scoreHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [] }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => scoreHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    release();
+  });
+
+  test("a signed-in visitor sees their name, can sign out, and their device is linked once",async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
     );
@@ -62,8 +214,8 @@ test.describe("Community sign-in", () => {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
-    await expect(page.locator("#communityAccount a[href^='/api/auth/logout']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     await expect.poll(() => links).toBe(1);
   });
 
@@ -168,7 +320,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     reports = [];
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     await expect.poll(() => linked.length).toBe(2);
 
@@ -178,7 +330,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     me = { signedIn: false };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     await page.reload();
@@ -234,20 +386,20 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     // 2. Account A signs in: this browser links to A and A's history shows.
     me = { signedIn: true, name: "Ada", account: "acct-aaaa" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ada");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ada");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect.poll(() => owners[primary]).toBe("acct-aaaa");
 
     // 3. Account B signs in on the same browser: the link is refused (409), so B gets an identity of its own.
     me = { signedIn: true, name: "Ben", account: "acct-bbbb" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ben");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ben");
     await expect(page.locator("#communityAccount .community-account-note")).toContainText("starting fresh");
     const bens = await page.evaluate(() => communityDeviceId());
     expect(bens).not.toBe(primary);
     expect(owners[bens]).toBe("acct-bbbb");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
-    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
     // Requests the old page still had in flight when it reloaded can land at any point, so what the
     // new page asks for is checked from here: clear, make the page ask afresh, and look only at that.
     requested.length = 0;
@@ -268,7 +420,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     // 5. A signs back in: A's own history is back and B's report is not in it.
     me = { signedIn: true, name: "Ada", account: "acct-aaaa" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ada");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ada");
     expect(await page.evaluate(() => communityDeviceId())).toBe(primary);
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
@@ -298,7 +450,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(posted[0].deviceId).toBe(ids[0]);
   });
 
-  test("the previous account's rows and name are never drawn while a new sign-in is still being resolved", async ({ page }) => {
+  test("the previous account's name is never drawn while a new sign-in is resolving, and its rows are gone once it answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     let release;
@@ -306,11 +458,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const seenWhileWaiting = [];
     await page.route(ME_URL, async (route) => {
       if (hold) {
-        // The identity answer is still on its way: record what the screen shows right now.
-        seenWhileWaiting.push(await page.evaluate(() => ({
-          rows: document.querySelectorAll(".community-log-item").length,
-          text: (document.getElementById("communityAccount") || {}).textContent || "",
-        })));
+        // The identity answer is still on its way; the test samples the screen once its cached view has drawn.
+        seenWhileWaiting.push(true);
         await new Promise((resolve) => { release = resolve; });
       }
       return route.fulfill(json(me));
@@ -324,10 +473,18 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     hold = true;
     await page.reload();
     await expect.poll(() => seenWhileWaiting.length).toBe(1);
-    expect(seenWhileWaiting[0].rows).toBe(0);
-    expect(seenWhileWaiting[0].text).not.toContain("Sam");
+    // Cache first: Sam's cached view may be drawn now, but nothing names Sam (no account text, header or avatar) until /me answers.
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    const whileHeld = await page.evaluate(() => ({
+      account: (document.getElementById("communityAccount") || {}).textContent || "",
+      header: document.getElementById("inspectorType").textContent,
+      avatars: document.querySelectorAll("#communityAccount img, .title-avatar").length,
+    }));
+    expect(whileHeld.account).not.toContain("Sam");
+    expect(whileHeld.header).not.toContain("Sam");
+    expect(whileHeld.avatars).toBe(0);
     release();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
   });
 
@@ -348,7 +505,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(ids[0]).toBe(ids[1]);
   });
 
-  test("reopening the screen after the account changed elsewhere clears the old account at once", async ({ page }) => {
+  test("reopening the screen after the account changed elsewhere leaves no trace of the old account once the check answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     const releases = [];
@@ -357,25 +514,37 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       if (hold) await new Promise((resolve) => { releases.push(resolve); });
       return route.fulfill(json(me));
     });
-    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    let holdLink = false;
+    const linkReleases = [];
+    await page.route(LINK_URL, async (route) => {
+      if (holdLink) await new Promise((resolve) => { linkReleases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
     await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: me.account === "acct-aaaa" ? mine : [] })));
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
-    await expect(page.locator("#communityAccount")).toContainText("Sam");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
 
     // The same page, same DOM: the account changes elsewhere and the screen is opened again.
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     hold = true;
     await page.evaluate(() => { window.__reopen = communityOpenContributions(); });
-    // Read the DOM in one step: the held request is aborted by the app after 6 s, so slow assertions here would race it.
-    const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent }));
-    expect(whileHeld.rows).toBe(0);
-    expect(whileHeld.account).not.toContain("Sam");
+    // The remembered account's own cached view may stay while the check is held (cache first); it must be gone once the answer names someone else.
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
+    holdLink = true;
     releases.forEach((release) => release());
+    // The answer is in (someone else) but the device link is not decided: none of Sam's rows may be on screen.
+    await expect.poll(() => linkReleases.length).toBeGreaterThan(0);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
+    holdLink = false;
+    linkReleases.forEach((release) => release());
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
   });
 
   test("when /api/auth/me fails and a signed-in account is remembered, no score or log request goes out for it", async ({ page }) => {
@@ -409,7 +578,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/community");
     down = false;
     await account.getByRole("button", { name: "Try again" }).click();
-    await expect(account).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
   });
 
@@ -489,13 +658,44 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
   }
 
+  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it stays the tree", async ({ page }) => {
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await signedIn(page, { picture: PICTURE, name: "Simon <b>McManus</b>" });
+    await setup(page, "/community");
+    const title = page.locator(".inspector-title-section");
+    await expect(page.locator("#inspectorType")).toHaveText("Signed in as Simon <b>McManus</b>");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    const signOut = title.getByRole("link", { name: "Sign out" });
+    await expect(signOut).toHaveAttribute("href", "/api/auth/logout?return=/community");
+    const [box, panel] = [await signOut.boundingBox(), await title.boundingBox()];
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeGreaterThan(panel.x + panel.width - 20);
+    expect(box.y).toBeLessThan(panel.y + 30);
+    await expect(page.locator("#communityAccount")).not.toContainText("Signed in as");
+    await expect(page.locator("#communityAccount").getByRole("link", { name: "Sign out" })).toHaveCount(0);
+    // Leaving the screen takes Sign out away with it.
+    await page.click("#settingsToggle");
+    await expect(signOut).toBeHidden();
+  });
+
+  test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
+    await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/community");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#communitySignOut")).toBeHidden();
+  });
+
   test("a signed-in visitor with a provider picture sees it as their icon in Community and Settings", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveAttribute("src", PICTURE);
-    await expect(page.locator("#communityAccount a[href^='/api/auth/logout']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveAttribute("src", PICTURE);
@@ -505,19 +705,20 @@ test.describe("Community sign-in: history, account switching, storage", () => {
   test("without a picture there is no image in the account card or Settings", async ({ page }) => {
     await signedIn(page, {});
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
   });
 
-  test("a picture that fails to load is removed and the signed-in text stays", async ({ page }) => {
+  test("a picture that fails to load gives the title icon back to the tree and the signed-in text stays", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 404, body: "" }));
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji img")).not.toHaveAttribute("src", PICTURE);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
@@ -531,10 +732,484 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const merge = page.locator("#settingsMerge");
     await expect(merge).toHaveText("Merge another sign-in");
     await expect(merge).toHaveAttribute("href", "/api/auth/login?return=/settings&merge=1");
-    await expect(page.locator("#settingsAccount")).toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).toContainText("stars and devices are now in this account");
     // Shown once: the outcome cookie is cleared as soon as it has been read.
     expect((await context.cookies()).some((c) => c.name === "ff_merge_result")).toBe(false);
     await page.reload();
-    await expect(page.locator("#settingsAccount")).not.toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
+  });
+});
+
+test.describe("Community screen draws from the device first", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const SAM = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const CACHED_REPORT = { id: "cached-report-0001", status: "VERIFIED", ts: 3000, remote: true, counted: true };
+
+  // A return visit: this device already holds Sam's score and one report from the server.
+  async function seedReturnVisit(page) {
+    await page.addInitScript(({ sam, report, tree }) => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${localStorage.getItem("ff-community-device-v1") || ""}|${sam.account}`);
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ [report.id]: "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [`tree:${tree}`]: report }));
+    }, { sam: SAM, report: CACHED_REPORT, tree: FIXTURE_TREE.recordNumber });
+  }
+
+  async function hold(page, answers) {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(ME_URL, async (route) => { await gate; return route.fulfill(json(answers.me)); });
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      await gate;
+      return route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? answers.list : answers.score));
+    });
+    return release;
+  }
+
+  test("a returning signed-in visitor sees their cached points and finds at once, then they update in place", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, {
+      me: SAM,
+      score: { points: 9, reports: 2, verified: 2, confirmed: 1, validated: 0, fixed: 0, generatedAt: 2 },
+      list: { generatedAt: 2, reports: [
+        { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+        { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      ] },
+    });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    // Nothing from the network has answered, yet the cached totals and rows are already on screen.
+    await expect(hero.locator("[data-hero='points']")).toHaveText("5");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(hero.locator("[data-hero='points']")).toHaveText("9");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(hero).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the background sign-in check finds nobody signed in, the cached finds are gone straight away", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: false }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+    await expect(page.locator(".community-empty")).toBeVisible();
+  });
+
+  test("when the background check shows a different account, the first person's finds are never left on screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: true, name: "Alex Doe", account: "acct-alex" }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+  });
+
+  // Everything drawn in the window between /api/auth/me answering with a different account and its device link being decided.
+  for (const [label, links] of [["its device link is held", ["hold"]], ["its first link is refused and the retry is held", [409, "hold"]]]) {
+    test(`nothing of the previous account is drawn from storage while ${label}`, async ({ page }) => {
+      await seedReturnVisit(page);
+      await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+      await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: true, name: "Alex Doe", account: "acct-alex" })));
+      await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+      let calls = 0;
+      const releases = [];
+      await page.route(LINK_URL, async (route) => {
+        const step = links[Math.min(calls, links.length - 1)];
+        calls += 1;
+        if (step === 409) return route.fulfill(json({ error: "taken" }, 409));
+        await new Promise((resolve) => { releases.push(resolve); });
+        return route.fulfill(json({ ok: true }));
+      });
+      const loaded = setup(page, "/community");
+      await expect.poll(() => releases.length).toBeGreaterThan(0);
+      // Every route back into a redraw: a plain render, an outbox change, and a second open.
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0, ids: [] } }));
+        communityRenderContributions();
+        communityOpenContributions();
+      });
+      // The second open has put the screen back to its skeleton while the link is still held: this is the window.
+      await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+      expect(releases.length).toBeGreaterThan(0);
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+      await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("5");
+      releases.forEach((release) => release());
+      await loaded;
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+    });
+  }
+
+  test("a signed-in first visit with nothing cached keeps the skeleton until the account's data arrives", async ({ page }) => {
+    await page.addInitScript((sam) => localStorage.setItem("ff-community-account-v1", JSON.stringify(sam)), SAM);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 3, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).toHaveClass(/is-loading/);
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("3");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the sign-in check fails behind a cached view, the cached rows give way to the failure note", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("");
+  });
+
+  test("overlapping opens behind a cached view leave one consistent screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 1, verified: 1, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [{ id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await page.evaluate(() => { communityOpenContributions(); communityOpenContributions(); });
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("9");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("an open find panel and its focus survive the background refresh", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 2, verified: 2, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    const toggle = page.locator(".community-find-toggle").first();
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.focus();
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toHaveCount(1);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
+  });
+
+  test("keyboard focus on a Send again or filter button survives a redraw of Your Finds", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 3, verified: 3, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      { id: "fresh-report-0003", kind: "place", target: "place:id:other", status: "OPEN_CONFIRMED", ts: 5000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    const redraw = () => page.evaluate(() => communityRenderContributions());
+    const filter = page.locator(".community-filter-btn[data-filter='attention']");
+    await filter.focus();
+    await redraw();
+    await expect(page.locator(".community-filter-btn[data-filter='attention']")).toBeFocused();
+    await page.evaluate(() => {
+      const local = communityReadLocal();
+      const key = Object.keys(local)[0];
+      local[key] = { ...local[key], failed: "not accepted" };
+      communityWriteLocal(local);
+    });
+    await redraw();
+    const retry = page.locator("[data-action='community-retry']").first();
+    await expect(retry).toBeVisible();
+    await retry.focus();
+    await redraw();
+    await expect(page.locator("[data-action='community-retry']").first()).toBeFocused();
+  });
+
+  test("going offline just after a cached open starts leaves the remembered account drawn, not a skeleton", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill(json(SAM)));
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    // Reopen, and lose the network in the same breath: the open is still waiting on its first read when /me would be asked.
+    await page.evaluate(async () => {
+      const opened = communityOpenContributions();
+      Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
+      await opened;
+    });
+    await expect(page.locator("#communityAccount [data-account='line']")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  // A page that has settled as Sam, then finds a different account while its device link is still undecided: in that
+  // window the device id is still Sam's, so no request naming a device may go out and no answer may be written.
+  const ALEX = { signedIn: true, name: "Alex Doe", account: "acct-alex" };
+  const SCORE_BODY = { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 };
+
+  async function settledAsSam(page, { links, holdList = false }) {
+    await seedReturnVisit(page);
+    const state = { me: SAM, overlay: [], calls: 0, releases: [], listGate: null, listHeld: 0 };
+    let openList = () => {};
+    state.listGate = new Promise((resolve) => { openList = resolve; });
+    state.openList = openList;
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, async (route) => {
+      if (state.meGate) await state.meGate;
+      if (state.meFails) return route.fulfill({ status: 500, body: "" });
+      return route.fulfill(json(state.me));
+    });
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      const url = new URL(route.request().url());
+      const isList = Boolean(url.searchParams.get("list"));
+      state.overlay.push({ me: url.searchParams.get("me"), list: isList });
+      if (!isList && state.holdScore) {
+        state.holdScore = false;
+        state.scoreHeld = (state.scoreHeld || 0) + 1;
+        await state.scoreGate;
+        return route.fulfill(json({ ...SCORE_BODY, points: 77 }));
+      }
+      if (isList && holdList && state.overlay.filter((r) => r.list).length === 2) {
+        state.listHeld += 1;
+        await state.listGate;
+        return route.fulfill(json({ generatedAt: 3, reports: [{ id: "sam-report-0001", kind: "place", target: "place:id:sam", status: "OPEN_CONFIRMED", ts: 4000, outcome: "confirmed" }] }));
+      }
+      return route.fulfill(json(isList ? { generatedAt: 2, reports: [] } : SCORE_BODY));
+    });
+    await page.route(LINK_URL, async (route) => {
+      if (state.me === SAM) return route.fulfill(json({ ok: true }));
+      const step = links[Math.min(state.calls, links.length - 1)];
+      state.calls += 1;
+      if (step === 409) return route.fulfill(json({ error: "taken" }, 409));
+      await new Promise((resolve) => { state.releases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    return state;
+  }
+
+  for (const [label, links] of [["its device link is held", ["hold"]], ["its first link is refused and the retry is held", [409, "hold"]]]) {
+    test(`no score or list request names a device while an account switch is undecided: ${label}`, async ({ page }) => {
+      const state = await settledAsSam(page, { links });
+      const before = state.overlay.length;
+      state.me = ALEX;
+      await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+      await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+      await page.evaluate(() => { window.__log = communityRefreshLog(); window.__score = communityRefreshScore(); });
+      // A round trip through the page: anything the two refreshes were going to send is on the wire by now.
+      await page.evaluate(() => fetch("/api/auth/me").then((r) => r.json()));
+      expect(state.overlay.slice(before)).toEqual([]);
+      state.releases.forEach((release) => release());
+      // The retry's own link is held too: let it go as it arrives.
+      await expect.poll(() => { state.releases.forEach((release) => release()); return state.overlay.length; }).toBeGreaterThan(before);
+      await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
+      const device = await page.evaluate(() => communityDeviceId());
+      const sent = state.overlay.slice(before);
+      expect(sent.length).toBe(2);
+      expect(sent.every((r) => r.me === device)).toBe(true);
+    });
+  }
+
+  test("an answer that arrives after the account changed is not written into the new account's scope", async ({ page }) => {
+    const state = await settledAsSam(page, { links: [409, "hold"], holdList: true });
+    // Sam's list is in flight (the second list request of the page; the first was the open's own).
+    await page.evaluate(() => { window.__log = communityRefreshLog(); });
+    await expect.poll(() => state.listHeld).toBe(1);
+    state.me = ALEX;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+    state.releases.forEach((release) => release());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await page.evaluate(() => window.__switch);
+    state.openList();
+    await page.evaluate(() => window.__log);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    expect(stored).not.toContain("sam-report-0001");
+  });
+
+  test("a score answer dropped after the account changed leaves no score in the new scope and does not mark it fresh", async ({ page }) => {
+    const state = await settledAsSam(page, { links: [409, "hold"] });
+    let openScore = () => {};
+    state.scoreGate = new Promise((resolve) => { openScore = resolve; });
+    state.holdScore = true;
+    await page.evaluate(() => { window.__score = communityRefreshScore(); });
+    await expect.poll(() => state.scoreHeld).toBe(1);
+    state.me = ALEX;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+    state.releases.forEach((release) => release());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await page.evaluate(() => window.__switch);
+    openScore();
+    await page.evaluate(() => window.__score);
+    const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    expect(stored).not.toContain(":77");
+    const before = state.overlay.length;
+    await page.evaluate(() => communityRefreshScore(false));
+    expect(state.overlay.length).toBe(before + 1);
+  });
+
+  test("no device-named request goes out while a later account check is in flight and then fails", async ({ page }) => {
+    const state = await settledAsSam(page, { links: ["hold"] });
+    let openMe = () => {};
+    state.meGate = new Promise((resolve) => { openMe = resolve; });
+    state.meFails = true;
+    const before = state.overlay.length;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await page.evaluate(() => { window.__log = communityRefreshLog(); window.__score = communityRefreshScore(); });
+    openMe();
+    await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
+    expect(state.overlay.slice(before)).toEqual([]);
+  });
+});
+
+// A report made while a sign-in answer is in but the device link is still undecided must wait for the decided
+// device id (here the fresh id a refused first link gives the new account), never carry the previous account's.
+test.describe("Community reports during an undecided account switch", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const ALEX = { signedIn: true, name: "Alex Doe", account: "acct-alex" };
+  const PREVIOUS_ACCOUNT = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const PREVIOUS_DEVICE = "previousaccountdevice001";
+
+  // Sam was signed in on this browser with its primary device id; Alex now signs in, the first link is refused (the
+  // browser's id belongs to Sam), so Alex's own new id is only decided once the retry is answered: held here.
+  async function holdSwitch(page) {
+    const sent = [];
+    const state = { links: [], releases: [], reports: sent };
+    await page.addInitScript(({ sam, device }) => {
+      localStorage.setItem("ff-community-device-v1", device);
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${device}|${sam.account}`);
+    }, { sam: PREVIOUS_ACCOUNT, device: PREVIOUS_DEVICE });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+    await page.route(ME_URL, (route) => route.fulfill(json(ALEX)));
+    await page.route(LINK_URL, async (route) => {
+      state.links.push(route.request().postDataJSON().deviceId);
+      if (state.links.length === 1) return route.fulfill(json({ error: "taken" }, 409));
+      await new Promise((resolve) => { state.releases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
+    await page.route("**/api/community/report", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    await page.route("**/.netlify/functions/report-missing-data", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    return state;
+  }
+
+  test("a tree check made while the device link is held is filed under the decided device id, not the previous account's", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      window.__submitted = communitySubmitReport({ kind: "tree", target: `tree:${recordNumber}`, status: "NOT_HERE", targetLat: Number(tree.latitude), targetLon: Number(tree.longitude) });
+    }, FIXTURE_TREE.recordNumber);
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    const decided = state.links[1];
+    expect(decided).not.toBe(PREVIOUS_DEVICE);
+    expect(state.reports[0].deviceId).toBe(decided);
+    // The optimistic local record is kept in the decided scope too.
+    expect(await page.evaluate((id) => Object.keys(JSON.parse(localStorage.getItem(`ff-community-local-v1:${id}`) || "{}")).length, decided)).toBeGreaterThan(0);
+  });
+
+  test("tapping Verify repeatedly while the device link is held files exactly one report", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+      window.__refresh = communityRefreshAccount();
+    }, FIXTURE_TREE.recordNumber);
+    await expect.poll(() => state.releases.length).toBe(1);
+    const verify = page.locator("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+    await expect(verify).toBeVisible();
+    await page.evaluate(() => {
+      const button = document.querySelector("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+      for (let i = 0; i < 3; i += 1) button.click();
+    });
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBeGreaterThan(0);
+    // The answered check leaves the card: the re-render is the observable end of the one report.
+    await expect(page.locator("#inspectorBody .community-check [data-action='community-report']")).toHaveCount(0);
+    await waitForFrames(page, 20);
+    expect(state.reports, "three taps file one report").toHaveLength(1);
+  });
+
+  test("a feedback report sent while the device link is held carries the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__sent = sendOrQueueReport({ reportType: "feedback", details: "held", requestId: "held-feedback-0001" }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a place report made while the device link is held is queued under the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { communityQueuePlaceLedgerReport({ id: "held-place-0001", status: "CLOSED", target: "place:id:held", lat: 51.64, lon: 0.02 }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a Restore started during the held link does not write reports into the wrong scope", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__adopted = communityAdoptServerReports("restoredcodedevice0000001"); });
+    await waitForFrames(page, 20);
+    // Nothing written under the previous account's scope while the link was undecided.
+    expect(await page.evaluate((id) => localStorage.getItem("ff-community-local-v1") !== null || localStorage.getItem(`ff-community-local-v1:${id}`) !== null, PREVIOUS_DEVICE)).toBe(false);
+    state.releases.forEach((release) => release());
+    await page.evaluate(() => window.__adopted);
   });
 });

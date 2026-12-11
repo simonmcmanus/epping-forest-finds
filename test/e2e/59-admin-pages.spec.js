@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding } = require("./helpers");
 
-// Admin dashboard pages: Stats, Community and Beta are page-level views like Navigation, the sign-in card never
+// Admin dashboard shell and pages: the navigation rail (a top bar and tab row on phones), Community and Beta as page-level views, the sign-in card never
 // flashes at a signed-in visitor, and the top bar and login card lost their old controls. Desktop and phone.
 
 const META = { storeName: "tracking-test", context: "test", windowDays: 30 };
@@ -96,7 +96,7 @@ test.describe("Admin sign-in card", () => {
   });
 });
 
-test.describe("Admin top bar", () => {
+test.describe("Admin navigation", () => {
   test("the environment badge is hidden for a local server and shown for production and previews", async ({ page }) => {
     await openAdmin(page, "", { tracks: { ...TRACKS, meta: { storeName: "", context: "local", windowDays: 30 } } });
     await expect(page.locator("#adminEnvBadge")).toBeHidden();
@@ -110,158 +110,112 @@ test.describe("Admin top bar", () => {
     await expect(page.locator("#adminEnvBadge")).toHaveText("preview: my-branch");
   });
 
-  test("there is no early-access button, and Stats, Community and Beta sit beside the view tabs with aria-pressed", async ({ page }) => {
+  test("the Admin navigation lists every page as a link, groups them, and marks the current one with aria-current", async ({ page }) => {
     await openAdmin(page);
-    await expect(page.getByRole("button", { name: "Access" })).toHaveCount(0);
-    for (const name of ["Tracks", "Heatmap", "Navigation", "Stats", "Community", "Beta"]) {
-      await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Admin" });
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "People", "Places", "Navigation", "Map", "Community", "Beta"]);
+    for (const [group, names] of [["Understand", ["Overview", "People", "Places", "Navigation"]], ["Explore", ["Map"]], ["Manage", ["Community", "Beta"]]]) {
+      await expect(nav.getByRole("group", { name: group }).getByRole("link")).toHaveText(names);
     }
-    await expect(page.getByRole("button", { name: "Tracks", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Beta", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Beta", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "Tracks", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("button", { name: "Access" })).toHaveCount(0);
+    for (const [name, hash] of [["People", "people"], ["Places", "places"], ["Navigation", "navigation"], ["Map", "tracks"], ["Community", "community"], ["Beta", "beta"], ["Overview", "overview"]]) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`#${hash}$`));
+      await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    }
   });
 
-  test("Navigation, Stats, Community and Beta are one Pages group; Tracks and Heatmap are the only map views", async ({ page }) => {
+  test("the rail shows who is signed in, with Refresh and Log out", async ({ page }) => {
     await openAdmin(page);
-    await expect(page.getByRole("group", { name: "View" }).getByRole("button")).toHaveText(["Tracks", "Heatmap"]);
-    const pages = page.getByRole("group", { name: "Pages" });
-    await expect(pages.getByRole("button")).toHaveText(["Navigation", "Stats", "Community", "Beta"]);
-    for (const [name, hash] of [["Navigation", "navigation"], ["Stats", "stats"], ["Community", "community"], ["Beta", "beta"]]) {
-      await pages.getByRole("button", { name, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`#${hash}$`));
-      await expect(pages.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
-      await expect(pages.locator('button[aria-pressed="true"]')).toHaveCount(1);
-      await expect(page.getByRole("group", { name: "View" }).locator('button[aria-pressed="true"]')).toHaveCount(0);
-      // A page button is lit the same way whichever page it opens (the bar under the label).
-      expect(await pages.getByRole("button", { name, exact: true }).evaluate((el) => getComputedStyle(el, "::after").content)).toBe('""');
-    }
-    await page.getByRole("button", { name: "Heatmap", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Heatmap", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(pages.locator('button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.locator("#adminSignedIn")).toContainText("Test Admin");
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  });
+
+  test("the Tracks and Heatmap toggle sits on the map and keeps aria-pressed, with the Map link current for both", async ({ page }) => {
+    await openAdmin(page, "#tracks");
+    const modes = page.getByRole("group", { name: "Map view" });
+    await expect(modes.getByRole("button")).toHaveText(["Tracks", "Heatmap"]);
+    await expect(modes.getByRole("button", { name: "Tracks" })).toHaveAttribute("aria-pressed", "true");
+    await modes.getByRole("button", { name: "Heatmap" }).click();
+    await expect(page).toHaveURL(/#heatmap$/);
+    await expect(modes.getByRole("button", { name: "Heatmap" })).toHaveAttribute("aria-pressed", "true");
+    await expect(modes.getByRole("button", { name: "Tracks" })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#adminCanvas")).toBeVisible();
   });
 
-  test("a page opened from the #navigation or #stats address shows its Pages button pressed, and Tab runs Tracks, Heatmap, then the pages", async ({ page }) => {
-    for (const [hash, name] of [["#navigation", "Navigation"], ["#stats", "Stats"]]) {
-      await openAdmin(page, hash);
-      await expect(page.getByRole("group", { name: "Pages" }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+  test("the Users list is the map's filter: shown on the map only; the filters bar is hidden on Community and Beta", async ({ page }) => {
+    await openAdmin(page, "#tracks");
+    await expect(page.locator("#adminUserList")).toBeVisible();
+    await expect(page.locator("#adminToolbar")).toBeVisible();
+    for (const name of ["Overview", "People", "Places", "Navigation"]) {
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(page.locator("#adminUserList")).toBeHidden();
+      await expect(page.locator("#adminToolbar")).toBeVisible();
+      await expect(page.locator("#adminFocusChips")).toBeAttached();
     }
-    await page.getByRole("button", { name: "Tracks", exact: true }).focus();
-    for (const name of ["Heatmap", "Navigation", "Stats", "Community", "Beta"]) {
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+    for (const name of ["Community", "Beta"]) {
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(page.locator("#adminToolbar")).toBeHidden();
     }
   });
 
-  test("on a phone all six buttons fit on one row at 390px without scrolling", async ({ page }) => {
+  test("People and Places open pages with their heading and their content", async ({ page }) => {
+    await openAdmin(page, "#people");
+    await expect(page.getByRole("heading", { name: "People", level: 2 })).toBeFocused();
+    await expect(page.locator("#adminPeopleBody")).not.toBeEmpty();
+    await page.goto("/admin#places/oak");
+    await expect(page.getByRole("heading", { name: "Places", level: 2 })).toBeVisible();
+    await expect(page.locator("#adminPlacesBody")).not.toBeEmpty();
+    await expect(page.getByRole("link", { name: "Places", exact: true })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Tab runs through the links in reading order", async ({ page }) => {
+    await openAdmin(page);
+    await page.getByRole("link", { name: "Overview", exact: true }).focus();
+    for (const name of ["People", "Places", "Navigation", "Map", "Community", "Beta"]) {
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name, exact: true })).toBeFocused();
+    }
+  });
+
+  test("on a phone the links sit in one scrolling row of 44px targets with no page scroll at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page);
-    const row = await page.locator(".admin-nav").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-    expect(row.scroll).toBeLessThanOrEqual(row.client);
-    for (const name of ["Tracks", "Heatmap", "Navigation", "Stats", "Community", "Beta"]) {
-      const box = await page.getByRole("button", { name, exact: true }).boundingBox();
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    for (const name of ["Overview", "People", "Places", "Navigation", "Map", "Community", "Beta"]) {
+      const box = await page.getByRole("link", { name, exact: true }).boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
-  });
-});
-
-test.describe("Admin Stats page", () => {
-  test("the map no longer carries a stats bar", async ({ page }) => {
-    await openAdmin(page);
-    await expect(page.locator("#adminCanvas")).toBeVisible();
-    await expect(page.getByText("location pings")).toHaveCount(0);
-  });
-
-  test("Stats is its own page with the summary cards, the hash, and focus on its heading", async ({ page }) => {
-    await openAdmin(page);
-    await page.getByRole("button", { name: "Stats", exact: true }).click();
-    await expect(page).toHaveURL(/#stats$/);
-    await expect(page.locator("#adminCanvas")).toBeHidden();
-    await expect(page.getByRole("heading", { name: "Stats", level: 2 })).toBeFocused();
-    const cards = page.locator("#adminStatsPage .nav-card");
-    await expect(cards.filter({ hasText: "Users" }).locator(".nav-card-value")).toHaveText("2");
-    await expect(cards.filter({ hasText: "Location pings" }).locator(".nav-card-value")).toHaveText("4");
-    await expect(cards.filter({ hasText: "Taps" }).locator(".nav-card-value")).toHaveText("1");
-    await expect(cards.filter({ hasText: "Time window" })).toContainText("30 days");
-    await expect(page.getByRole("button", { name: "Stats", exact: true })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  test("the daily trend charts show users, pings and taps per day with a text alternative", async ({ page }) => {
-    await openAdmin(page, "#stats");
-    const page_ = page.locator("#adminStatsPage");
-    const users = page_.getByRole("img", { name: /Users active per day/ });
-    await expect(users).toHaveAttribute("aria-label", /3 days from 2026-10-20 to 2026-10-22/);
-    await expect(page_.getByRole("img", { name: /Location pings per day/ })).toHaveAttribute("aria-label", /4 location pings/);
-    await expect(page_.getByRole("img", { name: /Taps per day/ })).toHaveAttribute("aria-label", /1 tap/);
-    // Marks carry their day and value as hover text; a quiet day in the middle is drawn as zero.
-    await expect(page_.locator("svg title", { hasText: "2026-10-22: 2 users" })).toHaveCount(1);
-    await expect(page_.locator("svg title", { hasText: "2026-10-21: 0 location pings" })).toHaveCount(1);
-    const pings = page_.getByRole("region", { name: /Daily location pings/ });
-    await expect(pings.locator("tbody tr")).toHaveCount(3);
-    await expect(pings.locator("tbody tr").nth(0)).toContainText("2026-10-20");
-    await expect(pings.locator("tbody tr").nth(0)).toContainText("2");
-    await expect(page_.getByRole("region", { name: /Daily taps/ }).locator("tbody tr").nth(1)).toContainText("1");
-  });
-
-  test("choosing a user in the list narrows the Stats figures and charts", async ({ page }) => {
-    await openAdmin(page, "#stats");
-    await page.locator('.admin-user-item[data-uid="bbbbbbbb-2"]').click();
-    const cards = page.locator("#adminStatsPage .nav-card");
-    await expect(cards.filter({ hasText: "Location pings" }).locator(".nav-card-value")).toHaveText("1");
-    await expect(cards.filter({ hasText: "Taps" }).locator(".nav-card-value")).toHaveText("0");
-    await expect(page.locator("#adminStatsSub")).toContainText("bbbbbbbb");
-  });
-
-  test("the Stats page links to the Navigation page and says when there are no journeys", async ({ page }) => {
-    await openAdmin(page, "#stats");
-    await expect(page.locator("#adminStatsPage")).toContainText("No navigation journeys in this window");
-    await page.locator("#adminStatsPage").getByRole("link", { name: /Navigation page/ }).click();
-    await expect(page).toHaveURL(/#navigation$/);
-    await expect(page.getByRole("heading", { name: "Navigation", level: 2 })).toBeFocused();
-  });
-
-  test("an empty window says so instead of drawing empty charts", async ({ page }) => {
-    await openAdmin(page, "#stats", { tracks: { locations: [], clicks: [], meta: META } });
-    await expect(page.locator("#adminStatsPage")).toContainText("No tracking activity in this window");
-    await expect(page.locator("#adminStatsPage svg")).toHaveCount(0);
-  });
-
-  test("Stats charts have no horizontal page scroll on a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 780 });
-    await openAdmin(page, "#stats");
-    await expect(page.locator("#adminStatsPage svg").first()).toBeVisible();
-    const over = await page.locator("#adminStatsPage").evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(over).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });
 
 test.describe("Admin Community and Beta pages", () => {
   test("Community is a page: map hidden, hash set, heading focused, figures in cards, Back returns to the map", async ({ page }) => {
-    await openAdmin(page);
-    await page.getByRole("button", { name: "Community", exact: true }).click();
+    await openAdmin(page, "#tracks");
+    await page.getByRole("link", { name: "Community", exact: true }).click();
     await expect(page).toHaveURL(/#community$/);
     await expect(page.locator("#adminCanvas")).toBeHidden();
     await expect(page.getByRole("heading", { name: "Community", level: 2 })).toBeFocused();
     const page_ = page.locator("#adminCommunity");
     await expect(page_.locator("#adminCommunityBody .nav-card").filter({ hasText: "Reports" }).locator(".nav-card-value")).toHaveText("40");
-    await expect(page.getByRole("button", { name: "Community", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("link", { name: "Community", exact: true })).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expect(page.locator("#adminCanvas")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Community", exact: true })).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("button", { name: "Tracks", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("link", { name: "Community", exact: true })).not.toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   test("Community and Beta use the full width: the user list is not shown beside them", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "#tracks");
     await expect(page.locator("#adminUserList")).toBeVisible();
-    await page.getByRole("button", { name: "Community", exact: true }).click();
+    await page.getByRole("link", { name: "Community", exact: true }).click();
     await expect(page.locator("#adminUserList")).toBeHidden();
-    await page.getByRole("button", { name: "Beta", exact: true }).click();
+    await page.getByRole("link", { name: "Beta", exact: true }).click();
     await expect(page.locator("#adminUserList")).toBeHidden();
-    await page.getByRole("button", { name: "Tracks", exact: true }).click();
+    await page.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page.locator("#adminUserList")).toBeVisible();
   });
 
@@ -314,7 +268,7 @@ test.describe("Admin Community and Beta pages", () => {
     await expect(page.locator("#adminBeta .admin-beta-code", { hasText: "a234e" })).toBeFocused();
   });
 
-  test("logging out from a page resets to the map with no hash at the next sign-in", async ({ page }) => {
+  test("logging out from a page resets to Overview with no hash at the next sign-in", async ({ page }) => {
     await openAdmin(page, "#beta");
     await page.getByRole("button", { name: "Log out" }).click();
     await expect(page.locator("#loginScreen")).toBeVisible();

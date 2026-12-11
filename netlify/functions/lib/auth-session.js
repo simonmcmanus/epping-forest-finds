@@ -56,7 +56,9 @@ function parseCookies(text) {
 function sessionFrom(event, now = Date.now()) {
   const config = authConfig();
   if (!config) return null;
-  return verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
+  const payload = verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
+  // The sign-in state cookie is signed with the same key, so a real session is told apart by its subject id.
+  return payload && typeof payload.sub === "string" && payload.sub ? payload : null;
 }
 
 // Only same-site paths may be used after sign-in, so ?return= cannot send people off-site.
@@ -90,11 +92,18 @@ const clearStateCookie = (secure = true) => cookie(STATE_COOKIE, "", 0, secure);
 // How a merge ended (merged | same | failed), for the page to show once. Not HttpOnly on purpose: the page reads
 // it and clears it. It holds no identity, only the outcome word.
 const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=120`;
+// Set when a sign-in did not finish, so the page it returns to can say so once. Not HttpOnly on purpose: the app
+// reads it and clears it. It holds only the word "failed".
+const signinResultCookie = (outcome, secure = true) => `ff_signin_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=300`;
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
-// Providers return the email address as `name` for email logins; never show or store it.
+// Providers return the email address as `name` for email logins, and Auth0 then derives `nickname` from the
+// address's local part ("sam" for sam@example.com). Neither is a name the person chose, so neither is shown or stored.
 function displayName(user) {
-  const usable = [user.name, user.nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
+  const addresses = [user.email, user.name].filter((v) => typeof v === "string" && v.includes("@"));
+  const locals = new Set(addresses.map((v) => v.split("@")[0].trim().toLowerCase()).filter(Boolean));
+  const nickname = typeof user.nickname === "string" && !locals.has(user.nickname.trim().toLowerCase()) ? user.nickname : "";
+  const usable = [user.name, nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
   return (usable || "Walker").trim().slice(0, 40);
 }
 
@@ -110,6 +119,7 @@ module.exports = {
   safePicture,
   SESSION_MS,
   mergeResultCookie,
+  signinResultCookie,
   authConfig,
   sign,
   verify,

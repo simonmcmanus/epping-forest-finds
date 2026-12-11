@@ -48,7 +48,7 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 - `local-environment.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-environment.overpassql`
-  - Contents: hydrology features (streams, rivers, ditches, water areas/wetlands) and nature designation polygons (protected areas, nature reserves, SSSI-related tags).
+  - Contents: hydrology features (streams, rivers, ditches, water areas/wetlands) and nature designation polygons (protected areas, nature reserves, SSSI-related tags), railways, gardens, open land and named localities. Buildings are not in this file; they are in `local-environment-buildings.geojson`. Null-valued properties are omitted and coordinates are rounded to 6 decimal places.
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 
 Source endpoint:

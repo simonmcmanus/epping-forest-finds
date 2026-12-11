@@ -13,6 +13,25 @@ function hasPixelDifference(result) {
     });
 }
 
+// Playwright prints "N pixels (ratio R of all image pixels) are different." for a completed comparison. Keeping the
+// ratio lets the PR section put the largest visual changes first instead of listing every comparison equally.
+function pixelDifferenceStats(result) {
+  const messages = (result.errors?.length ? result.errors : result.error ? [result.error] : [])
+    .map((error) => (error.message || error.value || '').replace(/\u001b\[[0-9;]*m/g, ''));
+  for (const message of messages) {
+    const match = message.match(/(\d+) pixels? \(ratio ([\d.]+) of all image pixels\) are different/);
+    if (match) return { pixels: Number(match[1]), ratio: Number(match[2]) };
+  }
+  return {};
+}
+
+// The first line of the failure, so a capture failure says why it could not be compared.
+function firstErrorLine(result) {
+  const message = (result.errors?.[0]?.message || result.error?.message || '').replace(/\u001b\[[0-9;]*m/g, '');
+  const line = message.split('\n').map((text) => text.trim()).find(Boolean) || '';
+  return line.length > 240 ? `${line.slice(0, 237)}...` : line;
+}
+
 class VisualReporter {
   constructor() {
     this.entries = new Map();
@@ -34,6 +53,8 @@ class VisualReporter {
       fs.copyFileSync(attachment.path, path.join(this.dir, file));
       images.push({ name: attachment.name, file });
     }
+    const stats = pixelDifferenceStats(result);
+    const error = result.status === 'passed' || result.status === 'skipped' ? '' : firstErrorLine(result);
     this.entries.set(test.id, {
       name: test.titlePath().slice(1).join(' / '),
       status: result.status === 'skipped' ? 'skipped' : result.status === test.expectedStatus ? 'passed' : 'failed',
@@ -41,6 +62,8 @@ class VisualReporter {
       pixelDifference,
       flaky: Boolean(previous && ((previous.status === 'failed' && !previous.missingBaseline) || previous.flaky)),
       images,
+      ...(stats.ratio !== undefined ? { diffRatio: stats.ratio, diffPixels: stats.pixels } : {}),
+      ...(error ? { error } : {}),
     });
   }
   onError(error) {
@@ -72,3 +95,4 @@ class VisualReporter {
   }
 }
 module.exports = VisualReporter;
+module.exports.pixelDifferenceStats = pixelDifferenceStats;

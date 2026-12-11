@@ -71,6 +71,12 @@ function isInside(base, candidate) {
   return candidate === base || candidate.startsWith(base + path.sep);
 }
 
+// Never serve dotfiles, anything inside a dot-folder (.env, .git, .claude, .well-known: nothing local uses
+// it) or node_modules. Checked on the resolved path relative to ROOT, so encoded or ".." tricks cannot dodge it.
+function isHiddenPath(resolved) {
+  return path.relative(ROOT, resolved).split(path.sep).some((seg) => seg.startsWith(".") || seg === "node_modules");
+}
+
 function safeResolve(filePath) {
   const resolved = path.resolve(ROOT, filePath);
   return isInside(ROOT, resolved) ? resolved : null;
@@ -123,12 +129,22 @@ function injectLocalServiceWorkerOptIn(source) {
 }
 
 function handleStatic(req, res, url) {
-  let requested = decodeURIComponent(url.pathname);
+  let requested;
+  try {
+    requested = decodeURIComponent(url.pathname);
+  } catch {
+    send(res, 400, "Bad request");
+    return;
+  }
   if (requested === "/") requested = "/index.html";
 
   const resolved = safeResolve(path.join(ROOT, requested));
   if (!resolved) {
     send(res, 403, "Forbidden");
+    return;
+  }
+  if (isHiddenPath(resolved)) {
+    send(res, 404, "Not found");
     return;
   }
 
@@ -202,6 +218,15 @@ function handleStatic(req, res, url) {
 }
 
 const server = http.createServer((req, res) => {
+  try {
+    handleRequest(req, res);
+  } catch (err) {
+    if (res.headersSent) { res.destroy(); return; }
+    send(res, err instanceof URIError || err instanceof TypeError ? 400 : 500, "Bad request");
+  }
+});
+
+function handleRequest(req, res) {
   const host = req.headers.host || `localhost:${PORT}`;
   const url = new URL(req.url, `http://${host}`);
 
@@ -358,9 +383,10 @@ const server = http.createServer((req, res) => {
   }
 
   handleStatic(req, res, url);
-});
+}
 
 if (require.main === module) {
+  // Deliberately all interfaces: phone testing over the LAN relies on it; the dotfile denylist removes the exposure.
   server.listen(PORT, () => {
     console.log(`Forest Finds server running at http://localhost:${PORT}`);
     if (process.env.ADMIN_SUBJECTS) {

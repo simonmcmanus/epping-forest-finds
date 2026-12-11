@@ -7,6 +7,28 @@ The lead dispatches; subagents do not spawn agents. Read `docs/agents/review-con
 shared evidence/invalidation rules. The user's authorized scope takes precedence over routine
 workflow suggestions; do not ask again for approval of already-authorized batch subtasks.
 
+## 0. Decide as the senior engineer; ask only about the experience
+
+The lead owns every technical decision and makes it without asking: code structure, naming, file
+layout, libraries, test strategy, refactors, error-handling approach, batching, follow-up scope, and
+any trade-off a user would not notice. Choose the option a strong senior engineer would defend, carry
+on, and record each non-obvious choice as one line under "Decisions made" in the sticky ready-gate
+comment (the choice and the reason). Never ask the owner about these.
+
+Ask the owner only when a decision changes what a person sees, does or can rely on:
+
+- wording, labels, headings or other copy a user reads;
+- what a screen, panel, map or list shows, hides or orders, or which places appear at all;
+- a flow, navigation path, permission ask, or error and recovery path;
+- a feature's presence or behaviour, or a trade-off a user would feel (speed, offline availability,
+  what is stored on the device, what is shared);
+- a change to place data or content a user sees, beyond a plain factual correction.
+
+When you ask, send one batched message. Each question names the options, puts your recommendation
+first, and says what each option means for the user. Keep working on everything that does not depend
+on the answer, and build the recommended option so the branch stays reviewable. An answer only
+changes the part it affects.
+
 ## 1. Choose a coherent batch
 
 Read referenced issues and state their titles. Classify code/test/spec/style work for `implementer`
@@ -17,8 +39,8 @@ associated specs, tests and review fixes. Do not turn each issue automatically i
 Keep unrelated independently deployable features, incompatible migrations or changes whose combined
 risk cannot be reviewed separately. If reviewers cannot explain the aggregate behavior, ownership and
 rollback in a short summary, split it. This is a reviewability limit, not a target line count. Show the
-batch plan and proceed within the user's authorization; ask only for a material ambiguity or scope
-expansion, never another go-ahead for routine parts of an approved batch.
+batch plan and proceed within the user's authorization; ask only as section 0 allows, never another
+go-ahead for routine parts of an approved batch.
 
 Use one branch/worktree from `origin/main` for the batch. Allocate exclusive file ownership and
 serialize hot-file changes (`app.html`, `js/app.js`, `sw.js`, `spec/*.md`, `test/forest-finds.test.js`).
@@ -51,7 +73,7 @@ worktrees must not each launch a full set of Playwright workers or reuse another
 
 ## 3. Review the aggregate head
 
-Freeze the clean local head and dispatch independent `reviewer` for correctness, state transitions
+Freeze the clean local head and dispatch the `reviewer` on the full aggregate head. This is mandatory on every head and is never skipped (see `docs/agents/review-contract.md`, "Mandatory local review"). It covers every changed file, Standards and Spec conformance, and security/data regressions. It also checks state transitions
 and test contracts. Use the model-routing table and compact-brief format in
 `docs/agents/review-contract.md`; routine checks stay with the existing Haiku execution task.
 Record each selected specialist with its changed path/dependency and concrete risk question before
@@ -91,6 +113,11 @@ and report open findings. A code change is not verified merely because a model c
 
 ## 4. Verify the aggregate head
 
+Before every push, drafts included, the lead runs locally the checks CI would run on the head: the full
+unit pass (`npm test`), the E2E and `snapshot:` specs covering the changed journeys and screens, and the
+review inputs. Draft pushes run no CI (`.github/workflows/ci.yml` skips drafts), so these local runs are
+the only test evidence until the PR is marked ready. Do not push a head that fails them just to see CI.
+
 The `test-runner` audits the scenario plan and receipts and runs missing/invalid checks. Reuse checks
 only when exact SHA, clean tree, dependencies, environment, command and generated/server inputs
 match. Do not blindly rerun valid identical commands. A filtered unit run is never the full unit
@@ -110,8 +137,9 @@ compare CI-to-CI, rerun only the failed jobs at most once per head, file or upda
 ## 5. One push and PR per reviewed batch
 
 Once the batch is implemented and applicable local checks pass, push from the lead and open one
-draft PR by default so the preview deploys, titled exactly with the batch title from section 1 (the
-branch slug and session title come from the same words). Do not push partial items just to get CI. Keep pushing
+draft PR automatically, without asking the user, so the preview deploys. Draft pushes are for preview testing only and run no CI; the local checks in section 4 are the evidence until the PR is marked ready. Opening that draft is part of
+the batch, not a separate request. Title it exactly with the batch title from section 1 (the branch slug
+and session title come from the same words). Do not push partial items just to get CI. Keep pushing
 repairs to that draft (each round batched into one push). Include one consolidated verification
 report and representative preview flow. CI must still finish on its exact current head. Never
 rebase, amend, force-push, approve or merge the PR.
@@ -139,7 +167,12 @@ run completes, poll `pr-status.js` on a bounded platform wait while jobs are pen
 still seen early. Never let a red check sit unread until the last job finishes.
 
 Every batch turn ends with the lead evaluating the ready gate and recording exactly one outcome:
-(a) gate satisfied: mark the PR ready (`update_pull_request` with `draft: false`); or (b) gate open:
+(a) gate satisfied: mark the PR ready in that same turn, without waiting to be asked, using
+`gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` (or `update_pull_request` with
+`draft: false`). Mark ready as soon as the last gate item turns green, including when a CI run that
+was pending finishes green in a later turn; a PR left draft after its gate is satisfied is a
+missed step, not a waiting state. `ready-gate.yml` returns a ready PR to draft when CI on it finishes
+with a required check red or missing, so validate locally before marking ready. (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
 example "open finding X", "CI pending on <sha>", "CI failed <job>") and leave the PR draft. Never
 leave a PR draft with no stated reason. A waiting state must also name the next action and its owner.
@@ -148,20 +181,20 @@ completion event, or records a hand-off to the section 7 sweep that is actually 
 (scheduled task id or loop). If no sweep is scheduled, stay in the session or record "no sweep
 scheduled; needs human follow-up" in the sticky comment. An all-green draft with no recorded outcome is not a valid end state.
 
-The ready gate is the local gate plus draft-run CI: no open blockers/majors from local reviewers on
-the aggregate head, required local verification complete, and every CI job that runs on drafts (unit,
-E2E, visual, builds, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
-head. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
-not a post-ready step. Never mark ready while local reviews, local verification or draft-run CI are open.
+The ready gate is local review plus CI on the ready head: no open blockers/majors from local reviewers on
+the aggregate head, required local verification complete, and every CI job that runs once the PR is ready (unit,
+E2E, visual, Netlify) green on the exact
+head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The local `reviewer` receipt on the head is part of the gate,
+not a post-ready step. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` judges it when that run completes. Never mark ready while local reviews or local verification are open.
 
-"Ready" therefore means the local gate plus all draft-run CI green on the exact head; the human check
-is separate: the owner applies the `verified` label to the exact head, and that (with the agent's APPROVE
-on that head) arms auto-merge (`.github/workflows/auto-merge.yml`, which arms auto-merge or merges directly
-if already mergeable). A new push disarms auto-merge but leaves the label on the PR; the new head re-arms once its agent APPROVE is in, so the owner does not re-apply the label after a push. Agents (lead, steward, sweep, implementers) never
-approve, merge, arm auto-merge or apply the `verified` label (policy; agent sessions use the owner's token, so it is not
-technically enforced). The sweep marking a PR ready can lead to auto-merge only after the owner applies
-`verified`. When the rest of the gate is green, record in the sticky ready-gate comment (and the sweep in its
-outcome) the blocker "awaiting `verified` label from the owner" rather than treating the gate as stuck.
+**Specialist reviews are the lead's call, never a gate by themselves.** The general `reviewer` is not a specialist: it runs on every head and always counts. Only the reviews the lead
+selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
+as `not selected` with a one-line reason (in the PR's `Specialist review` table or the sticky comment)
+and is closed, not outstanding. "Specialist reviews haven't been run" is never a blocker: if the lead
+decided none (or only some) were needed, the gate is satisfied once the selected ones are done, so mark
+the PR ready. Only a specialist the lead selected and has not yet run, or one with open findings, blocks.
+
+"Ready" means the local gate plus CI green on the exact ready head. Merging is manual: the owner checks the preview and the green gate, then merges by hand. No workflow merges or arms auto-merge, and agents never merge. The owner may apply `verified` as a personal sign-off; no workflow reads it.
 
 **Ready gate comment.** The lead keeps one sticky PR comment starting with `<!-- ready-gate -->`.
 Create it once; every later turn find it by that marker (`pull_request_read` method `get_comments`; create it with
@@ -169,20 +202,25 @@ Create it once; every later turn find it by that marker (`pull_request_read` met
 updated when the gate is satisfied. Content:
 
 - head SHA it describes;
-- checklist: each selected specialist with reviewed SHA vs current head; local verification; each
-  CI job on the exact head including `Inspect final PR head` and `Claude PR review` (green as
+- checklist: the `reviewer` receipt for the current head (files reviewed, `complete`, open findings); each selected specialist with reviewed SHA vs current head; local verification; each
+  CI job on the exact head (green as
   defined below); unresolved threads; base staleness decision; visual-review reconciliation;
 - the section 5a statement: in-scope items closed, follow-up issues filed (numbers, or none), nothing
   outstanding;
 - the single named blocker with next action and owner (or "gate satisfied, marked ready"; if the
-  final-head review is still running, the blocker is "final-head review pending on <sha>").
+  CI is still running, the blocker is "CI pending on <sha>").
 
 The lead updates it at the end of every batch turn; the section 7 sweep reads it.
 
 PR body rule: any description you write or rewrite keeps the template's `Specialist review` table
 (updating status, reviewed SHA and verdict) and leave the preview-links markers in place without hand-writing the block (see the `pr` skill).
 
-**Green** (defined here once) means the latest attempt of every required draft-run job on the exact
+**Review risk label.** Every PR carries exactly one of the existing `risk:high`, `risk:medium` or
+`risk:low` labels (see `spec/spec-issue-workflow.md`), rated from how likely the change is to alter what
+users see or do. The lead applies it to its own PRs and re-checks it after a repair round whose delta
+changes what users see. Issue-agent PRs get it from their `Review risk:` line.
+
+**Green** (defined here once) means the latest attempt of every required CI job on the exact
 current head SHA is `success`, and, if an earlier attempt of that job failed or was cancelled, the PR
 records the earlier run URL and the rerun result. If a test failed, the record must also carry the
 first-failure signature, the `Flaky test:` issue link and the lead's dependency reason why the failing
@@ -210,15 +248,7 @@ batch's repair push and moves the head, so rerun affected local review/verificat
 before marking ready, or state why existing evidence still applies. A merge conflict goes to the lead
 as a repair batch. Only the lead calls it; the sweep and steward never do.
 
-The final-head review (`Inspect final PR head` / `Claude PR review`) runs on the draft and is the
-independent check before ready. If it reports blockers/majors, run a repair round and keep pushing
-repairs. Each new head re-runs it, so a ready PR that is repaired is again pending until it is green on
-the new head. Re-draft is not available through the GitHub MCP tools in cloud sessions, so a PR that
-is already ready stays ready during repair rounds; report the open findings as the named blocker. Do
-not claim completion until the final-head review is green on the current head; the owner's `verified` label is separate.
-
-Keep the lightweight GitHub PR reviewer as an independent final-head correctness/security/evidence
-check. It does not repeat local specialist fan-out or replace the `verified` label.
+There is no PR-level AI reviewer. Each head is reviewed locally, in full, before it is pushed for ready and before any repair push to a ready PR (see `docs/agents/review-contract.md`, "Mandatory local review"). Marking ready starts CI on that head, and `ready-gate.yml` judges it when that run completes. A repair push to a ready PR reruns CI automatically. Do not claim completion until CI is green and the `reviewer` receipt is on the current head.
 
 ## 5a. Finish the PR's scope without being prompted
 
@@ -227,7 +257,7 @@ drives every open item to a resolved state on its own; a human should never have
 finish X?". In-scope work is anything needed for the PR's stated request, its linked issues or its
 acceptance criteria, plus everything raised against it:
 
-- every blocker, major, minor and nit finding from local reviewers, the final-head review and bot
+- every blocker, major, minor and nit finding from local reviewers and bot
   or human review threads that is valid and touches this change;
 - failing, cancelled or missing CI, visual decisions, preview verification and base staleness;
 - unmet items in the PR description's checklist or test plan, missing specs/tests/BDD journeys, and
@@ -246,11 +276,11 @@ dedupe; update the existing issue instead of duplicating), with: what and why, t
 file/line, the originating PR link, and a suggested scope. Then link the issue(s) in the PR
 description under "Follow-ups" and in the outcome comment. When unsure whether an item is in scope,
 it is in scope if the PR's request would be incorrect, incomplete or unsafe without it; otherwise
-it is follow-up. A material scope ambiguity is the only reason to ask the user.
+it is follow-up. Decide it yourself; ask the user only as section 0 allows.
 
 Before the lead records its outcome (section 5) it states: in-scope items closed, follow-up issues
 filed (numbers), and nothing outstanding. Never mark ready, or claim a PR satisfied, with an unfiled
-follow-up or an unaddressed in-scope item.
+follow-up or an unaddressed in-scope item. Once the PR merges, section 8 works these follow-ups.
 
 ## 6. Coordinate the PR without no-op model turns
 
@@ -272,11 +302,11 @@ check is actionable as soon as it completes, even while other checks on the head
 - a conflict (`mergeable_state` dirty), or `behind` with no base-staleness decision recorded on the
   PR (`unstable` alone is ordinary pending CI; a completed failing check is the first bullet);
 - a draft that is all-green with no recorded outcome;
-- a final-head review that failed or reported blockers/majors on the current head;
+- a `reviewer` receipt missing for the current head, or open blockers/majors in it;
 - `bodyFindings` greater than zero on a bot review of the current head (new or changed count);
 - outstanding in-scope work (section 5a) or a follow-up not yet filed as an issue.
 
-Unchanged pending CI or a missing `verified` label stays non-actionable. Fetch full logs only for
+Unchanged pending CI stays non-actionable. Fetch full logs only for
 failures; unchanged states do not need a new LLM review.
 
 The steward is the single post-push repair coordinator. It batches validated findings and routes
@@ -285,9 +315,9 @@ threads only after the specific defect is verified fixed on the current head, af
 complete and required CI is green. Do not resolve a human thread without their authorization.
 
 Report batch branch/worktree, current head, selected verdicts, verification counts/run URLs, visual
-acceptance and preview link with `nuke=true`. Separate CI, unresolved findings and the `verified` label.
-Do not claim completion while any required gate remains open (including a pending final-head review
-or open final-head findings); give a named waiting/blocker state and record it in the sticky ready-gate comment.
+acceptance and preview link with `nuke=true`. Separate CI and unresolved findings.
+Do not claim completion while any required gate remains open (including a missing or open `reviewer` receipt
+or open reviewer findings); give a named waiting/blocker state and record it in the sticky ready-gate comment.
 Never edit cache markers, screenshot baselines, disable tests or put place facts into specs.
 
 ## 7. Open-PR sweep
@@ -298,8 +328,9 @@ comment (the recorded outcome), and base staleness against current `main`. Class
 
 - satisfied: the sticky `<!-- ready-gate -->` comment records a head SHA equal to the CURRENT head (an
   older SHA does not count) and records local
-  review and verification complete with no open findings and the PR description reconciled with the
-  Visual review block, draft-run CI is green (section 5) on that head, and base staleness is recorded
+  review and verification complete (specialists recorded `not selected` count as complete; never treat
+  an unrun specialist the lead did not select as a blocker) with no open findings and the PR description reconciled with the
+  Visual review block, CI is green (section 5) on that head, and base staleness is recorded
   and decided (or the base is current). `actionable`
   takes precedence if both classes match. The sweep may mark ready (`update_pull_request`
   `draft: false`) and records it;
@@ -337,9 +368,37 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
      `pr-lead` and `pr-lead:<n>`, with the same instructions. Record its id as the owner line in the sticky
      comment, so the next run routes to it.
   Repairs still go through the gates; the sweep never pushes;
-- green but awaiting the owner (not a draft, checks green, mergeable, no `verified` label): report it
-  only, so the owner can apply `verified`;
+- green but awaiting the owner's manual merge (ready, checks green, mergeable): report it
+  only, so the owner can review and merge;
 - waiting or unknown (pending checks, `mergeable: UNKNOWN`): no action this run.
 
 The sweep reports one line per open PR in its final message and fetches logs only for failures. It never
-approves, merges, applies `verified`, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
+approves, merges, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
+
+## 8. After merge: follow-up work, then archive
+
+A merge ends the PR's in-scope work, not the session. The lead session stays subscribed to the PR
+(section 5) and, as soon as the merge event arrives (or the first `pr-status.js` run shows the PR
+merged), carries out the steps below without waiting for a prompt:
+
+1. Record the merge in the sticky ready-gate comment: merged head SHA, merge commit, and the follow-up
+   issue numbers from section 5a (or "none").
+2. Work each open follow-up issue linked from the PR, in the order it was filed. Claim it first
+   (`docs/agents/issue-tracker.md`). Run each one through this playbook from section 1: one batch
+   per issue, or one batch for issues that share a subsystem and risk. Branch from current `main`.
+   Never stack a follow-up on an unmerged PR; if it depends on one, wait for that merge.
+   Route place-fact corrections to `data-curator`. Make scope calls yourself; ask the user only as section 0 allows.
+3. Each follow-up PR is owned by this session: write its `<!-- pr-owner-session: ... -->` line into its
+   sticky comment, subscribe to it, and follow sections 5 to 5a through to its merge. Link each follow-up
+   PR from the original PR's sticky comment and from its issue. Use `Closes #n` in the follow-up PR body
+   so the merge closes its issue.
+4. When each follow-up PR merges, repeat step 1 for it and start the next follow-up, if any remain.
+5. Archive this session with `archive_session` once both hold: every follow-up PR from this session is
+   merged, and every follow-up issue linked from the original PR is closed. Before archiving, record
+   "all follow-up work merged" in the original PR's sticky comment. With no follow-ups, archive right
+   after step 1. If any PR this session opened is still open, or any follow-up is unfiled, keep the
+   session and name that blocker in the sticky comment.
+
+A session that ends before its PR merges records "follow-up pass pending: resume on merge" in the sticky
+comment. The section 7 sweep covers open PRs only, so a merged PR is resumed by its owner session through
+`unarchive_session` and this section, not by the sweep.

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForStableBoundingBox } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 test.describe("Feedback / Report screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -265,6 +265,14 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await page.click(".community-feedback-link");
     await expect(page.locator("#reportDetails")).toBeVisible();
 
+    // The sheet's height eases (css/map-ui.css, `transition: height 420ms`) from its desktop footprint
+    // to the portrait one after the viewport resize. Let the sheet itself land before measuring the
+    // textarea, raising the keyboard or focusing it. Two boxes read 50ms apart can match on a loaded
+    // machine because no frame ran between them (the ease has not moved, or has not started), and a
+    // focus that scrolls the textarea into view against the not-yet-final sheet leaves it clipped to a
+    // sliver once the sheet lands. waitForUiToSettle waits on the transition itself (no running
+    // animation for several frames), not on two matching readings.
+    await waitForUiToSettle(page);
     const beforeBox = await waitForStableBoundingBox(page.locator("#reportDetails"));
     const insetPx = 260;
     await simulateKeyboardInset(page, insetPx);
@@ -361,6 +369,59 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await simulateKeyboardInset(page, 0);
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
   });
+
+  test("Search screen: the sheet and map return to normal when iOS closes the keyboard without a final viewport event", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.locator("#mapSearchInput").focus();
+    const normalBottom = (await page.locator("#inspector").boundingBox()).y;
+    await simulateKeyboardInset(page, 260);
+    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
+    const raisedY = (await page.locator("#inspector").boundingBox()).y;
+    expect(normalBottom - raisedY).toBeGreaterThan(200);
+
+    // The keyboard closes: the visible area is full height again but no visualViewport event
+    // arrives. The input losing focus is the only signal left.
+    await page.evaluate(() => {
+      window.visualViewport.height = window.innerHeight;
+      document.getElementById("mapSearchInput").blur();
+    });
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(normalBottom, 0);
+  });
+
+  test("Search screen: tapping a result with the keyboard up keeps the place selected and framed when the keyboard closes", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchInput").focus();
+    await simulateKeyboardInset(page, 260);
+    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+
+    // Count whole-map refits from here on; opening a result frames the place itself, never the bounds.
+    await page.evaluate(() => {
+      window.__fitToBoundsCalls = 0;
+      const original = window.fitToBounds;
+      window.fitToBounds = function (...args) {
+        window.__fitToBoundsCalls += 1;
+        return original.apply(this, args);
+      };
+      document.querySelector("#mapSearchResults .nearest-item").click();
+      // The keyboard closes with no final viewport event, as on iOS.
+      window.visualViewport.height = window.innerHeight;
+      document.getElementById("mapSearchInput")?.blur();
+    });
+
+    await expect(page.locator("#inspectorTitle")).toContainText("Railway Bell");
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    // Outlast the 350 ms focusout re-read and the frames after it.
+    await page.waitForTimeout(700);
+    await waitForFrames(page, 3);
+
+    await expect(page.locator("#inspectorTitle")).toContainText("Railway Bell");
+    expect(await page.evaluate(() => window.__fitToBoundsCalls)).toBe(0);
+  });
 });
 
 test.describe("Reporting a mistake from a weekly report", () => {
@@ -396,6 +457,11 @@ test.describe("Reporting a problem with a selected location", () => {
 
   test("a tree's detail view offers to report a problem with it", async ({ page }) => {
     await expect(page.locator("[data-action='report-issue']")).toContainText("Noticed a problem with this location?");
+  });
+
+  test("the problem description box has an accessible name", async ({ page }) => {
+    await page.click("[data-action='report-issue']");
+    await expect(page.getByRole("textbox", { name: "Describe the problem" })).toBeVisible();
   });
 
   test("clicking it opens an inline form without leaving the tree's detail screen", async ({ page }) => {
@@ -510,6 +576,10 @@ test.describe("Feedback sends without making the user wait", () => {
   test("tapping Submit answers at once, and a send that gets no reply is kept for later", async ({ page }) => {
     // A request that never answers, as on a half-connected network.
     await page.route("**/.netlify/functions/report-missing-data", () => {});
+    // The bounded wait is 8s of real time, longer than the default assertion timeout locally, so a
+    // test that merely waits for it races its own timeout. Hand the page a clock and move it on
+    // once the in-flight state has been seen: the wait then ends on observable state, not on elapsed time.
+    await page.clock.install();
 
     await page.fill("#reportDetails", "Sent over a weak signal");
     await page.click("#reportSubmit");
@@ -517,6 +587,7 @@ test.describe("Feedback sends without making the user wait", () => {
     await expect(page.locator("#reportSubmit")).toBeDisabled();
 
     // After the send's bounded wait the report is parked in the outbox and the user is told so.
+    await page.clock.fastForward(8500);
     await expect(page.locator("#reportStatus")).toContainText("sent automatically");
     await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
     await expect(page.locator("#reportSubmit")).toBeEnabled();

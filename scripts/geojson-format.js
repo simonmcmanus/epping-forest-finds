@@ -16,6 +16,21 @@ function stringifyFeatureLines(geojson) {
   return `${opening}"features":[\n${features.map((feature) => JSON.stringify(feature)).join(",\n")}\n]}\n`;
 }
 
+// First-load road/path shape (same as scripts/environment_data.py line_feature): null properties
+// omitted, coordinates rounded to 6 dp (about 11 cm).
+function roundCoordinates(value) {
+  return typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value.map(roundCoordinates);
+}
+
+function trimLineFeature(feature) {
+  const properties = Object.fromEntries(Object.entries(feature.properties || {}).filter(([, v]) => v !== null));
+  const out = { type: "Feature" };
+  if ("id" in feature) out.id = feature.id;
+  out.geometry = { type: feature.geometry.type, coordinates: roundCoordinates(feature.geometry.coordinates) };
+  out.properties = properties;
+  return out;
+}
+
 function writeFeatureLines(file, geojson) {
   fs.writeFileSync(file, stringifyFeatureLines(geojson));
 }
@@ -28,4 +43,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { stringifyFeatureLines, writeFeatureLines };
+module.exports = { stringifyFeatureLines, writeFeatureLines, trimLineFeature };

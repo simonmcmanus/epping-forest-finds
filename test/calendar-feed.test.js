@@ -151,17 +151,27 @@ test("the real forest events file gives the upcoming dated events on 21 November
   for (const block of text.split("BEGIN:VEVENT\r\n").slice(1)) {
     starts[block.match(/UID:(.+)@/)[1]] = block.match(/DTSTART[^:]*:(\S+)\r/)[1];
   }
-  assert.deepStrictEqual(starts, {
-    "theydon-bois-christmas-market-2026-11-27": "20261127T170000Z",
-    "waltham-abbey-cavalcade-of-light-2026-11-27": "20261127",
-    "bull-christmas-market-2026-11-28": "20261128T120000Z",
-    "woodford-charity-christmas-bazaar-2026-11-28": "20261128T103000Z",
-    "epping-christmas-market-2026-12-04": "20261204T120000Z",
-    "highams-park-christmas-fayre-2026-12-06": "20261206T110000Z",
-    "loughton-staples-road-christmas-fair-2026-12-06": "20261206T120000Z",
-    "waltham-abbey-christmas-market-2026-12-12": "20261212T090000Z",
-    "north-chingford-christmas-market-2026-12-19": "20261219T110000Z",
-  });
+  // Expected set derived from the raw data: dated entries on or after the cutoff, undated ones left out.
+  const ukOffsetMs = (date, time) => {
+    const guess = Date.parse(`${date}T${time}:00Z`);
+    const zone = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", timeZoneName: "longOffset" })
+      .formatToParts(new Date(guess))
+      .find((p) => p.type === "timeZoneName").value; // "GMT" or "GMT+01:00"
+    return zone === "GMT" ? 0 : (zone[3] === "-" ? -1 : 1) * (Number(zone.slice(4, 6)) * 60 + Number(zone.slice(7))) * 60000;
+  };
+  const expected = {};
+  for (const e of real.entries) {
+    if (typeof e.date !== "string" || e.date < "2026-11-21") continue;
+    expected[e.id] = e.startTime
+      ? new Date(Date.parse(`${e.date}T${e.startTime}:00Z`) - ukOffsetMs(e.date, e.startTime))
+          .toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")
+      : e.date.replace(/-/g, "");
+  }
+  assert.ok(Object.keys(expected).length >= 10, "the data has upcoming dated events to check");
+  assert.deepStrictEqual(starts, expected);
+  // Anchors that do not depend on the derivation above.
+  assert.strictEqual(starts["theydon-bois-christmas-market-2026-11-27"], "20261127T170000Z");
+  assert.strictEqual(starts["waltham-abbey-cavalcade-of-light-2026-11-27"], "20261127");
   assert.ok(!text.includes("archives-on-show"), "the undated recurring entry is left out");
 });
 
@@ -179,4 +189,23 @@ test("a HEAD request is accepted and other methods are refused", async () => {
   const res = await calendar.handler({ httpMethod: "POST" });
   assert.strictEqual(res.statusCode, 405);
   assert.strictEqual(res.headers.Allow, "GET, HEAD");
+});
+
+test("a multi-day all-day entry stays in the feed until its end date and spans it", () => {
+  const multi = entry({ date: "2026-12-05", endDate: "2026-12-07" });
+  const text = feed([multi], Date.parse("2026-12-06T12:00:00Z"));
+  assert.match(text, /DTSTART;VALUE=DATE:20261205\r\n/);
+  assert.match(text, /DTEND;VALUE=DATE:20261208\r\n/);
+  assert.ok(!feed([multi], Date.parse("2026-12-08T12:00:00Z")).includes("BEGIN:VEVENT"));
+});
+
+test("a multi-day timed entry ends at midnight after its end date; a bad end date is ignored", () => {
+  const text = feed([entry({ date: "2026-12-05", endDate: "2026-12-07", startTime: "10:00" })]);
+  assert.match(text, /DTSTART:20261205T100000Z\r\nDTEND:20261208T000000Z\r\n/);
+  const bad = feed([entry({ date: "2026-12-05", endDate: "2026-12-01", startTime: "10:00" })]);
+  assert.match(bad, /DTEND:20261205T110000Z\r\n/);
+  for (const endDate of ["2026-13-45", "2026-02-30"]) {
+    const impossible = feed([entry({ date: "2026-12-05", endDate, startTime: "10:00" })]);
+    assert.match(impossible, /DTEND:20261205T110000Z\r\n/);
+  }
 });

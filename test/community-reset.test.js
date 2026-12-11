@@ -42,7 +42,7 @@ test("local and deployed Community storage names are isolated by branch", () => 
 });
 test("reset removes every Community record and both report-photo namespaces in the active context", async () => {
   const store = communityMemory({
-    "reports/report-1": { deviceId: "device-a" },
+    "reports/report-1": { deviceId: "device-a_padpadpadpadpadpadpadpad" },
     "computed": { overlay: {} },
     "features-allowlist": { community: [] },
     "community-report-rate/123": { n: 1 },
@@ -60,7 +60,7 @@ test("reset removes every Community record and both report-photo namespaces in t
   assert.deepEqual([...photos.data.keys()], ["other/keep.txt"]);
 });
 test("reset does not remove Community records when photo storage cannot be listed", async () => {
-  const store = communityMemory({ "reports/report-1": { deviceId: "device-a" } });
+  const store = communityMemory({ "reports/report-1": { deviceId: "device-a_padpadpadpadpadpadpadpad" } });
   const photos = { async list() { throw new Error("photo store down"); }, async delete() {} };
 
   await assert.rejects(resetCommunityData(store, { photos }), /photo store down/);
@@ -100,7 +100,7 @@ test("the default reset clears the local Community store the running app writes 
   const saved = process.env.BRANCH;
   try {
     process.env.BRANCH = branch;
-    await openStore({}).put("reports/r1", { deviceId: "device-a" });
+    await openStore({}).put("reports/r1", { deviceId: "device-a_padpadpadpadpadpadpadpad" });
     assert.equal(fs.readdirSync(dir).length, 1);
     const out = runScript([], `${RESET_CONFIRMATION}\n`, { BRANCH: branch });
     assert.equal(out.status, 0, out.stderr);

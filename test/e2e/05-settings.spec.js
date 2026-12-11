@@ -4,6 +4,11 @@ const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers")
 
 test.describe("Settings screen", () => {
   test.beforeEach(async ({ page }) => {
+    // A beta member who is not signed in: fixed so the access block never depends on the live server.
+    await page.route("**/api/features**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
     await setup(page);
     await page.click("#settingsToggle");
     // Wait for the settings panel to render
@@ -14,28 +19,18 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
-  test("the Account section comes before Reminders", async ({ page }) => {
+  test("the Your access section comes before Reminders", async ({ page }) => {
     const titles = await page.locator(".settings-section-title").allTextContents();
-    expect(titles.indexOf("Account")).toBeGreaterThan(-1);
-    expect(titles.indexOf("Account")).toBeLessThan(titles.indexOf("Reminders"));
+    expect(titles).not.toContain("Account");
+    expect(titles.indexOf("Your access")).toBeGreaterThan(-1);
+    expect(titles.indexOf("Your access")).toBeLessThan(titles.indexOf("Reminders"));
   });
 
-  test("the Account section offers a link to sign up for early access", async ({ page }) => {
-    const account = page.locator("#settingsAccount");
-    await expect(account.getByText("Get early access to the community features and weekly Ledger updates by email.")).toBeVisible();
-    const link = account.getByRole("link", { name: "Sign up for early access" });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "/#signup");
-  });
-
-  test("the early access link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
-    const link = page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" });
-    const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 5000 }), link.click()]);
-    await popup.waitForURL(/\/#signup$/);
-    await popup.waitForLoadState("domcontentloaded");
-    expect(popup.url()).toMatch(/\/#signup$/);
-    await expect(popup.locator("#signup")).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/settings");
+  test("a beta member who is not signed in is offered Sign in and no sign-up link", async ({ page }) => {
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("You have early access to Community");
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });
 
   test("settings screen shows a walking radius slider", async ({ page }) => {
@@ -58,16 +53,24 @@ test.describe("Settings screen", () => {
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(Number(max));
   });
 
-  test("walking presets update the radius and stay in sync with the slider", async ({ page }) => {
-    const preset = page.locator("[data-walk-minutes]").last();
-    const minutes = Number(await preset.getAttribute("data-walk-minutes"));
-    await preset.click();
-    await expect(preset).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#settingsWalkMinsValue")).toHaveText(`${minutes} min`);
-    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
-    const min = await page.locator("#settingsWalkMins").getAttribute("min");
-    await setWalkSlider(page, min);
-    await expect(preset).toHaveAttribute("aria-pressed", "false");
+  test("moving the walking radius slider to a mid value updates the label, radius and screen-reader text", async ({ page }) => {
+    const slider = page.locator("#settingsWalkMins");
+    await setWalkSlider(page, "10");
+    await expect(page.locator("#settingsWalkMinsValue")).toHaveText("10 min");
+    await expect(slider).toHaveAttribute("aria-valuetext", "10 min");
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(10);
+    await setWalkSlider(page, await slider.getAttribute("min"));
+    await expect(page.locator("#settingsWalkMinsValue")).not.toHaveText("10 min");
+    await expect(page.locator(".settings-presets, .walk-radius-ticks")).toHaveCount(0);
+  });
+
+  test("opening Settings with the radius already at its floor does not show the limit note", async ({ page }) => {
+    const min = Number(await page.locator("#settingsWalkMins").getAttribute("min"));
+    await page.evaluate((floor) => { state.walkingDistanceMinutes = floor; }, min);
+    await page.click("#nearbyToggle");
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toHaveValue(String(min));
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toBeHidden();
   });
 
   test("dragging the walking radius slider down to its floor reveals the limit note", async ({ page }) => {
@@ -302,13 +305,28 @@ test.describe("Settings screen", () => {
     );
   });
 
+  test("Tester ID and refresh buttons stay tucked in Troubleshooting until it is opened", async ({ page }) => {
+    await expect(page.locator("#settingsTroubleshooting")).not.toHaveAttribute("open", "");
+    for (const id of ["#testerIdDisplay", "#refreshDataButton", "#refreshAppButton", "#refreshAllButton"]) {
+      await expect(page.locator(id)).toBeHidden();
+    }
+    await page.locator("#settingsTroubleshooting summary").click();
+    for (const id of ["#testerIdDisplay", "#refreshDataButton", "#refreshAppButton", "#refreshAllButton"]) {
+      await expect(page.locator(id)).toBeVisible();
+    }
+    await expect(page.locator("#settingsTroubleshooting")).not.toContainText("Simon");
+    await expect(page.locator("#settingsTroubleshooting")).toContainText("Share this ID if you're asked for it.");
+  });
+
   test("settings screen offers separate data, app and combined refresh buttons", async ({ page }) => {
+    await page.locator("#settingsTroubleshooting summary").click();
     await expect(page.locator("#refreshDataButton")).toHaveText("Refresh data");
     await expect(page.locator("#refreshAppButton")).toHaveText("Refresh app");
     await expect(page.locator("#refreshAllButton")).toHaveText("Refresh both");
   });
 
   test("going offline disables every refresh button and explains why", async ({ page, context }) => {
+    await page.locator("#settingsTroubleshooting summary").click();
     await context.setOffline(true);
     // The buttons react to the browser's own online/offline events while Settings is open.
     await expect(page.locator("#refreshOfflineNote")).toBeVisible();
@@ -437,6 +455,7 @@ test.describe("Settings screen", () => {
     // and service-worker APIs are stubbed in the live page — Settings is already open at this
     // point, and setupPwa has long since read what it needs.
     async function stubCacheApis(page) {
+      await page.locator("#settingsTroubleshooting summary").click();
       await page.evaluate(() => {
         sessionStorage.removeItem("refresh-log");
         const record = (entry) => {
@@ -547,6 +566,45 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test("snapshot: settings walking radius at floor", async ({ page }) => {
+    const slider = page.locator("#settingsWalkMins");
+    await setWalkSlider(page, await slider.getAttribute("min"));
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
+    await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot("settings-walking-radius-floor.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+
+  test("the Settings Map setup row opens the guided setup and closing it keeps Settings on screen", async ({ page }) => {
+    await page.evaluate(() => { window.__gaScreens = []; const orig = trackGaScreenView; trackGaScreenView = (name) => { window.__gaScreens.push(name); return orig(name); }; });
+    await page.getByRole("button", { name: "Map setup" }).click();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    expect(await page.evaluate(() => window.__gaScreens)).toContain("Map setup");
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(page.locator("#inspectorTitle").last()).toHaveText("Settings");
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  test("snapshot: settings Map setup row", async ({ page }) => {
+    const button = page.locator("#settingsMapSetupButton");
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot("settings-map-setup-row.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+
   test("snapshot: settings screen", async ({ page }) => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -554,6 +612,247 @@ test.describe("Settings screen", () => {
     // mask just those two values so the baseline only changes when the screen does.
     await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
     await expect(page).toHaveScreenshot("settings-screen.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+});
+
+test.describe("Settings Your access", () => {
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+
+  // Opens Settings with a given feature answer and sign-in state, both fixed so the block is deterministic.
+  async function openAccess(page, { community, signedIn = false }) {
+    await page.addInitScript((value) => localStorage.setItem("ff-features-v1", JSON.stringify({ community: value })), community);
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community })));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false })));
+    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/settings");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  }
+
+  // Opens Settings with no cached feature answer and a features request that never answers (or, with featuresFail, fails).
+  // The shared setup() seeds the answer unless the key is already present; a stored null reads as "no answer yet".
+  // With `hold` the page-load account check is refused (aborted) at once, and the helper waits until that refusal has
+  // happened and the app has no account request in flight; the next check (the one opening Settings makes) is then
+  // withheld until release() is called. Holding the page-load one would let its own 6 second timeout end
+  // it on a slow machine before Settings was even opened.
+  // Returns { accountAnswered, release }: a promise for the account answer being served and the function that lets it through.
+  async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings", featuresFail = false, linkHeld = false } = {}) {
+    let answered;
+    let release;
+    const gate = hold ? new Promise((resolve) => { release = resolve; }) : null;
+    const accountAnswered = new Promise((resolve) => { answered = resolve; });
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", "null"));
+    // By default the feature request never answers; with featuresFail it fails at once, so its settled re-render runs.
+    await page.route("**/api/features**", featuresFail ? (route) => route.abort() : () => {});
+    // With hold, the account request the app makes just after load (a 1 second timer) is refused at once rather than
+    // held: left in flight it would be the one Settings joins, and its 6 second timeout (started then, so under load
+    // already spent by the time Settings opens) would end it as "failed" before the held answer. Settings then asks
+    // afresh and that request is the one held, so its timeout starts when Settings opens. Settings is not opened until
+    // that request has been refused and the app's account refresh has settled, so the refused one is always the boot one.
+    let loadRequestSeen = !hold;
+    let bootRefused;
+    const bootRequestRefused = new Promise((resolve) => { bootRefused = resolve; });
+    await page.route("**/api/auth/me", async (route) => {
+      if (!loadRequestSeen) { loadRequestSeen = true; await route.abort(); bootRefused(); return; }
+      if (gate) await gate;
+      try { await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false })); } catch {} // a request the client already gave up on
+      answered();
+    });
+    // The device link is answered at once unless linkHeld: then it waits for releaseLink(), so a test can show the
+    // signed-in line does not depend on it.
+    let releaseLink;
+    const linkGate = linkHeld ? new Promise((resolve) => { releaseLink = resolve; }) : null;
+    await page.route("**/api/auth/link", async (route) => {
+      if (linkGate) await linkGate;
+      try { await route.fulfill(json({ ok: true })); } catch {}
+    });
+    await setup(page, path);
+    if (hold) {
+      await bootRequestRefused;
+      await expect.poll(() => page.evaluate(() => communityAccountInflight === null)).toBe(true);
+    }
+    if (path === "/settings") await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    return { accountAnswered, release, releaseLink };
+  }
+
+  async function snapshotAccess(page, name) {
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await page.locator("#settingsAccount").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot(name, {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  }
+
+  test("someone who is not invited is offered the sign-up link and a light Sign in", async ({ page }) => {
+    await openAccess(page, { community: false });
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Community features are in early access");
+    const link = access.getByRole("link", { name: "Sign up for early access" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/#signup");
+    await expect(access).toContainText("Already have access?");
+    await expect(access.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/settings");
+  });
+
+  test("the early access link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
+    await openAccess(page, { community: false });
+    const link = page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" });
+    const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 5000 }), link.click()]);
+    await popup.waitForURL(/\/#signup$/);
+    await popup.waitForLoadState("domcontentloaded");
+    expect(popup.url()).toMatch(/\/#signup$/);
+    await expect(popup.locator("#signup")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/settings");
+  });
+
+  test("a beta member who is not signed in sees Sign in and no sign-up link", async ({ page }) => {
+    await openAccess(page, { community: true });
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("You have early access to Community. Sign in to keep your stars on any device.");
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("a signed-in person sees who they are, Sign out and no sign-up link", async ({ page }) => {
+    await openAccess(page, { community: true, signedIn: true });
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Signed in as Sam");
+    await expect(access).toContainText("You have early access to Community.");
+    await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("the block updates when the feature answer arrives after Settings opens", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/settings");
+    await expect(page.locator("#settingsAccount")).toContainText("You have early access to Community");
+    await expect(page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("no sign-up while the feature answer is still pending", async ({ page }) => {
+    const { accountAnswered } = await openAnswerPending(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await accountAnswered;
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access).not.toContainText("Community features are in early access");
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("no sign-up after the feature request fails and the block has re-rendered", async ({ page }) => {
+    const failed = page.waitForEvent("requestfailed", { predicate: (r) => r.url().includes("/api/features"), timeout: 10000 });
+    const { accountAnswered } = await openAnswerPending(page, { featuresFail: true });
+    await failed;
+    await accountAnswered;
+    const access = page.locator("#settingsAccount");
+    // The first render has run once the sign-in copy is there; only then is the settled re-render registered.
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    // The feature request has settled once nothing is in flight. The re-render is a promise callback on that
+    // request, so one task later it has run (the render leaves identical markup alone, so no mutation shows it).
+    await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access).not.toContainText("Community features are in early access");
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("keyboard focus on Sign out survives the feature answer settling with the same markup", async ({ page }) => {
+    let releaseFeatures;
+    const featuresGate = new Promise((resolve) => { releaseFeatures = resolve; });
+    let featuresServed;
+    const served = new Promise((resolve) => { featuresServed = resolve; });
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", async (route) => {
+      await featuresGate;
+      try { await route.fulfill(json({ community: true })); } catch {} // a request the client already gave up on
+      featuresServed();
+    });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    // Open Settings from the app so its own feature request is the one held, not one from page load.
+    await setup(page, "/nearby");
+    await page.click("#settingsToggle");
+    const signOut = page.locator("#settingsAccount").getByRole("link", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    await signOut.focus();
+    await expect(signOut).toBeFocused();
+    releaseFeatures();
+    await served;
+    // Joining the same request means this continues after the Settings block has handled the answer.
+    await page.evaluate(async () => { await communityRefreshFeatures(); await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
+    await expect(signOut).toBeFocused();
+  });
+
+  test("a signed-in person sees who they are without waiting for a feature answer that never comes", async ({ page }) => {
+    // Settings is opened while both answers are outstanding, then the account answers. The check is ordering, not
+    // speed: when the account line appears, the feature request opened with Settings must still be pending (neither
+    // answered nor timed out), so the line did not wait for it. No wall-clock bound is placed on the line itself.
+    const { accountAnswered, release, releaseLink } = await openAnswerPending(page, { signedIn: true, hold: true, path: "/nearby", linkHeld: true });
+    const featureRequests = [];
+    const settled = new Set();
+    page.on("request", (req) => { if (req.url().includes("/api/features")) featureRequests.push(req); });
+    page.on("requestfailed", (req) => settled.add(req));
+    page.on("requestfinished", (req) => settled.add(req));
+    // Forget the feature request made at page load, so opening Settings starts a fresh one.
+    await page.evaluate(() => { communityFeaturesInflight = null; });
+    const before = featureRequests.length;
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expect.poll(() => featureRequests.length).toBeGreaterThan(before);
+    const settingsFeatureRequest = featureRequests[before];
+    release();
+    await accountAnswered;
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Signed in as Sam");
+    await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
+    expect(settled.has(settingsFeatureRequest), "the feature request had already ended when the account line showed").toBe(false);
+    // The device link has still not answered: the name did not wait for it, and it stays once the link finishes.
+    releaseLink();
+    await expect(access).toContainText("Signed in as Sam");
+  });
+
+  test("snapshot: settings access feature answer pending", async ({ page }) => {
+    await openAnswerPending(page);
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await snapshotAccess(page, "settings-access-feature-answer-pending.png");
+  });
+
+  test("snapshot: settings access not invited", async ({ page }) => {
+    await openAccess(page, { community: false });
+    await expect(page.locator("#settingsSignup")).toBeVisible();
+    await snapshotAccess(page, "settings-access-not-invited.png");
+  });
+
+  test("snapshot: settings access beta member", async ({ page }) => {
+    await openAccess(page, { community: true });
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await snapshotAccess(page, "settings-access-beta-member.png");
+  });
+
+  test("snapshot: settings access signed in", async ({ page }) => {
+    await openAccess(page, { community: true, signedIn: true });
+    await expect(page.locator("#settingsSignOut")).toBeVisible();
+    await snapshotAccess(page, "settings-access-signed-in.png");
+  });
+
+  test("snapshot: settings troubleshooting open", async ({ page }) => {
+    await openAccess(page, { community: true });
+    await page.locator("#settingsTroubleshooting summary").click();
+    await expect(page.locator("#refreshDataButton")).toBeVisible();
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await page.locator("#settingsTroubleshooting").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("settings-troubleshooting-open.png", {
       fullPage: false,
       mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
     });
@@ -641,3 +940,46 @@ test.describe("?nuke=true URL parameter", () => {
   });
 });
 
+
+test.describe("Settings 3D view row (iPhone browsers)", () => {
+  async function openSettings(page, { compass }) {
+    await page.route("**/api/features**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
+    await page.addInitScript((stored) => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("denied");
+      if (stored) localStorage.setItem("forest-finds-compass-permission-v1", stored);
+    }, compass);
+    await setup(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  }
+
+  async function snapshotSettings(page, name) {
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot(name, {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  }
+
+  test("snapshot: settings 3D view offer", async ({ page }) => {
+    await openSettings(page, { compass: null });
+    const button = page.getByRole("button", { name: "Turn on 3D view" });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-offer.png");
+  });
+
+  test("snapshot: settings 3D view turned down", async ({ page }) => {
+    await openSettings(page, { compass: "denied" });
+    const note = page.getByText("Motion access was turned down.");
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-turned-down.png");
+  });
+});

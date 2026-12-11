@@ -42,16 +42,16 @@ test("with ALPHA_SECRETS unset the app is open to everyone", async () => {
   assert.deepEqual(await visit("https://site.example/community", { secrets: "" }), PASS_THROUGH);
 });
 
-test("an uninvited visitor to the app is sent to the homepage, and no access cookie is given", async () => {
+test("an uninvited visitor to the app is sent to the homepage waitlist form, and no access cookie is given", async () => {
   const response = await visit("https://site.example/community", { secrets: "longhorn" });
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "/");
+  assert.equal(response.headers.get("location"), "/#signup");
   assert.equal(cookieHeader(response), "");
 });
 
 test("a wrong shared link gets the same redirect as no link and no cookie", async () => {
   const response = await visit("https://site.example/settings?k=guess", { secrets: "longhorn" });
-  assert.equal(response.headers.get("location"), "/");
+  assert.equal(response.headers.get("location"), "/#signup");
   assert.equal(cookieHeader(response), "");
 });
 
@@ -82,7 +82,7 @@ test("a visitor who already holds the access cookie goes straight into the app",
 
 test("removing a secret from ALPHA_SECRETS locks out everyone who holds a cookie for it", async () => {
   const result = await visit("https://site.example/community", { secrets: "newer-secret", cookie: "ef_alpha=longhorn" });
-  assert.equal(result.headers.get("location"), "/");
+  assert.equal(result.headers.get("location"), "/#signup");
 });
 
 test("several secrets can be valid at once, with spaces and empty entries ignored", async () => {

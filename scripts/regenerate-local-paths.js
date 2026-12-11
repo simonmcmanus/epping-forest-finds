@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { writeFeatureLines } = require("./geojson-format");
+const { writeFeatureLines, trimLineFeature } = require("./geojson-format");
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
@@ -167,7 +167,7 @@ async function main() {
   }
 
   const geojson = buildGeoJson(raw);
-  writeFeatureLines(GEOJSON_PATH, geojson);
+  writeFeatureLines(GEOJSON_PATH, { ...geojson, features: geojson.features.map(trimLineFeature) });
 
   const counts = {};
   for (const feature of geojson.features) {

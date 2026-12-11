@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 test.describe("URL navigation", () => {
   test.describe("a URL opens the screen it names", () => {
@@ -112,7 +112,7 @@ test.describe("URL navigation", () => {
     test("browser Back dismisses Map setup and returns to Nearby", async ({ page }) => {
       await setup(page);
 
-      await page.click("#filterToggle");
+      await openMapSetup(page);
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page).toHaveURL(/\/nearby$/);
@@ -122,7 +122,7 @@ test.describe("URL navigation", () => {
 
     test("forward replays it", async ({ page }) => {
       await setup(page);
-      await page.click("#filterToggle");
+      await openMapSetup(page);
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page).toHaveURL(/\/nearby$/);
@@ -168,21 +168,20 @@ test.describe("URL navigation", () => {
       // Filters now lives at its own path (/filter) rather than a hash on top of Nearby, so
       // there is no hash left to hand-edit here -- back is the way to leave it in-page.
       await setup(page);
-      await page.click("#filterToggle");
+      await openMapSetup(page);
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
-      await expect(page.locator("#filterToggle")).not.toHaveClass(/screen-active/);
+      await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     });
   });
 
   test.describe("keyboard accessibility", () => {
-    test("Nearby, Search, Feedback, Settings and Filters are always reachable by Tab", async ({ page }) => {
+    test("Nearby, Search, Feedback and Settings are always reachable by Tab, and so are the rail's seven group icons and its fold chevron, which ends the row", async ({ page }) => {
       // The nav row (#nearbyToggle/#searchToggle/#reportToggle/#settingsToggle) sits at the top
       // of #inspector, before any per-screen content, so it is the first thing Tab reaches after
-      // the skip link on every screen. #filterToggle is not part of that row -- it sits inline
-      // with the Nearby heading (see spec-data-rendering.md, "Filters is reached from Nearby, not
-      // a nav peer"). Location retry stays in its focused permission prompt instead of adding a
+      // the skip link on every screen. The rail follows: seven group icons, then the fold chevron that ends
+      // the same row (see spec-data-rendering.md, "Nearby filter rail"). Location retry stays in its focused permission prompt instead of adding a
       // second inspector button ahead of the Nearby controls.
       await setup(page);
       await page.locator("body").evaluate((el) => el.focus());
@@ -190,16 +189,23 @@ test.describe("URL navigation", () => {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      for (let attempt = 0; attempt < 12; attempt += 1) {
+      await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
+      // Anything else the screen offers before the rail (a location prompt, say) may take a Tab or two first.
+      for (let attempt = 0; attempt < 14; attempt += 1) {
         await page.keyboard.press("Tab");
-        if (await page.evaluate(() => document.activeElement?.id === "filterToggle")) break;
+        if (await page.evaluate(() => document.activeElement?.dataset?.railKey === "nature")) break;
       }
-      await expect(page.locator("#filterToggle")).toBeFocused();
+      await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]')).toBeFocused();
+      for (const key of ["food", "transport", "history", "locations", "stories", "events"]) {
+        await page.keyboard.press("Tab");
+        await expect(page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`)).toBeFocused();
+      }
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Hide categories", exact: true })).toBeFocused();
     });
 
-    test("the nav row stays reachable with a place selected, and the filter toggle drops out of the order", async ({ page }) => {
-      // #filterToggle only ever changes what Nearby/Filters show, so it is hidden -- and so
+    test("the nav row stays reachable with a place selected, and the rail drops out of the order", async ({ page }) => {
+      // The rail only ever changes what Nearby shows, so it is not there -- and so
       // skipped by Tab -- whenever a place is selected.
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await page.locator("body").evaluate((el) => el.focus());
@@ -243,5 +249,55 @@ test.describe("URL navigation", () => {
       await expect(settings).not.toHaveClass(/screen-active/);
       await expect(page).toHaveURL(/\/search/);
     });
+  });
+});
+
+test.describe("Main navigation screen-reader semantics", () => {
+  test("tabs are named once by their label and only the active tab carries aria-current", async ({ page }) => {
+    await setup(page);
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
+      await expect(page.locator(`#${id}`)).not.toHaveAttribute("aria-label", /.*/);
+    }
+    await expect(nav.getByRole("link", { name: "Search" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Nearby" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
+    await expect(page.locator("#searchToggle")).not.toHaveAttribute("aria-current", /.*/);
+    await page.click("#searchToggle");
+    await expect(page.locator("#searchToggle")).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
+    await expect(page.locator("#nearbyToggle")).not.toHaveAttribute("aria-current", /.*/);
+  });
+
+  test("the inspector is not a live region; screen changes are announced through a short status", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspector")).not.toHaveAttribute("aria-live", /.*/);
+    await page.click("#searchToggle");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
+    await expect(page.locator("#inspectorStatus")).toHaveAttribute("role", "status");
+    await expect(page.locator("#inspector [aria-live]")).toHaveCount(0);
+  });
+  test("re-rendering Nearby with the same title does not rewrite the status for screen readers", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Nearby");
+    await page.evaluate(() => {
+      window.__statusLog = [];
+      new MutationObserver(() => { window.__statusLog.push(document.getElementById("inspectorStatus").textContent); })
+        .observe(document.getElementById("inspectorStatus"), { childList: true, characterData: true, subtree: true });
+      // Resolve once the debounced announcement for the re-render has run, so nothing is waited on by time.
+      const realSetTimeout = window.setTimeout;
+      window.__announceRan = new Promise((resolve) => {
+        window.setTimeout = function (fn, delay, ...rest) {
+          if (delay !== 250) return realSetTimeout.call(window, fn, delay, ...rest);
+          window.setTimeout = realSetTimeout;
+          return realSetTimeout.call(window, (...args) => { fn(...args); resolve(); }, delay, ...rest);
+        };
+      });
+      selectOverview();
+    });
+    await page.evaluate(() => window.__announceRan);
+    await page.click("#searchToggle");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
+    expect(await page.evaluate(() => window.__statusLog)).toEqual(["Search"]);
   });
 });

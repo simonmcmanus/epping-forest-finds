@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Friendly folklore ghost: a cream sheet with a wavy hem, sage shading on one side and a little sparkle. -->
+  <ellipse cx="128" cy="226" rx="56" ry="10" fill="#284830" opacity="0.18"/>
+  <path id="body" d="M68 200 V112 C68 66 96 34 128 34 C160 34 188 66 188 112 V200 C188 212 176 214 168 205 C160 196 150 196 144 205 C138 214 118 214 112 205 C106 196 96 196 88 205 C80 214 68 212 68 200 Z" fill="#f8f0d0" stroke="#284830" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M164 62 C178 76 182 94 182 112 V198 C182 205 176 207 171 202 C165 195 158 193 152 196 C166 170 170 120 164 62 Z" fill="#80a068" opacity="0.75"/>
+  <path d="M152 196 C158 193 165 195 171 202 C176 207 182 205 182 198 L182 170 C176 184 164 192 152 196 Z" fill="#5f8a55" opacity="0.6"/>
+  <ellipse cx="106" cy="104" rx="9" ry="13" fill="#284830"/>
+  <ellipse cx="146" cy="104" rx="9" ry="13" fill="#284830"/>
+  <circle cx="109" cy="99" r="3" fill="#f8f0d0"/>
+  <circle cx="149" cy="99" r="3" fill="#f8f0d0"/>
+  <path d="M112 138 Q126 154 142 138" fill="none" stroke="#284830" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="94" cy="130" rx="9" ry="6" fill="#c0a068" opacity="0.55"/>
+  <ellipse cx="158" cy="130" rx="9" ry="6" fill="#c0a068" opacity="0.55"/>
+  <path d="M206 70 L211 84 L225 89 L211 94 L206 108 L201 94 L187 89 L201 84 Z" transform="translate(-6 -20) scale(1)" fill="#c0a068" stroke="#284830" stroke-width="5" stroke-linejoin="round"/>
+</svg>

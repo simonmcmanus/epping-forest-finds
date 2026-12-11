@@ -1,4 +1,5 @@
 .inspector {
+  --grab-overhang: 24px; /* how far the drag handle's grab area runs past its 20px strip */
   /* Below the nav bar (.inspector-actions), with a gap, so the two read as separate cards
      rather than one tall panel -- see spec-data-rendering.md. */
   top: calc(14px + var(--nav-bar-h) + 10px);
@@ -45,9 +46,25 @@
   cursor: grabbing;
 }
 
-.inspector-drag-handle:focus-visible::before {
+/* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
+   heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar.
+   --grab-overhang is how far it runs past the strip: Nearby's sticky rail sits that far below the scroller's top,
+   so the stuck rail's icons start where the grab area ends. */
+.inspector-drag-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Stops short of the heading's top-right corner, where #communitySignOut / the compass arrow
+     sit in the scroller's own stacking context (z-index cannot lift them over the handle). */
+  right: calc(max(44px * var(--icon-scale), 72px) + 12px);
+  height: calc(20px + var(--grab-overhang));
+}
+
+.inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: -3px;
+  border-radius: 8px;
 }
 
 /* The Nearby list's own "requesting your location" state (showNearbyLocatingState, js/inspector.js):
@@ -82,6 +99,70 @@
   }
 }
 
+/* The Nearby list's loading skeleton (nearbySkeletonHtml, js/inspector.js): shown from first paint until
+   position and data settle, so the real list lands once. Same shimmer as the Community skeleton; rows
+   take the tile tokens' radius and gap so the swap does not shift the layout. */
+@keyframes nearby-skel-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
+  animation: nearby-skel-shimmer 1.3s linear infinite;
+}
+/* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
+.nearby-skel-rail {
+  margin: -14px -16px 6px;
+  padding: 0;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--panel);
+  overflow: hidden;
+}
+.nearby-skel-strip {
+  --rail-fold-w: 36px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 8px;
+}
+.nearby-skel-cell {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max(38px, calc(38px * var(--icon-scale)));
+  padding: 8px 0;
+}
+.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
+.nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
+/* A remembered fold: the slim bar alone, its summary line and the chevron. */
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 16px; }
+.nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
+.nearby-skel-summary { width: 110px; height: 0.8em; }
+/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
+.nearby-skel-chip { visibility: hidden; }
+.nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.nearby-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: var(--tile-padding);
+  min-height: 4.625rem;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+}
+.nearby-skel-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; }
+.nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
+.nearby-skel-line { height: 0.9em; }
+.nearby-skel-line--short { width: 38%; height: 0.7em; }
+@media (prefers-reduced-motion: reduce) {
+  .nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line { animation: none; }
+}
+
 .inspector.minimized {
   top: auto;
   bottom: 14px;
@@ -104,7 +185,7 @@
   gap: 8px;
   /* An inset card rather than a full-width band, so it reads as a temporary notice laid over
      the sheet instead of part of its permanent chrome. */
-  margin: 12px 12px 0;
+  margin: 12px 12px 6px;
   padding: 8px 8px 8px 10px;
   border: 1px solid rgba(var(--forest-rgb), 0.2);
   border-radius: 12px;
@@ -263,18 +344,22 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  width: min(390px, calc(100vw - 28px));
+  /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
+  width: min(max(390px, 24.375rem), calc(100vw - 28px));
   --nav-slide-duration: 280ms;
   display: grid;
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
      never move when it becomes available. */
   grid-template-columns: minmax(0, 0.5fr) repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px;
+  /* Radii nest: outer 18px less the 1px border less the 7px padding leaves 10px for the tabs and the
+     shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
+  --nav-tab-radius: 10px;
+  gap: 4px;
+  padding: 7px;
   background: var(--panel);
-  border: 1px solid var(--nav-edge);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border-accent);
+  border-radius: 18px;
+  box-shadow: var(--inspector-shadow);
   backdrop-filter: blur(12px);
   z-index: 4;
 }
@@ -289,9 +374,10 @@
   left: 0;
   width: var(--nav-highlight-width, 0px);
   height: var(--nav-highlight-height, 0px);
-  border-radius: 12px;
-  background: linear-gradient(145deg, var(--nav-active-hi), var(--nav-active-lo));
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
+  border-radius: var(--nav-tab-radius);
+  /* A quiet, flat tint with a hairline edge: the active label and icon carry the contrast. */
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--nav-highlight-x, 0px), var(--nav-highlight-y, 0px), 0);
@@ -351,7 +437,7 @@
 
 .inspector h2 {
   margin: 0;
-  font-size: clamp(1.25rem, 2vw, 1.7rem);
+  font-size: 1.25rem;
   line-height: 1.08;
   letter-spacing: 0;
 }
@@ -361,6 +447,14 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+/* The rail's card and fold moves put the layout in its final state at once and hide the difference with a
+   translate on everything after the rail; the browser also moving the scroll offset to keep an anchor still would
+   count that difference twice (a card opened from a scrolled sheet jumped the list by the card's height).
+   js/inspector.js sets the class for the length of a move only, so every other screen anchors as normal. */
+.inspector-scroll.is-rail-moving {
+  overflow-anchor: none;
 }
 
 .inspector-scroll {
@@ -383,8 +477,7 @@
   align-items: flex-start;
   gap: 10px;
   position: relative;
-  /* Right padding reserves room for the absolutely-positioned #compassArrow/#filterToggle
-     corner -- sized to the larger of the two (filterToggle, a 44px circle at right:12px). */
+  /* Right padding reserves room for the absolutely-positioned #compassArrow corner. */
   padding: 16px 60px 12px 16px;
 }
 
@@ -436,53 +529,8 @@
   }
 }
 
-/* Inline Filters entry point, next to the Nearby/Filters heading -- shares the title section's
-   reserved top-right corner with #compassArrow (the two never show together), so it costs no
-   extra vertical space over the old fifth nav tab. */
-.inspector-filter-toggle {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: calc(44px * var(--icon-scale));
-  height: calc(44px * var(--icon-scale));
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  display: inline-grid;
-  place-items: center;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.inspector-filter-toggle:hover {
-  background: var(--surface-soft);
-}
-
-.inspector-filter-toggle.screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
-  border-color: transparent;
-}
-
-.inspector-filter-toggle .nav-icon {
-  width: calc(30px * var(--icon-scale));
-  height: calc(30px * var(--icon-scale));
-}
-
-.inspector-filter-toggle .filter-count {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  pointer-events: none;
-}
-
-.inspector-filter-toggle[hidden] {
-  display: none;
-}
-
 /* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
-   dimming it never moves the title or the tabs. Disabled (dimmed, inert) when there is no earlier
+   dimming it never moves the title or the tabs. Disabled (invisible, inert) when there is no earlier
    screen to return to. */
 .inspector-actions > .nav-back {
   /* Half the width of a tab: the shared nav button rule's 44px minimum would otherwise force the
@@ -497,11 +545,12 @@
 }
 
 .inspector-actions > .nav-back:hover:not(:disabled) {
-  background: var(--hover-tint);
+  background: var(--hover-surface);
 }
 
 .inspector-actions > .nav-back:disabled {
-  opacity: 0.3;
+  /* No earlier screen: not drawn and not reachable, but the cell is kept so the tabs do not shift. */
+  visibility: hidden;
   cursor: default;
 }
 
@@ -600,7 +649,7 @@ a.settings-toggle:focus-visible {
   outline-offset: -4px;
 }
 
-/* The Community tab's ring is drawn on a pseudo-element above its points badge (which hangs over the top of the tab),
+/* The Community tab's ring is drawn on a pseudo-element clear of the points pill (which floats above the tab),
    so a long total never hides the ring's top edge. Same look as the other tabs' outline. */
 a.report-toggle:focus-visible {
   outline: none;
@@ -637,7 +686,7 @@ button.settings-toggle.has-update::after {
   left: 3px;
   width: 8px;
   height: 8px;
-  background: #b34733;
+  background: var(--status-error);
   border-radius: 50%;
   border: 1.5px solid #fff;
 }
@@ -655,26 +704,30 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--nav-tab-radius);
   background: transparent;
   color: #263345;
   box-shadow: none;
+  transition: background 140ms ease, color 140ms ease;
   z-index: 1;
 }
 
 .inspector-actions > :is(button, a):hover {
-  background: #eef0f3;
+  background: var(--hover-surface);
 }
 
+/* Without the shared highlight (before js/app.js measures it) the tab carries the active surface itself. */
 .inspector-actions > :is(button, a).screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
+  background: var(--nav-active-fill);
+  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
+  color: var(--nav-active-ink);
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).screen-active {
   background: transparent;
+  box-shadow: none;
 }
 
 .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing {
@@ -687,7 +740,7 @@ button.settings-toggle.has-update::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   transition: transform 140ms ease;
   transform-origin: center;
 }
@@ -730,7 +783,7 @@ button.settings-toggle.has-update::after {
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.1px;
   white-space: nowrap;
 }
 
@@ -738,7 +791,6 @@ button.settings-toggle.has-update::after {
    change when a detail screen enables Back, or the four tab tracks and shared highlight jump. */
 @media (max-width: 320px) {
   .inspector-actions {
-    gap: 1px;
     grid-template-columns: 22px repeat(4, minmax(0, 1fr));
   }
 
@@ -796,24 +848,35 @@ button.settings-toggle.has-update::after {
   box-shadow: 0 0 0 2px currentColor;
 }
 
-/* The points total (js/points-hud.js): a badge on the Community tab's icon (the face, or the people icon), hanging over
-   the icon's top-right corner like a notification badge on an app icon, in the Filters count's look (.filter-count):
-   20px high, a circle for one digit growing to a pill (it grows leftwards, its right edge fixed), a 1px ring, weight
-   900 at 0.77rem. The icon is centred in the tab and sits about 8px from its top, so the badge is placed from the tab's centre:
-   its right edge 22px right of centre (9px past the face's right edge) and 8px above the tab's top (flush with the nav card's top
-   edge, about 16px above the icon's top), so it overlaps only the top-right rim of the face (about a quarter of its height). Absolutely positioned, so the tab, the icon and the bar keep their size. It is part of the tab, but takes no taps itself: over the Community tab a tap reaches the link underneath, over the
-   Settings tab (where a long total spills) it reaches Settings. The ring and the confetti sit under the number (inside this element's own stacking context),
-   and never take taps. */
+/* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small star
+   before the number. It is centred over the rightmost tab and straddles the card's top edge (14px above it, 6px in), so it floats
+   in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
+   grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
+   gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
+   a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
+   pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the confetti above the pill body
+   (inside this element's own stacking context, so the opaque body never hides a piece); the ring, burst and pieces never take taps. */
 .nav-points {
   position: absolute;
-  top: -8px;
-  left: calc(50% + 22px);
+  top: -14px;
+  grid-column: 5 / 6;
+  grid-row: 1;
+  left: 50%;
   width: max-content;
-  transform: translateX(-100%);
+  transform: translateX(-50%);
   z-index: 3;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   display: inline-grid;
   font-variant-numeric: tabular-nums;
+}
+
+.nav-points-star-slot { display: contents; }
+.nav-points-star {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-right: 3px;
 }
 
 .nav-points .nav-points-body {
@@ -823,8 +886,9 @@ button.settings-toggle.has-update::after {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   border: 1px solid currentColor;
   background: var(--c-reward-tint);
@@ -896,7 +960,7 @@ button.settings-toggle.has-update::after {
   position: absolute;
   left: 50%;
   top: 50%;
-  z-index: 0;
+  z-index: 2;
   width: 0;
   height: 0;
 }
@@ -989,7 +1053,7 @@ button.settings-toggle.has-update::after {
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: #fff;
+  background: var(--surface);
   gap: 12px;
   box-shadow: 0 3px 12px rgba(19, 31, 25, 0.025);
 }
@@ -1007,13 +1071,6 @@ button.settings-toggle.has-update::after {
   outline-offset: 3px;
 }
 .settings-form .settings-btn:hover:not(:disabled) { background: #edf5e9; }
-.settings-presets { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings-presets .settings-btn { flex: 1; padding-inline: 10px; }
-.settings-presets .settings-btn[aria-pressed="true"] {
-  background: var(--tree);
-  border-color: var(--tree);
-  color: #fff;
-}
 .settings-switch { display: flex; align-items: center; gap: 16px; cursor: pointer; }
 .settings-switch > span { flex: 1; }
 .settings-switch .settings-description { display: block; margin-top: 4px; font-weight: 400; }
@@ -1046,12 +1103,24 @@ button.settings-toggle.has-update::after {
 .settings-form .walk-radius-value {
   padding: 8px 10px;
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 1.15rem;
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: 14px; gap: 12px; }
 .settings-form #settingsAccountBody { display: grid; gap: 12px; }
 .settings-form .tester-id { overflow-wrap: anywhere; }
+.settings-form .settings-signin-hint { margin: 0; }
+.settings-form .settings-inline-link { font: inherit; font-weight: 700; color: var(--nav); text-decoration: underline; }
+.settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
+.settings-troubleshooting summary {
+  display: flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--muted); font-size: 0.9rem; font-weight: 700; cursor: pointer; user-select: none; list-style: none;
+}
+.settings-troubleshooting summary::-webkit-details-marker { display: none; }
+.settings-troubleshooting summary::before { content: "▶"; font-size: 0.65rem; transition: transform 150ms ease; flex: 0 0 auto; }
+.settings-troubleshooting[open] summary::before { transform: rotate(90deg); }
+.settings-troubleshooting summary:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; border-radius: 8px; }
+.settings-troubleshooting .settings-refresh { margin-top: 8px; }
 @media (forced-colors: active) {
   .settings-switch input { appearance: auto; }
   .settings-switch input::before { display: none; }
@@ -1110,31 +1179,6 @@ button.settings-toggle.has-update::after {
   height: 4px;
   border-radius: 999px;
   background: var(--line);
-}
-
-/* appearance:none above strips the native datalist tick marks along with the rest of the
-   track/thumb chrome, so the preset stops (WALKING_RADIUS_PRESET_MINUTES) get their own tick
-   marks here, positioned from the same floor-to-max span the slider itself uses. The 11px inset
-   roughly matches half the thumb's own width (22px, see ::-webkit-slider-thumb below), so a tick
-   lines up with where that preset actually sits under the thumb rather than the raw 0-100% of
-   the wrapper. */
-.walk-radius-ticks {
-  position: absolute;
-  left: 11px;
-  right: 11px;
-  top: 50%;
-  height: 0;
-  pointer-events: none;
-}
-
-.walk-radius-tick {
-  position: absolute;
-  top: -1px;
-  width: 2px;
-  height: 6px;
-  margin-left: -1px;
-  background: rgba(var(--forest-rgb), 0.45);
-  border-radius: 1px;
 }
 
 /* The default outline lands on the track, not the thumb the user is actually dragging — style
@@ -1197,7 +1241,7 @@ button.settings-toggle.has-update::after {
   padding: 8px 14px;
   border-radius: 8px;
   border: 1px solid rgba(var(--forest-rgb), 0.25);
-  background: #fff;
+  background: var(--surface);
   color: var(--action-solid);
   font-size: 0.88rem;
   font-weight: 750;
@@ -1248,8 +1292,9 @@ a.settings-btn-link { display: inline-block; text-decoration: none; text-align: 
 .report-textarea {
   width: 100%;
   border-radius: 8px;
-  border: 1px solid rgba(36, 56, 47, 0.22);
-  background: #fff;
+  /* Resting field border: #85888e is 3.5:1 on white (WCAG 1.4.11). */
+  border: 1px solid #85888e;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   padding: 9px 10px;
@@ -1439,7 +1484,7 @@ textarea.report-textarea {
   min-height: 30px;
   padding: 0 11px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
   font-size: 0.86rem;
@@ -1451,6 +1496,28 @@ textarea.report-textarea {
 .detail-map-link:hover {
   background: #f5f5f0;
 }
+
+/* Shared external link (externalLinkHtml in js/shared.js): underlined text in the place ink colour with a
+   small arrow that scales with the text. It stays an ordinary inline box so it wraps inside a sentence;
+   its own accent border colour is used for the underline (the Maps button uses different tokens). */
+.ext-link {
+  color: var(--place-ink, var(--ink));
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: var(--border-accent, currentColor);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.ext-link:hover { text-decoration-color: currentColor; }
+.ext-link:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; border-radius: 3px; }
+.ext-link-icon { display: inline-block; width: 0.85em; height: 0.85em; margin-left: 0.3em; vertical-align: -0.08em; }
+/* Standalone rows (a detail value, a Sources list item) keep a comfortable tap height. */
+dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px; }
+/* Community links keep the community colour and weight; they become a flex row so the icon sits centred. */
+.community-link.ext-link { display: inline-flex; align-items: center; gap: 0.3em; color: var(--tree); font-weight: 700; text-decoration-thickness: 1px; text-decoration-color: var(--border-accent, currentColor); }
+.community-link.ext-link:hover { text-decoration-color: currentColor; }
+.community-link.ext-link .ext-link-icon { margin-left: 0; }
 
 /* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
    and the same 5px corner radius as the .walk-chip it sits beside. */
@@ -1539,51 +1606,49 @@ textarea.report-textarea {
   color: var(--tree);
 }
 
-/* The static /nearby/<slug>/ pages (generate-find-pages.js) render the same rail as links for
-   crawlers and no-JS visitors. The live app replaces those links with buttons after boot. */
-.related-chips .app-icon {
-  width: 1.7em;
-  height: 1.7em;
-}
-
-.nearby-category-nav {
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.nearby-category-nav-title {
-  margin: 0 0 6px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.nearby-category-nav .detail-top-row {
-  margin-bottom: 0;
-}
-
-/* Nearby's filter rail: a row of toggle pills that scrolls sideways. Sticky so the reader can keep
-   tapping while the list scrolls. */
-/* The rail pulls up over the body's own top padding so the pills sit centred in the band, with
-   equal space above and below. */
-/* The slider band is white (--panel) on its own, set apart from the grey title and grip above it by
-   the rule on its top edge. It carries a thin rule above and below the pills: the top rule is the edge between the resize grip
-   and the slider, and the bottom rule separates the slider from the list. The grip sits outside
-   the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
+/* Nearby's category rail: a strip of round group icons ending in the fold chevron, and the open group's peek
+   card under it. Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
+   body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
+   the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
+   grip sits outside the scroller (.inspector::before), the band pins --grab-overhang below the scroller's top, clear of the grab area. */
 .filter-rail {
   position: sticky;
-  top: 0;
+  /* Stuck, the rail sits below the drag handle's grab area, so a tap on an icon's top edge selects it instead of
+     starting a sheet drag. The shadow paints that gap in the title's colour so list rows do not show through it; the
+     title is stacked above the shadow, so at rest the shadow is hidden behind it. */
+  top: var(--grab-overhang);
+  box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: -14px -16px 6px;
-  padding: 6px 16px;
+  padding: 0;
   border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  /* The bottom rule is ::after, not a border: a move clips the rail to the card's current extent and translates the
+     rule with the list, so the rule stays in view and on the list's edge for the whole move. */
+  padding-bottom: 1px;
   background: var(--panel);
+}
+
+.filter-rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-soft);
+  pointer-events: none;
+}
+
+/* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons and chips,
+   until the app swaps it for the live rail. Links only need their underline dropped and the pointer states the
+   live buttons get from `button` resets. */
+.filter-rail.nearby-category-nav a {
+  text-decoration: none;
+}
+
+.filter-rail.nearby-category-nav a:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 /* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
@@ -1598,179 +1663,490 @@ textarea.report-textarea {
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
-.inspector:has(.filter-rail) .inspector-title-section {
+.inspector-screen:has(.filter-rail) .inspector-title-section {
+  z-index: 3;
   border-bottom-color: transparent;
 }
 
-/* Once the rail has moved, soften the clipped pill at the left edge. At scrollLeft 0 the first
-   pill remains fully legible; the fade only appears when there is content hidden to the left. */
-.filter-rail.has-left-overflow::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 1px;
-  left: 0;
-  z-index: 1;
-  width: 28px;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--panel), transparent);
-}
-
-.rail-pills {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Fade the clipped edge over enough space that a partial next pill reads as a scroll
-     affordance rather than a broken button in a phone screenshot. The fade starts before the
-     partial pill's text, so CI captures never show a cut-off label as if it were a complete control.
-     The mask is enabled only while that edge actually has hidden content. */
-}
-
-.filter-rail.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-}
-
-.filter-rail.has-left-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-}
-
-.filter-rail.has-left-overflow.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
-}
-
-.rail-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.rail-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  border: 1px solid var(--forest);
-  background: #fff;
-  color: var(--tree);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
+.filter-rail button {
   -webkit-tap-highlight-color: transparent;
-  transition: transform 120ms ease, background-color 160ms ease, color 160ms ease, border-color 160ms ease;
-}
-
-.rail-pill {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.filter-rail button:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges (the band is
+   stuck at top: 0): a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
+.filter-rail .rail-strip button:focus-visible,
+.filter-rail.nearby-category-nav .rail-strip a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The strip row is the full sheet width: the fold takes a fixed 36px (--rail-fold-w) and the seven group cells share
+   the rest (about 41px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
+   narrow sheet, 200% zoom, large text) the row wraps rather than clipping, the fold staying last. */
+.rail-strip {
+  --rail-fold-w: 36px;
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
   box-sizing: border-box;
-  padding: 0 10px;
-  border-radius: 20px;
+  padding: 0 8px;
+}
+
+/* The icons' wrapper is only there to be the fold button's aria-controls target. */
+.rail-icons {
+  display: contents;
+}
+
+/* The icons leaving as a fold begins: a copy laid over the bar, in the icons' own positions. */
+.rail-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  width: calc(100% - var(--rail-fold-w));
+  padding: 0 0 0 8px;
+  pointer-events: none;
+}
+
+.rail-ico {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max(38px, calc(38px * var(--icon-scale)));
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* The glyph is the hero: no ring. The cell pads the disc 8px above and below (airy at rest; the same padding with a card open, so opening never shifts the strip). A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
+   than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
+.rail-ico-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+}
+
+.rail-ico .app-icon {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+}
+
+.rail-chip .app-icon {
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
+  object-fit: contain;
+}
+
+/* Selected: a light green tint and a green inset ring (never colour alone: the count badge says it too). Unselected
+   glyphs stay full colour with no fill, so they read as available. */
+.rail-ico.is-on .rail-ico-disc {
+  background: var(--tile-press-bg);
+  box-shadow: inset 0 0 0 1.5px var(--verified-green);
+}
+
+.rail-ico.is-open .rail-ico-disc {
+  background: var(--tile-press-bg);
+}
+
+.rail-ico:active .rail-ico-disc {
+  transform: scale(0.94);
+}
+
+/* The count: how many of the group's subcategories are shown. Only on when the group is on and the
+   reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
+.rail-ico-n {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 2px 4px;
+  place-items: center;
+  /* Grows with the text (min-height, not height), so the digit never clips; the hidden overflow only clips the
+     digit's slide while it changes. */
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tree);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--panel);
+}
+
+.rail-n-val {
+  grid-area: 1 / 1;
+  /* Cut at its own 1em line: a font whose ascent and descent exceed it (a fallback on a phone or a CI runner) would
+     otherwise count its empty line-gap as overflow of the badge, so the badge would read as cut off. Digits sit well inside. */
+  overflow: clip;
+}
+
+/* The one open-icon indicator: JS places it under the open icon and slides it between icons. */
+.rail-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tree);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.rail-ind.is-shown {
+  opacity: 1;
+}
+
+/* The peek card. Its wrapper claims the space; the card is hidden while no group is open. */
+.rail-peek-wrap {
+  position: relative;
+  display: flow-root;
+}
+
+/* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
+.rail-peek {
+  margin: 0 8px 6px;
+  padding: 0 7px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--tile-radius);
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+
+.rail-peek[hidden] {
+  display: none;
+}
+
+/* While the chips slide the card clips them; at rest nothing is clipped, so focus rings stay whole. */
+.rail-peek.is-moving {
+  position: relative;
+  overflow: hidden;
+}
+
+.rail-peek-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 36px;
+}
+
+.rail-peek-title {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--tile-name-size);
+}
+
+.rail-peek-title b {
+  font-weight: 600;
+}
+
+.rail-peek-title .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
+   visually hidden live region so a screen reader still hears it change after a toggle. */
+.rail-peek-count,
+.rail-chip-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-/* The pressed fill sweeps in from the left rather than the background just changing colour. */
-.rail-pill::before {
+/* The static page's stand-ins for controls that need JavaScript: same box, never seen or reached, so the
+   booted rail's controls arrive without moving anything sideways. */
+.rail-ph {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* A 28px visual circle (1.75rem, so it grows with the text size) with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
+.rail-peek-x,
+.rail-peek-x.rail-ph {
+  position: static;
+  flex: none;
+  width: max(28px, 1.75rem);
+  height: max(28px, 1.75rem);
+  margin: 0 -4px 0 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The hit area is anchored to the head (the button is not positioned), so it starts at the head's top edge, never above the
+   card, and reaches 7px right (the card's padding) so it stays inside the card. */
+.rail-peek-x::after {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: #eef0f3;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  top: 0;
+  right: -7px;
+  width: 44px;
+  height: 44px;
 }
 
-.rail-pill.is-on::before {
+.rail-peek-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 6px;
+}
+
+.rail-chip {
+  /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
+     UI boundary). Only the circle at the end says which are shown. */
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 36px;
+  margin: 0;
+  /* Icon at the start, tick circle at the end: both are round and about the same size, so the sides match. */
+  padding-block: 0;
+  padding-inline: 10px 9px;
+  border: 1px solid var(--chip-outline);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 160ms ease;
+}
+
+.rail-chip::before {
+  content: "";
+  position: absolute;
+  /* 6px reaches the middle of the 12px row gap; 7px overlaps the next row's by a pixel so the exact midpoint (which
+     lands on a fraction of a pixel) is never a dead spot. */
+  inset: -7px 0;
+}
+
+/* Selected: the same chip with a slightly stronger forest outline. No fill, no bold. */
+.rail-chip.is-on {
+  border-color: var(--verified-green);
+}
+
+/* The checkbox-like circle that says a chip is on without relying on colour: always drawn, so a chip is the same
+   width on or off and a toggle cannot reflow rows. Off it is a hollow 1.5px muted ring; on it is a filled forest disc
+   with a white tick. */
+.rail-chip-check {
+  display: block;
+  flex: none;
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
+  margin-inline-start: 4px;
+}
+
+.rail-chip-ring {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.rail-chip-tick {
+  visibility: hidden;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-chip.is-on .rail-chip-ring {
+  fill: var(--verified-green);
+  stroke: var(--verified-green);
+}
+
+.rail-chip.is-on .rail-chip-tick {
+  visibility: visible;
+}
+
+/* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
+   selected and the chevron -- so a tap anywhere on the bar unfolds. The icons and card are not laid out while
+   folded. */
+.rail-fold {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 var(--rail-fold-w);
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--rail-fold-w);
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tree);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rail-chevron {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  transform: rotate(180deg);
+  transition: transform 200ms ease;
+}
+
+.rail-summary {
+  display: none;
+}
+
+/* The fold button's description, for assistive technology only. */
+.rail-fold-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.filter-rail.is-collapsed .rail-icons,
+.filter-rail.is-collapsed .rail-peek-wrap {
+  display: none;
+}
+
+.filter-rail.is-collapsed .rail-strip {
+  padding: 0;
+}
+
+.filter-rail.is-collapsed .rail-fold {
+  flex: 1;
+  justify-content: space-between;
+  width: auto;
+  min-height: 36px;
+  padding: 0 16px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+
+/* The bar is 36px tall; this stretches its tap area to 44px. */
+.rail-fold::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px -4px 0;
+}
+
+.filter-rail.is-collapsed .rail-fold::after {
+  inset: -4px 0;
+}
+
+.filter-rail.is-collapsed .rail-chevron {
   transform: none;
+  color: var(--tree);
 }
 
-.rail-pill .app-icon {
-  width: 1.6em;
-  height: 1.6em;
+.filter-rail.is-collapsed .rail-summary {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
 }
 
-/* A group pill's "2/3": how many of its subcategories are on. It is set small so it reads as a
-   note beside the pill's label and tick, not as a second label. */
-.rail-count {
+/* One icon per chosen group, before the names; decorative. */
+.rail-summary-icons {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 1.2em;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: rgba(42, 84, 53, 0.12);
-  color: var(--tree);
-  font-size: 0.6rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  gap: 4px;
+  margin-right: 8px;
 }
 
-/* A group that is off keeps its count but drops the tinted fill, so the on groups read first. */
-.rail-count.is-off {
-  background: transparent;
-  color: #6b7785;
+.rail-summary-icons .app-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
-.rail-check {
-  display: inline-flex;
-  flex: 0 0 1.1em;
-  width: 1.1em;
-  min-width: 1.1em;
-  box-sizing: border-box;
-  justify-content: center;
-  margin-left: 1px;
-  font-size: 1.1em;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.rail-pill:active {
-  transform: scale(0.98);
-}
-
-.rail-pill.is-on {
-  border-color: #b1bbc5;
-  color: #45525d;
+/* Names only, wrapping rather than cutting off. */
+.rail-summary-text {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
-  /* Hover is an interaction cue, not another selected state: keep it neutral and lift the
-     pill slightly so desktop pointer users can distinguish it from the sage pressed fill. */
-  .rail-pill:hover {
-    background: #f4f6f3;
-    border-color: #6f9676;
-    box-shadow: 0 2px 8px rgba(42, 84, 53, 0.14);
-    transform: translateY(-1px);
+  .rail-ico:hover .rail-ico-disc {
+    box-shadow: inset 0 0 0 1.5px var(--verified-green);
   }
 
-  .rail-pill:not(.is-on):hover {
-    color: var(--tree);
+  .rail-chip:hover {
+    border-color: var(--chip-outline-hover);
   }
 
-  .rail-pill.is-on:hover::before {
-    background: #e2e6eb;
+  .rail-chip.is-on:hover {
+    border-color: #245d3e;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail-pill,
-  .rail-pill::before {
+  .rail-ico-disc,
+  .rail-chip {
     transition: none;
-    animation: none;
+  }
+
+  .rail-ind {
+    transition-duration: 120ms;
+  }
+
+  .rail-chevron {
+    transition: none;
   }
 }
 
@@ -1785,11 +2161,23 @@ textarea.report-textarea {
   border-color: #245d3e;
 }
 
+.nearby-category-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
+}
+
+.nearby-category-results .nearby-category-heading-row h3 {
+  margin: 0;
 }
 
 .verified-note {
@@ -1824,38 +2212,8 @@ textarea.report-textarea {
 .inspector {
   border: 1px solid rgba(36, 72, 52, 0.14);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
+  background: var(--surface-soft);
   box-shadow: 0 22px 52px rgba(26, 58, 39, 0.17), 0 3px 12px rgba(26, 58, 39, 0.08);
-}
-
-.inspector-actions {
-  padding: 7px;
-  gap: 4px;
-  border: 1px solid rgba(36, 72, 52, 0.14);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
-  box-shadow: 0 18px 42px rgba(26, 58, 39, 0.15), 0 3px 10px rgba(26, 58, 39, 0.08);
-}
-
-.inspector-actions > :is(button, a) {
-  border-radius: 12px;
-  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.inspector-actions > :is(button, a):hover {
-  background: var(--hover-surface);
-  transform: translateY(-1px);
-}
-
-.inspector-actions > :is(button, a).screen-active {
-  background: var(--current-soft);
-  color: var(--nav-active-ink);
-  box-shadow: inset 0 0 0 1px var(--nav-active-edge), 0 3px 8px var(--nav-active-shadow);
-}
-
-.inspector-actions.nav-has-highlight > :is(button, a).screen-active {
-  background: transparent;
-  box-shadow: none;
 }
 
 .inspector-title-section {
@@ -1866,7 +2224,7 @@ textarea.report-textarea {
 
 .inspector h2 {
   font-weight: 750;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.035em;
 }
 
 .inspector .type {
@@ -1882,7 +2240,6 @@ textarea.report-textarea {
 .search-field .search-number,
 .report-input,
 .report-textarea {
-  border-color: rgba(50, 91, 67, 0.2);
   border-radius: 12px;
   background: #fbfdfb;
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
@@ -1892,7 +2249,7 @@ textarea.report-textarea {
 .report-input:focus,
 .report-textarea:focus {
   border-color: rgba(var(--accent-rgb), 0.65);
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.11);
   outline: none;
 }
@@ -1918,7 +2275,7 @@ textarea.report-textarea {
 
 .settings-btn {
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
 }
 
@@ -1955,6 +2312,9 @@ textarea.report-textarea {
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
+/* The one star (js/points-currency.js) after the chip's number: sized to the text, sitting on its baseline. */
+.community-points-chip-star { flex: none; width: 0.9em; height: 0.9em; margin-left: 2px; position: relative; top: -0.04em; }
+.community-points-chip-word { margin-left: 3px; white-space: nowrap; }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
 /* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
@@ -1965,7 +2325,12 @@ textarea.report-textarea {
   position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
   box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
 }
-@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } }
+/* Stars that ride along with the chip and arrive with it; placed by their animation alone. */
+.points-hud-star {
+  position: absolute; left: 0; top: 0; margin: 0; font-size: 1.7rem; line-height: 1; opacity: 0;
+  color: var(--c-reward); text-shadow: 0 0 1px #7a5400, 0 1px 1px #7a5400, 0 -1px 1px #7a5400, 1px 0 1px #7a5400, -1px 0 1px #7a5400, 0 0 6px var(--c-reward-ring); will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } .nav-points-num { animation: none; } }
 
 .community-check {
   margin: 16px 0 4px; padding: 16px; border-radius: var(--c-radius);
@@ -2023,7 +2388,6 @@ button.community-more[aria-expanded="true"] > .community-icon { transform: rotat
 button.community-more:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 8px; }
 .community-mine .community-points-chip { animation: community-chip-rise 520ms ease-out; }
 @keyframes community-chip-rise { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 60% { opacity: 1; transform: translateY(-3px) scale(1.08); } 100% { transform: none; } }
-.community-nudge > .community-points-chip { flex: none; margin: 0; }
 .community-chip {
   min-height: 58px; padding: 8px 10px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px;
   display: flex; align-items: center; gap: 10px; text-align: left;
@@ -2073,15 +2437,18 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 /* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
-.nearest-community-slot { flex: none; margin-left: 6px; }
+/* The name line is as tall as the 20px verification badge, so a row with no badge (never checked) is no shorter than one with it. The slot is a flex box so the badge is not sized by the
+   line box's font strut (which varies by platform font metrics). */
+.nearest-header { min-height: 20px; }
+.nearest-community-slot { flex: none; display: flex; align-items: center; margin-left: 6px; }
 .nearest-community-slot:empty { display: none; }
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
 .nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
 .nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
-.nearest-community-clue .community-icon { width: 16px; height: 16px; }
+.nearest-community-clue .community-icon { width: 20px; height: 20px; }
 .nearest-community-clue-problem { color: #5c4600; }
-.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
-.nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
+.nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
    content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
@@ -2093,7 +2460,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported, .community-log-item.is-verified, .community-log-item.is-reported { position: relative; isolation: isolate; }
 .nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before, .community-log-item.is-verified::before, .community-log-item.is-reported::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  border: 2px solid var(--verified-green); opacity: 0.55;
+  border: 1px solid var(--verified-green); opacity: 0.55;
 }
 .nearest-item.is-reported::before, .nearest-item.is-just-reported::before, .community-log-item.is-reported::before { border-color: var(--reported-amber); }
 /* The ring sits over the row's own 1px border, so a coloured border underneath would tint it (the green hover and
@@ -2109,7 +2476,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after {
-  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none;
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1px solid currentColor; opacity: 0; pointer-events: none;
   animation: nearest-badge-ring 620ms 140ms ease-out backwards;
 }
 @keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
@@ -2128,14 +2495,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
 /* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
-   thin gold edge and a faint glow, the same gold as its map pin's. A pseudo-element under the row's content, like
+   hairline gold edge (the same gold as its map pin's, at a lighter weight and with no glow). A pseudo-element under the row's content, like
    the verified border, so the row's size and its own border never change; static, so reduced motion needs no
    variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
-  border: 1.75px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+  /* The pin's gold ("worth checking") at a lighter weight: a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
+  border: 1px solid rgba(var(--c-reward-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
@@ -2149,13 +2516,32 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* A little more room inside the gold card: wider sides always, a taller bottom once it is open (the top keeps its 12px so Verify stays within reach of its attention cue in a short window) (the far folded row stays a slim row). */
 .tree-detail .community-check.community-check-high-value { padding-left: 16px; padding-right: 16px; }
 .tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
+/* The first-location adventure's card reads like its Nearby cue: the cue's reward tint (same 0.12 as .nearest-item.is-cue),
+   the title in the reward ink and the age line under it. Scoped to the adventure card, at any tier (the far tier shows
+   the quiet toggle's title, the others the head's). The pill, the stars lead and the sentence stay off. */
+.community-check[data-adventure="1"][data-tier] {
+  background: linear-gradient(rgba(var(--c-reward-rgb), 0.12), rgba(var(--c-reward-rgb), 0.12)), var(--surface);
+}
+.community-check[data-adventure="1"] :is(.community-title, .community-quiet-title) { color: var(--c-reward-ink); }
+.community-check[data-adventure="1"] .nearest-cue-age { display: block; margin: 2px 0 0; }
 /* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
-.community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
+.community-check-high-value .community-head:not(.community-head-reported),
+.community-check[data-adventure="1"] .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
-.community-high-value-far-note { margin: 0 0 8px; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
-.community-check:not([data-tier="far"]) .community-high-value-far-note { display: none; }
-.community-quiet-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.community-quiet-subrow .community-high-value-lead { display: inline-flex; }
+.community-verify-note { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
+.community-points-inline { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; color: var(--c-reward-ink); }
+.community-points-chip .community-points-star { margin-right: 3px; }
+.community-points-chip.is-zero .community-points-star { color: var(--muted); }
+.community-quiet-subrow { display: flow-root; min-width: 0; }
+.community-quiet-subrow small { display: block; }
+/* The folded row's gold points chip floats right, beside the first line of the distance reason (no extra text line at 320 px). */
+.community-quiet-subrow .community-high-value-lead { float: right; margin: 0 0 0 2px; }
+.community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
+.community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
+.community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
+/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
+@media (max-width: 359px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -2189,13 +2575,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-contributions { margin-top: 16px; }
 .community-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .community-hero { padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: linear-gradient(180deg, #f5faf4, #fff 70%); box-shadow: var(--c-lift); }
-.community-rank-card { display: flex; align-items: center; gap: 14px; }
+.community-rank-card { display: flex; align-items: flex-start; gap: 14px; }
 .community-rank-icon { flex-shrink: 0; display: grid; }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
-.community-progress { height: 12px; border-radius: 999px; background: #e3eae1; overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
-.community-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tree), #6fae83); transition: width 300ms ease; }
+.community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
+.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
 .community-streak { margin: 0; font-size: 0.85rem; color: var(--muted, #555); }
 .community-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -2219,7 +2605,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-item.is-earned .community-badge-medal { color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-name { font-size: 0.74rem; font-weight: 800; line-height: 1.15; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-name { color: var(--ink); }
-.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: #e3eae1; overflow: hidden; }
+.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; }
 .community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
@@ -2259,7 +2645,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
-  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px;
+  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; white-space: nowrap;
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; }
@@ -2360,11 +2746,27 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 
 /* The Nearby footer control is a primary touch target at the foot of a long list. */
-.nearby-missing-footer > .report-issue-toggle {
-  min-height: 48px;
-  padding: 12px 8px;
-  margin-left: -8px;
+.nearby-missing-footer {
+  margin-top: 20px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  display: flex;
+  justify-content: center;
 }
+
+.nearby-missing-footer > .report-issue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.nearby-missing-footer > .report-issue-toggle:hover { background: rgba(0, 0, 0, 0.04); }
+.nearby-missing-footer > .report-issue-toggle:focus-visible { outline: 2px solid var(--forest, currentColor); outline-offset: 2px; }
+.nearby-missing-icon { width: 18px; height: 18px; flex-shrink: 0; display: block; }
 
 .nearby-missing-tag { min-height: 44px; }
 
@@ -2635,7 +3037,8 @@ dd {
   line-height: 1.35;
 }
 
-.source-note a {
+/* The Ledger mention link reads as part of the note: inherited colour, heavier weight. */
+.ledger-mention a {
   color: inherit;
   font-weight: 800;
 }
@@ -2670,35 +3073,76 @@ dd {
   margin: 6px 0;
 }
 
-.story-list a {
-  color: inherit;
-  font-weight: 700;
+/* Nearby cue: a pointer on one row of the Nearby list (a tree you are really close to, a live event, the first-location
+   adventure tree). The row is still the ordinary .nearest-item; it gains a gold edge and a light gold tint for as long
+   as the cue is shown: the class goes with the cue (timer, tap, leaving Nearby). Attention comes from one soft light
+   sweep that crosses the row every 3 s (a ::after layer moved with transform, so nothing reflows); the static edge and
+   tint carry the emphasis under reduced motion, where nothing animates. The :is() forms out-rank the hover and pressed
+   rules. A high-value tree's own gold ring (::before) sits under the tint, so the two read as one gold row. */
+/* --cue-a is the strength of the gold edge and tint (0 to 1), so the state can ease in and out without a reflow. */
+@property --cue-a { syntax: "<number>"; inherits: true; initial-value: 1; }
+.nearest-item.is-cue, .nearest-item.is-cue:is(:hover, :active) {
+  box-shadow: var(--tile-shadow), inset 0 0 0 1px rgba(var(--c-reward-rgb), calc(0.85 * var(--cue-a)));
+  background: linear-gradient(rgba(var(--c-reward-rgb), calc(0.12 * var(--cue-a))), rgba(var(--c-reward-rgb), calc(0.12 * var(--cue-a)))), var(--surface);
 }
-
-/* Nudge: a dismissible prompt when you are next to an unchecked tree, on every screen, and a one-off pulse on the check card.
-   A dark graphite card with a gold hairline edge, a single sheen that crosses it once, and the gold primary action.
-   The art spans both rows, is centred on them, and carries a soft gold glow. */
-.community-nudge { --nudge-gold: var(--cta); position: fixed; z-index: 40; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 92px); display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-rows: auto auto; grid-template-areas: "icon text ." "icon chip go"; column-gap: 14px; row-gap: 10px; align-items: center; max-width: 460px; margin: 0 auto; padding: 16px 16px 16px 14px; overflow: hidden; border: 1px solid rgba(228, 204, 133, .42); border-radius: 20px; background: linear-gradient(160deg, #262e37 0%, #161b21 100%); color: #fff; box-shadow: 0 22px 48px rgba(10, 14, 18, .45), 0 2px 0 rgba(255, 255, 255, .06) inset, 0 0 0 1px rgba(0, 0, 0, .25); animation: community-nudge-in .55s cubic-bezier(.2, .8, .2, 1) both; }
-.community-nudge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 240, 200, .16) 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; animation: community-nudge-sheen 1.6s ease-out .45s 1 both; }
-.community-nudge-icon { grid-area: icon; display: grid; place-items: center; align-self: center; width: 56px; height: 56px; padding: 0; border: 0; background: none; color: var(--nudge-gold); }
-.community-nudge-icon svg { width: 30px; height: 30px; }
-.community-nudge-art { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 0 12px rgba(228, 204, 133, .45)); animation: community-nudge-glow 2.4s ease-in-out .5s 3; }
-.community-nudge-text { grid-area: text; display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.25; }
-.community-nudge-eyebrow { font-style: normal; font-size: .66rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--nudge-gold); }
-.community-nudge-text strong { font-size: 1.02rem; font-weight: 800; letter-spacing: -.01em; color: #fff; }
-.community-nudge-text span { color: rgba(255, 255, 255, .68); font-size: .82rem; }
-.community-nudge > .community-points-chip { grid-area: chip; justify-self: start; align-self: center; margin: 0; background: rgba(228, 204, 133, .16); color: var(--nudge-gold); box-shadow: inset 0 0 0 1px rgba(228, 204, 133, .45); font-weight: 800; }
-.community-nudge-go { grid-area: go; justify-self: end; align-self: center; display: inline-flex; align-items: center; height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #ecd796, var(--cta)); color: var(--cta-ink); font: inherit; font-size: .92rem; font-weight: 800; letter-spacing: .01em; cursor: pointer; box-shadow: 0 6px 16px rgba(228, 204, 133, .28), inset 0 1px 0 rgba(255, 255, 255, .5); transition: transform .15s ease, box-shadow .15s ease; }
-.community-nudge-go:hover, .community-nudge-go:focus-visible { transform: translateY(-1px); box-shadow: 0 9px 22px rgba(228, 204, 133, .36), inset 0 1px 0 rgba(255, 255, 255, .5); }
-.community-nudge-close { position: absolute; top: 10px; right: 10px; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .6); cursor: pointer; }
-.community-nudge-close:hover, .community-nudge-close:focus-visible { background: rgba(255, 255, 255, .1); color: #fff; }
-@keyframes community-nudge-glow { 0%, 100% { filter: drop-shadow(0 0 6px rgba(228, 204, 133, .25)); } 50% { filter: drop-shadow(0 0 16px rgba(228, 204, 133, .75)); } }
-@keyframes community-nudge-sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
-@media (max-width: 420px) { .community-nudge { grid-template-columns: 46px minmax(0, 1fr) auto; column-gap: 11px; padding: 14px 12px; } .community-nudge-icon { width: 46px; height: 46px; } .community-nudge-art { width: 42px; height: 42px; } .community-nudge-icon svg { width: 25px; height: 25px; } .community-nudge-text strong { font-size: .95rem; } .community-nudge-go { height: 38px; padding: 0 15px; font-size: .86rem; } }
-@media (prefers-reduced-motion: reduce) { .community-nudge, .community-nudge::after, .community-nudge-art { animation: none; } .community-nudge::after { display: none; } }
+.nearest-item.is-cue { align-items: start; position: relative; overflow: hidden; isolation: isolate; }
+.nearest-item.is-cue::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%);
+  transform: translateX(-100%); animation: nearest-cue-sweep 3s ease-in-out infinite;
+}
+@keyframes nearest-cue-sweep { 0% { transform: translateX(-100%); } 35%, 100% { transform: translateX(100%); } }
+/* Ease in (first draw only) and out (the row is kept for the leave, then removed by script). */
+@keyframes nearest-cue-enter { from { --cue-a: 0; } to { --cue-a: 1; } }
+@keyframes nearest-cue-leave { from { --cue-a: 1; } to { --cue-a: 0; } }
+@keyframes nearest-cue-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* The cue's own height is animated, so the rows below slide down and back up instead of jumping: .nearest-cue is a
+   one-track grid whose row eases 0fr to 1fr (and back), and .nearest-cue-body inside it is clipped to that track. */
+@keyframes nearest-cue-open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@keyframes nearest-cue-close { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
+/* One curve for the motion: a soft landing in, a quicker pull-out leaving, the same two for tint, sweep and height. */
+.nearest-item.is-cue.is-cue-in { animation: nearest-cue-enter 300ms cubic-bezier(.2, .7, .2, 1) both; }
+.nearest-item.is-cue.is-cue-in::after { animation: nearest-cue-sweep 3s ease-in-out infinite, nearest-cue-fade-in 300ms cubic-bezier(.2, .7, .2, 1) both; }
+.nearest-item.is-cue.is-cue-in .nearest-cue { animation: nearest-cue-open 300ms cubic-bezier(.2, .7, .2, 1) both; }
+.nearest-item.is-cue.is-cue-leaving { animation: nearest-cue-leave 220ms cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+.nearest-item.is-cue.is-cue-leaving::after { opacity: 0; transition: opacity 120ms cubic-bezier(.4, 0, 1, 1); }
+.nearest-item.is-cue.is-cue-leaving .nearest-cue { animation: nearest-cue-close 220ms cubic-bezier(.4, 0, 1, 1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .nearest-item.is-cue.is-cue-in::after, .nearest-item.is-cue.is-cue-leaving::after, .nearest-item.is-cue::after { animation: none; display: none; }
+  .nearest-item.is-cue.is-cue-in, .nearest-item.is-cue.is-cue-leaving,
+  .nearest-item.is-cue.is-cue-in .nearest-cue, .nearest-item.is-cue.is-cue-leaving .nearest-cue { animation: none; }
+}
+.nearest-cue { display: grid; grid-template-rows: 1fr; overflow: hidden; font-size: .92rem; font-weight: 800; line-height: 1.3; color: var(--ink); }
+.nearest-cue-body { min-height: 0; min-width: 0; }
+.nearest-cue-body:has(.nearest-cue-title) {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
+/* The rule above the title is a pseudo-element, not a border and padding on the body, so nothing is left to hold the
+   block open when its track closes to 0fr. */
+.nearest-cue-body:has(.nearest-cue-title)::before {
+  content: ""; align-self: stretch; flex: none; height: 1px; margin: 8px 0 2px; background: rgba(var(--c-reward-rgb), 0.35);
+}
+.nearest-cue-title { font-size: 1rem; font-weight: 800; line-height: 1.25; color: var(--c-reward-ink); }
+.nearest-cue-age { font-size: .9rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.nearest-cue-age strong { font-size: 1.35rem; font-weight: 800; line-height: 1.1; color: var(--gold-ink); }
+/* The footer is one pill: the invitation on the first line with the chevron on the right edge, the stars note small
+   beneath it. Always two deliberate lines, so the note never wraps by accident. The tap wrapper dissolves
+   (display: contents) so its text, the note and the chevron share one grid. */
+.nearest-cue-action {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 1px;
+  box-sizing: border-box; align-self: stretch; min-height: 44px; margin-top: 2px; padding: 8px 12px; border-radius: 12px;
+  background: rgba(var(--c-reward-rgb), 0.18);
+}
+.nearest-cue-tap { display: contents; font-size: .95rem; font-weight: 800; line-height: 1.25; color: var(--c-reward-ink); }
+.nearest-cue-chevron {
+  grid-column: 2; grid-row: 1 / span 2; justify-self: end; width: 7px; height: 7px;
+  border-top: 2.5px solid var(--c-reward-ink); border-right: 2.5px solid var(--c-reward-ink);
+  transform: rotate(45deg); border-radius: 1px; margin-right: 2px;
+}
+.nearest-cue-note::first-letter { text-transform: uppercase; }
+.nearest-cue-note { grid-column: 1; grid-row: 2; font-size: .8rem; font-weight: 700; line-height: 1.25; color: var(--ink); }
 .community-nudge-setting { display: flex; gap: 8px; align-items: center; margin: 12px 2px; color: #5b665b; font-size: .85rem; }
 .community-check.community-nudge-pulse { animation: community-pulse 1.3s ease-in-out 2; }
-@keyframes community-nudge-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes community-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47, 107, 58, 0); } 50% { box-shadow: 0 0 0 6px rgba(47, 107, 58, .28); } }
 @media (prefers-reduced-motion: reduce) {  .community-check.community-nudge-pulse { animation: none; outline: 2px solid #2f6b3a; } }
 
@@ -2736,6 +3180,7 @@ dd {
 .community-place-status-detail ul { margin: 0 0 8px; padding-left: 18px; }
 .community-place-status-detail li + li { margin-top: 4px; }
 .community-place-status-detail .community-link { display: inline-block; padding: 0; font-size: .78rem; }
+.community-place-status-detail .community-link.ext-link { display: inline-flex; }
 .community-local-status {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -2850,7 +3295,7 @@ dd {
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
 /* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
    tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
-.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px; }
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px -6px; }
 .community-log-item .community-log-main { grid-column: 2 / -1; }
 .community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
 .community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
@@ -2862,6 +3307,7 @@ dd {
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
 .community-find-total strong { font-size: 0.95rem; }
+.community-find-total-star { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; color: var(--c-reward-ink); }
 .community-find-none, .community-find-later-title { color: var(--muted); }
 .community-find-later-title { font-weight: 700; margin-top: 6px; }
 .community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
@@ -2894,6 +3340,8 @@ dd {
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; }
 .community-points-big { display: grid; justify-items: end; line-height: 1; }
+.community-points-big-row { display: inline-flex; align-items: center; gap: 4px; }
+.community-points-big-star { flex: none; width: 1.6rem; height: 1.6rem; color: var(--tree); }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
@@ -2913,7 +3361,7 @@ dd {
 .community-hero.is-loading [data-hero="points-label"], .community-hero.is-loading [data-hero="verified"], .community-hero.is-loading [data-hero="confirmed"],
 .community-hero.is-loading [data-hero="reports"], .community-skel-text, .community-skel-rows span {
   display: block; border-radius: 6px; color: transparent;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-neutral) 30%, var(--surface-tint) 50%, var(--surface-neutral) 70%) 120% 0 / 240% 100%;
   animation: community-shimmer 1.3s linear infinite;
 }
 .community-hero.is-loading [data-hero="rank"] { width: 96px; height: 1.2em; }
@@ -3097,11 +3545,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --inspector-shadow-small: 0 2px 8px rgba(20, 20, 20, 0.05);
 }
 
-.inspector,
-.inspector-actions {
+.inspector {
   background: var(--panel);
   border-color: var(--border-accent);
   box-shadow: var(--inspector-shadow);
+}
+
+/* One header tone on every inspector screen: the sheet chrome (and the transparent location-screen title over it)
+   is --surface-soft; the body under it is near-white on every screen (--surface-panel-body). */
+.inspector {
+  background: var(--surface-soft);
+}
+
+/* A little more air under each Nearby row than the shared tile gap (5px + 4px). */
+.inspector.nearby-overview .nearest-list {
+  gap: calc(var(--tile-gap) + 4px);
 }
 
 .inspector-title-section {
@@ -3149,20 +3607,46 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .inspector-body {
+  background: var(--surface-panel-body);
   padding-bottom: 18px;
   padding-top: 14px;
+  /* Grow to the sheet edge so a tall scroll area never shows the soft header tone below the body. */
+  flex: 1 0 auto;
+}
+
+.inspector-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .search-screen {
+  background: var(--surface-panel-body);
   gap: 14px;
 }
 
 .search-field {
   padding: 4px;
-  border: 1px solid var(--border-accent);
+  border: 2px solid var(--border-accent);
   border-radius: 16px;
-  background: var(--surface-tint);
+  background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
+}
+
+/* The input inside draws no ring of its own, so the field wrapper carries the shared solid
+   keyboard focus ring (see input:focus-visible in css/base.css). */
+.search-field:has(.search-number:focus-visible) {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* The filled #mapSearchClear is the one clear control; hide the browser's own plain cancel
+   cross that type="search" draws beside it. */
+.search-field .search-number::-webkit-search-cancel-button,
+.search-field .search-number::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 
 .search-field-icon {
@@ -3303,7 +3787,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .settings-form > .settings-walking,
-.search-field,
 .report-type-field {
   background: var(--surface-soft);
   border-color: var(--border-soft);
@@ -3316,16 +3799,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   color: var(--accent-ink);
 }
 
-.settings-presets .settings-btn[aria-pressed="true"],
 .settings-switch input:checked,
 .settings-update[data-status="ready"] .settings-btn {
   background: var(--accent);
   border-color: var(--accent);
-}
-
-.inspector-filter-toggle.screen-active {
-  background: var(--current-soft);
-  color: var(--current-ink);
 }
 
 .community-check-reported,
@@ -3346,9 +3823,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* Tree record: compact cards and clear text hierarchy. */
-.inspector:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
-.inspector:has(.tree-detail) h2 { font-size: 1.6rem; line-height: 1.15; letter-spacing: -0.035em; }
-.inspector:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
+.inspector-screen:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
+.inspector-screen:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
 .tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
@@ -3402,6 +3878,190 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
+/* "How to identify": a real card, not a flat row like the Check button above it. Closed, a small stack of the bark and leaf photos
+   sits left of the text and a filled green "Explore" pill closes the text; tapping a photo opens the photo viewer without opening the
+   card. Open, each of Bark and Leaf is a row with its own photo thumbnail beside its own description. Motion is gated by
+   reduced-motion and stops by itself. */
+.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
+.tree-guide-summary {
+  position: relative; display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 12px var(--tree-inset);
+  cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tree-guide-summary::-webkit-details-marker { display: none; }
+.tree-guide-summary:focus-visible { outline: 2px solid var(--forest); outline-offset: -3px; border-radius: 14px; }
+/* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
+.tree-guide-stack { order: -1; position: relative; flex: none; width: 118px; height: 98px; margin-left: 2px; }
+.tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
+/* Open, the stack's column stays reserved (so the title, hook and pill never move) but its photos are hidden: they have unstacked into the
+   rows. They are hidden the moment `open` is set and shown the moment it is removed, so a photo is never drawn twice or missing. */
+.tree-guide[open] .tree-guide-stack-photo, .tree-guide[open] .tree-guide-stack-glyph { visibility: hidden; }
+/* One shared width for the header's reserved column (stack + its margin + the gap to the text): the open rows use it too, so every
+   description starts exactly at the title's left edge. Single-photo and narrow variants keep the two in step, and no stack, no column. */
+.tree-guide { --tree-guide-lead: 134px; --tree-guide-cue-gap: 12px; --tree-guide-cue-border: 1px; }
+.tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 112px; }
+.tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
+/* The header keeps one height open or closed so the pill never moves. In practice the text (label, name, a two-line hook, and the
+   pill's reserved row) sets it: measured 140px at 375px and wider, 157px at 320px, the same for every species. The floor below is only the
+   stack's own height plus padding, so the stack can never be taller than the header, and it is held while a move runs (so a photo
+   failing mid-move cannot snap the header). Not when no photo shows. */
+.tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 122px; }
+.tree-guide-stack-photo {
+  position: absolute; display: block; width: 90px; height: 68px; object-fit: cover; box-sizing: border-box; cursor: zoom-in;
+  border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
+  transform: rotate(var(--tilt, 0deg));
+}
+.tree-guide-stack-photo[data-photo="bark"] { --tilt: -5deg; left: 0; bottom: 4px; z-index: 2; }
+.tree-guide-stack-photo[data-photo="leaf"] { --tilt: 5deg; right: 0; top: 4px; z-index: 1; }
+.tree-guide-stack-single { width: 96px; }
+@media (max-width: 359px) {
+  .tree-guide-summary { gap: 8px; }
+  .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 108px; }
+  .tree-guide { --tree-guide-lead: 104px; }
+  .tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) { --tree-guide-lead: 96px; } /* a single thumbnail is still at least 72px wide */
+  .tree-guide.tree-guide-no-bark.tree-guide-no-leaf { --tree-guide-lead: 0px; }
+  .tree-guide-stack { width: 96px; height: 84px; margin-left: 0; }
+  .tree-guide-stack-photo { width: 72px; height: 54px; }
+  .tree-guide-stack-single { width: 88px; }
+}
+.tree-guide-stack-single .tree-guide-stack-photo { left: 3px; right: auto; top: 14px; bottom: auto; }
+/* The small enlarge glyph on the front photo (bark, or the single remaining photo when the other failed): purely visual, never a target, so the stack stays a set of photos on a toggle. */
+.tree-guide-stack .tree-guide-stack-glyph { left: 62px; right: auto; bottom: 8px; z-index: 3; pointer-events: none; }
+.tree-guide-stack-single .tree-guide-stack-glyph { left: 69px; top: 58px; bottom: auto; }
+/* The pill sits beside the text when there is room and drops to its own line, left-aligned, on a very narrow screen, so the hook is not cut. */
+/* The pill is a fixed slot: pinned to the summary's bottom-right corner, with room reserved for it under the text at every width, so
+   it never wraps, never moves and the text beside the stack does not depend on it. */
+.tree-guide-summary-row { display: block; flex: 1 1 0; min-width: 0; padding-bottom: 44px; }
+.tree-guide-summary-text { display: grid; flex: 1 1 0; min-width: 0; gap: 1px; }
+.tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
+.tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
+.tree-guide-summary-hook {
+  color: var(--muted); font-size: 0.82rem; line-height: 1.3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  min-height: calc(2 * 1.3 * 0.82rem); /* two lines always, so widening the text never changes its height */
+}
+/* The filled pill is decorative (aria-hidden): the summary itself is the control. Its CSS chevron turns over when open. The
+   min-width holds Explore and Close at one width, so the summary row never re-wraps. The body's open/close height move is run
+   from js/tree-guide.js (Web Animations), so the summary row is identical open and closed. */
+.tree-guide-toggle {
+  position: absolute; right: var(--tree-inset); bottom: 12px; display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
+  background: var(--forest-deep); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
+}
+/* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
+.tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
+/* The chevron is a centred mask drawn symmetrically about its own centre, so turning it half a turn needs no margin or offset and the
+   glyph never jumps. */
+.tree-guide-toggle::after {
+  content: ""; grid-area: 1 / 2; width: 12px; height: 12px; background: currentColor; transform: rotate(0deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+}
+/* Forced colours drop author backgrounds; the mask glyph is the only chevron, so give it a system colour that survives. */
+@media (forced-colors: active) { .tree-guide-toggle::after { forced-color-adjust: none; background: ButtonText; } }
+/* Explore and Close crossfade in the same cell: visibility flips only after the fade, so the word that shows is the one that is visible. */
+.tree-guide-toggle-close { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-open { opacity: 0; visibility: hidden; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close { opacity: 1; visibility: visible; }
+.tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle::after { transform: rotate(180deg); }
+.tree-guide-credits > summary::before { content: "\25B6"; content: "\25B6" / ""; font-size: 0.65rem; color: var(--muted); flex: 0 0 auto; }
+.tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .tree-guide-toggle::after { transition: transform 360ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+  .tree-guide-toggle > span { transition: opacity 160ms ease, visibility 0s linear 160ms; }
+  .tree-guide[open]:not(.tree-guide-closing) .tree-guide-toggle-close, .tree-guide:not([open]) .tree-guide-toggle-open, .tree-guide-closing .tree-guide-toggle-open { transition: opacity 160ms ease, visibility 0s; }
+  .tree-guide-credits > summary::before { transition: transform 150ms ease; }
+  /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo[data-photo="bark"] { animation-delay: 120ms; }
+  .tree-guide-viewer[open] { animation: tree-guide-rise 200ms ease-out both; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-glyph { animation: tree-guide-glyph-in 240ms ease-out 480ms backwards; }
+}
+@keyframes tree-guide-glyph-in { from { opacity: 0; } to { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
+@keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
+@keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tree-guide-body { padding: 0 var(--tree-inset) 8px; }
+.tree-guide-moving .tree-guide-row-btn { will-change: transform; }
+/* Every description, thumbnail row or not, starts at the title's left edge (the card's content edge + the shared lead). */
+.tree-guide-cue:not(.tree-guide-cue-photo), .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: max(calc(var(--tree-guide-lead) - var(--tree-guide-cue-border)), var(--tree-inset)); }
+.tree-guide-species { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
+.tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
+.tree-guide-cues { display: grid; gap: 8px; }
+.tree-guide-credits[hidden], .tree-guide-credits li[hidden] { display: none; }
+.tree-guide-credits { margin: 2px 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
+.tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
+.tree-guide-credits > summary::-webkit-details-marker { display: none; }
+.tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
+.tree-guide-credits[open] { margin-bottom: 6px; }
+.tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }
+.tree-guide-credits p { margin: 4px 0 0; }
+.tree-guide-credits a { color: inherit; text-decoration: underline; }
+/* A cue row: the photo thumbnail (a button that enlarges it) on the left, the part label and its description to its right. */
+.tree-guide-cue { display: flex; align-items: flex-start; gap: var(--tree-guide-cue-gap); padding: 8px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
+.tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
+.tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
+.tree-guide-row-btn {
+  position: relative; flex: none; width: calc(var(--tree-guide-lead) - var(--tree-inset) - var(--tree-guide-cue-gap) - var(--tree-guide-cue-border)); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
+}
+.tree-guide-row-btn[hidden] { display: none; }
+.tree-guide-row-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.tree-guide-row-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
+.tree-guide-forest { margin: 8px 0 0; color: var(--ink); font-size: 0.82rem; line-height: 1.45; }
+.tree-guide-source { display: flex; align-items: center; box-sizing: border-box; min-height: 44px; margin-top: 2px; color: var(--muted); font-size: 0.72rem; text-decoration: underline; }
+.tree-guide-form { margin: 8px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+/* Links: one full-width row each, label left and external-link glyph right. */
+.tree-guide-links { display: grid; gap: 8px; margin-top: 0; }
+.tree-guide-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px var(--tree-inset);
+  border: 1px solid var(--tree-rule); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.85rem; font-weight: 600; text-decoration: none;
+}
+.tree-guide-link-icon { flex: none; color: var(--muted); }
+.tree-guide-link-find .tree-guide-link-icon { color: var(--forest-deep); } /* the in-app row is the primary action */
+.tree-guide-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+/* The photo viewer: a native modal dialog (top layer), one photo large with its own description, credit and a swap button. */
+.tree-guide-viewer {
+  box-sizing: border-box; width: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 440px); max-width: none;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; color: var(--ink);
+}
+.tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
+.tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
+/* The header stays at the top while a short screen scrolls, so Close is always reachable. The inner is a flex column (not a grid) so the sticky header's containing block is the whole scrolling content in every engine. */
+.tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: #fff; }
+.tree-guide-viewer-title { margin: 0; color: var(--forest-deep); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.tree-guide-viewer-close, .tree-guide-viewer-other {
+  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+}
+.tree-guide-viewer-close { flex: none; border: 1px solid var(--forest-deep); background: var(--forest-deep); color: #fff; }
+.tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: #fff; color: var(--forest-deep); }
+.tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-credit[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
+.tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tree-guide-viewer-unavailable { flex: none; margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
+.tree-guide-viewer-photo { flex: none; display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+/* On a short (landscape) screen the photo is height-capped well below its 4:3 box, so show all of it rather than cropping it. */
+@media (max-height: 480px) { .tree-guide-viewer-photo { object-fit: contain; background: var(--tree-card); } }
+.tree-guide-viewer-text { flex: none; margin: 0; font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
+.tree-guide-viewer-detail { flex: none; margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
+.tree-guide-viewer-detail:empty { display: none; }
+.tree-guide-viewer-credit { flex: none; margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+.tree-guide-viewer-credit-label { font-weight: 700; }
+.tree-guide-viewer-credit a { color: inherit; text-decoration: underline; }
+/* Under 360px: a wider text column (smaller row thumbnails, three hook lines) and the glyph follows the smaller front photo. */
+/* Large text (root font 24px or more, set by treeGuideSyncLargeText): let the header grow with the words rather than clip the only
+   copy of the hook; the open/close pill-equality guarantee is for normal sizes. */
+.tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }
+.tree-guide-large-text .tree-guide-summary-text { overflow-wrap: anywhere; }
+.tree-guide-large-text .tree-guide-summary-row { padding-bottom: calc(44px + 1em); }
+@media (max-width: 359px) {
+  .tree-guide-stack .tree-guide-stack-glyph { left: 46px; }
+  .tree-guide-stack.tree-guide-stack-single .tree-guide-stack-glyph { left: 51px; top: 44px; }
+  .tree-guide-summary-hook { -webkit-line-clamp: 3; line-clamp: 3; }
+  .tree-guide-toggle { padding: 0 10px; }
+  .tree-guide-summary-hook { min-height: calc(3 * 1.3 * 0.82rem); }
+}
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: #fff; border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }
@@ -3433,7 +4093,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --place-ink: var(--accent-ink);
 }
 
-.inspector:has(.place-detail) .inspector-title-section {
+.inspector-screen:has(.place-detail) .inspector-title-section {
   padding-top: 16px;
   padding-bottom: 12px;
   background: transparent;
@@ -3441,13 +4101,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 12px;
 }
 
-.inspector:has(.place-detail) h2 {
-  font-size: 1.6rem;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-}
-
-.inspector:has(.place-detail) .type {
+.inspector-screen:has(.place-detail) .type {
   margin-top: 5px;
   font-size: 0.72rem;
   font-weight: 600;
@@ -3563,7 +4217,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   line-height: 1.45;
 }
 
-.place-detail > dl > .row dd a {
+.place-detail > dl > .row dd a[href^="tel:"] {
   color: var(--place-ink);
   font-weight: 650;
 }
@@ -3658,9 +4312,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One motion vocabulary for the whole block: 280 ms on the app's usual curve (COMMUNITY_CARD_MOTION_MS in js/community.js). */
 .community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-ease: cubic-bezier(0.22, 0.8, 0.24, 1); }
 .community-check { transition: padding 280ms var(--community-ease), border-color 280ms var(--community-ease), background-color 280ms var(--community-ease), box-shadow 280ms var(--community-ease); }
-.community-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s; }
-/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. */
-.community-fold-inner { min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px; }
+/* Fold motion. Opening is the base state: the height eases out softly over 400 ms, the content fades in behind the
+   moving edge (delayed) and settles up from 6 px. Closing (the folded rule below) is quicker and ease-in-out, with the
+   content gone before the edge reaches it. The section's own padding never changes at fold time. */
+.community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-fold-open: cubic-bezier(0.3, 0.55, 0.25, 1); --community-fold-close: cubic-bezier(0.4, 0, 0.2, 1); }
+.community-fold {
+  display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows 400ms var(--community-fold-open), opacity 240ms ease-out 120ms, visibility 0s;
+}
+/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. The clip's bottom
+   edge follows the revealed height (no room below it at 0fr, the full 12px once open), so no content shows past the edge. */
+.community-fold-inner {
+  min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px;
+  clip-path: inset(0 0 0 0); transition: clip-path 400ms var(--community-fold-open);
+}
+.community-body { transform: none; transition: transform 400ms var(--community-fold-open); }
 .community-slot-top:empty { display: none; }
 .tree-detail .community-slot-top > .community-check { margin: 2px 0 14px; }
 .place-detail .community-slot > .community-check { margin: 0; }
@@ -3671,23 +4337,27 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer;
 }
 .community-row-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-quiet-toggle { display: none; gap: 10px; }
-.community-quiet-toggle .community-head-icon, .community-placeholder-btn .community-head-icon { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); background: rgba(var(--forest-rgb), 0.06); }
-.community-quiet-toggle .community-head-icon .community-icon, .community-placeholder-btn .community-head-icon .community-icon { width: 17px; height: 17px; }
-.community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.community-quiet-toggle { display: none; align-items: flex-start; gap: 8px; padding: 10px 0; }
+.community-quiet-toggle .community-head-icon, .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--muted); background: rgba(var(--forest-rgb), 0.06); }
+.community-quiet-toggle .community-head-icon .community-icon, .community-placeholder-btn .community-head-icon .community-icon { width: 24px; height: 24px; }
+.tree-detail .community-check .community-quiet-toggle .community-head-icon, .tree-detail .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; border-radius: 10px; }
+.community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
-.community-quiet-chevron { width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 280ms var(--community-ease); }
+.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 400ms var(--community-fold-open); }
+.community-quiet-toggle[aria-expanded="false"] .community-quiet-chevron { transition-duration: 260ms; transition-timing-function: var(--community-fold-close); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
-.community-check[data-tier="far"] { padding-top: 2px; padding-bottom: 2px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
+.community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
 .community-check[data-tier="far"] .community-quiet-toggle { display: flex; }
 .community-check[data-tier="far"] .community-head { display: none; }
 .community-check[data-tier="far"] .community-body { padding-top: 8px; }
 .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold {
   grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
+  transition: grid-template-rows 260ms var(--community-fold-close), opacity 110ms ease-in, visibility 0s linear 260ms;
 }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold-inner { clip-path: inset(0 0 12px 0); transition: clip-path 260ms var(--community-fold-close); }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-body { transform: translateY(-6px); transition: transform 260ms var(--community-fold-close); }
 
 /* The title keeps at least a readable line; when the cue would squeeze it, the cue drops to its own line. */
 .community-check .community-head { flex-wrap: wrap; row-gap: 6px; }
@@ -3707,8 +4377,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-check[data-tier="near"] .community-head-icon { color: #fff; background: var(--tree); }
 
 .community-range-distance, .community-distance-line { display: none; margin: 2px 0 0; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
+.community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="near"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
 .community-distance-line:empty { display: none !important; }
+/* A distance reads as unbroken block lines: "229 m away", then "Walk within 10 m to verify" with the locate icon. */
+.community-sub-line { display: block; white-space: nowrap; }
+.community-check .community-sub-line.community-sub-walk svg { display: inline-block; flex: none; width: 13px; height: 13px; margin: 0 4px 0 0; vertical-align: -2px; }
+/* The high-value far note holds only that walking line, which the quiet row already shows while the card is far. */
+.community-check[data-tier="far"] .community-range-walk { display: none; }
 
 /* The chip in the top row that leads down to the card. The slot's negative margin cancels the row's gap
    while it is folded away, so nothing beside it moves. 36px tall like the map and share buttons, with the
@@ -3743,7 +4418,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-placeholder-inner { min-height: 0; overflow: hidden; padding: 4px; margin: -4px; }
 /* Looks like the quiet far row (same tile, type and white bordered row); the chevron points up, the way it goes. */
 .community-placeholder-btn {
-  gap: 10px; padding: 2px 12px; border: var(--c-hairline); border-radius: 10px; background: var(--surface);
+  gap: 12px; padding: 10px 14px; border: var(--c-hairline); border-radius: 10px; background: var(--surface);
 }
 .place-detail .community-placeholder-btn { padding-inline: 16px; border-radius: var(--c-radius); }
 .community-placeholder-btn .community-quiet-chevron { transform: rotate(-90deg); }
@@ -3780,26 +4455,28 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
-.community-instant .community-check, .community-instant .community-fold, .community-instant .community-pointer-slot,
+.community-instant .community-check, .community-instant .community-fold, .community-instant .community-fold-inner, .community-instant .community-body, .community-instant .community-pointer-slot,
 .community-instant .community-placeholder, .community-instant .community-here-cue { transition: none !important; }
 
 .community-announce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   /* !important: the far row's own rule is more specific than any plain selector here, and none may animate. */
-  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold,
+  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold, .community-check .community-fold-inner, .community-check[data-tier] .community-fold-inner, .community-check .community-body,
   .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold, .community-check .community-here-cue,
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
   .community-verify.community-verify-hint::after, .community-check-high-value .community-verify.community-verify-hint::before { animation: none; display: none; }
 }
-.community-body .community-correct { width: 100%; margin-top: 8px; }
+.community-body .community-correct { width: 100%; margin-top: 4px; }
+.community-choices .community-correct-lead, .community-choices .community-correct { grid-column: 1 / -1; }
+.community-correct-lead { margin: 4px 0 0; font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 /* Unavailable is shown by the dashed border, flat background and grey icon, never by dimming the
    text: the label and the hint that says what to do stay at full contrast. */
 .community-correct[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; cursor: not-allowed; }
 .community-correct[aria-disabled="true"]:hover, .community-correct[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
-.community-correct[aria-disabled="true"] .community-chip-icon { color: #62666d; background: rgba(98, 102, 109, 0.14); }
+.community-correct[aria-disabled="true"] .community-chip-icon { color: var(--muted); background: rgba(98, 102, 109, 0.14); }
 .community-correct[aria-disabled="true"] .community-chip-label small { color: #4f535a; }
 
 /* The missing-from-here report is a full-screen modal opened from the Nearby footer. It sits outside the
@@ -3892,3 +4569,88 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing .report-form-actions { gap: 10px; padding-top: 2px; }
 .nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
 @media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }
+
+/* Community, signed in: the provider picture fills the title slot and Sign out takes the top-right corner. */
+.inspector-title-emoji .title-avatar { width: 100%; height: 100%; margin: 0; }
+.community-signout {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--tree);
+  white-space: nowrap;
+}
+.community-signout[hidden] { display: none; }
+.community-signout:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 6px; }
+.inspector-title-section:has(.community-signout:not([hidden])) { padding-right: 84px; }
+.community-account-line[hidden] { display: none; }
+
+/* The shared star (js/points-currency.js) has a gold centre, the same reward gold as the chips; its outline stays the
+   text colour. At zero (the pill's and the chip's muted state) the centre is a faint wash of the muted text colour. */
+.nav-points-star,
+.community-points-star,
+.community-points-chip-star,
+.community-points-big-star,
+.community-find-total-star { fill: var(--c-reward); }
+.nav-points-body.is-zero .nav-points-star,
+.community-points-chip.is-zero .community-points-chip-star,
+.community-points-chip.is-zero .community-points-star,
+.community-points-big.is-zero .community-points-big-star,
+.community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+
+/* A tree people say has moved (js/community.js communityMovedBlockHtml): the questioned card with the two spots
+   drawn side by side, how to see the reported spot and, for a walker who can still verify it, the one primary action.
+   Nothing here moves or hides the official record. */
+.community-moved-slot:empty { display: none; }
+.community-moved.community-badge { grid-template-columns: auto minmax(0, 1fr); margin: 10px 0; }
+.community-moved-body { display: grid; gap: 10px; min-width: 0; }
+.community-moved-figure { margin: 0; padding: 6px; border-radius: 10px; background: #fff; border: 1px solid rgba(217, 162, 27, 0.5); }
+.community-moved-fig { display: block; width: 100%; height: auto; max-height: 150px; }
+.community-moved-fig-line { stroke: #7a5208; stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: round; }
+.community-moved-fig-listed { fill: #fff; stroke: #4a4f55; stroke-width: 2.5; }
+.community-moved-fig-reported { fill: var(--c-reward); stroke: #7a5208; stroke-width: 2.5; }
+.community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text { font-family: inherit; font-size: 11px; font-weight: 700; fill: #3b3f45; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.community-moved-fig-label.is-reported, .community-moved-fig-length { fill: #5c4600; }
+.community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
+.community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: #5c4600; }
+.community-moved-verify { display: grid; gap: 6px; }
+.community-moved-verify-btn { justify-content: flex-start; }
+.community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
+.community-moved-verify-btn .community-moved-chip { flex: none; margin: 0; white-space: nowrap; }
+.community-moved-verify-btn[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; box-shadow: none; cursor: not-allowed; }
+.community-moved-verify-btn[aria-disabled="true"]:hover, .community-moved-verify-btn[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
+.community-moved-guide { margin: 0; font-size: 0.82rem; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.community-moved-status:empty { display: none; }
+.community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: #1f4d29; }
+.community-moved-reported .community-icon { flex: none; width: 20px; height: 20px; }
+/* The Nearby row of a tree at its reported spot: the row's own gold edge, strengthened (thicker, a stronger glow),
+   and the gold "+10 stars" chip in its header. The words "Reported here" are visible in the row's meta line. */
+.nearest-item.is-moved-offer:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
+  border-width: 2px; inset: -2px; box-shadow: 0 0 9px 2px rgba(var(--c-reward-halo-rgb), 0.6);
+}
+.nearest-reported-here { color: var(--c-reward-ink); font-weight: 800; }
+.nearest-community-slot .community-moved-chip { margin: 0 0 0 6px; white-space: nowrap; }
+
+.community-moved-taken { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.3; color: var(--muted, #5b6b60); }
+
+/* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
+   secondary (a plain disclosure, no border or box). */
+.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line:has(.community-signin-button) { display: block; }
+.community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
+.community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* The Search screen's one-species list ("Find other beech trees" on the guide card). */
+.search-species-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.search-species-count { margin: 0 0 6px; color: var(--muted); font-size: 0.78rem; }

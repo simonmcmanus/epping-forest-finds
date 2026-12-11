@@ -118,18 +118,55 @@
       "locationSource": "nominatim: Epping High Street"
     },
     {
+      "id": "festival-of-christmas-trees-epping-2026-12-04",
+      "title": "Festival of Christmas Trees",
+      "place": "St John's Church, St Johns Road, Epping, CM16 5DN",
+      "date": "2026-12-04",
+      "body": "Friday 4 to Monday 7 December: a festival of decorated Christmas trees at St John's Church, Epping. Opening times: Friday 12.30pm to 8pm, Saturday 10am to 4pm, Sunday 11.30am to 3.30pm, Monday 10am to 12pm. Admission: adults £3.50; children (0 to 16) and students free.",
+      "sources": [
+        {
+          "label": "Visit Epping Forest event listing",
+          "url": "https://www.visiteppingforest.org/events/whats-on/festival-of-christmas-trees-p1957011"
+        }
+      ],
+      "lastVerified": "2026-12-05",
+      "startTime": "12:30",
+      "lat": 51.698709,
+      "lon": 0.11052,
+      "locationSource": "nominatim: St John the Baptist Church, St Johns Road, Epping"
+    },
+    {
+      "id": "christmas-charity-tractor-run-2026-12-05",
+      "title": "Christmas Charity Tractor Run",
+      "place": "Starts at R.W. Crawford, Writtle, CM1 3SS; route to Chipping Ongar and back",
+      "date": "2026-12-05",
+      "body": "Saturday 5 December: a Christmas charity tractor run in aid of Essex and Herts Air Ambulance. The convoy leaves R.W. Crawford, Writtle (CM1 3SS) at about 4pm, with a route to Chipping Ongar and back.",
+      "sources": [
+        {
+          "label": "Visit Epping Forest event listing",
+          "url": "https://www.visiteppingforest.org/events/whats-on/christmas-charity-tractor-run-p2126651"
+        }
+      ],
+      "lastVerified": "2026-12-05",
+      "startTime": "16:00"
+    },
+    {
       "id": "highams-park-christmas-fayre-2026-12-06",
       "title": "Highams Park Christmas Fayre",
       "place": "Highams Park",
       "date": "2026-12-06",
-      "body": "Sunday 6 December, 11am to 5pm: a free Christmas fayre for all the family. Check the community calendar for locations and activities.",
+      "body": "Sunday 6 December, 11am to 5pm: a free Christmas fayre for all the family. The food market is in Highams Park station car park and the craft market is on Signal Walk, in front of and inside Tesco.",
       "sources": [
         {
           "label": "Highams Park Portal calendar",
           "url": "https://highamspark.london/events/month/2026-12/"
+        },
+        {
+          "label": "Highams Park Portal event page",
+          "url": "https://highamspark.london/event/the-highams-park-christmas-fayre/"
         }
       ],
-      "lastVerified": "2026-11-15",
+      "lastVerified": "2026-12-06",
       "startTime": "11:00",
       "lat": 51.608066,
       "lon": -0.000753,
@@ -228,6 +265,27 @@
       "lat": 51.598253,
       "lon": 0.020003,
       "locationSource": "nominatim: Woodford Memorial Hall, Woodford Green, E18 2PA"
+    },
+    {
+      "id": "highams-park-hub-christmas-market-2026-12-12",
+      "title": "Christmas Market at the Highams Park Hub",
+      "place": "All Saints Church, Church Avenue, London E4 9QZ",
+      "date": "2026-12-12",
+      "startTime": "10:00",
+      "endTime": "17:00",
+      "body": "Saturday 12 December, 10am to 5pm: a Christmas market at the Highams Park Hub. A Festive Flea Market follows at the same church hall on Sunday 13 December, 11am to 3pm.",
+      "sources": [
+        {
+          "label": "Highams Park Portal event page",
+          "url": "https://highamspark.london/event/christmas-market-at-the-highams-park-hub/"
+        },
+        {
+          "label": "Festive Flea Market",
+          "url": "https://highamspark.london/event/festive-flea-market/"
+        }
+      ],
+      "lastVerified": "2026-12-06",
+      "locationStatus": "unlocated"
     }
   ],
   "sourceNotes": [

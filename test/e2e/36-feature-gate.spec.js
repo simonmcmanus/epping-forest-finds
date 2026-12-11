@@ -20,6 +20,17 @@ test.describe("Community feature gate", () => {
     await expect(page.locator(".community-check")).toHaveCount(0);
   });
 
+  test("without the gate, /community settles on /feedback with the form open, and Back and closing do not return to /community", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route(FEATURES_URL, answer(false));
+    await setup(page, "/community");
+    await expect(page.locator("#reportForm")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator("#reportForm")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toBe("/community");
+  });
+
   test("a first visit with no stored answer waits for the server before choosing the screen", async ({ page }) => {
     await page.addInitScript(() => localStorage.removeItem("ff-features-v1"));
     await page.route(FEATURES_URL, answer(true));
@@ -38,6 +49,7 @@ test.describe("Community feature gate", () => {
   test("Settings shows a short Tester ID to give to the admin, not the device id", async ({ page }) => {
     await page.route(FEATURES_URL, answer(true));
     await setup(page, "/settings");
+    await page.locator("#settingsTroubleshooting summary").click();
     const shown = (await page.locator("#testerIdDisplay").innerText()).trim();
     expect(shown).toMatch(/^[a-f0-9]{10}$/);
     const deviceId = await page.evaluate(() => communityPrimaryDeviceId());

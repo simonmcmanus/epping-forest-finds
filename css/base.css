@@ -10,10 +10,15 @@
   --pin-ink: #233d30;
   --muted: #62666d;
   --line: #cdcac4;
+  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
+  --chip-outline: #8a8e94;
+  --chip-outline-hover: #5d6167;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;
   --surface-soft: #f6f5f2;
+  /* The inspector panel body on every screen: near-white, clearly lighter than the header tone (--surface-soft). */
+  --surface-panel-body: #fdfcfb;
   --surface-tint: #eeeceb;
   --surface-selected: #e3e1dd;
   --surface-warning: #fff1cf;
@@ -25,8 +30,6 @@
   --action-solid: #2e3a46;
   --border-soft: rgba(46, 58, 70, 0.22);
   --border-accent: rgba(46, 58, 70, 0.7);
-  --nav-edge: rgba(30, 30, 30, 0.6);
-  --hover-tint: rgba(30, 30, 30, 0.06);
   --hover-surface: #f3f2ef;
   --accent: #2e3a46;
   --accent-ink: #1f2830;
@@ -40,6 +43,7 @@
   /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
+  --forest-deep: #205b3c; /* dark green for small text and glyphs on pale cards (at least 4.5:1) */
   /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
      green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));
@@ -92,11 +96,12 @@
   --gold-tint: rgba(240, 184, 58, 0.19);
   /* Nav active pill, the nav text on it, and the primary button gradient. Defaults are the values
      they replaced, so the default look is unchanged; the palette lab retunes them. */
-  --nav-active-hi: #e3e6ea;
   --nav-active-lo: #d6dae0;
   --nav-active-edge: rgba(46, 58, 70, 0.3);
-  --nav-active-shadow: rgba(20, 20, 20, 0.12);
   --nav-active-ink: #1f2830;
+  /* The flat active-tab surface and its hairline edge, derived from the tokens above. */
+  --nav-active-fill: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
+  --nav-active-ring: color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
   /* Primary buttons are a solid gold fill with dark text: no gradient. */
   --cta-hi: #e4cc85;
   --cta: #e4cc85;
@@ -105,8 +110,10 @@
   --cta-shadow-hover: rgba(20, 20, 20, 0.24);
   /* The fixed bottom nav bar's own height, reused wherever something else (the inspector sheet,
      the keyboard-avoidance math) needs to leave room for it. Matches the button min-height plus
-     the bar's own padding/border (see the last .inspector-actions rule, css/inspector.css). */
-  --nav-bar-h: calc(60px * var(--icon-scale) + 16px); /* 7px padding ×2 + 1px border ×2 */
+     the bar's own padding/border (see the base .inspector-actions block, css/inspector.css). */
+  /* The tab's content is the icon, a 4px gap and one label line (0.625rem x 1.3), so at a large root
+     text size the bar outgrows the 60px minimum; the max() follows it (identical at the default 16px). */
+  --nav-bar-h: calc(max(60px * var(--icon-scale), 24px * var(--icon-scale) + 20px + 0.8125rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -177,7 +184,7 @@ textarea:focus-visible,
   padding: 0 10px;
   font: inherit;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
 }
 
 .search-number::placeholder {
@@ -321,7 +328,20 @@ canvas.dragging {
 /* Android WebView re-blurs everything behind a backdrop-filter on every canvas frame, which costs
    more than the effect is worth on mid-range phones. The panels are already near-opaque. */
 html.native-android :is(.inspector, .inspector-actions, .update-banner, .loading-overlay,
-  .compass-calibration-banner-card, .event-nearby-banner-card, .onboarding-overlay) {
+  .compass-calibration-banner-card, .onboarding-overlay) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/* Text for screen readers only (live status messages, per-step loading state). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

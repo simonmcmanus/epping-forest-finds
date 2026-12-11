@@ -42,6 +42,22 @@ function openStore(event) {
       async getStrict(key) { return store.get(key, { type: "json" }); },
       async put(key, value) { await store.setJSON(key, value); },
       async delete(key) { await store.delete(key); },
+      // Atomic create: true if this call created the key, false if it already existed.
+      async putIfNew(key, value) {
+        const result = await store.setJSON(key, value, { onlyIfNew: true });
+        return Boolean(result && result.modified);
+      },
+      // Compare-and-swap read-modify-write: fn gets the current value (or null) and returns the next one.
+      // A concurrent writer makes the conditional write fail, so fn is re-run on the fresh value.
+      async update(key, fn, { attempts = 5 } = {}) {
+        for (let i = 0; i < attempts; i++) {
+          const current = await store.getWithMetadata(key, { type: "json" });
+          const next = await fn(current ? current.data : null);
+          const result = await store.setJSON(key, next, current && current.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
+          if (result && result.modified) return next;
+        }
+        throw new Error(`could not update ${key}: too much contention`);
+      },
       async list(prefix) {
         const keys = [];
         let cursor;
@@ -74,6 +90,22 @@ function openStore(event) {
     async delete(key) {
       try { fs.unlinkSync(file(key)); } catch { /* already gone */ }
     },
+    async putIfNew(key, value) {
+      fs.mkdirSync(localDir, { recursive: true });
+      try { fs.writeFileSync(file(key), JSON.stringify(value), { flag: "wx" }); return true; } catch (error) {
+        if (error && error.code === "EEXIST") return false;
+        throw error;
+      }
+    },
+    // Local development is a single process and this body has no await, so read-modify-write is atomic.
+    async update(key, fn) {
+      let current = null;
+      try { current = JSON.parse(fs.readFileSync(file(key), "utf8")); } catch { /* absent */ }
+      const next = await fn(current);
+      fs.mkdirSync(localDir, { recursive: true });
+      fs.writeFileSync(file(key), JSON.stringify(next));
+      return next;
+    },
     async list(prefix) {
       const p = prefix.replace(/[^A-Za-z0-9._-]/g, "_");
       let names;
@@ -91,4 +123,20 @@ function openStore(event) {
 // the whole log, so it stays bounded (about 250 KB at the cap).
 const MINE_LOG_MAX = 1000;
 
-module.exports = { openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };
+// Atomic helpers that use the store's own primitives and, for a store without them (older test fakes),
+// fall back to read-then-write.
+async function putIfNew(store, key, value) {
+  if (typeof store.putIfNew === "function") return store.putIfNew(key, value);
+  if (await store.get(key)) return false;
+  await store.put(key, value);
+  return true;
+}
+
+async function updateKey(store, key, fn, options) {
+  if (typeof store.update === "function") return store.update(key, fn, options);
+  const next = await fn(await store.get(key));
+  await store.put(key, next);
+  return next;
+}
+
+module.exports = { putIfNew, updateKey, openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };

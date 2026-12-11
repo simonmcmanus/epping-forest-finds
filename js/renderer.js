@@ -67,6 +67,12 @@ function waterFeatureForLabel(feature) {
   return _waterLabelById.get(id) || _waterLabelByName.get(name) || null;
 }
 
+// A name shared by dozens of unrelated paths ("Main path") tells the reader nothing zoomed out, where it
+// repeats across the whole view: it is drawn only from this zoom (powers of two past the fitted view; the
+// ordinary path-label threshold is 1.15 to 1.45). A Set lookup per path, nothing allocated per frame.
+const GENERIC_PATH_LABEL_ZOOM = 2.75;
+const GENERIC_PATH_NAMES = new Set(["Main path"]);
+
 function registerMapLabelHit(type, item, point, text, ctx, padding = 10) {
   if (!point || !text || !ctx) return;
   const water = type === "water-label" ? waterFeatureForLabel(item) : null;
@@ -172,6 +178,16 @@ function highValueGold() {
   _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
+// The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
+// gold rim but no halo. --verified-green is rgb(var(--tile-accent-rgb)); the rgb is read once, with a fallback.
+let _confirmedRing = null;
+function confirmedRingStyle() {
+  if (_confirmedRing) return _confirmedRing;
+  let rgb = "";
+  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--tile-accent-rgb").trim(); } catch {}
+  _confirmedRing = `rgba(${rgb || "46, 125, 50"}, 0.5)`;
+  return _confirmedRing;
+}
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
@@ -224,7 +240,14 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const cx = x;
   const cy = y - R - pH;
   roundedPinPath(ctx, x, y, x - R * 1.2, cy - R, R * 2.4, R * 2, R * 0.65, R * 0.3);
-  if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
+  if (highValue === "confirmed") {
+    const join = ctx.lineJoin;
+    ctx.strokeStyle = confirmedRingStyle();
+    ctx.lineWidth = Math.max(1.25, size * 0.05);
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.lineJoin = join;
+  } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
@@ -322,15 +345,57 @@ function framePinFade() {
   return _frameFade == null ? mapPinFadeOpacity() : _frameFade;
 }
 
+// (pointer: coarse) is cached as a MediaQueryList (like _iconMotionPreference) so paints do not allocate
+// one per call; .matches is read live, so a convertible device switching pointer type still updates.
+let _coarsePointerQuery = null;
+function coarsePointerActive() {
+  if (!_coarsePointerQuery) {
+    if (typeof window.matchMedia !== "function") return false;
+    _coarsePointerQuery = window.matchMedia("(pointer: coarse)");
+  }
+  return Boolean(_coarsePointerQuery && _coarsePointerQuery.matches);
+}
+
+// Unpadded world bounds of the four stage corners. Within one draw() pass the camera cannot change, so
+// the result is shared by roads, paths and the environment layer; outside a pass (_frameViewScope off,
+// e.g. a drawer called directly) it is always recomputed, and the memo also keys on the stage size.
+let _frameViewScope = false;
+let _frameViewMemo = null;
+function viewWorldCorners(w, h) {
+  const memo = _frameViewMemo;
+  if (_frameViewScope && memo && memo.w === w && memo.h === h) return memo;
+  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, finite = true;
+  for (const c of corners) {
+    if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) finite = false;
+    if (c) {
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.y < minY) minY = c.y;
+      if (c.y > maxY) maxY = c.y;
+    }
+  }
+  // Math.min/max propagate NaN, so a NaN corner poisons the bounds exactly as before.
+  const poisoned = corners.some((c) => c && (Number.isNaN(c.x) || Number.isNaN(c.y)));
+  if (poisoned) { minX = maxX = minY = maxY = NaN; }
+  const result = { w, h, minX, maxX, minY, maxY, finite };
+  if (_frameViewScope) _frameViewMemo = result;
+  return result;
+}
+
 function draw() {
   // Reconcile first: a pause that ends this frame starts its reveal here, so this frame paints with
   // the fade it started, not the one from before it.
   if (typeof reconcileMarkerPauses === "function") reconcileMarkerPauses();
   _frameFade = mapPinFadeOpacity();
+  _frameViewScope = true;
+  _frameViewMemo = null;
   try {
     drawFrame();
   } finally {
     _frameFade = null;
+    _frameViewScope = false;
+    _frameViewMemo = null;
   }
 }
 
@@ -364,7 +429,7 @@ function drawFrame() {
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
   // nudge if an orientation frame arrived while the page was resuming.
   if (typeof startCompassSmoothing === "function"
-      && Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) > 0.05) {
+      && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
@@ -459,15 +524,33 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRadiusScreenGeometry(true);
+  const radiusGeometry = walkingRingHiddenOnScreen() ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
   }
+  // The first-location highlight is anchored to the pin that holds its tree, so it is built from
+  // the markers the map paints (the overlay's own set when it draws the pins).
+  // Only built when the overlay draws the pins or a highlight needs them: on the flat map with no
+  // cue nothing here reads the markers, and the overlay repaints every frame while a cue pulses.
+  const needsMarkers = useOverlayForPins || (typeof treeAdventureHighlight === "function" && Boolean(treeAdventureHighlight()));
+  const paintedMarkers = !needsMarkers ? null
+    : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
+  const highlightedMarker = drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
+  if (highlightedMarker && !useOverlayForPins && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
+    // The flat map's pins are on the canvas below this one, so the disc would sit over its own pin.
+    // Paint just that pin again here, over the disc. drawMapMarkers records what it paints for the
+    // "You" label to steer clear of, so keep the main pass's record rather than replacing it with
+    // this one-pin list. Only while the pins are fully opaque: a second, translucent copy over the
+    // main canvas's would add opacity, so during a fade the pin stays under the disc.
+    const mainPassSpecs = _drawnMarkerSpecs;
+    drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
+    _drawnMarkerSpecs = mainPassSpecs;
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
-    drawMapMarkers(ctx, mapMarkersToPaint(toScreen, true), toScreen, true);
+    drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
   drawFilterTransitionPins(ctx, toScreen);
@@ -475,7 +558,7 @@ function drawOverlay() {
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
-  drawAdventureHighlight(ctx, toScreen);
+  drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
@@ -512,6 +595,12 @@ function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
     ctx.moveTo(x - 4.2 * k, y + 0.4 * k);
     ctx.lineTo(x - 1.2 * k, y + 3.4 * k);
     ctx.lineTo(x + 4.4 * k, y - 3 * k);
+  } else if (kind === "moved") {
+    // A ring with a dot: "the spot", unlike the check, cross and plus.
+    ctx.moveTo(x + 4.6 * k, y);
+    ctx.arc(x, y, 4.6 * k, 0, Math.PI * 2);
+    ctx.moveTo(x + 0.9 * k, y);
+    ctx.arc(x, y, 0.9 * k, 0, Math.PI * 2);
   } else if (kind === "added") {
     ctx.moveTo(x - 4 * k, y);
     ctx.lineTo(x + 4 * k, y);
@@ -536,21 +625,110 @@ function drawCommunityMark(ctx, item, x, y, size) {
   return true;
 }
 
+// Where people say a moved tree is, on the ordinary map: a "Reported here" marker (the Community screen's gold ring-
+// and-dot disc, unlike a register pin) tied to the tree's own pin by a thin dashed line. The official pin is drawn by
+// the pin pass as always and never moves or hides; this only adds to it. The list is the precomputed
+// communityMovedReports() (rebuilt when the overlay is applied, not here), so a frame allocates nothing per tree. A
+// tree the walker could verify at that spot (communityTreeKind "moved") also wears the gold ring the high-value pins do.
+const MOVED_DASH_EMPTY = [];
+const MOVED_MAP_LABEL = COMMUNITY_MOVED_COPY.reportedHere;
+let _movedDash = null;
+let _movedDashDpr = 0;
+let _movedFont = "";
+function drawMovedReports(ctx, toScreen) {
+  if (typeof communityMovedReports !== "function") return;
+  // The cheap answers first: an empty list (almost always) and the Community screen end the pass before anything is
+  // read; the gate is a memo kept with the high-value answers, never a storage read in the draw path.
+  const list = communityMovedReports();
+  if (!list.length || communityScreenOpen() || !communityEnabledMemo()) return;
+  if (!toScreen) toScreen = worldToScreen;
+  const dpr = pixelRatio();
+  if (_movedDashDpr !== dpr) {
+    _movedDash = [5 * dpr, 4 * dpr];
+    _movedFont = `700 ${Math.round(11 * dpr)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    _movedDashDpr = dpr;
+  }
+  const w = state.canvasLogicalWidth;
+  const h = state.canvasLogicalHeight;
+  const margin = 40 * dpr;
+  for (let i = 0; i < list.length; i += 1) {
+    const moved = list[i];
+    const a = toScreen(moved.listedPoint);
+    const b = toScreen(moved.point);
+    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
+    if ((a.x < -margin && b.x < -margin) || (a.y < -margin && b.y < -margin) || (a.x > w + margin && b.x > w + margin) || (a.y > h + margin && b.y > h + margin)) continue;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.setLineDash(_movedDash);
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.strokeStyle = "rgba(122, 82, 8, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash(MOVED_DASH_EMPTY);
+    if (moved.tree && communityTreeKind(moved.tree) === "moved") {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 17 * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.stroke();
+    }
+    drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
+    // Words beside the disc once the map is zoomed in enough for the dashed line to be clearly longer than the disc
+    // (so the label never crowds a distant overview).
+    if (Math.hypot(a.x - b.x, a.y - b.y) >= 34 * dpr) {
+      ctx.font = _movedFont;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = "#fff";
+      ctx.strokeText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+      ctx.fillStyle = "#5c4600";
+      ctx.fillText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+    }
+    ctx.restore();
+  }
+}
+
 // While the first-location veteran tree notice is open, the tree it names is picked out on the map:
 // a gold disc with a dark-gold ring (colour and shape, so it never relies on hue alone) that
 // breathes gently. treeAdventureHighlight() (js/adventure.js) says which tree, and its phase
 // (0..1) drives the pulse; with reduced motion the phase stays at 0, a static highlight.
-function drawAdventureHighlight(ctx, toScreen) {
-  if (typeof treeAdventureHighlight !== "function") return;
+//
+// The disc is anchored to the pointer tip of the pin that holds the tree (its own pin, or the
+// cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
+// before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
+// pin keeps its own ground point.
+function adventureHighlightMarker(markers, item, tilted) {
+  // No pin is painted while the shared pin fade is out or the selection hides them.
+  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted) || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return null;
+  const dpr = pixelRatio();
+  for (const marker of markers) {
+    if (!marker.items || !marker.items.includes(item)) continue;
+    const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
+    return near ? marker : null;
+  }
+  return null;
+}
+
+// Returns the marker the disc is anchored to (null when it is at the tree's own point), so the
+// caller can put that pin back over the disc where the pins are on a different canvas.
+function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
+  if (typeof treeAdventureHighlight !== "function") return null;
   const highlight = treeAdventureHighlight();
-  if (!highlight || !highlight.item || !highlight.item.point) return;
+  if (!highlight || !highlight.item || !highlight.item.point) return null;
   if (!toScreen) toScreen = worldToScreen;
-  const p = toScreen(highlight.item.point);
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const marker = adventureHighlightMarker(markers, highlight.item, tilted);
+  // The disc follows the pin's own screen point (the projection the pin is painted with, on either
+  // canvas), so the two can never drift apart; with no pin it marks the tree's own point.
+  const p = marker ? marker.screenPt : toScreen(highlight.item.point);
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
   const h = state.canvasLogicalHeight;
-  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return;
+  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
   ctx.save();
   ctx.beginPath();
@@ -572,6 +750,7 @@ function drawAdventureHighlight(ctx, toScreen) {
   ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+  return marker;
 }
 
 // Marks state.nearbyAnchor (the Nearby view's browse point, set by tapping open ground -- see
@@ -698,15 +877,12 @@ function drawPaths(ctx) {
 
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   const baseWidth = clamp(1.35 + zoomLevel * 0.18, 1.35, isCoarsePointer ? 2.5 : 2.2) * dpr;
   const namedLabels = [];
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  const minWorldX = Math.min(...corners.map(c => c.x));
-  const maxWorldX = Math.max(...corners.map(c => c.x));
-  const minWorldY = Math.min(...corners.map(c => c.y));
-  const maxWorldY = Math.max(...corners.map(c => c.y));
+  const raw = viewWorldCorners(w, h);
+  const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
 
   ctx.save();
@@ -750,7 +926,8 @@ function drawPaths(ctx) {
       ctx.stroke();
     }
 
-    if (path.name && zoomLevel >= (isCoarsePointer ? 1.45 : 1.15)) {
+    if (path.name && zoomLevel >= (isCoarsePointer ? 1.45 : 1.15)
+      && (zoomLevel >= GENERIC_PATH_LABEL_ZOOM || !GENERIC_PATH_NAMES.has(path.name))) {
       const anchor = pathLabelAnchor(path);
       if (anchor) namedLabels.push({ path, anchor, score: path.totalLength || 0 });
     }
@@ -763,15 +940,18 @@ function drawPaths(ctx) {
     ctx.textBaseline = "middle";
     ctx.font = `700 ${Math.max(isCoarsePointer ? 9 : 10, Math.round((isCoarsePointer ? 9 : 10) * dpr))}px system-ui`;
     for (const item of limitedLabels) {
-      if (isBehindTiltHeading(item.anchor)) continue;
+      const behindAlpha = behindTiltAlpha(item.anchor);
+      if (behindAlpha <= 0) continue;
       const point = worldToScreen(item.anchor);
       if (!isNearCanvas(point, 28 * dpr)) continue;
+      ctx.globalAlpha = behindAlpha;
       ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
       ctx.lineWidth = 3 * dpr;
       ctx.strokeText(item.path.name, point.x, point.y);
       ctx.fillStyle = "rgba(45, 59, 52, 0.95)";
       ctx.fillText(item.path.name, point.x, point.y);
       registerMapLabelHit("path", item.path, point, item.path.name, ctx, 12 * dpr);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -787,11 +967,8 @@ function drawRoads(ctx) {
   if (zoomLevel < -0.5) return;
 
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  const minWorldX = Math.min(...corners.map(c => c.x));
-  const maxWorldX = Math.max(...corners.map(c => c.x));
-  const minWorldY = Math.min(...corners.map(c => c.y));
-  const maxWorldY = Math.max(...corners.map(c => c.y));
+  const raw = viewWorldCorners(w, h);
+  const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
 
   ctx.save();
@@ -933,14 +1110,6 @@ function drawEnvironment(ctx) {
       });
     }
 
-    if (type === "building") {
-      drawEnvironmentPolygon(ctx, geometry, {
-        fill: BUILDING_FILL,
-        stroke: BUILDING_OUTLINE,
-        width: BUILDING_OUTLINE_WIDTH * dpr,
-      });
-    }
-
     if (type === "garden") {
       drawEnvironmentPolygon(ctx, geometry, {
         fill: "rgba(120, 175, 90, 0.18)",
@@ -1033,12 +1202,9 @@ function projectedEnvironmentGeometry(geometry) {
 // clamps to the far clip. Null when the corners do not unproject to finite points: then nothing is culled.
 function environmentViewWorldBounds() {
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
-  const corners = [screenToWorld(0, 0), screenToWorld(w, 0), screenToWorld(0, h), screenToWorld(w, h)];
-  if (!corners.every((c) => c && Number.isFinite(c.x) && Number.isFinite(c.y))) return null;
-  const minX = Math.min(...corners.map((c) => c.x));
-  const maxX = Math.max(...corners.map((c) => c.x));
-  const minY = Math.min(...corners.map((c) => c.y));
-  const maxY = Math.max(...corners.map((c) => c.y));
+  const raw = viewWorldCorners(w, h);
+  if (!raw.finite) return null;
+  const { minX, maxX, minY, maxY } = raw;
   const marginX = (maxX - minX) * 0.05;
   const marginY = (maxY - minY) * 0.05;
   return { minX: minX - marginX, maxX: maxX + marginX, minY: minY - marginY, maxY: maxY + marginY };
@@ -1146,7 +1312,8 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
   for (const { feature, geometry, name } of labels) {
     const bounds = projectedEnvironmentGeometry(geometry);
     const worldCenter = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
-    if (isBehindTiltHeading(worldCenter)) continue;
+    const behindAlpha = behindTiltAlpha(worldCenter);
+    if (behindAlpha <= 0) continue;
 
     const corners = [
       { x: bounds.minX, y: bounds.minY }, { x: bounds.maxX, y: bounds.minY },
@@ -1163,6 +1330,7 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
     if (textWidth + padding > screenMaxX - screenMinX) continue;
     if (fontSize + padding > screenMaxY - screenMinY) continue;
 
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1179,7 +1347,7 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
 // mirrors drawPaths' named-label gate: wait until zoomed in enough that a scattering of these
 // points would not overwhelm the whole-forest view, same font/halo treatment as path names.
 function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   if (zoomLevel < (isCoarsePointer ? 1.45 : 1.15)) return;
 
   ctx.save();
@@ -1188,9 +1356,11 @@ function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
   ctx.font = `700 ${Math.max(isCoarsePointer ? 9 : 10, Math.round((isCoarsePointer ? 9 : 10) * dpr))}px system-ui`;
   for (const { feature, geometry, name } of labels) {
     const worldPoint = projectedEnvironmentGeometry(geometry).point;
-    if (!worldPoint || isBehindTiltHeading(worldPoint)) continue;
+    const behindAlpha = worldPoint ? behindTiltAlpha(worldPoint) : 0;
+    if (!worldPoint || behindAlpha <= 0) continue;
     const point = worldToScreen(worldPoint);
     if (!isNearCanvas(point, 28 * dpr)) continue;
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1204,7 +1374,7 @@ function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
 // Named water is both a visible map label and a searchable water record. Areas use the same
 // fit-to-footprint rule as green spaces; named streams use a zoom gate like localities.
 function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1215,7 +1385,8 @@ function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
     const worldPoint = isArea
       ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }
       : bounds.point;
-    if (!worldPoint || isBehindTiltHeading(worldPoint)) continue;
+    const behindAlpha = worldPoint ? behindTiltAlpha(worldPoint) : 0;
+    if (!worldPoint || behindAlpha <= 0) continue;
     const point = worldToScreen(worldPoint);
     if (!isNearCanvas(point, 28 * dpr)) continue;
     if (!isArea && zoomLevel < (isCoarsePointer ? 1.45 : 1.15)) continue;
@@ -1228,6 +1399,7 @@ function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
       const screenHeight = Math.max(...corners.map((corner) => corner.y)) - Math.min(...corners.map((corner) => corner.y));
       if (ctx.measureText(name).width + 20 * dpr > screenWidth || ctx.font.match(/([0-9]+(?:\.[0-9]+)?)px/)?.[1] * 1 + 20 * dpr > screenHeight) continue;
     }
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1546,13 +1718,54 @@ function walkingRadiusScreenGeometry(overlay = false) {
   return { center, radiusPx, tilted, dpr };
 }
 
+// The ring and the wash outside it fade out while the map is free-panned (the ring belongs to where
+// the user is, and the map is no longer showing that) and fade back in when it is recentred. One
+// shared opacity, the same shape as the pin fade above: only the drawing fades, never the radius.
+const RING_FADE_MS = 200;
+const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+
+function walkingRingHiddenOnScreen() {
+  return typeof communityScreenOpen === "function" && communityScreenOpen();
+}
+
+function walkingRingOpacity(now = performance.now()) {
+  const fade = _ringFade;
+  if (!fade.duration) return fade.to;
+  const t = clamp((now - fade.startedAt) / fade.duration, 0, 1);
+  return fade.from + (fade.to - fade.from) * t;
+}
+
+function walkingRingFadeInProgress(now = performance.now()) {
+  return _ringFade.duration > 0 && now - _ringFade.startedAt < _ringFade.duration;
+}
+
+function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.now()) {
+  const current = walkingRingOpacity(now);
+  const duration = fullDurationMs * Math.abs(to - current);
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion() || !(duration > 0)) {
+    Object.assign(_ringFade, { from: to, to, startedAt: now, duration: 0 });
+  } else {
+    Object.assign(_ringFade, { from: current, to, startedAt: now, duration });
+  }
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function drawWalkingRadius(ctx) {
+  // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
+  // is back, at the opacity it had, on the next screen.
+  if (walkingRingHiddenOnScreen()) return;
+  const opacity = walkingRingOpacity();
+  if (walkingRingFadeInProgress()) requestDraw();
+  if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
 
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
   drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
   drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  ctx.globalAlpha = alpha;
 }
 
 // Screen-space geometry for the wedge that ties the "You" dot to the walking-radius ring while
@@ -1906,7 +2119,6 @@ function resetMarkerGroupMemory() {
 // results, a held transition) never overwrites the main map's.
 function markerMemoryKey() {
   if (communityScreenOpen()) return "community";
-  if (selectionClusterGroup()) return "siblings";
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
   if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
   if (state.clusterExpanded) return "expanded";
@@ -2343,14 +2555,18 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // members already split there, and null when they never do within the range (members on one
 // spot, say), in which case the caller keeps its ordinary fit.
 const CLUSTER_SPLIT_SEARCH_STEPS = 12;
-function clusterSplitScale(group, minScale, maxScale) {
+// `probeAt(scale, run)` swaps in another projection for the what-if builds: it calls
+// run(toScreen, tilted) with the group projected at `scale` the way the live map would draw it (the
+// Community tap passes the tilted camera, which the flat default does not match).
+function clusterSplitScale(group, minScale, maxScale, probeAt = null) {
   const byType = clusterItemsByType(group);
   const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
   if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const markers = groupMapMarkers(byType, (p) => ({ x: p.x * scale, y: p.y * scale }), key);
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
+    const markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     _markerMemory.delete(key);
     return markers.length === 1;
   };
@@ -2396,15 +2612,29 @@ function footprintConvexHull(points) {
   return footprintHullHalf(sorted).slice(0, -1).concat(footprintHullHalf(sorted.slice().reverse()).slice(0, -1));
 }
 
-// The padded hull of one group's own members: positions in the flat ground plane (`toFlat`), padded
-// with rounded corners, then projected through the active tilt (`project`). Coincident members give
-// a small round shape, collinear ones a capsule. Null when any point crosses the near-camera clip.
-function groupFootprintPoints(items, toFlat, project, padding) {
+// A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
+// 2.3R above the point, where R is 0.32 of the drawn pin size. `scale` is the pin's drawn zoom scale.
+function pinHeadExtent(dpr, scale) {
+  const radius = MAP_PNG_ICON_SIZE * dpr * scale * MAP_ICON_SCALE_UNSELECTED * 0.32;
+  return { halfWidth: radius * 1.2, height: radius * 2.3 };
+}
+
+// The footprint of one group's own members: positions in the flat ground plane (`toFlat`), padded
+// with rounded corners, then projected through the active tilt (`project`). The members' pin heads
+// stand upright on screen above their points, so the head box of each member (`headOf(item)`, a
+// { halfWidth, height } or null) is added in screen space and the whole is hulled again; no member
+// pin then sits outside the footprint. Coincident members give a small round shape, collinear ones
+// a capsule. Null when any point crosses the near-camera clip.
+function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
   const points = [];
+  const anchors = [];
   for (const item of items) {
     if (!item.point) continue;
     const p = toFlat(item.point);
-    if (Number.isFinite(p.x) && Number.isFinite(p.y)) points.push(p);
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      points.push(p);
+      if (headOf) anchors.push({ item, anchor: project(p) });
+    }
   }
   const padded = [];
   for (const p of footprintConvexHull(points)) {
@@ -2413,33 +2643,52 @@ function groupFootprintPoints(items, toFlat, project, padding) {
       padded.push({ x: p.x + Math.cos(angle) * padding, y: p.y + Math.sin(angle) * padding });
     }
   }
-  const projected = footprintConvexHull(padded).map(project);
+  let projected = footprintConvexHull(padded).map(project);
   if (projected.length < 3 || projected.some(p => !p)) return null;
+  if (headOf) {
+    const corners = [];
+    for (const { item, anchor } of anchors) {
+      const head = headOf(item);
+      if (!head || !anchor) continue;
+      corners.push({ x: anchor.x - head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x + head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x - head.halfWidth, y: anchor.y },
+        { x: anchor.x + head.halfWidth, y: anchor.y });
+    }
+    if (corners.length) projected = footprintConvexHull(projected.concat(corners));
+  }
   return projected;
 }
 
 // Which group markers draw a footprint, and its outline: [{ marker, points }]. Every group (more
 // than one item) with a valid hull qualifies, whatever its neighbours on screen; lone pins draw
 // none. `only` optionally limits which markers get an outline, so hulls are built only for groups
-// that will paint.
-function markerFootprints(markers, toFlat, project = p => p, only = null) {
-  const padding = FOOTPRINT_PADDING_CSS_PX * pixelRatio();
+// that will paint. The outline also covers each member's pin head at the scale it would draw as a
+// lone pin (`tilted` applies the tilt's pin scale).
+function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
+  const dpr = pixelRatio();
+  const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
+  const headOf = item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const points = groupFootprintPoints(marker.items, toFlat, project, padding);
+    const points = groupFootprintPoints(marker.items, toFlat, project, padding, headOf);
     if (points) result.push({ marker, points });
   }
   return result;
 }
 
 // The ground-plane and tilt projections a footprint hull needs for the toScreen a draw path uses.
+// The overlay's toScreen already includes the tilt while the heading eases in (worldToScreenForOverlay
+// delegates to worldToScreen), so it cannot be projected a second time; the hull is instead built on the
+// flat ground plane at the eased heading and tilted once, exactly as at rest, so it stays in 3D for the ease.
 function footprintProjection(toScreen, tilted) {
-  if (!tilted) {
+  const easing = tilted && state.headingUpEntryAnim != null;
+  if (!tilted || easing) {
     return { toFlat: worldToScreenFlat, project: tiltActive() ? tiltProjectScreenPoint : p => p };
   }
-  const projects = tiltActive() && state.userLocation && state.headingUpEntryAnim == null;
+  const projects = tiltActive() && state.userLocation;
   return { toFlat: worldToScreenForOverlay, project: projects ? tiltProjectScreenPoint : p => p };
 }
 
@@ -2977,7 +3226,8 @@ function clusterHasHighValueTree(marker) {
 function drawItemPin(ctx, type, item, x, y, size) {
   // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
   if (type === "tree") {
-    const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    let highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(item)) highValue = "confirmed";
     return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
   }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
@@ -3015,7 +3265,8 @@ function groupOpacity(marker) {
   return best;
 }
 
-// How strongly the other members of the selected place's group stay drawn. Static, so reduced motion needs no variant.
+// How strongly other places stay drawn while a place is selected (markerOpacityFor, js/inspector.js). The
+// other members of a picked cluster group are not drawn at all. Static, so reduced motion needs no variant.
 const SELECTION_SIBLING_OPACITY = 0.45;
 
 // While a location is selected the Nearby pins give way to the selected destination.
@@ -3048,7 +3299,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   }
   if (only.size === 0) return;
   const { toFlat, project } = footprintProjection(toScreen, tilted);
-  const footprints = markerFootprints(markers, toFlat, project, only);
+  const footprints = markerFootprints(markers, toFlat, project, only, tilted);
   if (!footprints.length) return;
   const dpr = pixelRatio();
   ctx.save();
@@ -3075,12 +3326,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
 // up, across all categories; faces cannot overlap, so this only orders tails, chips and labels.
 function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   _drawnMarkerSpecs = [];
-  const siblingsShown = !options.allowSelectionExit && Boolean(selectionClusterGroup());
-  if (!markers.length || (pinsHiddenBySelection(tilted) && !options.allowSelectionExit && !siblingsShown)) return;
-  if (siblingsShown) {
-    // Dimmed members of the group the selected place came from; reaches footprints and faces alike.
-    options = { ...options, markerOpacity: () => SELECTION_SIBLING_OPACITY };
-  }
+  if (!markers.length || (pinsHiddenBySelection(tilted) && !options.allowSelectionExit)) return;
   // The outgoing selection set is not part of the radius hide: it is a separate, short handoff.
   const gestureOpacity = options.allowSelectionExit ? 1 : framePinFade();
   if (gestureOpacity < PIN_ALPHA_VISIBLE_MIN) return;
@@ -3243,6 +3489,22 @@ function selectedIconScale(minScale = 1.05, maxScale = 1.17) {
 // same way, on the same inputs.
 let _nearbyIconLookupCache = null;
 
+// The free-panned map's scan area (state.panReach, js/nav.js), in the lookup's cache key so settling
+// somewhere new rebuilds the pins and leaving free pan brings the ring's set back.
+function panReachKey() {
+  if (!panReachActive()) return "-";
+  const reach = state.panReach;
+  return `${reach.latitude},${reach.longitude},${reach.metres},${reach.tilt || 0}`;
+}
+
+// The pins of a free-panned map reach past the ring only on the plain Nearby map: not with the
+// radius filter off (the ring's set is already everything), nor over an expanded group or a
+// secondary screen.
+function panReachActive() {
+  return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
+    && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   const origin = typeof nearbyOrigin === "function" ? nearbyOrigin() : state.userLocation;
   if (!origin) {
@@ -3263,7 +3525,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   if (typeof nearbyFrontFramingApplies === "function" && nearbyFrontFramingApplies()) nearbyFrameRows();
   const framing = typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()
     ? "framed" + nearbyFrontVersion() : "open";
-  return `${scope}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}|${framing}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}|${framing}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
@@ -3285,6 +3547,29 @@ function nearbyIconLookupDatasetsUnchanged(cache) {
 // -- widening the radius grew the candidate list but never changed what got drawn. Striding
 // across the full sorted range keeps representation from near to far, so a bigger radius
 // actually surfaces farther trees instead of only ever the closest cluster.
+// A free-panned map's trees: the `max` with the lowest fixed rank (a hash of where the tree stands), not an
+// even stride through the list. The ranking never changes, so scanning a smaller area (zooming in) keeps every
+// tree already drawn there and only adds more: a badge splits into the pins it was made of instead of
+// being redrawn from a different sample. Run once per rescan, never per frame.
+const MAX_PAN_REACH_TREES = 150;
+function treeStableRank(tree) {
+  const point = tree && tree.point;
+  if (!point) return 0;
+  let h = Math.imul(Math.round(point.x * 1e5) | 0, 0x9e3779b1) ^ Math.imul(Math.round(point.y * 1e5) | 0, 0x85ebca6b);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return h >>> 0;
+}
+
+function sampleStableTrees(list, max) {
+  if (list.length <= max) return list;
+  return list.map((tree) => ({ tree, rank: treeStableRank(tree) }))
+    .sort((a, b) => a.rank - b.rank || 0)
+    .slice(0, max)
+    .map((entry) => entry.tree);
+}
+
 function sampleSpread(list, max) {
   if (list.length <= max) return list;
   const step = list.length / max;
@@ -3423,33 +3708,8 @@ function clearSelectionClusterRecord() {
   state.selectionCluster = null;
 }
 
-// While a place picked from an expanded group is selected, the group's other members stay on the
-// map (dimmed, see SELECTION_SIBLING_OPACITY) so the place reads as one of the group. The selected
-// place itself is drawn by the selection overlay, so it is left out here.
-let _siblingLookupCache = null;
-function selectionSiblingLookup() {
-  const group = selectionClusterGroup();
-  if (!group) return null;
-  const selectedItem = state.selected.item;
-  if (_siblingLookupCache && _siblingLookupCache.group === group && _siblingLookupCache.selectedItem === selectedItem) {
-    return _siblingLookupCache.result;
-  }
-  const result = {
-    tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
-    outOfRadius: new Set(),
-  };
-  for (const [itemType, items] of Object.entries(clusterItemsByType(group))) {
-    if (!result[itemType]) continue;
-    for (const item of items) if (item !== selectedItem) result[itemType].add(item);
-  }
-  _siblingLookupCache = { group, selectedItem, result };
-  return result;
-}
-
 function activeIconLookup() {
   if (communityScreenOpen()) return communityIconLookup();
-  const siblings = selectionSiblingLookup();
-  if (siblings) return siblings;
   // Selection is a two-point map from its first frame. The camera can keep moving while the
   // route/destination overlay catches up, but Nearby pins must not leak through the handoff.
   if (hasRealSelection() && state.selectionTransition.mapHeld) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
@@ -3531,11 +3791,22 @@ function buildFullNearbyIconLookup() {
   // map drew no pins at all for a /nearby/<slug> page -- the list showed every match, the map
   // showed none of them. Gated the same way that fallback is -- see
   // activeFiltersShowFullListWithoutLocation's comment (js/app.js).
+  const reach = panReachActive() ? state.panReach : null;
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
     ? allEntriesForActiveFilters()
-    : overviewItemsForActiveFilter();
+    : reach
+      ? panReachScanEntries(reach)
+      : overviewItemsForActiveFilter();
+  const ringOrigin = reach ? nearbyOrigin() : null;
+  const ringMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   for (const entry of sourceEntries) {
     if (!entry || !entry.item) continue;
+    // A free-panned map draws what is on screen past the ring too; only the ring's own set is "in radius".
+    if (ringOrigin && entry.outOfRadius) continue;
+    if (ringOrigin) {
+      const at = entry.item.point ? unprojectPoint(entry.item.point) : entry.item;
+      if (distanceMetres(ringOrigin.latitude, ringOrigin.longitude, at.latitude, at.longitude) > ringMetres) outOfRadius.add(entry.item);
+    }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);
       if (!state.showAllOutsideRadius) continue;
@@ -3546,7 +3817,7 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
-  const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
+  const tree = new Set(reach ? sampleStableTrees(treeCandidates, MAX_PAN_REACH_TREES) : sampleSpread(treeCandidates, MAX_MAP_TREES));
   const result = { tree, landmark, cow, path, water, outOfRadius };
   if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
     // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
@@ -3614,8 +3885,16 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
-  if (!Number.isFinite(state.compassHeading)) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
+  // While the map eases back to north-up (or back out of it) the cone follows the drawn heading and fades.
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
@@ -3624,11 +3903,20 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   const spread = toRadians(26);
 
   const isHeadingUp = typeof headingUpActive === "function" && headingUpActive();
-  const headingRad = isHeadingUp
-    ? toRadians(-90)
-    : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease
+    ? toRadians(ease.heading - drawn - 90)
+    : isHeadingUp
+      ? toRadians(-90)
+      : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  // Remembered for the fade when the heading is lost: the bearing the cone points along and how strongly.
+  state.radarConeHeading = ease ? ease.heading
+    : isHeadingUp && Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
   const fill = ctx.createRadialGradient(point.x, point.y, innerRadius * 0.2, point.x, point.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
   fill.addColorStop(1, "rgba(31, 94, 255, 0.03)");
@@ -3655,9 +3943,19 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
 // projectCanvasPoint (same math the pins use) rather than relying on CSS rotateX, which
 // produces a visually ambiguous fin shape for simple geometric arcs.
 function drawUserRadarOverlayTilted(ctx) {
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
   if (typeof tiltActive !== "function" || !tiltActive()) return;
   if (typeof projectCanvasPoint !== "function") return;
+  // With no heading there is nothing for the cone to point along, so it is only drawn with a live heading or
+  // while it fades out with the map's ease back to north-up (radarConeEase).
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
 
   const dpr = pixelRatio();
   // Use the same live, screen-space position as the You dot. The main canvas may be waiting
@@ -3674,7 +3972,14 @@ function drawUserRadarOverlayTilted(ctx) {
   // Heading direction in overlay canvas space: the heading rotation puts ahead at the top of
   // the screen everywhere (it is a rigid rotation, whatever it pivots about), and this mode is
   // only active while heading-up is active, so "up" = -y = ahead.
-  const headingRad = toRadians(-90); // up = forward in heading-up overlay
+  // While the map eases back to north-up the cone keeps its bearing, so on the turning map it turns with it.
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease ? toRadians(ease.heading - drawn - 90) : toRadians(-90); // up = forward in heading-up overlay
+  // Remembered for the fade when the heading is lost (see drawUserRadarOverlay).
+  state.radarConeHeading = ease ? ease.heading
+    : Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   const startAngle = headingRad - spread;
   const endAngle = headingRad + spread;
@@ -3692,6 +3997,7 @@ function drawUserRadarOverlayTilted(ctx) {
   if (!Number.isFinite(apex.x) || !Number.isFinite(apex.y)) return;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
 
   const fill = ctx.createRadialGradient(apex.x, apex.y, innerRadius * 0.2, apex.x, apex.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
@@ -3860,7 +4166,8 @@ function drawSelectedOverlay(ctx, toScreen) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
-      const highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();
@@ -3965,7 +4272,7 @@ function drawSelectedPathOverlay(ctx) {
   const path = state.selected.item;
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = coarsePointerActive();
 
   const baseWidth = clamp(1.35 + zoomLevel * 0.18, 1.35, isCoarsePointer ? 2.5 : 2.2) * dpr;
   const highlightWidth = baseWidth * 3.5 + 2 * dpr;

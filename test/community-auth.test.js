@@ -75,7 +75,11 @@ test("a session is read from the cookie header only when the config is set", () 
 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "sam");
+  assert.strictEqual(auth.displayName({ name: "Sam Walker", nickname: "sam" }), "Sam Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker", "the nickname Auth0 derives from the email is the address's local part");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "Sam" }), "Walker", "whatever the case");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "sammy_w" }), "sammy_w", "a nickname the person chose is kept");
+  assert.strictEqual(auth.displayName({ email: "sam@example.com", nickname: "sam" }), "Walker");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
 });
@@ -89,10 +93,10 @@ test("the account key hides the provider id and is stable", () => {
 
 test("linking a device is idempotent and a device belongs to one account only", async () => {
   const store = memoryStore();
-  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1"), { ok: true });
-  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1"), { ok: true });
-  assert.deepStrictEqual(await store.list("accountdevices/a/"), ["accountdevices/a/device-one-1"]);
-  const other = await account.linkDevice(store, "b", "device-one-1");
+  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.deepStrictEqual(await store.list("accountdevices/a/"), ["accountdevices/a/device-one-1_padpadpadpadpadpadpadpad"]);
+  const other = await account.linkDevice(store, "b", "device-one-1_padpadpadpadpadpadpadpad");
   assert.strictEqual(other.ok, false);
   assert.strictEqual(other.status, 409);
 });
@@ -103,7 +107,7 @@ test("an account keeps linking devices past twenty and lists them all", async ()
   const key = account.accountKey(session.sub);
   const ids = [];
   for (let i = 0; i < 25; i++) {
-    ids.push(`device-${i}-xxxx`);
+    ids.push(`device-${i}-xxxx_padpadpadpadpadpadpadpad`);
     assert.deepStrictEqual(await account.linkDevice(store, key, ids[i]), { ok: true });
   }
   assert.strictEqual((await store.list(`accountdevices/${key}/`)).length, 25);
@@ -122,12 +126,12 @@ test("merging two sign-ins is never refused for the number of devices", async ()
 
 test("a request reads all of an account's devices only when it names one of them", async () => {
   const store = memoryStore();
-  await account.linkDevice(store, account.accountKey("auth0|1"), "phone-device-1");
-  await account.linkDevice(store, account.accountKey("auth0|1"), "laptop-device-1");
+  await account.linkDevice(store, account.accountKey("auth0|1"), "phone-device-1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey("auth0|1"), "laptop-device-1_padpadpadpadpadpadpadpad");
   const session = { sub: "auth0|1" };
-  assert.deepStrictEqual((await account.devicesForRequest(store, "phone-device-1", session)).sort(), ["laptop-device-1", "phone-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "stranger-device-1", session), ["stranger-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1", null), ["phone-device-1"]);
+  assert.deepStrictEqual((await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", session)).sort(), ["laptop-device-1_padpadpadpadpadpadpadpad", "phone-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "stranger-device-1_padpadpadpadpadpadpadpad", session), ["stranger-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", null), ["phone-device-1_padpadpadpadpadpadpadpad"]);
 });
 
 test("scores from several devices add up, keeping the newest snapshot time", () => {
@@ -191,12 +195,12 @@ test("two accounts linking the same device at once end with exactly one owner, a
 test("a stray marker is not trusted: a device owned by someone else is not returned", async () => {
   const store = slowStore();
   const A = account.accountKey("auth0|a");
-  await store.put(`accountdevices/${A}/phone-device-1`, {});
-  await store.put(`accountdevices/${A}/stolen-device-1`, {});
-  await store.put("devicelink/phone-device-1", { account: A });
-  await store.put("devicelink/stolen-device-1", { account: "someone-else" });
-  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1", { sub: "auth0|a" }), ["phone-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "stolen-device-1", { sub: "auth0|a" }), ["phone-device-1"], "someone else's device is never returned; the account sees only its own");
+  await store.put(`accountdevices/${A}/phone-device-1_padpadpadpadpadpadpadpad`, {});
+  await store.put(`accountdevices/${A}/stolen-device-1_padpadpadpadpadpadpadpad`, {});
+  await store.put("devicelink/phone-device-1_padpadpadpadpadpadpadpad", { account: A });
+  await store.put("devicelink/stolen-device-1_padpadpadpadpadpadpadpad", { account: "someone-else" });
+  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", { sub: "auth0|a" }), ["phone-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "stolen-device-1_padpadpadpadpadpadpadpad", { sub: "auth0|a" }), ["phone-device-1_padpadpadpadpadpadpadpad"], "someone else's device is never returned; the account sees only its own");
 });
 
 test("a signed-in account never reads a device that belongs to another account, and an anonymous caller still reads the device alone", async () => {
@@ -231,19 +235,19 @@ test("a failure between the two writes leaves the device owned but not a member,
 test("concurrent links of different devices to one account all stick: there is no shared list to overwrite", async () => {
   const store = slowStore();
   const A = account.accountKey("auth0|a");
-  const devices = ["device-aaaa-1", "device-bbbb-2", "device-cccc-3", "device-dddd-4", "device-eeee-5"];
+  const devices = ["device-aaaa-1_padpadpadpadpadpadpadpad", "device-bbbb-2_padpadpadpadpadpadpadpad", "device-cccc-3_padpadpadpadpadpadpadpad", "device-dddd-4_padpadpadpadpadpadpadpad", "device-eeee-5_padpadpadpadpadpadpadpad"];
   await Promise.all(devices.map((d) => account.linkDevice(store, A, d)));
   assert.strictEqual((await store.list(`accountdevices/${A}/`)).length, devices.length);
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-cccc-3", { sub: "auth0|a" })).sort(), [...devices].sort());
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-cccc-3_padpadpadpadpadpadpadpad", { sub: "auth0|a" })).sort(), [...devices].sort());
 });
 
 test("owners are read from the owner records, with nothing stored for unlinked devices", async () => {
   const store = slowStore();
-  await store.put("devicelink/phone-device-1", { account: "acct-1" });
-  await store.put("accountdevices/acct-1/phone-device-1", {});
+  await store.put("devicelink/phone-device-1_padpadpadpadpadpadpadpad", { account: "acct-1" });
+  await store.put("accountdevices/acct-1/phone-device-1_padpadpadpadpadpadpadpad", {});
   const owners = await links.loadDeviceOwners(store);
-  assert.strictEqual(owners["phone-device-1"], "acct-1");
-  assert.strictEqual(owners["laptop-device-1"], undefined);
+  assert.strictEqual(owners["phone-device-1_padpadpadpadpadpadpadpad"], "acct-1");
+  assert.strictEqual(owners["laptop-device-1_padpadpadpadpadpadpadpad"], undefined);
   assert.deepStrictEqual(await links.loadDeviceOwners({ list() { throw new Error("down"); }, get() {} }), Object.create(null), "a failing store means no merging, not a failing rebuild");
 });
 
@@ -252,25 +256,25 @@ function treeReport(id, deviceId, status = "VERIFIED", extra = {}) {
 }
 
 test("devices linked to one account are one voice: they cannot confirm each other's checks", () => {
-  const reports = [treeReport("report-0001", "phone-device-1"), treeReport("report-0002", "laptop-device-1")];
+  const reports = [treeReport("report-0001", "phone-device-1_padpadpadpadpadpadpadpad"), treeReport("report-0002", "laptop-device-1_padpadpadpadpadpadpadpad")];
   const alone = consensus.computeCommunityState(reports);
   assert.strictEqual(alone.overlay["tree:42"].s, "confirmed", "anonymous devices are separate voices");
-  const owners = { "phone-device-1": "acct-1", "laptop-device-1": "acct-1" };
+  const owners = { "phone-device-1_padpadpadpadpadpadpadpad": "acct-1", "laptop-device-1_padpadpadpadpadpadpadpad": "acct-1" };
   const linked = consensus.computeCommunityState(reports, [], owners);
   assert.strictEqual(linked.overlay["tree:42"].s, "verified", "one account is one voice");
   assert.strictEqual(linked.overlay["tree:42"].n, 1);
   const bonus = Object.values(linked.scores).reduce((sum, score) => sum + score.confirmed, 0);
   assert.strictEqual(bonus, 0, "no confirmed-by-others bonus between one person's own devices");
-  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1")], [], owners);
+  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1_padpadpadpadpadpadpadpad")], [], owners);
   assert.strictEqual(third.overlay["tree:42"].s, "confirmed", "a different person still confirms it");
 });
 
 test("several linked devices cannot make a tree 'questioned' on their own", () => {
-  const reports = ["phone-device-1", "laptop-device-1", "tablet-device-1"].map((d, i) => treeReport(`report-q${i}-xx`, d, "NOT_HERE"));
-  const owners = { "phone-device-1": "acct-1", "laptop-device-1": "acct-1", "tablet-device-1": "acct-1" };
+  const reports = ["phone-device-1_padpadpadpadpadpadpadpad", "laptop-device-1_padpadpadpadpadpadpadpad", "tablet-device-1_padpadpadpadpadpadpadpad"].map((d, i) => treeReport(`report-q${i}-xx`, d, "NOT_HERE"));
+  const owners = { "phone-device-1_padpadpadpadpadpadpadpad": "acct-1", "laptop-device-1_padpadpadpadpadpadpadpad": "acct-1", "tablet-device-1_padpadpadpadpadpadpadpad": "acct-1" };
   assert.strictEqual(consensus.computeCommunityState(reports).overlay["tree:42"].s, "questioned");
   assert.strictEqual(consensus.computeCommunityState(reports, [], owners).overlay["tree:42"], undefined, "one voice is not two agreeing people");
-  const withOther = consensus.computeCommunityState([...reports, treeReport("report-q9-xx", "stranger-device-1", "NOT_HERE")], [], owners);
+  const withOther = consensus.computeCommunityState([...reports, treeReport("report-q9-xx", "stranger-device-1_padpadpadpadpadpadpadpad", "NOT_HERE")], [], owners);
   assert.strictEqual(withOther.overlay["tree:42"].s, "questioned");
 });
 
@@ -278,9 +282,9 @@ test("a signed-in account's linked devices share one reporting allowance", async
   const store = memoryStore();
   const limits = { perIp: 100, perDevice: 2, global: 100 };
   const send = (deviceId) => rateLimit.checkRateLimit(store, { ip: "", deviceId, account: "acct-1", limits });
-  assert.strictEqual((await send("phone-device-1")).ok, true);
-  assert.strictEqual((await send("laptop-device-1")).ok, true);
-  assert.strictEqual((await send("tablet-device-1")).ok, false, "a third device on the same account gets nothing extra");
+  assert.strictEqual((await send("phone-device-1_padpadpadpadpadpadpadpad")).ok, true);
+  assert.strictEqual((await send("laptop-device-1_padpadpadpadpadpadpadpad")).ok, true);
+  assert.strictEqual((await send("tablet-device-1_padpadpadpadpadpadpadpad")).ok, false, "a third device on the same account gets nothing extra");
 });
 
 // --- The OAuth handlers themselves (auth-login, auth-callback, auth-logout, auth-link, auth-me) ---
@@ -326,7 +330,8 @@ const providerOk = (user = { sub: "auth0|abc123", name: "Sam Walker" }) => (url)
   if (url.endsWith("/userinfo")) return { ok: true, status: 200, json: async () => user };
   throw new Error(`unexpected ${url}`);
 };
-const failed = (result) => result.headers.Location === "/community?signin=failed";
+// A failed sign-in returns to where it started and leaves a one-time cookie for the app to show.
+const failed = (result, to = "/community") => result.headers.Location === to && (cookieNamed(result, "ff_signin_result") || "").startsWith("ff_signin_result=failed;");
 
 test("login without configuration answers 503 and starts nothing", async () => {
   await withAuthEnv(async () => {
@@ -365,6 +370,9 @@ test("login remembers only a same-site return path", async () => {
   await withAuthEnv(async () => {
     const own = await startLogin("/community#top");
     assert.strictEqual(auth.verify(cookieValue(own.stateCookie), KEY).ret, "/community#top");
+    // Netlify hands the handler the decoded value of ?return=%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top, so the screen's query and hash survive.
+    const withQuery = await startLogin(decodeURIComponent("%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top"));
+    assert.strictEqual(auth.verify(cookieValue(withQuery.stateCookie), KEY).ret, "/nearby/search?q=oak&x=1#top");
     for (const bad of ["https://evil.example/", "//evil.example", "/\\evil.example"]) {
       const attempt = await startLogin(bad);
       assert.strictEqual(auth.verify(cookieValue(attempt.stateCookie), KEY).ret, "/community", `${bad} falls back to /community`);
@@ -413,7 +421,7 @@ test("callback: an email address from the provider never becomes the display nam
     const { state, stateCookie } = await startLogin();
     const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     assert.strictEqual(auth.verify(cookieValue(cookieNamed(result, "ff_session")), KEY).name, "Walker");
-  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com", email: "sam@example.com" }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com" }) });
 });
 
 async function signInWith(profile) {
@@ -423,7 +431,7 @@ async function signInWith(profile) {
     const cb = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     const cookie = `ff_session=${encodeURIComponent(cookieValue(cookieNamed(cb, "ff_session")))}`;
     result = JSON.parse((await meHandler.handler({ headers: { cookie } })).body);
-  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", email: "sam@example.com", ...profile }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", ...profile }) });
   return result;
 }
 
@@ -452,6 +460,12 @@ test("an email-like name is still never used when a picture is present", async (
   assert.strictEqual(me.picture, "https://img.example.test/a.png");
 });
 
+test("sign-in shows a chosen nickname but never an email-derived name", async () => {
+  assert.strictEqual((await signInWith({ name: "Sam Walker", nickname: "sam" })).name, "Sam Walker");
+  assert.strictEqual((await signInWith({ name: undefined, nickname: "sammy_w" })).name, "sammy_w");
+  assert.strictEqual((await signInWith({ name: "sam@example.com", nickname: "sam" })).name, "Walker");
+});
+
 test("callback refuses a missing code, a missing or mismatched state, an expired or forged state cookie, without calling the provider", async () => {
   await withAuthEnv(async (calls) => {
     const { state, stateCookie } = await startLogin("/community");
@@ -466,9 +480,10 @@ test("callback refuses a missing code, a missing or mismatched state, an expired
       "a garbled state cookie": callbackEvent({ code: "c", state }, "ff_auth_state=not-a-token"),
       "a session cookie offered as the state": callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(auth.sign({ sub: "auth0|1", exp: Date.now() + 60000 }, KEY))}`),
     };
+    const readable = ["no code", "no state in the query", "state mismatch"];
     for (const [name, event] of Object.entries(cases)) {
       const result = await callback.handler(event);
-      assert.ok(failed(result), `${name}: sends the user back with signin=failed`);
+      assert.ok(failed(result, readable.includes(name) ? "/community" : "/nearby"), `${name}: sends the user back with the failure cookie`);
       assert.strictEqual(cookieNamed(result, "ff_session"), undefined, `${name}: no session is issued`);
       assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), `${name}: the state cookie is cleared`);
     }
@@ -505,6 +520,64 @@ test("callback: provider failures send the user back with signin=failed and issu
     assert.strictEqual(cookieNamed(result, "ff_session"), undefined, `${name}: no session`);
     assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), `${name}: state cleared`);
   }
+});
+
+test("callback: a failed sign-in that started on a beta link returns there with signin=failed and no cookie", async () => {
+  await withAuthEnv(async () => {
+    for (const ret of ["/beta/a234e", "/beta/a234e?x=1#y"]) {
+      const { state, stateCookie } = await startLogin(ret);
+      const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
+      assert.strictEqual(result.headers.Location, "/beta/a234e?signin=failed", ret);
+      assert.strictEqual(cookieNamed(result, "ff_signin_result"), undefined);
+      assert.strictEqual(cookieNamed(result, "ff_session"), undefined);
+    }
+  }, { fetchImpl: () => ({ ok: false, status: 403, json: async () => ({}) }) });
+});
+
+test("callback: the provider returning an error for a valid state is a failed sign-in", async () => {
+  await withAuthEnv(async () => {
+    const beta = await startLogin("/beta/a234e");
+    const a = await callback.handler(callbackEvent({ error: "access_denied", state: beta.state }, `ff_auth_state=${encodeURIComponent(cookieValue(beta.stateCookie))}`));
+    assert.strictEqual(a.headers.Location, "/beta/a234e?signin=failed");
+    const nearby = await startLogin("/nearby");
+    const b = await callback.handler(callbackEvent({ error: "access_denied", state: nearby.state }, `ff_auth_state=${encodeURIComponent(cookieValue(nearby.stateCookie))}`));
+    assert.ok(failed(b, "/nearby"));
+    assert.ok(cookieNamed(b, "ff_signin_result").includes("SameSite=Lax") && cookieNamed(b, "ff_signin_result").includes("Max-Age=300"));
+    assert.ok(!cookieNamed(b, "ff_signin_result").includes("HttpOnly"), "the app must be able to read it");
+    assert.ok(cookieNamed(b, "ff_signin_result").includes("Secure"));
+  });
+});
+
+test("callback: with no readable state a failure goes to /nearby with the failure cookie", async () => {
+  await withAuthEnv(async () => {
+    const result = await callback.handler(callbackEvent({ code: "c", state: "s" }, "ff_auth_state=not-a-token"));
+    assert.ok(failed(result, "/nearby"));
+  });
+});
+
+test("callback: the admin failure and the merge result are unchanged and set no sign-in failure cookie", async () => {
+  await withAuthEnv(async () => {
+    const admin = await login.handler({ queryStringParameters: { admin: "1" }, headers: HOST });
+    const state = new URL(admin.headers.Location).searchParams.get("state");
+    const result = await callback.handler(callbackEvent({ error: "access_denied", state }, `ff_auth_state=${encodeURIComponent(cookieValue(cookieNamed(admin, "ff_auth_state")))}`));
+    assert.strictEqual(result.headers.Location, "/admin?signin=failed");
+    assert.strictEqual(cookieNamed(result, "ff_signin_result"), undefined);
+  });
+});
+
+test("login for a beta link on a deploy without sign-in redirects back to the beta page with signin=unavailable", async () => {
+  await withAuthEnv(async () => {
+    for (const ret of ["/beta/a234e", "/beta/a234e?x=1"]) {
+      const result = await login.handler({ queryStringParameters: { return: ret }, headers: HOST });
+      assert.strictEqual(result.statusCode, 302);
+      assert.strictEqual(result.headers.Location, "/beta/a234e?signin=unavailable");
+      assert.strictEqual(result.headers["Cache-Control"], "no-store");
+    }
+    const other = await login.handler({ queryStringParameters: { return: "/community" }, headers: HOST });
+    assert.strictEqual(other.statusCode, 503, "other returns keep the plain 503");
+    const offsite = await login.handler({ queryStringParameters: { return: "//evil.example/beta/x" }, headers: HOST });
+    assert.strictEqual(offsite.statusCode, 503);
+  }, { env: {} });
 });
 
 test("callback without configuration answers 503", async () => {
@@ -553,7 +626,7 @@ test("me reports who is signed in and never an error for a visitor; link refuses
     assert.deepStrictEqual(JSON.parse(anonymous.body), { signedIn: false });
     const expired = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() - 1000 }, KEY);
     assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: { cookie: `ff_session=${encodeURIComponent(expired)}` } })).body), { signedIn: false });
-    assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ deviceId: "phone-device-1" }) })).statusCode, 401);
+    assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ deviceId: "phone-device-1_padpadpadpadpadpadpadpad" }) })).statusCode, 401);
     assert.strictEqual((await linkHandler.handler({ httpMethod: "GET", headers: {} })).statusCode, 405);
     const cookie = `ff_session=${encodeURIComponent(token)}`;
     assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: { cookie }, body: JSON.stringify({ deviceId: "x" }) })).statusCode, 400);
@@ -597,26 +670,26 @@ test("a person named by one device keeps early access on their other device once
   const gate = require("../netlify/functions/lib/feature-gate.js");
   const store = memoryStore();
   const session = { sub: "auth0|sam" };
-  await account.linkDevice(store, account.accountKey(session.sub), "phone-device-aaaa1");
-  await account.linkDevice(store, account.accountKey(session.sub), "laptop-device-bbbb2");
+  await account.linkDevice(store, account.accountKey(session.sub), "phone-device-aaaa1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey(session.sub), "laptop-device-bbbb2_padpadpadpadpadpadpadpad");
   // The admin added what the phone's Settings showed: the phone device's Tester ID.
-  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1"), note: "Sam" }] });
+  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1_padpadpadpadpadpadpadpad"), note: "Sam" }] });
 
   // On the laptop, signed in: its own hash is not on the list, but its account's other device is.
-  const laptopIds = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2"), session);
+  const laptopIds = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2_padpadpadpadpadpadpadpad"), session);
   assert.strictEqual(gate.enabledFor(list, laptopIds).community, true);
   // Signed out, the laptop alone is still not on the list.
-  const signedOut = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2"), null);
+  const signedOut = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2_padpadpadpadpadpadpadpad"), null);
   assert.strictEqual(gate.enabledFor(list, signedOut).community, false);
 });
 
 test("early access does not leak to a different account, or to a device linked to one", async () => {
   const gate = require("../netlify/functions/lib/feature-gate.js");
   const store = memoryStore();
-  await account.linkDevice(store, account.accountKey("auth0|sam"), "phone-device-aaaa1");
-  await account.linkDevice(store, account.accountKey("auth0|alex"), "other-device-cccc3");
-  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1"), note: "Sam" }] });
-  const alexIds = await gate.vouchedIds(store, gate.testerHash("other-device-cccc3"), { sub: "auth0|alex" });
+  await account.linkDevice(store, account.accountKey("auth0|sam"), "phone-device-aaaa1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey("auth0|alex"), "other-device-cccc3_padpadpadpadpadpadpadpad");
+  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1_padpadpadpadpadpadpadpad"), note: "Sam" }] });
+  const alexIds = await gate.vouchedIds(store, gate.testerHash("other-device-cccc3_padpadpadpadpadpadpadpad"), { sub: "auth0|alex" });
   assert.strictEqual(gate.enabledFor(list, alexIds).community, false);
 });
 
@@ -636,27 +709,27 @@ test("merging moves the old sign-in's devices into the account and both logins t
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
-  await account.linkDevice(store, b, "device-of-b-0001");
-  await account.linkDevice(store, b, "device-of-b-0002");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0002_padpadpadpadpadpadpadpad");
   // B is the account the person is signed in as; A is the second sign-in being brought in.
   assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: false, moved: 1 });
-  const together = ["device-of-a-0001", "device-of-b-0001", "device-of-b-0002"];
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-b-0001", { sub: "auth0|b" })).sort(), together);
+  const together = ["device-of-a-0001_padpadpadpadpadpadpadpad", "device-of-b-0001_padpadpadpadpadpadpadpad", "device-of-b-0002_padpadpadpadpadpadpadpad"];
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-b-0001_padpadpadpadpadpadpadpad", { sub: "auth0|b" })).sort(), together);
   // The merged-away login still signs in, as the same account, and sees the same devices (so the same points).
   assert.strictEqual(await account.accountOf(store, { sub: "auth0|a" }), b);
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-a-0001", { sub: "auth0|a" })).sort(), together);
-  assert.strictEqual(store.has(`accountdevices/${a}/device-of-a-0001`), false, "the old marker is gone");
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-a-0001_padpadpadpadpadpadpadpad", { sub: "auth0|a" })).sort(), together);
+  assert.strictEqual(store.has(`accountdevices/${a}/device-of-a-0001_padpadpadpadpadpadpadpad`), false, "the old marker is gone");
   // Linking a device for the merged-away login lands on the surviving account, not a 409.
-  assert.deepStrictEqual(await account.linkDevice(store, await account.accountOf(store, { sub: "auth0|a" }), "device-of-a-0002"), { ok: true });
-  assert.ok((await account.devicesOfAccount(store, { sub: "auth0|b" })).includes("device-of-a-0002"));
+  assert.deepStrictEqual(await account.linkDevice(store, await account.accountOf(store, { sub: "auth0|a" }), "device-of-a-0002_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.ok((await account.devicesOfAccount(store, { sub: "auth0|b" })).includes("device-of-a-0002_padpadpadpadpadpadpadpad"));
 });
 
 test("merging an account into itself, or twice, changes nothing", async () => {
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
   assert.deepStrictEqual(await account.mergeAccounts(store, a, a), { ok: true, same: true, moved: 0 });
   await account.mergeAccounts(store, a, b);
   assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: true, moved: 0 });
@@ -681,8 +754,8 @@ test("the callback merges the second login into the signed-in account and leaves
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
-  await account.linkDevice(store, b, "device-of-b-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0001_padpadpadpadpadpadpadpad");
   await withAuthEnv(async () => {
     login.setStore(store);
     callback.setStore(store);
@@ -696,7 +769,7 @@ test("the callback merges the second login into the signed-in account and leaves
       assert.ok(cookieNamed(result, "ff_merge_result").startsWith("ff_merge_result=merged;"));
       assert.strictEqual(cookieNamed(result, "ff_session"), undefined, "the session is not replaced by the second login");
       assert.strictEqual(await account.canonicalAccount(store, a), b);
-      assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, b);
+      assert.strictEqual((await store.get("devicelink/device-of-a-0001_padpadpadpadpadpadpadpad")).account, b);
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
 });
@@ -704,7 +777,7 @@ test("the callback merges the second login into the signed-in account and leaves
 test("the callback refuses to merge when the person is no longer signed in as the account the merge began from", async () => {
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
-  await account.linkDevice(store, a, "device-of-a-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
   await withAuthEnv(async () => {
     login.setStore(store);
     callback.setStore(store);
@@ -717,8 +790,22 @@ test("the callback refuses to merge when the person is no longer signed in as th
         const result = await callback.handler(callbackEvent({ code: "c", state }, cookie));
         assert.ok(cookieNamed(result, "ff_merge_result").startsWith("ff_merge_result=failed;"));
         assert.strictEqual(await account.canonicalAccount(store, a), a, "nothing was merged");
-        assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, a);
+        assert.strictEqual((await store.get("devicelink/device-of-a-0001_padpadpadpadpadpadpadpad")).account, a);
       }
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
+});
+
+test("a sign-in state cookie replayed as the session cookie is not a signed-in account", () => {
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, { AUTH0_DOMAIN: "a.example", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "s", AUTH_SECRET: KEY });
+    const state = auth.sign({ state: "abc", ret: "/community", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(state)}` } }), null);
+    const real = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(real)}` } }).sub, "auth0|9");
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
 });

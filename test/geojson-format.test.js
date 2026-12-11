@@ -40,3 +40,35 @@ test("the large shipped map datasets are stored one feature per line", () => {
     assert.equal(lines.length, features.length + 2, `${name}.geojson has one line per feature`);
   }
 });
+
+// First-load road and path files: smaller on the wire with the same features in the same order.
+test("trimLineFeature drops null properties, rounds coordinates to 6 dp and keeps the feature shape", () => {
+  const { trimLineFeature } = require("../scripts/geojson-format");
+  const out = trimLineFeature({
+    type: "Feature",
+    id: "way/1",
+    geometry: { type: "LineString", coordinates: [[0.12345678, 51.98765432], [0.2, 51.3]] },
+    properties: { id: "way/1", name: "Lane", ref: null, surface: "asphalt" },
+  });
+  assert.deepEqual(out, {
+    type: "Feature",
+    id: "way/1",
+    geometry: { type: "LineString", coordinates: [[0.123457, 51.987654], [0.2, 51.3]] },
+    properties: { id: "way/1", name: "Lane", surface: "asphalt" },
+  });
+});
+
+test("the shipped road and path files have no null properties and 6 dp coordinates, and keep their feature count", () => {
+  const fs = require("fs");
+  const path = require("path");
+  for (const name of ["local-roads", "local-paths"]) {
+    const data = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", `${name}.geojson`), "utf8"));
+    if (data.metadata) assert.equal(data.features.length, data.metadata.count, `${name} count matches its header`);
+    for (const feature of data.features) {
+      assert.ok(Object.values(feature.properties).every((v) => v !== null), `${name} ${feature.id} has a null property`);
+      for (const [lon, lat] of feature.geometry.coordinates) {
+        assert.ok(Math.abs(lon * 1e6 - Math.round(lon * 1e6)) < 1e-6 && Math.abs(lat * 1e6 - Math.round(lat * 1e6)) < 1e-6, `${name} ${feature.id} coordinate precision`);
+      }
+    }
+  }
+});

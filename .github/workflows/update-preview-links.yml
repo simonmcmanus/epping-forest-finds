@@ -73,9 +73,9 @@ jobs:
               ["nature", "data/icons/nature.png", [["trees", "tree"], ["cows", "cow"], ["ponds-streams", "ponds"]]],
               ["food", "data/icons/food.png", [["pubs", "beer"], ["restaurants", "restaurant"], ["cafes", "cafe"], ["shops", "shop"]]],
               ["transport", "data/icons/bus.png", [["bus", "bus"], ["underground", "underground"], ["national-rail", "national-rail"], ["parking", "landmark-parking"]]],
-              ["history", "data/icons/history.png", [["historic", "historic"], ["plaques", "plaques"], ["monuments", "landmark-monument"], ["ww2", "historic"]]],
-              ["locations", "data/icons/landmark-parking.png", [["churches", "church"], ["education", "education"], ["medicine", "medicine"], ["campsites", "campsite"]]],
-              ["stories", "data/icons/legends.png", [["legends", "legends"], ["literature", "literature"], ["film-tv", "film"], ["art", "art"]]],
+              ["history", "data/icons/history.png", [["historic", "historic"], ["plaques", "blue-plaques"], ["monuments", "landmark-monument"], ["ww2", "wwII"]]],
+              ["locations", "data/icons/pin.png", [["churches", "church"], ["education", "education"], ["medicine", "medicine"], ["campsites", "campsite"]]],
+              ["stories", "data/icons/stories.png", [["legends", "ghost"], ["literature", "literature"], ["film-tv", "film"], ["art", "art"]]],
               ["events", "data/icons/event.png", [["events", "event"]]],
             ];
             const previewPageUrl = (path) => `${previewUrl}${path}${path.includes("?") ? "&" : "?"}nuke=true`;

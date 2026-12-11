@@ -147,6 +147,43 @@ class EventFindingsTests(unittest.TestCase):
         findings = event_findings([self._event(date=None)], date(2026, 10, 10))
         self.assertEqual(findings[0]["status_label"], "Recurring")
 
+    def test_in_progress_multi_day_event_is_labelled_this_week(self):
+        findings = event_findings(
+            [self._event(date="2026-10-08", endDate="2026-10-12")], date(2026, 10, 10)
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["status_label"], "This week")
+
+    def test_multi_day_event_is_still_listed_on_its_last_day(self):
+        findings = event_findings(
+            [self._event(date="2026-10-08", endDate="2026-10-10")], date(2026, 10, 10)
+        )
+        self.assertEqual(findings[0]["status_label"], "This week")
+
+    def test_ended_multi_day_event_is_excluded(self):
+        findings = event_findings(
+            [self._event(date="2026-10-05", endDate="2026-10-09")], date(2026, 10, 10)
+        )
+        self.assertEqual(findings, [])
+
+    def test_end_date_earlier_than_start_does_not_extend_past_event(self):
+        findings = event_findings(
+            [self._event(date="2026-10-05", endDate="2026-10-01")], date(2026, 10, 10)
+        )
+        self.assertEqual(findings, [])
+
+    def test_malformed_end_date_is_ignored(self):
+        for bad in ["soon", "2026-10-12T10:00", "2026-13-01"]:
+            with self.subTest(endDate=bad):
+                future = event_findings(
+                    [self._event(date="2026-10-12", endDate=bad)], date(2026, 10, 10)
+                )
+                self.assertEqual(len(future), 1)
+                past = event_findings(
+                    [self._event(date="2026-10-08", endDate=bad)], date(2026, 10, 10)
+                )
+                self.assertEqual(past, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ const LANDMARK_URLS = [
 ];
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
+const NAMED_TREES_URL = "data/named-trees.json";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
@@ -27,7 +28,14 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-const FILTER_HINT_KEY = "forest-finds-filter-hint-v1";
+// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+function loadRailCollapsed() {
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+}
+function saveRailCollapsed(collapsed) {
+  try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
+}
 // Matches the onboarding dialog and filter-state.js. Keep the initial map interesting
 // without turning it into a dense wall of pins.
 const DEFAULT_FILTERS = DEFAULT_OVERVIEW_FILTER_KEYS.slice();
@@ -54,6 +62,10 @@ const OVERVIEW_REFIT_ANIMATION_MS = 420; // recompute the overview/secondary-scr
 const OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS = 520; // ensureOverviewTargetsVisible's (and centerOverviewOnUserLocation's) own default when a caller doesn't specify one
 const HEADING_UP_NAV_ANIMATION_MS = 500; // standard duration for heading-up alignment and selection-commit transitions (goToInitialView, zoomToSelection)
 const MIN_HEADING_UP_ANIMATION_MS = 200; // floor for animateToHeadingUpNavigationViewport's duration
+// The map turning from north-up (or a held free-pan heading) to the live compass heading: a slow, cinematic
+// pan. A half-turn takes the full duration; a small turn takes a share of it, never less than the floor.
+const HEADING_UP_ENTRY_ANIMATION_MS = 1100;
+const HEADING_UP_ENTRY_MIN_ANIMATION_MS = 650;
 const DEFAULT_VIEWPORT_ANIMATION_MS = 480; // generic fallback duration for the low-level viewport animators when nothing else is specified
 const MIN_VIEWPORT_ANIMATION_MS = 180; // floor for moveCamera's duration
 // Widest a staged cluster tap in 3D tilt may pull the camera out, as a share of the scale it started
@@ -77,9 +89,24 @@ const TILT_HORIZON_GROUND_RATIO = 0.62; // fraction of the space above the pivot
 const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports don't collapse the camera distance towards an unstable near-0 value
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
-const TILT_GENTLE_ROTATEX_MAX = 64; // visible depth while keeping the surrounding map in view
-const TILT_GENTLE_BETA_MAX = 60;    // reach the default tilt at a normal viewing angle
+const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+// Safe [min, max] for each value of the developer `?tilt=` switch (see tiltTuningFromSearch). cap never exceeds
+// TILT_ROTATEX_MAX, the angle the horizon is calibrated to. `beta` retunes the gentle camera curve only: the full-3D
+// pin collapse (tiltInfluence) stays normalised by TILT_BETA_MAX.
+const TILT_TUNING_LIMITS = {
+  ease: [0, 0.6],    // TILT_EASE_IN_END
+  rate: [1, 10],     // TILT_BETA_SMOOTHING_RATE
+  cap: [10, TILT_ROTATEX_MAX], // TILT_GENTLE_ROTATEX_MAX
+  beta: [TILT_BETA_THRESHOLD + 10, 90], // TILT_GENTLE_BETA_MAX
+  blend: [2, 40],    // TILT_FLAT_FRAME_BLEND_DEG
+};
+const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
+const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_REST_GAP_DEG = 0.1;   // the pitch loop rests (snapping the residual) once within this of the target...
+const TILT_BETA_REST_SPEED_DEG = 0.5; // ...and moving slower than this (deg/s); the same pair also starts and continues it
+const TILT_BETA_SPRING_OMEGA_PER_RATE = 1.5; // the critically damped pitch spring's natural frequency (rad/s) per unit of that rate: about 0.35 s to cover half a lift, about 1 s to settle -- see tiltBetaSpringStep()
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -242,6 +269,7 @@ const state = {
   cameraOriginTransition: null,
   activePointers: new Map(),
   pinchActive: false,
+  pinchHandover: null,
   pinchBaseDistance: null,
   pinchBaseMinutes: null,
   multiTouchOccurred: false,
@@ -270,6 +298,9 @@ const state = {
   nearbyDataLanded: false,
   nearbyInitialAdoptionDone: false,
   userInMapArea: false,
+  // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
+  // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
+  guidingSeen: null,
   nearestTree: null,
   nearestCow: null,
   nearestPub: null,
@@ -283,9 +314,8 @@ const state = {
   cowDetailTimerId: null,
   cowFetchInFlight: false,
   // Live events already alerted on this session -- never re-shown even if the user lingers
-  // in range or walks in and out of the radius (see checkEventProximityAlert, js/nav.js).
+  // in range or walks in and out of the radius (see checkEventProximityAlert, js/event-alert.js).
   eventNearbyAlertedIds: new Set(),
-  eventNearbyBannerEventId: null,
   // Filter keys just switched on that have nothing inside the walking radius. Secondary screens
   // may reach their nearest match once; the Nearby screen itself remains anchored to the radius.
   // See refreshOutOfRadiusReveal/outOfRadiusFitPoints.
@@ -299,6 +329,12 @@ const state = {
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
   // the level it was displayed at, in memory only: a reload starts the rail at its top level.
   nearbyRailGroupKey: undefined,
+  // The rail folded to its slim bar. Remembered on the device (RAIL_COLLAPSED_KEY); a category landing's own
+  // card yields it for that visit (railIsCollapsed) without rewriting the remembered choice.
+  railCollapsed: loadRailCollapsed(),
+  // In memory only: the rail stays unfolded for this visit after a category landing's card overrode the fold,
+  // even once that card is closed (railIsCollapsed). Cleared with every fresh arrival (resetRailVisit).
+  railVisitUnfold: false,
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -313,8 +349,10 @@ const state = {
   // read back off the input so re-entering Search from a result restores what was typed.
   searchScreenOpen: false,
   searchQuery: "",
+  // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
+  searchSpecies: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can frame all of them at once (updateSearchHighlight). Reset
+  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   farNoticeShown: false,
@@ -339,6 +377,20 @@ const state = {
   // the drag owns the camera until release, so GPS fixes, compass ticks and refits must not
   // re-anchor it underneath the finger. See alignHeadingUpNavigationViewport.
   anchoredDragHold: false,
+  // Free pan: the Nearby map has been dragged and stays where the finger left it (js/nav.js,
+  // beginFreePan). Passive camera follow stands down until it ends. freePanHeading is the map
+  // heading it is held at, panReach the scan area ({latitude, longitude, metres}) the pins use
+  // once the map has settled.
+  freePan: false,
+  freePanHeading: null,
+  freePanScreen: null,
+  // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
+  // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
+  freePanPivot: null,
+  freePanPivotRelease: null,
+  // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
+  freePanPinch: null,
+  panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
@@ -395,6 +447,8 @@ const state = {
   // Best heading source seen so far this session -- see orientationHeadingSource().
   compassHeadingSource: HEADING_SOURCE_NONE,
   headingUpScaleEaseAt: null, // timestamp the heading-up scale ease last integrated (see resolveHeadingUpTargetScale)
+  headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
+  headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
   headingUpAnchorFractionSmoothed: null, // the heading-up navigation anchor actually on screen, as a fraction of the focus rect's height -- see resolveHeadingUpAnchorFraction
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
@@ -408,19 +462,23 @@ const state = {
   locationSmoothedAt: null, // timestamp the location low-pass last ran
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
+  radarConeHeading: null, // world bearing the flat radar cone was last painted at (it fades out from there when the heading is lost)
+  chromeDrivenLastFrame: false, // the last drawn frame wrote the arrows from the drawn heading (prepareCanvasForDraw)
+  radarConeAlpha: 1, // strength it was last painted at (1 live; fading while the map eases to north-up)
   headingUpEntryAnim: null,
-  // Set true the first time heading-up actually renders a heading this session -- see
-  // animateToHeadingUpNavigationViewport/prepareCanvasForDraw. That first activation is
-  // never animated in from north: the map simply waits until a trusted heading exists
-  // (headingUpActive() already gates on one) and then shows it, so nothing appears to
-  // spin on first load. Every later (re-)activation still animates, as before.
-  headingUpEverEntered: false,
+  headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
+  selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
+  selectedBasisAt: null,
+  selectedBasisMoving: false, // the previous frame spent part of an ease (so the clock between frames is trustworthy)
+  headingUpEntryFitWaitSince: null, // when the pending fit first found a camera move in flight (bounds its per-frame redraws)
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
+  tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
+  tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
   // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
   map3dEnabled: FULL_3D_ENABLED,
@@ -457,6 +515,8 @@ const state = {
   buildingFeatures: [],
   buildingsLoaded: false,
   buildingsLoading: false,
+  buildingsRetryAt: 0,
+  buildingsFailures: 0,
   buildingsRevealStartTime: null,
   routingGraph: null,
   routingGraphReady: false,
@@ -466,7 +526,7 @@ const state = {
   clusterZoomed: false,
   clusterExpanded: null,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
-  // selected so the group's other members can stay on the map, dimmed (selectionSiblingLookup, js/renderer.js).
+  // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the
   // selection is replaced from outside the group or ends.
   selectionCluster: null,
@@ -636,6 +696,14 @@ const BOOT_GEOLOCATION_TIMEOUT_MS = 20000;
 // honouring that timeout -- someone who has already granted location is answered
 // long before this fires.
 const BOOT_LOCATION_TIMEOUT_MS = BOOT_GEOLOCATION_TIMEOUT_MS + 2000;
+// How long the Nearby skeleton waits for the tree chunks once position has settled (see boot).
+const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
+
+// The live watch can deliver the page's first real fix when the one-shot request failed or timed out
+// (boot's success branch never ran). Set once that first fix has had its motion setup.
+let watchFirstFixMotionSetupDone = false;
+// True while the system motion prompt (iOS) is open, so no card is raised over it.
+let compassRequestInFlight = false;
 
 boot();
 
@@ -720,6 +788,7 @@ function nukeIfRequested() {
 
 async function boot() {
   if (nukeIfRequested()) return;
+  state.tiltTuning = tiltTuningFromSearch(window.location.search);
   floatConsentPrompts();
 
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
@@ -728,9 +797,17 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
+  // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
+  // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
+  // real and specific (landings, places, other screens) skip it.
+  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+    if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
+    else beginNearbySkeleton("skeleton");
+  }
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
@@ -758,20 +835,21 @@ async function boot() {
     els.loadingOverlay.hidden = false;
   }
 
-  // The banner starts hidden in app.html and in the generated business pages; the generated Nearby
-  // pages show it pre-JS so a no-JS visitor sees the ask too. Only this boot decides whether it stays:
-  // hidden at once when the answer is known now, otherwise once the permission state has answered
-  // (a millisecond or two), so a returning visitor never sees it flash on and off.
-  // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
-  // landing-page path here too. First visits use the same card and offer onboarding from its slot.
-  // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
-  // control is present. Category/business landings, selected locations, and secondary screens may
-  // still show their own permission card, but must not suggest a control that is hidden there.
+  // The banner starts hidden in app.html and in every generated page (bare /nearby included, #993),
+  // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
+  // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
+  // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // Category/business landings, selected locations, and secondary screens may still show their own
+  // permission card.
+  const locationChoice = storedLocationChoice();
+  // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
+  // but never saw the card (the flag is written when it renders) must not get it at a random moment.
   const onboardsFirst = !hasCompletedOnboarding()
     && routeValueFromLocation() === ""
-    && !isLandingPageArrival();
+    && !isLandingPageArrival()
+    && (locationChoice === null || analyticsChoice() === "undecided");
   const asksFromBanner = onboardsFirst || isLandingPageArrival() || _staticNearbyIndex;
-  const locationChoice = storedLocationChoice();
   const permissionPromise = Native.geolocation ? Native.locationPermissionState() : Promise.resolve("unsupported");
   if (els.consentBanner && (!asksFromBanner || (!onboardsFirst && locationChoice !== null && analyticsChoice() !== "undecided"))) {
     els.consentBanner.hidden = true;
@@ -785,6 +863,9 @@ async function boot() {
     await Promise.resolve();
     // Not yet told whether Community is on for this person: ask, briefly, rather than flash the wrong screen.
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    // Without Community this opens Feedback, so the entry the person arrived on becomes /feedback (replaced, not
+    // pushed: Back leaves as it did, and closing the form never lands on /community).
+    if (!communityEnabled()) replaceHashInPlace(ROUTE_REPORT);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
@@ -799,6 +880,7 @@ async function boot() {
     ? Promise.resolve(true)
     : refreshCowData({ force: true, timeoutMs: 7000 });
   const mapPromise = loadMapData();
+  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise, { onboardingPending: onboardsFirst });
 
   // Runs in parallel with data loading so the map can open centred on the user -- but only ever
   // without a cold system prompt (bootMayRequestLocation): otherwise the app asks in its own words.
@@ -817,12 +899,12 @@ async function boot() {
   const analyticsUnasked = analyticsChoice() === "undecided";
   if (locationUnasked || analyticsUnasked || onboardsFirst) {
     // Every unanswered question is asked in the one non-blocking card, which floats over the map so the map is
-    // usable immediately. A first visit moves from the permission card to the guided setup in
-    // this same slot; the dialog opens only after the reader explicitly chooses it.
+    // usable immediately. A first visit answers the permission card and nothing follows it.
     showConsentBanner({
       askLocation: locationUnasked,
       askAnalytics: analyticsUnasked,
       offerOnboarding: onboardsFirst,
+      locationBlocked: permission === "denied",
     });
   } else if (els.consentBanner) {
     els.consentBanner.hidden = true;
@@ -899,6 +981,8 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    // A fix that landed before the bounds existed was judged off the map; judge it again now.
+    if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
     state.dataLoaded = true;
     // The map must not wait for a first-run location prompt or a GPS timeout. Those are useful
@@ -978,6 +1062,8 @@ async function boot() {
           applySelectionFromHash(false);
         }
         setLoadStep("location", "done");
+        // The fix just framed the map for the sheet as it now stands, so no refit is owed.
+        nearbyRefitOwedFromHeight = null;
         updateFarFromForest(latitude, longitude);
         ensureLocationWatch();
 
@@ -988,6 +1074,8 @@ async function boot() {
         // iOS only allows the motion prompt from a tap. A returning visitor whose location was already
         // allowed never sees the first card's tap, so the same card offers the one tap that enables 3D.
         if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+        // Boot runs the first-fix motion setup itself, so the watch's first callback must skip it.
+        watchFirstFixMotionSetupDone = true;
 
         // The map is already visible at High Beach. Fly to the real origin on a longer, gently
         // zoomed-out arc so the camera has time to establish the journey instead of jolting
@@ -1022,10 +1110,15 @@ async function boot() {
         // and not followed by an in-app card asking the same thing again.
         setLoadStep("location", "error");
         rememberLocationChoice("declined");
+        refitNearbyOwedAfterLocationRequest();
       } else {
         // Timed out or no fix. The fallback reveal already happened, so only mark the step and
         // offer the non-blocking invite as a retry.
         setLoadStep("location", "error");
+        // Permission was not refused, so a slow cold fix (canopy, first GPS lock) must not leave the
+        // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
+        ensureLocationWatch();
+        refitNearbyOwedAfterLocationRequest();
         if (!locationAlreadyAsked) offerLocationInvite();
       }
     } else {
@@ -1037,7 +1130,15 @@ async function boot() {
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
     }
-    showFilterHintIfFirstVisit();
+    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
+    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
+    Promise.race([
+      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+    ]).then(() => releaseNearbySkeleton());
+    // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
+    // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
+    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1050,7 +1151,12 @@ async function boot() {
   } catch (error) {
     console.error(error);
     hideWithFade(els.loadingOverlay);
-    if (els.inspectorBody) {
+    endNearbyHold();
+    // A landing page already carries real, working server-rendered content: a failed boot must not
+    // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
+    const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
+    if (els.inspectorBody && !hasServerRenderedContent) {
+      markBootFailureShown();
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -1060,7 +1166,36 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    prepareNavScreensWhenIdle();
   }
+}
+
+// Gets the costly, state-independent-until-it-changes work behind the bottom nav's screens done while the app is
+// idle, so a tap on Search or Settings only shows the screen. Each step is a cache that checks its own inputs when
+// read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
+// One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
+// pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+let _navScreensPrepareQueued = false;
+let _navScreensPrepareRerun = false;
+function prepareNavScreensWhenIdle() {
+  if (_navScreensPrepareQueued) { _navScreensPrepareRerun = true; return; }
+  _navScreensPrepareQueued = true;
+  const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
+  const steps = [
+    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) settingsFloorMinutes(); },
+  ];
+  const next = () => {
+    const step = steps.shift();
+    if (!step) {
+      _navScreensPrepareQueued = false;
+      if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
+      return;
+    }
+    try { step(); } catch (error) { console.error(error); }
+    idle(next);
+  };
+  idle(next);
 }
 
 // --- Camera-facing GPS smoothing -------------------------------------------------------
@@ -1145,10 +1280,12 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
     state.tiltBetaSmoothed = 0;
+    state.tiltBetaVelocity = 0;
+    state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
   const point = state.userLocation.point;
-  state.userInMapArea = pointInsideBounds(point, state.bounds);
+  state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
   state.nearestTree = nearestTrees.length > 0 ? nearestTrees[0] : null;
   state.nearestCow = nearestCowTo(latitude, longitude);
@@ -1227,6 +1364,8 @@ function locateUser({ initial, preserveSelection = false }) {
   // A request that can change an empty Nearby list, or a landing's own list, shows a loading state in
   // its place rather than leaving the list blank or unchanged until the fix arrives. A list already
   // full of finds stays put. A refusal below restores the list.
+  // The reader's own request ends any boot hold: the fix that answers it must draw the list at once.
+  if (!initial) endNearbyHold();
   const landingRequest = !initial && isNearbyCategoryLandingPath() && isOverviewScreenActive();
   const listIsEmpty = isOverviewScreenActive() && !els.inspectorBody?.querySelector(".nearest-item");
   const showsLoadingState = landingRequest || listIsEmpty;
@@ -1251,11 +1390,14 @@ function locateUser({ initial, preserveSelection = false }) {
         requestCompassPermissionIfNeeded({ fromGesture: false });
       }
 
-      updateFarFromForest(latitude, longitude);
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
-      if (!previousPoint) {
+      if (recentred) {
+        // The flip has just recentred the camera on the place: a second fit would fight that move.
+        if (!previousPoint) setInspectorMinimized(false);
+      } else if (!previousPoint) {
         setInspectorMinimized(false);
         if (shouldPreserveSelection) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: 1000 });
@@ -1317,15 +1459,42 @@ function distanceToForestMetres(latitude, longitude) {
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
 // flips, the Nearby list/camera re-centre (nearbyOrigin) and the compass/route aids switch on/off,
 // and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
-function updateFarFromForest(latitude, longitude) {
+// Returns true when it recentred the camera on the selected place, so the caller makes no camera move of its own.
+function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
-  if (far === state.farFromForest) return;
+  // The on-map flag decides directions and the compass turn, so it is refreshed here too (the outline and the
+  // map bounds can land after the fix). The camera recentres when either flag flips.
+  state.userInMapArea = visitorOnMap();
+  const guiding = canGuideToPlaces();
+  // The first real fix is the starting point, not a flip: its caller frames the camera once itself.
+  const guidingSeenBefore = state.guidingSeen !== null && state.guidingSeen !== undefined;
+  const guidingChanged = guidingSeenBefore && guiding !== Boolean(state.guidingSeen);
+  if (guidingSeenBefore || hasRealLocation()) state.guidingSeen = guiding;
+  if (far === state.farFromForest && !guidingChanged) return false;
+  // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
+  // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
+  // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
+  const recentre = Boolean(state.selected && selectedCompassTarget());
+  if (recentre) {
+    startCameraOriginTransition();
+    // Leaving the map: the fix has already replaced state.userLocation, so the pivot just captured is the new
+    // fix, not the one the map was drawn on. Slide from where it was (a teleport lands raw, thousands of pixels away).
+    if (((guidingChanged && !guiding) || (far && !state.farFromForest)) && previousPoint && state.cameraOriginTransition) {
+      state.cameraOriginTransition.fromX = previousPoint.x;
+      state.cameraOriginTransition.fromY = previousPoint.y;
+    }
+  }
+  const farChanged = far !== state.farFromForest;
   state.farFromForest = far;
+  if (recentre) zoomToSelection();
   if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
-  if (far) showFarFromForestNotice();
-  else hideFarFromForestNotice();
+  if (farChanged) {
+    if (far) showFarFromForestNotice();
+    else hideFarFromForestNotice();
+  }
+  return recentre;
 }
 
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
@@ -2225,7 +2394,7 @@ function zoomAtNow(factor, screenPoint) {
   // overridden, so scrolling didn't reliably zoom toward the cursor or settle
   // anywhere predictable. Route wheel input through the same re-fit as everything
   // else instead, with force:true since this is an explicit user gesture.
-  if (navigationAnchorActive()) {
+  if (navigationAnchorActive() && !state.freePan) {
     alignHeadingUpNavigationViewport({ force: true });
     requestDraw();
     return;
@@ -2239,10 +2408,22 @@ function zoomAtNow(factor, screenPoint) {
   // small trackpad deltas reads as one continuous zoom instead of a jump per event. Successive
   // events re-aim the same glide (it is not restarted), and the point under the cursor stays fixed.
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
-  const target = clamp(heading * factor, state.fitScale * 0.65, state.fitScale * 220);
+  // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
+  // Community far from the forest has no free pan but zooms the same way as the pinch, so wheel and pinch share limits.
+  const freeZoom = state.freePan || communityScreenOpen();
+  const ceiling = freeZoom ? freePanScaleCeiling(heading) : state.fitScale * 220;
+  // The ground under the cursor. On a free-panned map, while a glide holds that same point, its anchor is reused:
+  // reading the screen back mid-glide only adds drift that depends on how many frames the glide has run.
+  const sameAnchor = freeZoom && priorChase && priorChase.world && priorChase.screenPoint
+    && priorChase.screenPoint.x === screenPoint.x && priorChase.screenPoint.y === screenPoint.y;
+  const world = sameAnchor ? priorChase.world : screenToWorld(screenPoint.x, screenPoint.y);
+  // The free-pan floor is judged at that ground, not at the screen centre, which is mid-glide while a previous
+  // notch is still moving and so made the resting view depend on the frame rate.
+  let anchorLatitude = NaN;
+  if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
-  const world = screenToWorld(screenPoint.x, screenPoint.y);
   stopViewportAnimation();
   state.zoomChase = { target, screenPoint: { x: screenPoint.x, y: screenPoint.y }, world, frame: null, last: now };
   beginZoomGesture("mapWheel");
@@ -2257,6 +2438,57 @@ const ZOOM_CHASE_DONE_LOG_RATIO = 0.002;
 
 function zoomChaseFraction(dtMs) {
   return 1 - Math.exp(-clamp(Number(dtMs) || ZOOM_CHASE_FIRST_STEP_MS, 1, 34) / ZOOM_CHASE_TAU_MS);
+}
+
+// How far a free-panned map can be zoomed in: well past the usual 220x (to about 5cm a pixel) so that places
+// a few metres apart (whose pins and badges are at least a tappable 44px each) can fully separate, and never
+// below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
+const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
+function freePanScaleCeiling(current) {
+  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
+}
+
+// How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
+// farthest canvas corner of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so the pan-reach scan of a
+// settled flat view covers the whole screen. The floor does not depend on the tilt: a tilted map zooms out as
+// far as a flat one (the tilt follows how the phone is held, so a tilt-dependent floor made the pinch out work
+// only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
+// there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
+// the view in.
+// `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
+function freePanScaleFloor(current, latitude) {
+  const base = state.fitScale * 0.65;
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!(width > 0 && height > 0)) return Math.min(base, current);
+  let lat = state.userLocation ? state.userLocation.latitude : 51.66;
+  if (Number.isFinite(latitude)) {
+    lat = latitude;
+  } else {
+    const centre = screenToWorld(width / 2, height / 2);
+    if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
+      const at = unprojectPoint(centre);
+      if (Number.isFinite(at.latitude)) lat = at.latitude;
+    }
+  }
+  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
+  return Math.min(Math.max(base, covered), current);
+}
+
+// The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
+// about the camera origin, which is itself moved by the pan, so that has to be solved for too.
+function viewportTranslationFor(world, drawnPoint, scale) {
+  // The viewport moves the flat map, which the tilt then projects, so the ground is pinned at the flat position
+  // that the tilt draws at the requested point (the point itself when 3D is off).
+  const screenPoint = tiltUnprojectCanvasPoint(drawnPoint.x, drawnPoint.y);
+  const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
+  const origin = rotation ? cameraOriginPoint() : null;
+  if (!rotation || !origin) {
+    return { tx: screenPoint.x - world.x * scale, ty: screenPoint.y - world.y * scale };
+  }
+  const offset = rotateScreenPoint({ x: (world.x - origin.x) * scale, y: (world.y - origin.y) * scale }, { x: 0, y: 0 }, rotation);
+  return { tx: screenPoint.x - origin.x * scale - offset.x, ty: screenPoint.y - origin.y * scale - offset.y };
 }
 
 function cancelZoomChase() {
@@ -2275,8 +2507,9 @@ function stepZoomChase(dtMs) {
   const done = !Number.isFinite(gap) || Math.abs(gap) < ZOOM_CHASE_DONE_LOG_RATIO;
   const next = done ? chase.target : scale * Math.exp(gap * zoomChaseFraction(dtMs));
   state.viewport.scale = next;
-  state.viewport.tx = chase.screenPoint.x - chase.world.x * next;
-  state.viewport.ty = chase.screenPoint.y - chase.world.y * next;
+  const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
+  state.viewport.tx = to.tx;
+  state.viewport.ty = to.ty;
   requestDraw();
   if (done) {
     state.zoomChase = null;
@@ -2290,27 +2523,6 @@ function stepZoomChase(dtMs) {
     chase.last = timestamp;
     stepZoomChase(dt);
   });
-}
-
-function attachNearbyRailScrollHints(root = els.inspectorBody) {
-  if (!root?.querySelectorAll) return;
-  for (const row of root.querySelectorAll(".filter-rail .rail-pills")) {
-    if (row.dataset.scrollHintsAttached !== "true") {
-      row.addEventListener("scroll", () => updateNearbyRailScrollHint(row), { passive: true });
-      row.dataset.scrollHintsAttached = "true";
-    }
-    updateNearbyRailScrollHint(row);
-  }
-}
-
-function updateNearbyRailScrollHint(row) {
-  if (!row) return;
-  const rail = row.closest(".filter-rail");
-  if (!rail) return;
-  const maxScrollLeft = row.scrollWidth - row.clientWidth;
-  const isScrollable = maxScrollLeft > 6;
-  rail.classList.toggle("has-left-overflow", isScrollable && row.scrollLeft > 2);
-  rail.classList.toggle("has-right-overflow", isScrollable && row.scrollLeft < maxScrollLeft - 2);
 }
 
 function prefersReducedMotion() {
@@ -2331,6 +2543,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
     || previousFilters.some((filterKey, index) => filterKey !== sanitizedFilters[index]);
+  // A change the reader makes to the live static list applies at once (see endNearbyHoldForInput); boot's own
+  // quiet calls pass render:false and do not.
+  if (render && filtersChanged) endNearbyHoldForInput();
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
@@ -2356,7 +2571,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     beginOverviewFilterPinTransition(previousPinLookup);
   }
   if (persist) saveFilterState();
-  updateFilterUi();
   syncLiveQueryStringForScreen();
   if (railTap) {
     syncRailUrl();
@@ -2376,6 +2590,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   if (isOverviewScreenActive() && (!state.filterScreenOpen || mapSetupModalActive())) {
     selectOverview();
+    if (filtersChanged && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
     if (routeDefersFilterRefit) {
       // The route being applied (applyRouteFromUrl) frames its own destination under these filters;
       // fitting the old screen here first left a tween running that the route's fit then fought.
@@ -2385,33 +2600,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     }
   }
   requestDraw();
-}
-
-function updateFilterUi() {
-  const currentSet = activeOverviewFilterSet();
-
-  // Map setup changes what Nearby shows, so its inline toggle (next to the Nearby heading
-  // -- see app.html) is the way in from Nearby and opens the guided setup. The temporary
-  // selection inside that dialog is rendered by js/onboarding.js and is not written to
-  // state.overviewFilters until Done.
-  if (els.filterToggle) {
-    const activeGroupCount = getActiveGroupKeys(currentSet).length;
-    const hasActiveFilter = activeGroupCount > 0;
-    const locationSelected = Boolean(state.selected);
-    els.filterToggle.hidden = locationSelected || findLandingAwaitingPlace() || state.searchScreenOpen
-      || (state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.classList.toggle("active", hasActiveFilter);
-    els.filterToggle.classList.toggle("screen-active", state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.setAttribute("aria-pressed", hasActiveFilter ? "true" : "false");
-    els.filterToggle.setAttribute("aria-label", hasActiveFilter
-      ? `Map setup: ${activeGroupCount} top-level filter${activeGroupCount === 1 ? "" : "s"} selected`
-      : "Map setup");
-    els.filterToggle.title = "Choose what appears on the map";
-    if (els.filterCount) {
-      els.filterCount.hidden = !hasActiveFilter;
-      els.filterCount.textContent = String(activeGroupCount);
-    }
-  }
 }
 
 function mapSetupModalActive() {
@@ -2446,7 +2634,28 @@ function navHighlightPosition(current) {
     nav.style.setProperty("--nav-highlight-height", `${nextPosition.height}px`);
     nav._navHighlightPosition = nextPosition;
   }
+  nav._navHighlightTarget = current;
   nav.classList.add("nav-has-highlight");
+}
+
+// setNavScreenActive runs many times while the app boots, usually re-asserting the tab that is
+// already highlighted. Measuring forces a layout each time, so a repeat for the tab the highlight
+// already sits on is coalesced into one measurement on the next frame (a different tab, or the
+// first highlight, still measures immediately).
+function navHighlightPositionCoalesced(current) {
+  const nav = current?.closest(".inspector-actions");
+  if (!nav) return;
+  if (nav._navHighlightTarget !== current || !nav.classList.contains("nav-has-highlight")
+    || typeof requestAnimationFrame !== "function") {
+    navHighlightPosition(current);
+    return;
+  }
+  if (nav._navHighlightFrame) return;
+  nav._navHighlightFrame = requestAnimationFrame(() => {
+    nav._navHighlightFrame = 0;
+    const active = nav.querySelector(":scope > .screen-active");
+    if (active) navHighlightPosition(active);
+  });
 }
 
 function previewNavScreenActive(current) {
@@ -2464,18 +2673,18 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.filterToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
     el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
-    else el.setAttribute("aria-current", "false");
+    else el.removeAttribute("aria-current");
   });
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
     if (previewTarget !== current) {
-      navHighlightPosition(current);
+      navHighlightPositionCoalesced(current);
     } else if (!current.classList.contains("nav-pressing")) {
       current.classList.add("nav-pressing");
     }
@@ -2493,6 +2702,16 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 // local to the dialog until it exits, then the current staged set is applied on every exit. Done
 // remains the explicit final-step action, and backing out never leaves a half-configured map
 // behind. The old /nearby/filter path still enters here for bookmarked links.
+// After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
+function restoreFocusAfterSetup(opener) {
+  const nav = railNavElement();
+  const key = opener && opener.dataset ? opener.dataset.railKey : null;
+  const live = opener && opener.isConnected && opener.offsetParent !== null ? opener
+    : nav && key ? nav.querySelector(`.rail-ico[data-rail-key="${key}"]`) : null;
+  const target = live && live.offsetParent !== null ? live : nav && nav.querySelector(".rail-fold");
+  if (target) target.focus({ preventScroll: true });
+}
+
 function openFilterSetup() {
   if (typeof showOnboarding !== "function") return;
   const overlay = document.getElementById("onboardingOverlay");
@@ -2511,35 +2730,24 @@ function openFilterSetup() {
     : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   state.filterScreenOpen = true;
   setHashFromSelection(ROUTE_FILTERS);
+  const opener = document.activeElement;
 
   showOnboarding({ mode: "filters" }).then((result) => {
     state.filterScreenOpen = false;
+    // A save that arrives with the dialog opened over another screen (Settings) must not leave that screen
+    // on the Nearby address (saveFilterSet rewrites it).
+    const overNearby = isOverviewScreenActive();
     const saved = Array.isArray(result.filters) && applyStagedFilterSet(result.filters);
-    if (!saved && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
-    updateFilterUi();
+    if ((!saved || !overNearby) && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
+    restoreFocusAfterSetup(opener);
   });
 }
 
 function openFiltersScreen() {
   openFilterSetup();
-}
-
-// A held rail pill edits just that category: its chips and a Done button, not the whole map setup
-// flow. Done, the close button, a backdrop tap or Escape all apply the staged set, as in map setup,
-// and the Nearby view behind it is left where it is (no route change).
-function openCategorySetup(groupKey) {
-  if (typeof showOnboarding !== "function") return;
-  const overlay = document.getElementById("onboardingOverlay");
-  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
-  if (overlay._onboardingActive || !FILTER_GROUPS_BY_KEY.has(groupKey)) return;
-
-  showOnboarding({ mode: "category", groupKey }).then((result) => {
-    if (Array.isArray(result.filters)) applyStagedFilterSet(result.filters);
-    updateFilterUi();
-  });
 }
 
 const NATIVE_DATA_STATUS_TEXT = {
@@ -2551,7 +2759,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's points and devices are now in this account.",
+  merged: "Done: the other sign-in's stars and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };
@@ -2582,7 +2790,6 @@ function applyFeatureGates() {
   const on = communityEnabled();
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
-  tab.setAttribute("aria-label", label);
   const icon = tab.querySelector("svg");
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
@@ -2590,7 +2797,10 @@ function applyFeatureGates() {
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
-  if (!on && communityScreenOpen()) openReportModal();
+  if (!on && communityScreenOpen()) {
+    replaceHashInPlace(ROUTE_REPORT);
+    openReportModal();
+  }
 }
 
 function openCommunity() {
@@ -2602,7 +2812,7 @@ function openCommunity() {
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
-  els.inspectorType.textContent = "Checks, points and new trees";
+  els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();
@@ -2613,7 +2823,7 @@ function openCommunity() {
 
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
-  const points = communityMapMarks().map((mark) => projectLonLat(mark.lon, mark.lat));
+  const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
   fitToPoints(points, false, {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
@@ -2632,18 +2842,85 @@ function zoomToCommunityCluster(cluster) {
   const points = expandedClusterFitPoints(cluster);
   if (!points.length) return;
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
-  const split = clusterSplitScale(cluster, base, base * 220);
+  // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
+  // still separate; never below where the camera already is, so a tap cannot zoom out.
+  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  if (tiltActive() && state.userLocation) {
+    zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
+    return;
+  }
+  const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
     animate: true,
     deliberate: true,
     durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: Math.max(state.viewport.scale, split || 0),
-    // The usual 220x ceiling, but never below where the camera already is, so a tap cannot zoom out.
-    maxScale: Math.max(base * 220, state.viewport.scale),
+    maxScale: ceiling,
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
+
+// Under tilt the ground is foreshortened and the perspective pivots on the user, so the flat split probe and
+// flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
+// camera in one move: the scale is the smallest at which the group separates as drawn tilted
+// (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
+// centre. The drawn offset is corrected and, because a free-panned map holds the tilt's pivot on the screen
+// rather than on the camera, the correction is repeated a bounded number of times.
+function tiltedCommunityFraming(points, scale, focus) {
+  const centroid = {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  };
+  const view = state.viewport;
+  const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+  try {
+    view.scale = scale;
+    view.tx = focus.x - centroid.x * scale;
+    view.ty = focus.y - centroid.y * scale;
+    // The tilt follows a pan rigidly while its pivot rides with the camera, so one correction lands it. In a free
+    // pan the pivot is held on the screen instead, so the correction is repeated (bounded) until it settles.
+    // The first tiltPivotScreenPoint call here also advances a running free-pan release ease and requests a
+    // draw; that side effect is accepted.
+    for (let step = 0; step < COMMUNITY_CLUSTER_TILT_SOLVE_STEPS; step += 1) {
+      const drawn = worldToScreenForOverlayTilted(centroid);
+      const errX = focus.x - drawn.x, errY = focus.y - drawn.y;
+      if (Math.abs(errX) < 0.5 && Math.abs(errY) < 0.5) break;
+      view.tx += errX;
+      view.ty += errY;
+    }
+    return { scale, tx: view.tx, ty: view.ty };
+  } finally {
+    Object.assign(view, saved);
+  }
+}
+
+function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
+  const rect = bestVisibleCanvasRect();
+  const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const probeAt = (scale, run) => {
+    const framing = tiltedCommunityFraming(points, scale, focus);
+    const view = state.viewport;
+    const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+    try {
+      Object.assign(view, framing);
+      return run(worldToScreenForOverlayTilted, true);
+    } finally {
+      Object.assign(view, saved);
+    }
+  };
+  const split = clusterSplitScale(cluster, base, ceiling, probeAt);
+  // A little past the threshold so the regrouped layout does not sit on the edge of merging again.
+  const scale = Math.min(ceiling, Math.max(state.viewport.scale, (split || 0) * COMMUNITY_CLUSTER_TILT_MARGIN));
+  moveCamera(tiltedCommunityFraming(points, scale, focus), OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS, undefined, {
+    deliberate: true,
+    focusPoint: focus,
+  });
+}
+const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+const COMMUNITY_CLUSTER_TILT_SOLVE_STEPS = 4;
+// Foreshortening asks for more zoom than the flat ceiling allows.
+const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
 function communityScreenHtml() {
   return `${communityAccountHtml()}
@@ -2865,20 +3142,59 @@ function overviewItemsForActiveFilter() {
     return overviewItemsUnlimited(latitude, longitude);
   }
 
-  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
   if (_overviewItemsCache && _overviewItemsCache.key === cacheKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
     state.overviewOutsideRadiusFallback = _overviewItemsCache.outsideRadiusFallback;
     return _overviewItemsCache.result;
   }
 
-  state.overviewOutsideRadiusFallback = false;
   const maxMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  const scanned = scanOverviewItemsAround(latitude, longitude, maxMetres);
+  state.overviewOutsideRadiusFallback = scanned.outsideRadiusFallback;
+  return storeOverviewItemsCache(cacheKey, scanned.entries);
+}
 
+// The scan behind a free-panned map's pins (state.panReach). settlePan (js/nav.js) runs it once the map
+// has stopped, as a timer task, so the first draw after a settle only reads it; buildFullNearbyIconLookup
+// (js/renderer.js) asks for it through panReachScanEntries, which scans again (as it always did) when what
+// is stored is not for this reach, these filters, these cows and these datasets.
+let _panReachScanCache = null;
+
+function panReachScanKey(reach) {
+  // The trees on offer at a reported spot are part of the scan (communityReportedHereEntries), as in the list's key.
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  return `${reach.latitude}|${reach.longitude}|${reach.metres}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
+}
+
+function panReachScanEntries(reach) {
+  const key = panReachScanKey(reach);
+  const cache = _panReachScanCache;
+  if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.entries;
+  const entries = scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries;
+  _panReachScanCache = {
+    key,
+    entries,
+    trees: state.trees,
+    cows: state.cows,
+    landmarks: state.landmarks,
+    paths: state.paths,
+    waterFeatures: state.waterFeatures,
+  };
+  return entries;
+}
+
+// The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
+// of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
+// The list scans around the browse origin at the walking radius; the pins of a free-panned map
+// scan around what is on screen (panReachEntries). Pure: no cache, no state written.
+function scanOverviewItemsAround(latitude, longitude, maxMetres) {
   const hasFilters = state.overviewFilters.length > 0;
   if (hasFilters) {
     const activePointFilters = getActivePointFilterKeys();
     if (!activePointFilters.length) {
-      return storeOverviewItemsCache(cacheKey, []);
+      return { entries: [], outsideRadiusFallback: false };
     }
     const selectedEntries = [];
     const filterTypesWithResults = new Set();
@@ -2940,11 +3256,10 @@ function overviewItemsForActiveFilter() {
       }
     }
 
-    const sortedEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const uniqueEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const sortedEntries = activePointFilters.includes("trees") ? withReportedHereEntries(uniqueEntries, latitude, longitude, maxMetres) : uniqueEntries;
     const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
-    state.overviewOutsideRadiusFallback = hasAnyFallback && filterTypesWithResults.size === 0;
-
-    return storeOverviewItemsCache(cacheKey, sortedEntries);
+    return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
 
   const entries = [];
@@ -2988,13 +3303,18 @@ function overviewItemsForActiveFilter() {
       metres,
     }))
   );
-  const sortedEntries = entries.sort((a, b) => a.metres - b.metres);
+  const sortedEntries = withReportedHereEntries(entries.sort((a, b) => a.metres - b.metres), latitude, longitude, maxMetres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
-    state.overviewOutsideRadiusFallback = fallbackEntries.length > 0;
-    return storeOverviewItemsCache(cacheKey, fallbackEntries);
+    return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
   }
-  return storeOverviewItemsCache(cacheKey, sortedEntries);
+  return { entries: sortedEntries, outsideRadiusFallback: false };
+}
+
+// A tree people report at another spot than the register's is listed where they say it is when the walker is
+// nearer to that spot (js/community.js); without Community the list is exactly what it was.
+function withReportedHereEntries(entries, latitude, longitude, maxMetres) {
+  return typeof communityReportedHereEntries === "function" ? communityReportedHereEntries(entries, latitude, longitude, maxMetres) : entries;
 }
 
 // --- Heads-up ordering ---------------------------------------------------------------
@@ -3200,7 +3520,7 @@ function overviewRowKey(entry) {
 }
 
 function renderNearestItemsHtml(entries) {
-  return entries.map((entry) => {
+  return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
       : entry.type === "cow"
@@ -3224,16 +3544,17 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    return `<li><button class="nearest-item${outOfRadiusClass}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
+    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
+          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml(entry.item.latitude)}" data-item-lon="${escapeHtml(entry.item.longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
+          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
+        </div>${cue ? cue.html : ""}
       </div>
     </button></li>`;
   }).join("");
@@ -3252,16 +3573,19 @@ function renderNearestItemsWithBeyondLabel(entries) {
   return `${renderNearestItemsHtml(inRadius)}${label}${renderNearestItemsHtml(beyond)}`;
 }
 
-// The filter rail at the top of every Nearby view: one toggle pill per category. The plain /nearby screen
-// shows top-level groups; a /nearby/<category> landing shows that group's subcategories. A pill
-// adds or removes its category from the current (ephemeral) filter set in place -- no screen
-// slide -- so the reader can keep tapping round. It replaces the old /nearby/<slug> breadcrumb
-// chips; generate-find-pages.js still server-renders anchor chips
-// for crawlers and no-JS visitors, and the first render after boot swaps them for this.
-// Set by a rail tap so the next selectOverview() patches the rail and list in place rather than
-// rebuilding the body, which is what lets pills glide and rows animate individually.
+// The category rail at the top of every Nearby view (spec-data-rendering.md "Nearby filter rail"): a strip of
+// one round icon per group and, under it, a peek card for the open group. Tapping an icon opens (or closes)
+// that group's card and never changes the filter set; the card holds a switch for the whole group and one
+// chip per subcategory, and those save the set in place -- no screen slide -- so the reader can keep
+// tapping round. generate-find-pages.js still server-renders anchor chips for crawlers and no-JS
+// visitors, and the first render after boot swaps them for this (swapStaticChipsForRail).
+// Set by a filter save so the next selectOverview() patches the rail and list in place rather than
+// rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
+// The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
+// reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
+// opens that group's card); null is "no card"; a key is that group's card.
 function nearbyRailGroup() {
   if (state.nearbyRailGroupKey !== undefined) {
     return state.nearbyRailGroupKey ? FILTER_GROUPS_BY_KEY.get(state.nearbyRailGroupKey) || null : null;
@@ -3275,16 +3599,28 @@ function nearbyRailGroup() {
   return subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : null;
 }
 
-function railItems() {
+// Every explicit change of the open card goes through here. A card derived from a landing path is what
+// unfolded a remembered fold, so taking over from it keeps the rail unfolded for the visit.
+function setRailGroupKey(key) {
+  if (state.nearbyRailGroupKey === undefined && state.railCollapsed && nearbyRailGroup()) state.railVisitUnfold = true;
+  state.nearbyRailGroupKey = key;
+}
+
+// A fresh arrival at Nearby (the tab, a route apply, a deep link) derives the card and the fold again.
+// `closeCard` is for a direct tap on the Nearby tab: the address still names the landing the render is about
+// to leave, so the card is closed outright rather than derived from that path.
+function resetRailVisit({ closeCard = false } = {}) {
+  state.nearbyRailGroupKey = closeCard ? null : undefined;
+  state.railVisitUnfold = false;
+}
+
+// Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
+function pinRailGroup() {
   const group = nearbyRailGroup();
-  if (group) {
-    return group.subfilters.map((subfilter) => ({
-      key: subfilter.key,
-      label: subfilter.label,
-      icon: subfilter.icon,
-      filterKeys: [subfilter.key],
-    }));
-  }
+  setRailGroupKey(group ? group.key : null);
+}
+
+function railItems() {
   return FILTER_GROUPS.map((groupDefinition) => ({
     key: groupDefinition.key,
     label: groupDefinition.label,
@@ -3293,61 +3629,123 @@ function railItems() {
   }));
 }
 
-function railItemIsActive(item) {
-  const active = new Set(state.overviewFilters);
-  return item.filterKeys.some((key) => active.has(key));
-}
-
 // The categories the rail treats as chosen. A set covering every category is the URL-driven
 // "show all" state (?filters=false), which reads as nothing chosen so the first tap narrows to
-// that one. An empty set is also an explicit show-everything state after the reader switches off
-// their last pill; keeping it empty matters because it lets that pill visibly unselect.
+// that one. An empty set is also an explicit show-everything state; keeping it empty matters
+// because it lets Everything read as the one pressed control.
 function railSelection() {
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
   return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
 }
 
-function railPillKeys() {
-  return railItems().map((item) => item.key);
+// The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
+// subcategories the control stands for. From Everything a
+// press narrows to just those; otherwise it toggles them literally within the current set -- off when they
+// are all in it, on otherwise. Switching the last category off selects Everything, never an empty set.
+function railNextFilters(chosen, keys) {
+  const current = new Set(chosen);
+  let next;
+  if (current.size === 0) {
+    next = keys.slice();
+  } else {
+    const turnOff = keys.every((key) => current.has(key));
+    keys.forEach((key) => (turnOff ? current.delete(key) : current.add(key)));
+    next = Array.from(current);
+  }
+  return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
 }
 
-// The category a rail pill stands for, for holding it open in map setup: a group pill is its own
-// group, a subcategory pill is its parent group. The Everything pill is not a category.
-function railPillGroupKey(key) {
-  const group = FILTER_GROUPS_BY_KEY.get(key);
-  if (group) return group.key;
-  const subfilter = FILTER_SUBFILTERS_BY_KEY.get(key);
-  return subfilter ? subfilter.groupKey : null;
+// Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
+// be seen, so the card wins over a remembered fold for that visit (and stays unfolded once the reader closes
+// it: railVisitUnfold). Nothing is written here: the remembered choice is left alone and applies again on the
+// next plain visit. A card the reader opens is only possible on an unfolded rail, so this only yields to a landing.
+function railIsCollapsed() {
+  return state.railCollapsed && !state.railVisitUnfold && !nearbyRailGroup();
 }
 
-// The group pill that is on says how many of its subcategories are on ("2/3"), so the reader can
-// see how much of the group they have chosen without opening it. A subcategory pill is one
-// category, so it keeps the plain tick.
+// What the slim bar says about the selection: names only, the first two groups in play and a count of the rest
+// ("Nature, Food +2"), or "Everything" (no icons). One decorative icon per chosen group goes before the names. The fractions live in railSummaryDescription, for screen readers.
+function railSummary(chosen) {
+  if (chosen.size === 0) return { text: "Everything", icons: [] };
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+  const rest = groups.length - 2;
+  return { text: rest > 0 ? `${names} +${rest}` : names, icons: groups.map((group) => group.icon) };
+}
+
+// What the slim bar's fractions count, in words, for the fold button's description ("Nature 1/3" is "Nature: 1 of 3
+// categories shown"). Empty under Everything, whose name says it all.
+function railSummaryDescription(chosen) {
+  if (chosen.size === 0) return "";
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const parts = groups.slice(0, 2).map((group) => {
+    const shown = group.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length;
+    return `${group.label}: ${shown} of ${group.subfilters.length} categories shown`;
+  });
+  const rest = groups.length - 2;
+  if (rest > 0) parts.push(`${rest} more ${rest === 1 ? "group" : "groups"}`);
+  return parts.join(", ");
+}
+
+const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
+function railSummaryHtml(collapsed, chosen) {
+  if (!collapsed) return "";
+  const { text, icons } = railSummary(chosen);
+  const marks = icons.length ? `<span class="rail-summary-icons" aria-hidden="true">${icons.map((icon) => appIconHtml(icon)).join("")}</span>` : "";
+  return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
+}
+
+// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
+// only when it is on (the static page's links carry it too).
+function railChipHtml(subfilter, on) {
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
+}
+
+// Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips
+// reading as "nothing shown".
+function railPeekCountText(group, shown, everything) {
+  return everything ? "Everything shown · tap one to narrow" : `${shown} of ${group.subfilters.length} shown`;
+}
+
+// The strip (seven group icons and the fold chevron, one row) and the card shell (always present, hidden while
+// no group is open, so its live count is one persistent node). Every state is a different rendering of this one
+// structure, so the rail can be patched in place (patchRail, js/inspector.js) instead of rebuilt.
 function filterRailHtml() {
-  const allOn = railSelection().length === 0;
-  const allStatus = `<span class="rail-check" aria-hidden="true">${allOn ? "✓" : ""}</span>`;
-  const allPill = `<button class="rail-pill rail-pill--all${allOn ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${allOn}">${appIconHtml("nearby")}<span>Everything</span>${allStatus}</button>`;
-  const groupLevel = !nearbyRailGroup();
-  const activeKeys = new Set(state.overviewFilters);
-  const pills = railItems().map((item) => {
-    const on = railItemIsActive(item);
-    if (groupLevel) {
-      const shown = item.filterKeys.filter((key) => activeKeys.has(key)).length;
-      const total = item.filterKeys.length;
-      // The count is always shown, so "0/4" reads on a group that is off too, and the tick slot is
-      // always reserved. Both are present in every state, so the pill keeps one width when it is
-      // switched on or off; the tabular figures keep "0/4" and "4/4" the same width.
-      const count = `<span class="rail-count${on ? "" : " is-off"}" aria-hidden="true">${shown}/${total}</span>`;
-      const status = `${count}<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-      const label = `${escapeHtml(item.label)}: ${shown} of ${total} categories shown`;
-      return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${label}" title="Hold to choose ${escapeHtml(item.label)} categories">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
-    }
-    const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-    return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
+  const chosenKeys = railSelection();
+  const chosen = new Set(chosenKeys);
+  const everything = chosenKeys.length === 0;
+  const open = nearbyRailGroup();
+  const icons = railItems().map((item) => {
+    const shown = item.filterKeys.filter((key) => chosen.has(key)).length;
+    const on = !everything && shown > 0;
+    const isOpen = Boolean(open) && open.key === item.key;
+    const label = escapeHtml(item.label);
+    const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${item.filterKeys.length} categories shown`;
+    // Tapping opens the card; it does not toggle, so there is no pressed state, only the name's count.
+    const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
+    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
-  return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${pills}${allPill}</div>` +
-    `</nav>`;
+  const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
+  const openLabel = open ? escapeHtml(open.label) : "";
+  const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
+    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
+    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+  // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
+  // text on open is announced (a live region inside a hidden subtree can miss that first change).
+  const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
+  const collapsed = railIsCollapsed();
+  const summary = railSummary(chosen);
+  // The fold button ends the strip row, in both states: a chevron, and, collapsed, the whole slim bar (summary
+  // and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds. The name never
+  // contradicts aria-expanded and always contains what is visible (WCAG 2.5.3): unfolded the button is a chevron
+  // named for what it folds; folded its name is "Show categories: " and the visible summary, with what a
+  // fraction counts ("Nature 1/3") spelled out in its description.
+  const foldName = collapsed ? `Show categories: ${summary.text}` : "Hide categories";
+  const foldHint = collapsed ? railSummaryDescription(chosen) : "";
+  const fold = `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" aria-describedby="railFoldHint" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}<span class="rail-fold-hint" id="railFoldHint">${escapeHtml(foldHint)}</span></button>`;
+  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${count}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3374,7 +3772,7 @@ function filterKeysEqual(first, second) {
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-// Applies the set Map setup or a held pill's dialog ends with. The dialog starts from the saved set, so
+// Applies the set Map setup ends with. The dialog starts from the saved set, so
 // a set that matches it changed nothing: nothing is saved, and the screen (a landing's list, or any
 // other view) and the URL stay as they are. Only a real change saves, and a save moves a view to plain
 // /nearby.
@@ -3388,46 +3786,105 @@ function applyStagedFilterSet(stagedFilters) {
   return true;
 }
 
-function toggleRailFilter(key) {
-  if (key === "all-nearby") {
-    if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-    const displayedGroup = nearbyRailGroup();
-    state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-    saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true });
-    return;
-  }
-  const displayedGroup = nearbyRailGroup();
-  const item = railItems().find((candidate) => candidate.key === key);
-  if (!item) return;
-  state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-  // The tap edits what is shown on screen. On a category landing that is the landing's own category set;
-  // elsewhere it is the current set. Either way the result is saved.
-  const current = new Set(state.overviewFilters.filter((filterKey) => FILTER_SUBFILTERS_BY_KEY.has(filterKey)));
-  const showingAll = current.size === 0 || current.size >= FILTER_SUBFILTERS.length;
-  // The tapped pill toggles within that set: off if any of its categories is in it, on otherwise.
-  const active = item.filterKeys.some((filterKey) => current.has(filterKey));
-  let next;
-  if (showingAll) {
-    next = item.filterKeys.slice();
-  } else if (active) {
-    item.filterKeys.forEach((filterKey) => current.delete(filterKey));
-    next = Array.from(current);
-  } else {
-    item.filterKeys.forEach((filterKey) => current.add(filterKey));
-    next = Array.from(current);
-  }
-  // Un-pressing the last pill selects Everything rather than saving an empty set. The Everything pill
-  // then shows as pressed, and the list stays populated.
-  if (next.length === 0) next = Array.from(ALL_OVERVIEW_FILTER_KEYS);
+function railHaptic() {
   if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-  saveFilterSet(next, { railTap: true });
 }
 
-function overviewCategoryContentHtml(content) {
+// A chip in the open card flips one subcategory. It saves through the same path as any rail change and keeps the
+// card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
+function toggleRailSubfilter(subKey) {
+  if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  railHaptic();
+  pinRailGroup();
+  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+}
+
+function railNavElement() {
+  return els.inspectorBody ? els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)") : null;
+}
+
+// Patches the live rail to the current state without touching the filter set (opening, closing or
+// switching a card), then re-keys the list so the next refresh does not mistake the card for a change.
+function repaintRail({ animate = true } = {}) {
+  const nav = railNavElement();
+  if (!nav) return;
+  const tpl = document.createElement("template");
+  const html = filterRailHtml();
+  tpl.innerHTML = html;
+  const fresh = tpl.content.querySelector(".filter-rail");
+  if (fresh) patchRail(nav, fresh, { animate });
+  // Only the rail changed, so re-key by swapping its markup in the key rather than rebuilding the list.
+  if (!_serverRenderedNearbyList && _overviewListKey !== undefined && _overviewKeyRailHtml) {
+    _overviewListKey = _overviewListKey.replace(_overviewKeyRailHtml, () => html);
+    _overviewKeyRailHtml = html;
+  }
+}
+
+function railIconFor(groupKey) {
+  const nav = railNavElement();
+  return nav ? nav.querySelector(`.rail-ico[data-rail-key="${groupKey}"]`) : null;
+}
+
+// A tap on a group icon opens that group's card, switches the open card to it, or closes it when it is the
+// open one. It is a change of what the rail shows, not of what the list shows. Keyboard activation also
+// moves focus to the card's first chip, so the keyboard reader lands where the choices are.
+function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
+  if (!FILTER_GROUPS_BY_KEY.has(groupKey)) return;
+  // A card needs the strip: from the slim bar, unfold first (and keep it unfolded).
+  if (railIsCollapsed()) {
+    state.railCollapsed = false;
+    saveRailCollapsed(false);
+  }
+  const open = nearbyRailGroup();
+  setRailGroupKey(open && open.key === groupKey ? null : groupKey);
+  repaintRail({ animate: true });
+  if (viaKeyboard && state.nearbyRailGroupKey) {
+    const chip = els.inspectorBody.querySelector(".rail-peek .rail-chip");
+    if (chip) chip.focus({ preventScroll: true });
+  }
+}
+
+// Folds the rail to its slim bar, or unfolds it. Folding closes the open card with it (one move); the choice
+// is remembered on the device. Focus goes to the fold button, which is the same node either way, so a
+// keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
+function toggleRailCollapsed() {
+  const collapse = !railIsCollapsed();
+  state.railCollapsed = collapse;
+  state.railVisitUnfold = false;
+  if (collapse) state.nearbyRailGroupKey = null;
+  saveRailCollapsed(collapse);
+  repaintRail({ animate: true });
+  const nav = railNavElement();
+  const button = nav && nav.querySelector(".rail-fold");
+  if (button) button.focus({ preventScroll: true });
+}
+
+// Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
+// which would otherwise drop focus to the page); `always` also takes focus there when it was elsewhere.
+function closeRailPeek({ always = true } = {}) {
+  const open = nearbyRailGroup();
+  if (!open) return;
+  const nav = railNavElement();
+  const card = nav && nav.querySelector(".rail-peek");
+  const inside = Boolean(card && card.contains(document.activeElement));
+  if (always || inside) {
+    const icon = railIconFor(open.key);
+    if (icon) icon.focus({ preventScroll: true });
+  }
+  setRailGroupKey(null);
+  repaintRail({ animate: true });
+}
+
+function overviewCategoryContentHtml(content, headingExtraHtml = "") {
   const categoryLabel = nearbyCategoryLabel();
-  if (!categoryLabel) return content;
+  // With no category heading to hold it, the walking-radius chip leads the list instead.
+  if (!categoryLabel) return `${headingExtraHtml}${content}`;
   const heading = `${categoryLabel} nearby`;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
+  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
+  // heading's text or the section's accessible name.
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
+  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3443,8 +3900,12 @@ function overviewNearestHtml() {
   return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
 }
 
+// The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
+let lastOverviewRailHtml = "";
+
 function overviewNearestListHtml() {
-  const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
+  lastOverviewRailHtml = filterRailHtml();
+  const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
@@ -3489,9 +3950,6 @@ function overviewNearestListHtml() {
   const entries = allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
-    if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Selected map layers are shown on the map. Add Trees, Cows, or another point filter to list nearby items.</p>`)}`;
-    }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -3511,7 +3969,7 @@ function overviewNearestListHtml() {
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
   const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -3609,7 +4067,13 @@ async function requestCompassPermissionIfNeeded({ fromGesture = false } = {}) {
   if (!fromGesture) return;
 
   try {
-    const permission = await DeviceOrientationEvent.requestPermission();
+    compassRequestInFlight = true;
+    let permission;
+    try {
+      permission = await DeviceOrientationEvent.requestPermission();
+    } finally {
+      compassRequestInFlight = false;
+    }
     state.compassPermission = permission === "granted" ? "granted" : "denied";
     try {
       localStorage.setItem(COMPASS_PERMISSION_KEY, state.compassPermission);
@@ -3734,11 +4198,7 @@ function recoverStalledCompass(now = performance.now()) {
   // ease the heading toward the truth via the ordinary smoothing tick (startCompassSmoothing),
   // just without the jarring reset in between.
   if (Number.isFinite(state.compassHeading) && hasMovedSinceBackgrounding()) {
-    state.compassHeading = null;
-    state.compassHeadingTarget = null;
-    state.nearbyListHeading = null;
-    state.renderedNavigationHeading = null;
-    state.headingUpEntryAnim = null;
+    dropCompassHeading();
     resetCompassCalibration();
     if (typeof updateCompassOverlay === "function") updateCompassOverlay();
     requestDraw();
@@ -3777,6 +4237,7 @@ function releaseStrandedAnimationFrames() {
   if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
   state.compassAnimationFrame = null;
   state.compassAnimationFrameRequestedAt = null;
+  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
   // A timestamp from before the break would give the first frame back a dt measured in
   // minutes; the loop clamps it, but starting from null is the honest reset.
   state.compassAnimationTime = null;
@@ -4094,7 +4555,7 @@ function startCalibrationViewportSync() {
       return;
     }
 
-    if (navigationAnchorActive()) {
+    if (navigationAnchorActive() && !state.freePan) {
       // force: true bypasses resolveHeadingUpTargetScale's "compass sensor is actively
       // firing, defer non-urgent zoom changes" deferral. That deferral exists to stop
       // zoom fighting an in-progress rotation -- but calibration holds rotation at 0
@@ -4214,9 +4675,9 @@ function startCompassSmoothing() {
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
-    const hasBetaWork = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= 0.05
-      || state.tiltLimitBounceSeconds != null;
+    const hasBetaWork = tiltBetaInMotion() || state.tiltLimitBounceSeconds != null;
     if (!hasHeading && !hasBetaWork) {
+      state.tiltBetaVelocity = 0;
       state.compassAnimationFrame = null;
       state.compassAnimationFrameRequestedAt = null;
       state.compassAnimationTime = null;
@@ -4243,18 +4704,19 @@ function startCompassSmoothing() {
     // collapse (tiltInfluence) as well as the rotateX camera tilt, and a phone lifts
     // through the whole 0-12deg dead zone quickly, so a fast filter here reads as the
     // collapsing map pins snapping to size rather than easing in.
-    const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
-    const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
-    tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
+    const previousBeta = tiltAdvanceBeta(dt);
+    rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay
     // still moves through the 3D projection in that state, so refresh its directional arrows
     // too; otherwise they would keep their last flat bearing until heading calibration finishes.
     if (hasHeading || hasBetaWork) {
-      updateOverviewDirectionArrows();
-      updateCompassOverlay();
+      // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
+      if (!chromeFollowsDrawnHeading()) {
+        updateOverviewDirectionArrows();
+        updateCompassOverlay();
+      }
       if (hasHeading) refreshNearbyListForHeading();
     }
     const alignmentDue = state.compassViewportAlignmentAt == null
@@ -4280,15 +4742,21 @@ function startCompassSmoothing() {
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
-    else if (typeof drawOverlay === "function") drawOverlay();
+    // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
+    // drawOverlay, so painting it here too would double the per-frame overlay work.
+    else if (state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
       : 0;
     const lastEventAge = state.compassLastEventAt == null ? Infinity : (timestamp - state.compassLastEventAt);
     const sensorIsActive = lastEventAge < HEADING_UP_SENSOR_ACTIVE_MS;
-    const betaSettled = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) < 0.1
-      && state.tiltLimitBounceSeconds == null;
+    const betaSettled = !tiltBetaInMotion() && state.tiltLimitBounceSeconds == null;
+    // Resting: close the sub-0.1 degree residual and zero the speed (the next lift starts from rest), so that
+    // neither this loop nor draw() finds work left. Redrawn if that nudged a tilted view.
+    // (Active before or after: a snap from just above the threshold to just below it still needs the final level draw.)
+    const wasTilted = betaSettled && tiltActive();
+    if (betaSettled && tiltBetaRest() && (wasTilted || tiltActive())) requestDraw();
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();
       state.compassAnimationFrame = null;
@@ -4311,10 +4779,12 @@ function startCompassSmoothing() {
       // long-standing behaviour; the occasional zoom jump it causes is the lesser evil, and
       // wants fixing inside the loop (easing state.viewport.scale per frame) rather than by
       // handing the viewport to an animator at the moment the loop stops running.
-      const finalViewportChanged = alignHeadingUpNavigationViewport();
+      // (The one fit that must animate, a first heading deferred by a camera move, is left pending here and
+      // started by the draw this call requests: see consumePendingHeadingUpEntryFit.)
+      const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
-        if (finalViewportChanged || tiltRenderStale()) requestDraw();
+        if (finalViewportChanged || tiltRenderStale() || (state.headingUpEntryFitPending && selectedNavigationHeadingUpActive())) requestDraw();
         else if (typeof drawOverlay === "function") drawOverlay();
       } else {
         requestDraw();
@@ -4394,11 +4864,7 @@ function iosCompassHeadingIsValid(event) {
 // check 15s later. Sending it back through the calibration gate costs a moment north-up.
 function discardCompassHeadingFromWorseSource() {
   const hadHeading = Number.isFinite(state.compassHeading);
-  state.compassHeading = null;
-  state.compassHeadingTarget = null;
-  state.nearbyListHeading = null;
-  state.renderedNavigationHeading = null;
-  state.headingUpEntryAnim = null;
+  dropCompassHeading();
   resetCompassCalibration();
   if (!hadHeading) return;
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
@@ -4419,9 +4885,18 @@ function ensureLocationWatch() {
         preserveSelection: Boolean(state.selected?.item),
       });
       if (Native.heading) Native.heading.setLocation(latitude, longitude);
-      const point = state.userLocation.point;
-      state.userInMapArea = pointInsideBounds(point, state.bounds);
-      updateFarFromForest(latitude, longitude);
+      if (!watchFirstFixMotionSetupDone) {
+        // A late first fix (one-shot request timed out) reaches us only here, so boot's motion setup
+        // never ran: do it once now, or the 3D prompt would never be offered. showMotionPrompt guards
+        // its own preconditions (visible banner, stored decline, compass state, real location).
+        watchFirstFixMotionSetupDone = true;
+        dismissLocationInviteForRealFix();
+        if (state.compassPermission === "unknown" && !compassPermissionCanBeRequested()) {
+          requestCompassPermissionIfNeeded({ fromGesture: false });
+        }
+        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted" && !compassRequestInFlight) showMotionPrompt();
+      }
+      const recentred = updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
@@ -4432,7 +4907,11 @@ function ensureLocationWatch() {
       }
       updateOverviewDirectionArrows();
       updateSelectedDetailFields();
-      if (navigationAnchorActive()) {
+      if (recentred) {
+        // The flip has just started the one camera move onto the place; the follow below would start a second.
+        updateCompassOverlay();
+        requestDraw();
+      } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
         keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
@@ -4589,6 +5068,13 @@ const HEADING_UP_POSITION_PX_THRESHOLD = 0.5; // Ignore half-pixel translation j
 const HEADING_UP_SCALE_BUFFER_RATIO = 0.04; // keep extra off-screen room so quick heading changes do not expose unrendered edges
 const HEADING_UP_SCALE_SETTLE_RATIO = 0.02; // absorb tiny settled scale corrections as visual noise
 const HEADING_UP_SCALE_SETTLE_MIN = 1; // absolute settle tolerance for low zoom values
+// While the phone's pitch is moving, the zoom that goes with it follows the (spring-eased) pitch continuously instead of
+// holding inside the 2% settle tolerance above and then stepping across it, which read as the zoom jumping 2% to 4% every
+// couple of degrees of a lift. Still a small tolerance, so a frame that fits the same as the last one does not re-zoom.
+const HEADING_UP_SCALE_TILT_SETTLE_RATIO = 0.001;
+const HEADING_UP_SCALE_TILT_FIT_FRESH_MS = 1000; // a recorded fit pitch older than this no longer says the phone is moving
+const HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG = 1; // deg/s of pitch speed that counts as the phone actively being lifted or lowered
+const HEADING_UP_SCALE_TILT_MOVING_DEG = 0.01; // pitch change between two fits that counts as the phone still moving
 const HEADING_UP_SENSOR_ACTIVE_MS = 350;
 // Rate (per second) the scale eases toward a non-urgent fit change while compass events
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
@@ -4677,21 +5163,21 @@ const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
 
-// Far from the forest the map still turns with the compass for a selected place, pivoting on the
-// High Beach stand-in (navigationOriginPoint) rather than the real fix. No directions are offered
-// there (canGuideToPlaces), so this only rotates the view.
+// Off the map a selected place is only focused (centred, north-up): no directions are
+// offered there (canGuideToPlaces) and the map does not turn with the compass.
 function selectedNavigationHeadingUpActive() {
   return Boolean(
     state.userLocation
+    && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
 }
 
 // The point heading-up navigation pivots on and measures bearings from: the real fix, or the High
-// Beach stand-in while far from the forest, so the view is framed as if the visitor were there.
+// Beach stand-in while the visitor is off the map, so the view is framed as if the visitor were there.
 function navigationOriginPoint() {
-  return isFarFromForest() ? highBeachStandIn().point : state.userLocation.point;
+  return visitorOffMap() ? highBeachStandIn().point : state.userLocation.point;
 }
 
 function nearbyHeadingUpActive() {
@@ -4832,8 +5318,8 @@ function startCameraOriginTransition() {
   const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
     || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
-  // A pick from an expanded group keeps its members on the map, so there is no outgoing set to fade
-  // and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
+  // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
+  // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving
     && !state.selectionCluster
@@ -4841,6 +5327,10 @@ function startCameraOriginTransition() {
     ? activeIconLookup()
     : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
+  // Every way into a selection passes here before anything is fitted. A free-panned map is released
+  // only now, after the pins it was showing were captured as the outgoing set (so they fade out in
+  // order); the fit that follows is solved at the live heading and the held heading eases to it.
+  endFreePan({ durationMs: NEARBY_ORIGIN_TRANSITION_MS });
   const fromPoint = cameraOriginPoint();
   // A selection owns the camera from this frame onward. If a Nearby anchor move is still in
   // flight, leaving its transition alive lets prepareCanvasForDraw run an old Nearby refit over
@@ -5130,6 +5620,8 @@ function selectedNavigationTargetBearingOffsetRadians() {
 }
 
 function navigationMapRotationDegrees() {
+  // Easing back to north-up after the heading was lost: the map is still drawn at the heading it had.
+  if (headingUpEasingOut()) return -normalizeDegrees(state.renderedNavigationHeading);
   if (!headingUpActive()) return 0;
   const heading = Number.isFinite(state.renderedNavigationHeading)
     ? state.renderedNavigationHeading
@@ -5138,7 +5630,12 @@ function navigationMapRotationDegrees() {
 }
 
 function currentNavigationMapRotationDegrees() {
-  return headingUpActive() ? -normalizeDegrees(state.compassHeading) : 0;
+  // Easing back to north-up after the heading was lost: the rotation is the drawn one, not the (gone) live one.
+  if (headingUpEasingOut() && !state.freePan) return navigationMapRotationDegrees();
+  if (!headingUpActive()) return 0;
+  // A free-panned map keeps the heading it was explored at, so the compass cannot swing it round the origin.
+  if (state.freePan && Number.isFinite(state.freePanHeading)) return -state.freePanHeading;
+  return -normalizeDegrees(state.compassHeading);
 }
 
 function selectionCameraTransitionActive() {
@@ -5283,9 +5780,9 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 // and continuous, and the ramp is normalised so the largest offered tilt gets the whole floor), so crossing the threshold never steps the user across the map; flat view keeps the
 // balanced position untouched.
 function floorTiltedFocusY(y, focusRect) {
-  // Normalised by the largest rotateX this build offers (the gentle 64 of the 75 full-3D degrees while
-  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 64/75 of it.
-  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
+  // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
+  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
+  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax();
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
 }
@@ -5337,9 +5834,8 @@ function selectedNavigationTargetPoints() {
     return target.segments.flat();
   }
   if (!target.point) return [];
-  // Far from the forest there is no walk to frame, but the High Beach stand-in the view pivots on
-  // must stay in the fit with the place, or the rotated view would not show where it is turning about.
-  if (isFarFromForest()) return [navigationOriginPoint(), target.point];
+  // Off the map there is no walk to frame: the place alone is the fit.
+  if (visitorOffMap()) return [target.point];
   // Frame the whole walk, not just its far end. This is the fit used by
   // maxHeadingUpNavigationScale (and the bearing behind headingUpAnchorFraction) in
   // heading-up navigation -- the mode in use outdoors whenever the compass is live -- and
@@ -5368,7 +5864,22 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
   if (!Number.isFinite(previousScale) || previousScale <= 0) return nextScale;
-  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN, previousScale * HEADING_UP_SCALE_SETTLE_RATIO);
+  // A fit that follows the phone's pitch (it moved since the last fit, and the zoom wants to move the same way: in
+  // as the phone rises, out as it lowers) tracks it closely: see HEADING_UP_SCALE_TILT_SETTLE_RATIO. A small
+  // move the other way (the tilted fit is a touch wider than the level one just past the threshold) still holds
+  // inside the settle tolerance, so lifting the phone never zooms the map back out.
+  const fitBetaFresh = Number.isFinite(state.headingUpScaleFitBeta) && Number.isFinite(state.headingUpScaleFitBetaAt)
+    && now - state.headingUpScaleFitBetaAt < HEADING_UP_SCALE_TILT_FIT_FRESH_MS;
+  const pitchChange = fitBetaFresh ? state.tiltBetaSmoothed - state.headingUpScaleFitBeta : 0;
+  // With the compass live the pitch loop's own speed says the phone is being lifted or lowered, whatever the
+  // call rate: the 13% hold below then stands aside (the zoom follows the pitch in small eased steps), while a
+  // fit that wants to move the other way, or heading noise with the pitch at rest, is still held.
+  const followsLivePitch = Math.abs(state.tiltBetaVelocity) >= HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG
+    && (nextScale > previousScale) === (state.tiltBetaVelocity > 0);
+  const followsPitch = followsLivePitch
+    || (Math.abs(pitchChange) > HEADING_UP_SCALE_TILT_MOVING_DEG && (nextScale > previousScale) === (pitchChange > 0));
+  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN,
+    previousScale * (followsPitch ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
   // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
@@ -5382,6 +5893,8 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // off-screen while it ran. Everything short of that is eased below.
   const urgent = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO;
   if (force || urgent || !headingUpCompassSensorActive(now)) {
+    state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
+    state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
@@ -5402,13 +5915,16 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // way there. `headingUpScaleEasing` latches that glide so it is not cut short the moment
   // it re-enters the band; holding does not freeze the frame, since
   // alignHeadingUpNavigationViewport still re-derives tx/ty every frame.
-  if (!state.headingUpScaleEasing) {
+  if (!state.headingUpScaleEasing && !followsLivePitch) {
     if (Math.abs(nextScale - previousScale) <= previousScale * HEADING_UP_SCALE_HOLD_RATIO) {
       state.headingUpScaleEaseAt = null;
       return previousScale;
     }
     state.headingUpScaleEasing = true;
   }
+  // Following a moving pitch latches the glide too, so it runs on to the fit at the usual rates even once the pitch
+  // spring decays under HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG: the 13% hold must not stop it dead part-way.
+  if (followsLivePitch) state.headingUpScaleEasing = true;
 
   const lastEaseAt = state.headingUpScaleEaseAt;
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;
@@ -5534,7 +6050,9 @@ function headingUpFitTiltCamera(useFinalBrowseState = false) {
   const tiltSin = Math.sin(radians);
   const tiltCos = Math.cos(radians);
   if (!(tiltSin > 0)) return null;
-  const perspectivePx = tiltPerspectivePx(useFinalBrowseState);
+  // A fit solves for the camera the basis is heading to (targetBasis), not the eased weight a frame is drawn at: where
+  // the camera lands must not depend on how far the blend had got when the fit ran.
+  const perspectivePx = tiltPerspectivePx(useFinalBrowseState, true);
   const dpr = pixelRatio();
   if (!(perspectivePx > 0) || !(dpr > 0)) return null;
   return {
@@ -5599,7 +6117,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // of the pivot towards the horizon -- so the scale the fit believes fills the screen
   // renders the target into a fraction of it. Measured on a 1000x800 stage with a
   // destination 580 m dead ahead: the framed band came out 1.17x too wide at beta 30,
-  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md). Every
+  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md; measured against the
+  // earlier linear tilt ramp, so read them as the order of magnitude). Every
   // constraint below is the same inequality as before with the projection substituted
   // in, so with tilt inactive (or projectTilt off) tiltCos is 1, k is 0, and each one
   // collapses back to the exact flat expression it replaced.
@@ -5875,6 +6394,9 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   // Report screens intentionally use the extra reach because their map explains the selected
   // filters rather than surveying the reader's walking area.
   if (!secondaryScreenActive()) return ring;
+  // Resizing the ring (pinch, wheel, Settings slider) frames the ring alone: the survey reach below is
+  // fixed, so with it in the fit the scale stopped following the radius and the pinch did not zoom the map.
+  if (_ringOnlyFit) return ring;
   const reach = ring.concat(outOfRadiusFitPoints());
   const base = reach.concat(nearestSelectedFilterPoints());
   return state.selected?.type === "community" && typeof communityFitPoints === "function" ? base.concat(communityFitPoints()) : base;
@@ -6218,11 +6740,16 @@ function nearbyRingFitScale(worldRadius) {
     return frame ? frame.scale : null;
   }
   tiltFitAssumesInspectorOpen = true;
+  let tilted;
   try {
-    return nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true, false);
+    tilted = nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true, false);
   } finally {
     tiltFitAssumesInspectorOpen = false;
   }
+  // Just past the threshold the camera is still mostly on the level frame (flatNearbyFrameWeight): the hold measures the same blend.
+  const weight = flatNearbyFrameWeight();
+  const flat = weight > 0 ? bottomEdgeRadiusFrame(rect, 1, worldRadius) : null;
+  return flat && tilted > 0 ? tilted + (flat.scale - tilted) * weight : tilted;
 }
 
 // Browsing a spot holds the zoom the reader had -- except from an open place: the place's own zoom is not a Nearby
@@ -6346,9 +6873,9 @@ function inspectorSettledBox() {
 function nearbyZoomButtonHasRoom(button) {
   const sheet = els.inspector;
   const settledSheet = inspectorSettledBox();
-  // The notices that float at the top-left of the map (the compass prompt, the nearby-event card) share the corner the
+  // The notices that float at the top-left of the map (the compass prompt) share the corner the
   // button is pushed to when the sheet is tall: while one is showing, its box is occupied space too.
-  const banners = [els.compassCalibrationBanner, els.eventNearbyBanner].filter((el) => el && !el.hidden);
+  const banners = [els.compassCalibrationBanner].filter((el) => el && !el.hidden);
   const bannerKey = banners.map((el) => `${el.offsetLeft},${el.offsetTop},${el.offsetWidth},${el.offsetHeight}`).join(";");
   // Offset geometry in the stage's own coordinates: unaffected by the button's 180 ms entrance transform. The
   // answer is cached on everything it depends on, so a button withheld for lack of room is not un-hidden and laid
@@ -6528,7 +7055,7 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   // on the slide's own easing, the same way tiltRampedAnchor blends the pivot position, so
   // the zoom starts at exactly what was on screen and lands on the browse fit with nothing
   // in between that neither end would have chosen.
-  const browsing = !tiltHidesWhatIsBehind();
+  const browsing = !tiltCullsBehindByAnchor();
   const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
   const fromBrowsing = progress == null ? browsing : state.nearbyOriginTransition.fromBrowsing;
   if (progress != null && fromBrowsing !== browsing) {
@@ -6573,7 +7100,8 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // which is what a heads-up view is for: the ring still runs off the sides (and behind you,
 // as it already did), it is simply no longer the thing being framed.
 //
-// Ramped by tiltAnchorFraction(), like nearbyPivotAnchorFraction is, so the flat 2D fit --
+// Ramped by tiltFitZoomFraction() (the pitch ramp without the camera angle's ease-in out of flat, so the
+// zoom keeps up as the level frame hands over), so the flat 2D fit --
 // which is precisely about seeing the whole ring -- is untouched at 1.0, and raising the
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
@@ -6586,7 +7114,7 @@ function nearbyFirstPersonFitZoom(browsing, framesCircle = false) {
   // The circle plain Nearby frames (the five nearest rows, or a held zoom) is just big enough for what it is
   // about: framing past its edges would cut the farther rows off, so its whole half ahead is fitted.
   if (framesCircle) return 1;
-  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
+  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltFitZoomFraction();
 }
 
 // The single animated Nearby refit waiting for an in-flight camera move to land (see the guard in
@@ -6608,7 +7136,7 @@ function deferAnimatedNearbyRefit(options) {
     const next = pendingNearbyRefitOptions;
     pendingNearbyRefitOptions = null;
     // A queued GPS follow holds still under a secondary screen, as a plain fix does.
-    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen)) return;
+    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
   pendingNearbyRefitFrame = requestAnimationFrame(retry);
@@ -6683,9 +7211,40 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
   return viewportAbout(toPoint, floor);
 }
 
+// A place is selected and the first trusted heading has just arrived (nothing is drawn at a heading yet): the
+// turn from north-up and the camera move from the selection fit to the heading-up fit are one eased move
+// (animateToHeadingUpNavigationViewport sets renderedNavigationHeading, so this runs once). Called by whichever
+// of the compass tick's align and the next draw sees the heading first, so neither steps the camera un-animated.
+// Held off while another camera move is in flight and under Search or a secondary screen; the caller then
+// carries on (prepareCanvasForDraw eases the turn alone). Returns whether it started the move.
+function beginSelectedHeadingUpEntry(options = {}) {
+  if (state.renderedNavigationHeading != null || state.headingUpEntryAnim != null) return false;
+  if (!state.dataLoaded || !navigationAnchorActive() || !selectedNavigationHeadingUpActive()) return false;
+  if (state.freePan || state.anchoredDragHold || state.clusterZoomed) return false;
+  if (secondaryScreenActive() || (state.searchScreenOpen && !options.recentre)) return false;
+  if (selectionCameraTransitionActive()) {
+    // A move is in flight (a selection tween): only the turn eases now, and the first fit once it has landed
+    // animates too (consumed in alignHeadingUpNavigationViewport) rather than stepping the camera mid-turn.
+    state.headingUpEntryFitPending = true;
+    state.headingUpEntryFitWaitSince = null;
+    return false;
+  }
+  state.headingUpEntryFitPending = false;
+  animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+  return true;
+}
+
+// While a radius gesture or the Settings slider is refitting, the camera frames the ring alone
+// (options.ringOnly). Set for the synchronous span of one fit; see nearbyCameraFitPoints.
+let _ringOnlyFit = false;
+
 function alignHeadingUpNavigationViewport(options = {}) {
   // A plain tick (compass, GPS) may be damped by the tilted front frame (nearbyFrontFitScale); a deliberate refit, and any
   // other fit, lands exactly.
+  if (options.ringOnly && !_ringOnlyFit) {
+    _ringOnlyFit = true;
+    try { return alignHeadingUpNavigationViewport(options); } finally { _ringOnlyFit = false; }
+  }
   nearbyFrontFitDamped = !options.force && !options.animate && !options.deliberate;
   try {
     return alignHeadingUpNavigationViewportNow(options);
@@ -6705,6 +7264,13 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
+  // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
+  // and that is the camera going back, so it ends free pan.
+  if (state.freePan) {
+    if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
+    endFreePan();
+  }
+  if (!options.force && !options.animate && beginSelectedHeadingUpEntry(options)) return true;
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6717,18 +7283,32 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     return false;
   }
   if (state.clusterZoomed) return false;
+  // The first heading arrived while the selection's camera move was in flight and that move has now landed:
+  // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
+  // The settle call leaves it pending (and applies nothing) so the draw that follows consumes it, animated: see
+  // prepareCanvasForDraw, which keeps drawing after the loop has gone.
+  if (state.headingUpEntryFitPending && options.settle) return false;
+  if (state.headingUpEntryFitPending) {
+    state.headingUpEntryFitPending = false;
+    if (selectedNavigationHeadingUpActive() && !options.force && !options.animate) {
+      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+      return true;
+    }
+  }
   // This is the walking-radius ring's own framing (nearbyNavigationFocusPoint/
   // maxNearbyHeadingUpScale below), reached both directly -- every watchPosition fix calls it
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
   // Search too -- and via ensureOverviewTargetsVisible, which every one of this function's other
   // callers (compass ticks, filter changes, GPS fixes) ultimately routes through under the same
-  // "no selection" condition. Search never moves the camera (updateSearchHighlight only highlights;
-  // matches off the map are marked "Off the map"), so applying the ring's framing here, unconditionally
-  // and without animation, snapped an open Search back out to the Nearby ring on the next GPS fix or
-  // compass tick. That held only once there were results to frame, so it still happened between opening
-  // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
-  // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
-  if (state.searchScreenOpen) return false;
+  // "no selection" condition. While Search is open the camera belongs to the search fit
+  // (fitCameraToSearchHighlights, js/map-search.js, which frames the highlighted matches after a typing
+  // pause), so applying the ring's framing here, unconditionally and without animation, snapped an open
+  // Search back out to the Nearby ring on the next GPS fix or compass tick, undoing that fit. That held
+  // only once there were results to frame, so it still happened between opening Search and typing, and
+  // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
+  // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
+  // The recentre button is a deliberate return, so it frames the ring there too.
+  if (state.searchScreenOpen && !options.recentre && !options.ringOnly) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
   // opening one leaves the camera where it was, and so does a plain GPS fix or compass tick, which
   // call this with no options. Without it, opening one from a zoomed-in place and then getting a fix
@@ -6762,18 +7342,36 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
-  const plainNearby = !selectedNavigationHeadingUpActive() && !state.clusterExpanded && !secondaryScreenActive();
-  const bottomFrame = plainNearby && !tiltActive() ? bottomEdgeRadiusFrame(focusRect) : null;
+  const plainNearby = !selectedNavigationHeadingUpActive()
+    && !state.clusterExpanded
+    && !secondaryScreenActive();
+  // How much of that frame is still held as the phone rises past the tilt threshold: 1 level, easing to 0
+  // over TILT_FLAT_FRAME_BLEND_DEG of pitch, so neither the zoom nor the "You" marker steps where tilt engages.
+  const flatFrameWeight = plainNearby ? flatNearbyFrameWeight() : 0;
+  const bottomFrame = flatFrameWeight > 0 ? bottomEdgeRadiusFrame(focusRect) : null;
+  const blendedWithTilt = bottomFrame != null && flatFrameWeight < 1;
+  const tiltFocus = !bottomFrame || blendedWithTilt ? nearbyNavigationFocusPoint(focusRect, useFinalBrowseState) : null;
   const focus = bottomFrame
-    ? { x: bottomFrame.centreX, y: bottomFrame.centreY }
+    ? (blendedWithTilt
+      ? {
+        x: tiltFocus.x + (bottomFrame.centreX - tiltFocus.x) * flatFrameWeight,
+        y: tiltFocus.y + (bottomFrame.centreY - tiltFocus.y) * flatFrameWeight,
+      }
+      : { x: bottomFrame.centreX, y: bottomFrame.centreY })
     : selectedNavigationHeadingUpActive()
       ? navigationFocusPoint(focusRect)
-      : nearbyNavigationFocusPoint(focusRect, useFinalBrowseState);
-  let maxScale = bottomFrame
-    ? bottomFrame.scale
-    : selectedNavigationHeadingUpActive()
-      ? maxHeadingUpNavigationScale(focus, focusRect)
-      : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+      : tiltFocus;
+  let maxScale;
+  if (blendedWithTilt) {
+    const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, useFinalBrowseState);
+    maxScale = tiltScale > 0 ? tiltScale + (bottomFrame.scale - tiltScale) * flatFrameWeight : bottomFrame.scale;
+  } else {
+    maxScale = bottomFrame
+      ? bottomFrame.scale
+      : selectedNavigationHeadingUpActive()
+        ? maxHeadingUpNavigationScale(focus, focusRect)
+        : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+  }
   // A plain tick (compass, GPS) is smoothed while tilted or just after, flat or tilted fit alike, so neither the hand-off across
   // the tilt threshold nor a turn of the heading steps the zoom; a deliberate refit and a slide's final-state solve are exact.
   if (!selectedNavigationHeadingUpActive() && nearbyFrontFitDamped && !useFinalBrowseState && maxScale > 0) maxScale = smoothNearbyFitScale(maxScale, focusRect);
@@ -6946,28 +7544,17 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   clearHeadingUpCanvasTransform();
   state.selectionTransition.viewportPending = false;
   const safeDuration = Math.max(MIN_HEADING_UP_ANIMATION_MS, Number(durationMs) || HEADING_UP_NAV_ANIMATION_MS);
+  let entryAnim = null;
   if (state.renderedNavigationHeading == null) {
+    // Entering heading-up (the first compass heading of the session, or a later re-activation such as a new
+    // destination): the map was drawn north-up, so ease renderedNavigationHeading from 0 toward the live
+    // heading, baked into each canvas draw so pins always point down during the transition.
     const targetHeading = normalizeDegrees(state.compassHeading);
-    if (!state.headingUpEverEntered) {
-      // The very first activation this session: headingUpActive() already held off until a
-      // trusted heading existed, so there is nothing to animate from -- just show it. Without
-      // this, the reveal itself (which happens before calibration finishes) was immediately
-      // followed by a 0-to-heading spin the user never asked for and had not moved to cause.
+    state.renderedNavigationHeading = 0;
+    if (prefersReducedMotion()) {
       state.renderedNavigationHeading = targetHeading;
-      state.headingUpEverEntered = true;
-    } else {
-      // A later (re-)activation -- e.g. selecting a new destination -- animate
-      // renderedNavigationHeading from north-up (0) toward the current compass heading, baked
-      // into each canvas draw so pins always point down during the transition.
-      state.renderedNavigationHeading = 0;
-      if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
-        state.headingUpEntryAnim = {
-          from: 0,
-          to: targetHeading,
-          startTime: performance.now(),
-          duration: safeDuration,
-        };
-      }
+    } else if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
+      entryAnim = beginHeadingUpEntry(0, targetHeading, safeDuration);
     }
   }
   // assumeInspectorOpen: a caller that has just expanded the panel (a followed link) fits against its
@@ -6987,27 +7574,261 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   const userPoint = state.userLocation.point;
   // The selected place itself is what must stay visible (a path has no single point, so its own points do).
   const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
-  moveCamera({
+  // One continuous move: the camera takes as long as the turn (or longer), and the turn takes as long as the
+  // camera if moveCamera stretched a big zoom.
+  const started = moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, {
+  }, entryAnim ? entryAnim.duration : safeDuration, undefined, {
     deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
     keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
     keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
   });
+  if (entryAnim && started !== "ignored" && state.viewportAnimationTo != null) {
+    entryAnim.duration = Math.max(entryAnim.duration, state.viewportAnimationDuration);
+  }
+}
+
+// The duration of a heading ease for a turn of `angleDegrees`: the floor for a small turn, the full
+// HEADING_UP_ENTRY_ANIMATION_MS for a half-turn, never shorter than `minMs`.
+function headingUpEntryDurationMs(angleDegrees, minMs = 0) {
+  const share = clamp(Math.abs(angleDegrees) / 180, 0, 1);
+  const ms = HEADING_UP_ENTRY_MIN_ANIMATION_MS + (HEADING_UP_ENTRY_ANIMATION_MS - HEADING_UP_ENTRY_MIN_ANIMATION_MS) * share;
+  return Math.round(Math.max(ms, minMs));
+}
+
+// Starts the ease of renderedNavigationHeading from `from` to the live compass heading (prepareCanvasForDraw
+// advances it). `to` is only the heading at the start: every frame targets the live state.compassHeading.
+function beginHeadingUpEntry(from, to, minMs = 0) {
+  const delta = shortestCompassDelta(from, to);
+  state.headingUpEntryAnim = {
+    from,
+    to,
+    delta,
+    startTime: performance.now(),
+    duration: headingUpEntryDurationMs(delta, minMs),
+  };
+  return state.headingUpEntryAnim;
+}
+
+// True while the map eases back to north-up after the compass heading was lost (dropCompassHeading):
+// headingUpActive() is already false, but the map is still drawn at state.renderedNavigationHeading, so every
+// path that projects through the heading (the draw, the overlay, the 3D cull, hit tests) follows the drawn one.
+function headingUpEasingOut() {
+  return state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit === true
+    && Number.isFinite(state.renderedNavigationHeading);
+}
+
+// True while the heading chrome (the compass arrow, the Nearby list arrows and the radar cone) is driven by the
+// drawn heading rather than the live one: the map easing back to north-up after the heading was lost, and the
+// entry ease that takes over when a heading returns mid-way (anim.fromExit), so none of them steps.
+function chromeFollowsDrawnHeading() {
+  const anim = state.headingUpEntryAnim;
+  return anim != null && (anim.exit === true || anim.fromExit === true)
+    && Number.isFinite(state.renderedNavigationHeading) && !state.freePan;
+}
+
+// The heading the compass arrow and the Nearby list arrows are referenced to: the drawn one while the map
+// eases out of (or back out of) heading-up, otherwise the live compass heading. Null when there is none.
+function chromeHeading() {
+  if (chromeFollowsDrawnHeading()) return state.renderedNavigationHeading;
+  return Number.isFinite(state.compassHeading) ? state.compassHeading : null;
+}
+
+// The flat radar cone while the map eases back to north-up: the bearing it faced eases across the screen with the
+// map and its strength fades with the same curve, from what was last painted. A heading returning mid-way blends
+// it back to the live bearing at full strength, landing on the ordinary pointing-up cone. Null the rest of the time.
+function radarConeEase() {
+  if (!chromeFollowsDrawnHeading()) return null;
+  const anim = state.headingUpEntryAnim;
+  const e = headingUpEntryEase(Math.min(1, Math.max(0, (performance.now() - anim.startTime) / anim.duration)));
+  const alpha0 = Number.isFinite(anim.coneAlpha0) ? anim.coneAlpha0 : 1;
+  if (anim.exit) {
+    if (!Number.isFinite(anim.coneHeading0)) return null;
+    return { heading: anim.coneHeading0, alpha: alpha0 * (1 - e) };
+  }
+  if (!Number.isFinite(anim.coneHeading0) || !Number.isFinite(state.compassHeading)) return null;
+  const heading = anim.coneHeading0 + shortestCompassDelta(anim.coneHeading0, state.compassHeading) * e;
+  return { heading, alpha: alpha0 + (1 - alpha0) * e };
+}
+
+// How much of the selected-navigation camera basis is in force: 1 while the heading is live with a place selected,
+// 0 otherwise. It is state that eases toward that target (advanceSelectedBasis, once per frame in
+// prepareCanvasForDraw) rather than the target itself, so whatever the basis feeds that is drawn every frame (the
+// tilt's perspective distance, tiltAvailableAheadCssPx) moves in one continuous ease from wherever it was: when
+// the first heading arrives with a place selected, when it is lost, when it returns mid-exit, or when the
+// selection is cleared or changed mid-ease. A phase 0..1 runs at a fixed rate and the weight is its smootherstep,
+// so a reversal part-way continues from the current weight with no step. useFinalBrowseState callers (the fit's
+// destination) get the target. Nothing runs once the phase has reached the target.
+const SELECTED_BASIS_EASE_MS = HEADING_UP_ENTRY_ANIMATION_MS;
+const SELECTED_BASIS_MAX_FRAME_MS = 50;
+
+function selectedBasisTarget() {
+  return selectedNavigationHeadingUpActive() ? 1 : 0;
+}
+
+function selectedBasisWeight(useFinalBrowseState = false) {
+  if (useFinalBrowseState) return selectedBasisTarget();
+  const phase = state.selectedBasisPhase;
+  return phase == null ? selectedBasisTarget() : headingUpEntryEase(phase);
+}
+
+// Time the move the basis accompanies has left, so the drawn basis finishes no later than it: the heading turn
+// (headingUpEntryAnim, entry or exit) and the camera tween, whichever ends last; null when neither is running (the
+// basis alone changing: a fixed rate applies).
+function selectedBasisRemainingMs(now) {
+  let remaining = 0;
+  let moving = false;
+  const anim = state.headingUpEntryAnim;
+  if (anim != null) {
+    moving = true;
+    remaining = Math.max(remaining, anim.startTime + anim.duration - now);
+  }
+  if (state.viewportAnimationTo != null) {
+    moving = true;
+    const started = state.viewportAnimationStartTime;
+    remaining = Math.max(remaining, started == null ? state.viewportAnimationDuration : started + state.viewportAnimationDuration - now);
+  }
+  return moving ? remaining : null;
+}
+
+function advanceSelectedBasis() {
+  const target = selectedBasisTarget();
+  const now = performance.now();
+  const last = state.selectedBasisAt;
+  const wasMoving = state.selectedBasisMoving;
+  state.selectedBasisAt = now;
+  state.selectedBasisMoving = false;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  // Nothing draws the basis while flat, so it just takes its target (no redraws for a blend nobody sees).
+  if (state.selectedBasisPhase == null || last == null || !visible || prefersReducedMotion() || !tiltActive()) {
+    state.selectedBasisPhase = target;
+    return;
+  }
+  const phase = state.selectedBasisPhase;
+  if (phase === target) return;
+  // The frame a change begins from rest has no elapsed time to spend (the clock only runs while frames do, so an idle
+  // gap would otherwise be spent in one step), and a late frame spends at most a few frames' worth.
+  const dt = wasMoving ? clamp(now - last, 0, SELECTED_BASIS_MAX_FRAME_MS) : 0;
+  // With a move to accompany, cover what is left of the distance in what is left of its time (a constant speed that
+  // lands with it); alone, a fixed rate.
+  const remaining = selectedBasisRemainingMs(now);
+  const stride = remaining == null
+    ? dt / SELECTED_BASIS_EASE_MS
+    : Math.min(1, dt / Math.max(remaining, dt, 1)) * Math.abs(target - phase);
+  const next = target > phase ? Math.min(target, phase + stride) : Math.max(target, phase - stride);
+  state.selectedBasisPhase = Math.abs(target - next) < 1e-4 ? target : next;
+  if (state.selectedBasisPhase !== target) {
+    state.selectedBasisMoving = true;
+    requestDraw();
+  }
+}
+
+// The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.
+function headingUpRendered() {
+  return headingUpActive() || headingUpEasingOut();
+}
+
+// Drops the trusted compass heading. When the map is on screen at a heading it eases back to north-up over the
+// same ease and duration rule as the entry (a snap with reduced motion, or while nobody can see it) instead of
+// turning in a single frame; prepareCanvasForDraw advances it. A heading that returns mid-ease takes it over.
+function dropCompassHeading() {
+  const wasRendered = headingUpActive() && Number.isFinite(state.renderedNavigationHeading);
+  const alreadyEasingOut = headingUpEasingOut();
+  // The heading on screen. A flat map between redraws is the last drawn bitmap spun by CSS toward the live heading
+  // (updateHeadingUpCanvasRotationTransform), so during a fast turn it is ahead of renderedNavigationHeading; the
+  // ease starts from what is shown, not from the draw it lags. In 3D the heading is baked into every redraw, and
+  // an entry ease or a free pan has no CSS spin.
+  const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
+    && Number.isFinite(state.compassHeading);
+  const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
+  state.compassHeading = null;
+  state.compassHeadingTarget = null;
+  state.nearbyListHeading = null;
+  state.headingUpEntryFitPending = false;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  if (alreadyEasingOut) return;
+  if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
+    state.renderedNavigationHeading = null;
+    state.headingUpEntryAnim = null;
+    return;
+  }
+  beginHeadingUpExit(shownHeading, spunByCss);
+}
+
+// Starts the ease of the drawn heading back to north-up from `shownHeading` (what is on screen; `spunByCss` when it
+// is the live heading a flat map was spun to, so the radar cone starts from there). prepareCanvasForDraw advances it.
+// Used when the compass is lost (dropCompassHeading) and when a place far from the forest takes over a heading-up
+// Nearby map: both leave headingUpActive() false while the map is still drawn at a heading.
+function beginHeadingUpExit(shownHeading, spunByCss) {
+  const from = normalizeDegrees(shownHeading);
+  const delta = shortestCompassDelta(from, 0);
+  state.renderedNavigationHeading = from;
+  state.headingUpEntryAnim = {
+    from, to: 0, delta, exit: true,
+    // The cone faces what is on screen (a CSS-spun flat map is ahead of the last draw), or none if it was not painted.
+    coneHeading0: Number.isFinite(state.radarConeHeading) ? (spunByCss ? from : state.radarConeHeading) : null,
+    coneAlpha0: state.radarConeAlpha,
+    startTime: performance.now(),
+    duration: headingUpEntryDurationMs(delta),
+  };
+  requestDraw();
+}
+
+// Gentle at both ends (smootherstep): a cinematic start and landing rather than cubic's abrupt peak.
+function headingUpEntryEase(progress) {
+  return progress * progress * progress * (progress * (progress * 6 - 15) + 10);
+}
+
+// The fit left pending by a first heading that arrived mid camera move (beginSelectedHeadingUpEntry) is normally
+// consumed by the compass loop's per-frame align. When the sensor went quiet first, the loop's settle call leaves
+// it, and this draw (requested by that call) starts the eased fit instead: the loop is already gone, so no animator
+// is handed the viewport as it exits (see the REVERTED note in startCompassSmoothing). While a move is still in
+// flight it asks for the next frame, and ends the moment that move lands.
+// Longest the pending entry fit keeps requesting a redraw per frame while a camera move is still in flight.
+const HEADING_UP_ENTRY_FIT_WAIT_MS = 4000;
+
+function consumePendingHeadingUpEntryFit() {
+  if (!state.headingUpEntryFitPending) return;
+  // The selection (or the heading) went before the move landed: the fit is moot, and a later selection must not
+  // inherit it as an extra animated fit.
+  if (!selectedNavigationHeadingUpActive()) {
+    state.headingUpEntryFitPending = false;
+    state.headingUpEntryFitWaitSince = null;
+    return;
+  }
+  if (state.compassAnimationFrame != null) return;
+  if (selectionCameraTransitionActive()) {
+    // A move that never lands (a wedged tween) must not hold 60 fps redraws: stop asking after a few seconds. The
+    // flag stays set, so the next draw anything else causes still consumes the fit once the move is over.
+    const now = performance.now();
+    if (state.headingUpEntryFitWaitSince == null) state.headingUpEntryFitWaitSince = now;
+    if (now - state.headingUpEntryFitWaitSince < HEADING_UP_ENTRY_FIT_WAIT_MS) requestDraw();
+    return;
+  }
+  state.headingUpEntryFitWaitSince = null;
+  alignHeadingUpNavigationViewport();
 }
 
 function prepareCanvasForDraw() {
+  // Whether the previous frame drove the chrome, kept as state so a path that drops the ease between frames (a free
+  // pan clears it) still gets the one frame that lands the arrows on their north-up bearings.
+  const chromeWasDriven = state.chromeDrivenLastFrame === true;
   // Before anything reads the position this frame: walk state.userLocation along the glide
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
   if (advanceLocationGlide()) requestDraw();
   _overlapRectCache = undefined;
   _tiltProjectionCache = undefined;
+  // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
+  if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;
   _nearbyRenderOriginCache = undefined;
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
+  advanceSelectedBasis();
+  reconcileFreePan();
+  consumePendingHeadingUpEntryFit();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),
   // which is what holds the walking-radius circle still while the map moves behind it.
@@ -7034,37 +7855,52 @@ function prepareCanvasForDraw() {
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {
-    if (state.headingUpEntryAnim != null) {
-      const elapsed = performance.now() - state.headingUpEntryAnim.startTime;
-      const progress = Math.min(1, elapsed / state.headingUpEntryAnim.duration);
-      const eased = progress < 0.5
-        ? 4 * progress * progress * progress
-        : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-      const delta = shortestCompassDelta(state.headingUpEntryAnim.from, state.headingUpEntryAnim.to);
-      state.renderedNavigationHeading = normalizeDegrees(state.headingUpEntryAnim.from + delta * eased);
+    if (headingUpEasingOut()) {
+      // The heading came back while the map was easing to north: carry on from the heading it is drawn at to
+      // the new live one (a fresh entry ease from there), so nothing steps.
+      const drawn = state.renderedNavigationHeading;
+      state.headingUpEntryAnim = null;
+      // A return within half a degree of the drawn heading needs no turn, but a half-faded cone still needs its
+      // short ease back to full strength (a minimum duration), or its strength would step.
+      const coneFaded = Number.isFinite(state.radarConeAlpha) && state.radarConeAlpha < 0.999;
+      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5 || coneFaded) {
+        // The chrome carries on from where the exit left it (radarConeEase), so the cone and the arrows do not step.
+        Object.assign(beginHeadingUpEntry(drawn, state.compassHeading, coneFaded ? 250 : 0), {
+          fromExit: true, coneHeading0: state.radarConeHeading, coneAlpha0: state.radarConeAlpha,
+        });
+      }
+    }
+    if (state.freePan && Number.isFinite(state.freePanHeading)) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = state.freePanHeading;
+    } else if (state.headingUpEntryAnim != null) {
+      const anim = state.headingUpEntryAnim;
+      const progress = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
+      // Aim at the live heading each frame (the user may still be turning), from the fixed start, so the
+      // landing frame is exactly the live heading and never steps. The turn's direction is kept stable
+      // if the live heading crosses the half-turn point.
+      let delta = shortestCompassDelta(anim.from, state.compassHeading);
+      if (delta - anim.delta > 180) delta -= 360;
+      else if (delta - anim.delta < -180) delta += 360;
+      anim.delta = delta;
       if (progress >= 1) {
         state.headingUpEntryAnim = null;
         state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
       } else {
+        state.renderedNavigationHeading = normalizeDegrees(anim.from + delta * headingUpEntryEase(progress));
         requestDraw();
       }
-    } else if (state.renderedNavigationHeading === null && !selectedNavigationHeadingUpActive()) {
+    } else if (state.renderedNavigationHeading === null) {
+      // Heading-up (re-)activation, including the first trusted compass heading of the session (the selected-
+      // place camera move is started by alignHeadingUpNavigationViewport; this keeps the turn eased even when
+      // that was held off):
+      // ease in from the north-up map that was on screen to the current heading (a snap with reduced motion).
       const targetHeading = normalizeDegrees(state.compassHeading);
-      if (!state.headingUpEverEntered) {
-        // The very first activation this session -- see the matching comment in
-        // animateToHeadingUpNavigationViewport. Show the trusted heading directly rather than
-        // spinning in from north.
-        state.renderedNavigationHeading = targetHeading;
-        state.headingUpEverEntered = true;
-      } else if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
-        // Nearby heading-up re-activation: animate in from north-up to current heading
+      if (beginSelectedHeadingUpEntry()) {
+        requestDraw();
+      } else if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
         state.renderedNavigationHeading = 0;
-        state.headingUpEntryAnim = {
-          from: 0,
-          to: targetHeading,
-          startTime: performance.now(),
-          duration: 500,
-        };
+        beginHeadingUpEntry(0, targetHeading);
         requestDraw();
       } else {
         state.renderedNavigationHeading = targetHeading;
@@ -7072,13 +7908,41 @@ function prepareCanvasForDraw() {
     } else {
       state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
     }
+  } else if (headingUpEasingOut() && !state.freePan) {
+    const anim = state.headingUpEntryAnim;
+    const progress = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
+    if (progress >= 1) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = null;
+    } else {
+      state.renderedNavigationHeading = normalizeDegrees(anim.from + anim.delta * headingUpEntryEase(progress));
+      requestDraw();
+    }
+    state.headingUpEntryFitPending = false;
+  } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
+    && visitorOffMap() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the map stopped following it because the visitor is off the map (a place
+    // was picked from a heading-up Nearby map, or the fix crossed the map edge): ease back to north-up like a lost
+    // heading does, rather than turning in one frame. Any other cause (the location going away) keeps its snap.
+    const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
+    beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
+    state.headingUpEntryFitPending = false;
   } else {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    state.headingUpEntryFitPending = false;
   }
   // The draw that follows projects every main-canvas point through this angle; record it so
   // later overlay-only frames can tell whether the terrain still matches (tiltRenderStale).
   state.renderedTiltRotateXDeg = tiltRotateXDeg();
+  // The arrows follow the heading just drawn, once per frame (and on the landing frame, when the ease has just
+  // cleared, so they land on their north-up bearings in the same frame as the map).
+  const chromeDriven = chromeFollowsDrawnHeading();
+  if (chromeWasDriven || chromeDriven) {
+    updateOverviewDirectionArrows();
+    updateCompassOverlay();
+  }
+  state.chromeDrivenLastFrame = chromeDriven;
 }
 
 function updateHeadingUpCanvasRotationTransform() {
@@ -7187,8 +8051,12 @@ function ensureUserAndSelectionVisible(options = {}) {
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
   // hand -- the watchPosition handler calls this on every fix, so without this check a
   // panned-away map was dragged back to the fit roughly once a second.
-  if (options.force) clearManualCameraOverride();
-  else if (manualCameraOverrideActive()) return;
+  // A free-panned selection (its heading was lost mid-pan, so the anchored follow is off) is the user's own view
+  // too: the unforced follow stands down, and a forced fit is the camera going back, which ends the pan.
+  if (options.force) {
+    endFreePan();
+    clearManualCameraOverride();
+  } else if (state.freePan || manualCameraOverrideActive()) return;
   const shouldAnimate = options.animate !== false;
 
   // No shared location: there is no origin to fit the selection against, so the view simply centres
@@ -7204,10 +8072,12 @@ function ensureUserAndSelectionVisible(options = {}) {
       const origin = projectLonLat(target.longitude, target.latitude);
       const eastOneKm = projectLonLat(target.longitude + 1000 / metresPerDegreeLon, target.latitude);
       const worldPerKm = Math.abs(eastOneKm.x - origin.x);
-      state.viewport.scale = focusRect.width / (worldPerKm * 1.2);
+      const targetScale = focusRect.width / (worldPerKm * 1.2);
       // Centre in the same visible area the scale was sized against. The whole canvas's centre
       // sits under the expanded inspector panel on a phone, which hid the place it had opened.
-      centerViewportOnPointsKeepScale([target.point], { ...options, focusVisibleArea: true, assumeInspectorOpen: true });
+      // The scale travels with the move (a snap here, with the old centre still in place, swung the place far
+      // off the map for the first frames of an animated move).
+      centerViewportOnPointsKeepScale([target.point], { ...options, scale: targetScale, focusVisibleArea: true, assumeInspectorOpen: true });
     }
     return;
   }
@@ -7309,6 +8179,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);
@@ -7420,6 +8292,21 @@ function maxScaleForRadiusVisible(focusRect) {
 const RADIUS_FRAME_EDGE_INSET_PX = 6;
 const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 
+// Pitch (degrees past TILT_BETA_THRESHOLD) over which the level frame above hands over to the tilted fit. The
+// two solve the same circle differently (a 6px bottom inset against the heading-up margin and a centred
+// anchor), so switching at the threshold stepped the zoom a few percent and the "You" marker about 50px in one
+// frame. Level (beta at or under the threshold) is unchanged, and so is any pitch past the band.
+const TILT_FLAT_FRAME_BLEND_DEG = 14;
+
+// 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
+function flatNearbyFrameWeight() {
+  if (!tiltActive()) return 1;
+  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / tiltTuned("blend", TILT_FLAT_FRAME_BLEND_DEG);
+  if (!(t < 1)) return 0;
+  const eased = t * t * (3 - 2 * t);
+  return 1 - Math.max(0, eased);
+}
+
 function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1, worldRadius = cameraRadiusWorldUnits()) {
   if (!(worldRadius > 0)) return null;
   const px = pixelRatio();
@@ -7503,6 +8390,7 @@ function centerOverviewOnUserLocation(options = {}) {
 }
 
 function keepOverviewCenteredOnUser(previousPoint) {
+  if (state.freePan) return;
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
@@ -7559,10 +8447,11 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
     y: focusRect.y + focusRect.height / 2,
   };
 
+  const scale = Number.isFinite(options.scale) ? options.scale : state.viewport.scale;
   const targetViewport = {
-    scale: state.viewport.scale,
-    tx: focusCenter.x - centerWorld.x * state.viewport.scale,
-    ty: focusCenter.y - centerWorld.y * state.viewport.scale,
+    scale,
+    tx: focusCenter.x - centerWorld.x * scale,
+    ty: focusCenter.y - centerWorld.y * scale,
   };
 
   if (options.animate) {
@@ -7571,6 +8460,7 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   }
 
   stopViewportAnimation();
+  state.viewport.scale = scale;
   state.viewport.tx = targetViewport.tx;
   state.viewport.ty = targetViewport.ty;
   requestDraw();
@@ -7590,6 +8480,7 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   if (nearbyNavigationAnchorActive()) {
     alignHeadingUpNavigationViewport({
+      ringOnly: Boolean(options.ringOnly),
       animate: Boolean(options.animate),
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
@@ -7603,7 +8494,10 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   // North-up fallback (a real selection while a secondary screen is open, so the
   // heading-up anchor above does not apply): same points, fitted as a plain bounding box.
-  const points = nearbyCameraFitPoints();
+  const prevRingOnly = _ringOnlyFit;
+  _ringOnlyFit = Boolean(options.ringOnly) || prevRingOnly;
+  let points;
+  try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
     fitToPoints(points, false, {
@@ -7693,6 +8587,11 @@ function findCowByKey(key) {
 // while it waits rather than appearing only once a fix lands (setLocationRequestPending).
 function setLocationRequestPending(pending) {
   locationRequestPending = pending;
+  // A new request owes nothing from an earlier card answer: it frames the map itself.
+  if (pending) nearbyRefitOwedFromHeight = null;
+  // An open Settings location row shows "finding you…" the moment a request starts and goes back to
+  // its button or note when one fails, whichever code started or ended the request.
+  if (typeof syncSettingsLocationRow === "function") syncSettingsLocationRow();
   updateCompassOverlay();
 }
 
@@ -7717,7 +8616,6 @@ function syncNativeWalkingAids() {
 }
 
 function updateCompassOverlay() {
-  if (typeof updateTreeAdventureDirection === "function") updateTreeAdventureDirection();
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -7741,8 +8639,8 @@ function updateCompassOverlay() {
 
   const tilted = typeof tiltActive === "function" && tiltActive();
   const bearingToTarget = bearingDegrees(state.userLocation.latitude, state.userLocation.longitude, target.latitude, target.longitude);
-  const hasHeading = Number.isFinite(state.compassHeading);
-  const relative = hasHeading ? shortestCompassDelta(state.compassHeading, bearingToTarget) : bearingToTarget;
+  const heading = chromeHeading();
+  const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
   state.compassArrowAngle = tilted
@@ -7789,14 +8687,13 @@ function updateOverviewDirectionArrows() {
   const { latitude, longitude } = state.userLocation;
   const tilted = typeof tiltActive === "function" && tiltActive();
 
+  const heading = chromeHeading();
   for (const arrow of arrows) {
     const itemLat = Number(arrow.dataset.itemLat);
     const itemLon = Number(arrow.dataset.itemLon);
     if (!Number.isFinite(itemLat) || !Number.isFinite(itemLon)) continue;
     const bearing = bearingDegrees(latitude, longitude, itemLat, itemLon);
-    const relative = Number.isFinite(state.compassHeading)
-      ? shortestCompassDelta(state.compassHeading, bearing)
-      : bearing;
+    const relative = heading != null ? shortestCompassDelta(heading, bearing) : bearing;
     const previousAngle = Number(arrow.dataset.currentAngle);
     const projected = directionArrowAngleForWorldPoint(
       projectLonLat(itemLon, itemLat),
@@ -8063,41 +8960,65 @@ function nearestPlacesByFilter(latitude, longitude, filter, limit) {
 }
 
 
+// A lat/lon box that strictly contains the circle of maxMetres around a point, so a scan can reject
+// most of a dataset with two comparisons before paying for a haversine. The latitude half-height is the
+// exact angular radius (a great-circle distance is never shorter than its latitude gap). The longitude
+// half-width is the exact worst case asin(sin(radius) / cos(latitude)), widened by 0.1%; when the circle
+// reaches a pole or the antimeridian there is no longitude reject. null means "do not reject anything"
+// (a non-finite point or radius), so the result is always what the plain haversine filter would give.
+function scanBoundingBox(latitude, longitude, maxMetres) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(maxMetres) || maxMetres < 0) return null;
+  const angular = maxMetres / EARTH_RADIUS_METRES;
+  if (angular >= Math.PI / 2) return null;
+  const latSpan = angular * 1.001 * (180 / Math.PI);
+  const box = { minLat: latitude - latSpan, maxLat: latitude + latSpan, minLon: -Infinity, maxLon: Infinity };
+  const cosLat = Math.cos(toRadians(latitude));
+  const ratio = Math.sin(angular) / cosLat;
+  if (cosLat > 0 && ratio < 1) {
+    const lonSpan = Math.asin(ratio) * 1.001 * (180 / Math.PI);
+    if (Math.abs(longitude) + lonSpan <= 180 && Math.abs(latitude) + latSpan < 90) {
+      box.minLon = longitude - lonSpan;
+      box.maxLon = longitude + lonSpan;
+    }
+  }
+  return box;
+}
+
+// False only for a point that cannot be within the box's circle (and for a non-finite coordinate, which
+// the haversine filter drops too: NaN <= maxMetres is false).
+function pointInScanBox(box, latitude, longitude) {
+  if (!box) return true;
+  return latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon;
+}
+
+function nearbyItemsByPointWithinDistance(items, key, latitude, longitude, maxMetres, accept) {
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
+  const found = [];
+  for (const item of items) {
+    if (accept && !accept(item)) continue;
+    if (!pointInScanBox(box, item.latitude, item.longitude)) continue;
+    const metres = distanceMetres(latitude, longitude, item.latitude, item.longitude);
+    if (metres <= maxMetres) found.push({ [key]: item, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
+}
+
 function nearbyTreesWithinDistance(latitude, longitude, maxMetres) {
-  return state.trees
-    .map((tree) => ({
-      tree,
-      metres: distanceMetres(latitude, longitude, tree.latitude, tree.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.trees, "tree", latitude, longitude, maxMetres);
 }
 
 function nearbyCowsWithinDistance(latitude, longitude, maxMetres) {
-  return state.cows
-    .map((cow) => ({
-      cow,
-      metres: distanceMetres(latitude, longitude, cow.latitude, cow.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.cows, "cow", latitude, longitude, maxMetres);
 }
 
 function nearbyPlacesByFilterWithinDistance(latitude, longitude, filter, maxMetres) {
-  return state.landmarks
-    .filter((place) => filter(place))
-    .map((place) => ({
-      place,
-      metres: distanceMetres(latitude, longitude, place.latitude, place.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.landmarks, "place", latitude, longitude, maxMetres, filter);
 }
 
-function pointInsideBounds(point, bounds) {
+function pointInsideBounds(point, bounds, extraMargin = 0) {
   if (!bounds) return false;
-  const padX = (bounds.maxX - bounds.minX) * 0.08;
-  const padY = (bounds.maxY - bounds.minY) * 0.08;
+  const padX = (bounds.maxX - bounds.minX) * 0.08 + extraMargin;
+  const padY = (bounds.maxY - bounds.minY) * 0.08 + extraMargin;
   return point.x >= bounds.minX - padX
     && point.x <= bounds.maxX + padX
     && point.y >= bounds.minY - padY
@@ -8115,7 +9036,7 @@ function expandBounds(bounds, point) {
 
 // null while far from the forest: no walking distance to a place the visitor cannot walk to.
 function distanceFromUser(item) {
-  if (!state.userLocation || isFarFromForest()) return null;
+  if (!state.userLocation || visitorOffMap()) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 
@@ -8180,13 +9101,49 @@ function distanceFromUserToPath(path) {
   return distanceFromPointToPath(state.userLocation.latitude, state.userLocation.longitude, path);
 }
 
+// The lon/lat box around a path's vertices, computed once per path. A scan around a point skips
+// every path whose box is clearly farther than the radius without walking its segments.
+const _pathBoundsCache = new WeakMap();
+function pathLonLatBounds(path) {
+  let bounds = _pathBoundsCache.get(path);
+  if (bounds) return bounds;
+  bounds = { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity };
+  for (const segment of path.segments || []) {
+    for (const point of segment) {
+      const lonLat = unprojectPoint(point);
+      if (lonLat.latitude < bounds.minLat) bounds.minLat = lonLat.latitude;
+      if (lonLat.latitude > bounds.maxLat) bounds.maxLat = lonLat.latitude;
+      if (lonLat.longitude < bounds.minLon) bounds.minLon = lonLat.longitude;
+      if (lonLat.longitude > bounds.maxLon) bounds.maxLon = lonLat.longitude;
+    }
+  }
+  _pathBoundsCache.set(path, bounds);
+  return bounds;
+}
+
+// A lower bound on the distance from a point to anything inside the path's box: the latitude gap is a
+// true great-circle lower bound, the longitude gap is scaled by the box's widest parallel and shaved
+// by 10% so the bound can only ever be too small, never reject a path that is within reach.
+function pathBoundsClearlyBeyond(latitude, longitude, bounds, maxMetres) {
+  if (!(bounds.minLat <= bounds.maxLat)) return false;
+  const dLat = Math.max(0, bounds.minLat - latitude, latitude - bounds.maxLat);
+  const dLon = Math.max(0, bounds.minLon - longitude, longitude - bounds.maxLon);
+  const widestLat = Math.max(Math.abs(bounds.minLat), Math.abs(bounds.maxLat), Math.abs(latitude));
+  const latMetres = toRadians(dLat) * EARTH_RADIUS_METRES;
+  const lonMetres = toRadians(dLon) * EARTH_RADIUS_METRES * Math.cos(toRadians(widestLat)) * 0.9;
+  return Math.max(latMetres, lonMetres) > maxMetres;
+}
+
 function nearbyWaymarkedPathsWithinDistance(latitude, longitude, maxMetres) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-  return state.paths
-    .filter((path) => isWaymarkedTrail(path))
-    .map((path) => ({ path, metres: distanceFromPointToPath(latitude, longitude, path) }))
-    .filter((entry) => Number.isFinite(entry.metres) && entry.metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  const found = [];
+  for (const path of state.paths) {
+    if (!isWaymarkedTrail(path)) continue;
+    if (path.segments && path.segments.length && pathBoundsClearlyBeyond(latitude, longitude, pathLonLatBounds(path), maxMetres)) continue;
+    const metres = distanceFromPointToPath(latitude, longitude, path);
+    if (Number.isFinite(metres) && metres <= maxMetres) found.push({ path, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
 }
 
 // latitude/longitude are optional -- callers that already resolved the right origin
@@ -8237,7 +9194,9 @@ function findEnvironmentByHashKey(key) {
 function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
   // Deduplicate by name, keeping the nearest occurrence of each named feature
   const byName = new Map();
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
   for (const w of state.waterFeatures) {
+    if (!pointInScanBox(box, w.latitude, w.longitude)) continue;
     const metres = distanceMetres(latitude, longitude, w.latitude, w.longitude);
     if (metres > maxMetres) continue;
     const existing = byName.get(w.name);
@@ -8554,14 +9513,17 @@ function projectCanvasPoint(px, py) {
   return tiltProjectScreenPoint({ x: px, y: py });
 }
 
-function screenToWorld(x, y) {
-  // Handle tilt projection first (if active), then rotation
+// The canvas point the tilt's perspective projection draws at (x, y): the screen position the same ground has
+// before the tilt is applied. The identity when 3D is off. Both screenToWorld and the cursor-anchored zoom
+// (viewportTranslationFor) need it, since the viewport pans and zooms the flat map and the tilt is applied after.
+function tiltUnprojectCanvasPoint(x, y) {
   let screenX = x, screenY = y;
 
   if (tiltActive() && state.userLocation) {
     const tiltDeg = tiltRotateXDeg();
     if (tiltDeg > 0) {
-      const origin = rawWorldToScreen(cameraOriginPoint());
+      const cam = tiltProjection();
+      const origin = cam ? { x: cam.originX, y: cam.originY } : rawWorldToScreen(cameraOriginPoint());
       const dpr = pixelRatio();
       const perspective = tiltPerspectivePx();
       const T = tiltDeg * Math.PI / 180;
@@ -8597,6 +9559,13 @@ function screenToWorld(x, y) {
       screenY = origin.y + dy * dpr;
     }
   }
+  return { x: screenX, y: screenY };
+}
+
+function screenToWorld(x, y) {
+  // Handle tilt projection first (if active), then rotation
+  const flat = tiltUnprojectCanvasPoint(x, y);
+  const screenX = flat.x, screenY = flat.y;
 
   // Handle rotation (heading-up mode)
   const rotation = navigationMapRotationDegrees();

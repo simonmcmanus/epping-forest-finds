@@ -431,7 +431,10 @@ jobs:
                   plain scrapeable page (no feed) covering venues across the
                   whole district including Copped Hall, Epping Ongar
                   Railway and Waltham Abbey, broader than any single town's
-                  own listing. Also check Epping Town Council's own events
+                  own listing. The calendar list can omit events, so also
+                  open each dated Visit Epping Forest event in the
+                  Christmas/festive window on its own page and take dates,
+                  times and venue from that page. Also check Epping Town Council's own events
                   diary, https://www.eppingtowncouncil.gov.uk/Events_Diary_35167.aspx
                   -- check all results pages and dated detail pages for both
                   tourism and council listings; a landing-page skim is not
@@ -440,7 +443,16 @@ jobs:
                   - https://theydonbois-pc.gov.uk/events/month/
                     (supersedes the old news-category assessment; distinguish
                     the lights/choir time from the market stalls' opening).
-                  - https://highamspark.london/events/
+                  - https://highamspark.london/events/ (accessible dated
+                    HTML calendar, verified 2026-11-15, list reads
+                    "Highams Park Christmas Fayre"). The same site also
+                    exposes a plain iCal feed,
+                    https://highamspark.london/events/?ical=1, fetched and
+                    parsed on 2026-12-05 and returning 17 events (a verified
+                    working feed). Fetch and parse that feed directly as the
+                    first source for Highams Park events, and de-dupe by
+                    title+date+venue against the HTML calendar and other
+                    sources.
                   - https://chingfordmarket.com/ and
                     https://www.yourdreamfactory.org/ (public events section)
                   - https://www.41steppingforestscouts.org.uk/events
@@ -478,8 +490,17 @@ jobs:
                   Research the next 60 days, including Christmas bookings
                   more than a month away. Search each coverage settlement
                   explicitly for Christmas/Xmas, market/fair/fayre, lights
-                  switch-on, lantern parade and carols during the festive
-                  season. Prefer current-year organiser/council dates; record
+                  switch-on, lantern parade, carols, tree festivals and
+                  displays, charity runs/convoys (e.g. tractor runs) and
+                  community festivals during the festive season. Visit
+                  Epping Forest listings are district-wide, so a listed
+                  event in the district is in scope even if its start point
+                  is outside the coverage settlements (e.g. the Writtle to
+                  Chipping Ongar tractor run); coverage settlements keep
+                  the emphasis. Where present, also use church listings for
+                  coverage settlements (e.g. St John's Church, Epping, on
+                  achurchnearyou.com, church id 6305) as a cross-check, not
+                  a requirement. Prefer current-year organiser/council dates; record
                   lights ceremonies separately from market opening times in
                   the same entry when part of one event. De-dupe by event
                   title+date+venue across all sources, retaining corroborating

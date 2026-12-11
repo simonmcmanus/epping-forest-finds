@@ -46,11 +46,11 @@ function finiteCoordinate(value) {
 function formatDistance(metres) {
   if (!Number.isFinite(metres)) return "Not recorded";
   // Decide on the rounded figure, so 999.6 m reads as 1 km rather than "1000 m".
-  if (Math.round(metres) < 1000) return `${Math.round(metres)} m`;
+  if (Math.round(metres) < 1000) return `${Math.round(metres)}m`;
   const km = metres / 1000;
   const decimals = km < 10 ? 1 : 0;
   const kmStr = km.toFixed(decimals).replace(/\.0$/, "");
-  return `${kmStr} km`;
+  return `${kmStr}km`;
 }
 
 function walkingDistanceToMetres(minutes) {

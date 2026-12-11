@@ -2,7 +2,7 @@
  * Builds the iCalendar (.ics) feed served at /calendar.ics. Pure: no I/O.
  *
  * Source is data/forest-events.json (`entries`). An entry is included when it has a `date`
- * (YYYY-MM-DD) that is today or later by the UK calendar date. `startTime` is UK local time
+ * (YYYY-MM-DD) that is today or later by the UK calendar date, or an optional `endDate` (last day, inclusive) that is. `startTime` is UK local time
  * (GMT or BST); an entry with no start time is an all-day event. There is no coordinate
  * requirement and no look-ahead window.
  *
@@ -67,7 +67,7 @@ function upcomingEntries(data, nowMs) {
   const today = ukDate(nowMs);
   const kept = [];
   entries.forEach((entry, index) => {
-    if (!entry || typeof entry.date !== "string" || !isRealDate(entry.date) || entry.date < today) return;
+    if (!entry || typeof entry.date !== "string" || !isRealDate(entry.date) || lastDay(entry) < today) return;
     kept.push({ ...entry, id: entry.id || `dated-entry-${index + 1}` });
   });
   return kept;
@@ -110,6 +110,12 @@ function compactDate(date) {
   return date.replace(/-/g, "");
 }
 
+/** Last day (inclusive) an entry runs: a valid `endDate` on or after `date`, otherwise `date`. */
+function lastDay(entry) {
+  const end = entry.endDate;
+  return typeof end === "string" && isRealDate(end) && end >= entry.date ? end : entry.date;
+}
+
 function nextDate(date) {
   return new Date(Date.parse(date) + DAY_MS).toISOString().slice(0, 10);
 }
@@ -133,9 +139,12 @@ function buildCalendarFeed(data, { nowMs = Date.now() } = {}) {
     lines.push("BEGIN:VEVENT", `UID:${entry.id}@${UID_DOMAIN}`, `DTSTAMP:${formatUtc(nowMs)}`);
     if (typeof entry.startTime === "string" && TIME_RE.test(entry.startTime)) {
       const start = londonWallTimeToUtc(entry.date, entry.startTime);
-      lines.push(`DTSTART:${formatUtc(start)}`, `DTEND:${formatUtc(start + DEFAULT_DURATION_MS)}`);
+      const end = lastDay(entry) > entry.date
+        ? londonWallTimeToUtc(nextDate(lastDay(entry)), "00:00")
+        : start + DEFAULT_DURATION_MS;
+      lines.push(`DTSTART:${formatUtc(start)}`, `DTEND:${formatUtc(end)}`);
     } else {
-      lines.push(`DTSTART;VALUE=DATE:${compactDate(entry.date)}`, `DTEND;VALUE=DATE:${compactDate(nextDate(entry.date))}`);
+      lines.push(`DTSTART;VALUE=DATE:${compactDate(entry.date)}`, `DTEND;VALUE=DATE:${compactDate(nextDate(lastDay(entry)))}`);
     }
     lines.push(`SUMMARY:${escapeText(entry.title || "Forest event")}`);
     const sources = (Array.isArray(entry.sources) ? entry.sources : []).filter((s) => s && s.url);

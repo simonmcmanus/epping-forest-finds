@@ -11,7 +11,7 @@ const root = path.join(__dirname, "..");
 const ORIGIN = "http://localhost:8080";
 const absolute = (key) => new URL(typeof key === "string" ? key : key.url, `${ORIGIN}/`).href;
 
-function makeCacheStorage() {
+function makeCacheStorage(failPuts = []) {
   const stores = new Map();
   const open = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -24,6 +24,7 @@ function makeCacheStorage() {
         return saved ? rebuild(saved) : undefined;
       },
       async put(key, response) {
+        if (failPuts.some((part) => name.includes(part))) throw new Error("QuotaExceededError");
         entries.set(absolute(key), {
           status: response.status,
           headers: [...response.headers.entries()],
@@ -61,12 +62,13 @@ function makeCacheStorage() {
 // network: (url, init) => Response | throws. Defaults to 200 with the URL as the body.
 // update: an older worker is already active in this registration (an app or data release), as
 // opposed to a visitor's very first install.
-function loadServiceWorker({ dev = false, network, update = false } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, fastTimers = false, failPuts = [] } = {}) {
   const handlers = {};
-  const cacheStorage = makeCacheStorage();
+  const cacheStorage = makeCacheStorage(failPuts);
   const requested = [];
   const posted = [];
   let skipWaitingCalls = 0;
+  let matchAllImpl = async () => [{ postMessage: (message) => posted.push(message) }];
 
   const fetchImpl = async (input, init = {}) => {
     const url = absolute(input);
@@ -84,7 +86,7 @@ function loadServiceWorker({ dev = false, network, update = false } = {}) {
       skipWaiting: () => { skipWaitingCalls += 1; },
       clients: {
         claim: async () => {},
-        matchAll: async () => [{ postMessage: (message) => posted.push(message) }],
+        matchAll: (...args) => matchAllImpl(...args),
       },
       registration: update ? { active: {} } : {},
     },
@@ -93,7 +95,11 @@ function loadServiceWorker({ dev = false, network, update = false } = {}) {
     },
     caches: cacheStorage,
     fetch: fetchImpl,
-    Response, Headers, URL, console, Date, Promise,
+    Response, Headers, URL, console, Date, Promise, AbortController,
+    // fastTimers collapses long waits so a test need not sit through them: the 30s response timeout
+    // becomes 20ms and the 5 minute file ceiling 300ms, keeping their order.
+    setTimeout: (fn, ms, ...args) => setTimeout(fn, fastTimers && ms >= 1000 ? (ms >= 60000 ? 300 : 20) : ms, ...args),
+    clearTimeout,
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, "sw.js"), "utf8"), context, { filename: "sw.js" });
@@ -128,7 +134,7 @@ function loadServiceWorker({ dev = false, network, update = false } = {}) {
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  return { cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
+  return { setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
 }
 
 const body = async (response) => response.text();
@@ -174,6 +180,32 @@ test.describe("installing", () => {
       assert.ok(await dataCache.match(file), `${file} is cached after the first sync`);
     }
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
+  });
+
+  test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.ok(await dataCache.match("./data/local-environment-buildings.geojson"), "buildings are cached for offline use");
+  });
+
+  test("the named-tree stories file is cached by the first sync and still served with the network down", async () => {
+    let online = true;
+    const sw = loadServiceWorker({
+      network: (url) => {
+        if (!online) throw new TypeError("offline");
+        return /named-trees\.json/.test(url) ? new Response('{"namedTrees":[]}') : new Response("ok");
+      },
+    });
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    online = false;
+    const served = await sw.request("/data/named-trees.json");
+    assert.ok(served.handled, "the worker answers the request itself");
+    assert.equal(await body(served.response), '{"namedTrees":[]}');
   });
 
   test("a reinstall fetches only the shell files that are not already cached", async () => {
@@ -442,6 +474,66 @@ test.describe("serving requests", () => {
   });
 });
 
+test.describe("community overlay resilience", () => {
+  test("with no cached overlay, a failing cache write still hands the page the network response", async () => {
+    const overlay = { reports: [1] };
+    const sw = loadServiceWorker({
+      failPuts: ["community"],
+      network: () => new Response(JSON.stringify(overlay), { headers: { "Content-Type": "application/json" } }),
+    });
+
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+});
+
+test.describe("community overlay notify and change-check failures", () => {
+  const json = (value) => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+
+  test("a throwing notify step still hands the page the network response when nothing was cached", async () => {
+    const overlay = { reports: [1] };
+    const sw = loadServiceWorker({ network: () => json(overlay) });
+    sw.setMatchAll(async () => { throw new Error("no clients"); });
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+
+  test("a throwing change check with a cached copy serves the cached overlay without an unhandled rejection", async () => {
+    const unclonable = () => {
+      const fresh = json({ reports: [2] });
+      fresh.clone = () => { throw new Error("cannot clone"); };
+      return fresh;
+    };
+    const sw = loadServiceWorker({ network: unclonable });
+    const cache = await sw.cacheStorage.open(sw.constant("COMMUNITY_CACHE_NAME"));
+    await cache.put("/api/community/overlay", new Response(JSON.stringify({ reports: [] })));
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const { response } = await sw.request("/api/community/overlay");
+      assert.deepEqual(await response.json(), { reports: [] });
+      await sw.settle();
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    assert.deepEqual(unhandled, []);
+  });
+
+  test("a throwing change check with nothing cached still returns the network body", async () => {
+    const overlay = { reports: [3] };
+    const network = () => {
+      const fresh = json(overlay);
+      fresh.clone = () => { throw new Error("cannot clone"); };
+      return fresh;
+    };
+    const sw = loadServiceWorker({ network });
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+});
+
 test.describe("background data sync", () => {
   async function seededWorker(network, { fresh = false } = {}) {
     const sw = loadServiceWorker({ network });
@@ -461,6 +553,33 @@ test.describe("background data sync", () => {
     assert.equal(await body(await cache.match("./data/events.json")), "old events");
     assert.equal(sw.posted.length, 0, "nothing changed, so pages are not told");
     assert.equal(reply.requestId, "r1");
+  });
+
+  test("missing species guide photos are fetched before any already-cached file is revalidated", async () => {
+    const { sw } = await seededWorker(() => new Response("x"));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const photoPositions = urls.map((u, i) => (u.includes("/data/trees/guide/") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(photoPositions.length, 14, "every missing photo was requested");
+    const events = urls.findIndex((u) => u.endsWith("/data/events.json"));
+    assert.ok(events > Math.max(...photoPositions), "the cached events file is revalidated after the photos");
+    const roads = urls.findIndex((u) => u.endsWith("/data/local-roads.geojson"));
+    assert.ok(roads > Math.max(...photoPositions), "the large map files follow the photos");
+  });
+
+  test("a guide photo that is already cached is revalidated with the cached files, and cached files come before the other missing files", async () => {
+    const { sw, cache } = await seededWorker(() => new Response("x"));
+    await cache.put("./data/trees/guide/beech-bark.webp", new Response("cached photo", { headers: { ETag: '"p1"' } }));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const urls = syncedUrls(sw);
+    const at = (suffix) => urls.findIndex((u) => u.endsWith(suffix));
+    const missingPhotos = urls.map((u, i) => (u.includes("/data/trees/guide/") && !u.endsWith("beech-bark.webp") ? i : -1)).filter((i) => i >= 0);
+    assert.equal(missingPhotos.length, 13, "the 13 missing photos are fetched");
+    const cachedPhoto = at("/data/trees/guide/beech-bark.webp");
+    assert.ok(cachedPhoto > Math.max(...missingPhotos), "an already-cached photo is not pulled forward ahead of the missing ones");
+    assert.ok(at("/data/events.json") > Math.max(...missingPhotos), "cached files follow the missing photos");
+    assert.ok(Math.max(cachedPhoto, at("/data/events.json")) < at("/data/local-roads.geojson"), "cached files are revalidated before the other missing files");
+    assert.equal(sw.requested[cachedPhoto].init.headers.get("If-None-Match"), '"p1"', "it is revalidated, not downloaded again");
   });
 
   test("a changed file replaces the cached copy and open pages are told", async () => {
@@ -519,6 +638,84 @@ test.describe("background data sync", () => {
     assert.equal(state.lastSyncAt, undefined, "and must not count as a successful check");
   });
 
+  test("a hung data request times out as a failed file and a later sync runs a fresh pass", async () => {
+    const sw = loadServiceWorker({ fastTimers: true, network: () => new Promise(() => {}) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const [first] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(first.ok, false, "every file hung, so the pass reports failure instead of never finishing");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    const before = sw.requested.length;
+    assert.ok(before > 0);
+
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.ok(sw.requested.length > before, "the later request starts a fresh pass that fetches again");
+  });
+
+  test("one hung file fails alone: others still update, the pass stays due and the hung file keeps its cached copy", async () => {
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => {
+        if (url.endsWith("/data/events.json")) return new Promise(() => {});
+        if (url.endsWith("/data/trees.json")) return new Response("new trees", { headers: { ETag: '"t2"' } });
+        return new Response(null, { status: 304 });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+    await cache.put("./data/trees.json", new Response("old trees", { headers: { ETag: '"t1"' } }));
+
+    const [first] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(first.ok, false, "a timed-out file makes the pass partial");
+    assert.equal(first.changed, 1, "the other file's update still counts");
+    assert.equal(await body(await cache.match("./data/trees.json")), "new trees");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    assert.deepEqual(JSON.parse(JSON.stringify(sw.posted)), [{ type: "DATA_UPDATED", changed: 1 }]);
+
+    const before = sw.requested.length;
+    await sw.message({ type: "SYNC_DATA" });
+    assert.ok(sw.requested.length > before, "the partial pass was not recorded, so an unforced sync still runs");
+  });
+
+  test("a response whose body stalls past the file ceiling fails that file and keeps the cached copy", async () => {
+    const stalled = () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("par")); } }), {
+      headers: { ETag: '"v2"' },
+    });
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => (url.endsWith("/data/events.json") ? stalled() : new Response(null, { status: 304 })),
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const started = Date.now();
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(reply.ok, false);
+    assert.ok(Date.now() - started >= 250, "headers arrived at once, so only the file ceiling ended the wait");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    await sw.settle();
+    assert.deepEqual(sw.posted, [], "an abandoned file that finishes late announces nothing");
+  });
+
+  test("a file whose fetch ignores the abort and answers late cannot replace the cached copy afterwards", async () => {
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => (url.endsWith("/data/events.json")
+        ? new Promise((resolve) => setTimeout(() => resolve(new Response("late events", { headers: { ETag: '"v2"' } })), 700))
+        : new Response(null, { status: 304 })),
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(reply.ok, false);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await sw.settle();
+    assert.equal(await body(await cache.match("./data/events.json")), "old events", "an abandoned file must not write late");
+    assert.deepEqual(sw.posted, []);
+  });
+
   test("a fully successful sync records the check and clears the stale flag", async () => {
     const { sw, cache } = await seededWorker(() => new Response(null, { status: 304 }));
     await cache.put("./__data-sync-state", new Response(JSON.stringify({ staleSince: 123 })));
@@ -564,4 +761,29 @@ test("the app shell includes every script app.html loads, so the app still boots
   const jsRefs = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)(?:\?[^"]*)?"/g)].map((m) => `./${m[1]}`);
   assert.ok(jsRefs.length > 0, "app.html should reference JS files");
   assert.deepEqual(jsRefs.filter((file) => !shell.includes(file)), [], "every app.html script must be in the shell");
+});
+
+test("the species identification photos are precached so the open card works offline", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "trees", "guide")).filter((f) => f.endsWith(".webp"));
+  assert.equal(onDisk.length, 14, "a bark and a leaf photo for each of the seven species");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
+});
+
+test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
+  const sw = loadServiceWorker();
+  const all = Array.from(sw.constant("ALL_DATA_URLS"));
+  const photos = all.filter((u) => u.includes("/trees/guide/"));
+  assert.equal(photos.length, 14);
+  assert.deepEqual(all.slice(0, 14), photos, "the 14 photos lead the list");
+  assert.ok(all.indexOf("./data/local-roads.geojson") > 13);
+});
+
+test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
+  const shell = loadServiceWorker().constant("APP_SHELL");
+  assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");
+  const scripts = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)/g)].map((m) => m[1]);
+  assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");
+  assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
 });

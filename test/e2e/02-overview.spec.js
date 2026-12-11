@@ -1,6 +1,7 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
+
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -78,14 +79,22 @@ test.describe("Overview / Nearby screen", () => {
       insets: { top: 0, left: 0, right: 0, bottom: 34 },
     });
     const nav = page.locator(".inspector-actions");
-    await expect(nav).toHaveCSS("bottom", "44px");
+    const navBottom = () => nav.evaluate((el) => parseFloat(getComputedStyle(el).bottom));
+    // The same nav with no inset is the baseline; with a 34px inset it must sit exactly the inset higher.
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } });
+    await expect.poll(async () => page.evaluate(() => !!document.querySelector(".inspector-actions"))).toBe(true);
+    const resting = await navBottom();
+    const restingGap = await page.evaluate(() => Math.round(document.querySelector(".inspector-actions").getBoundingClientRect().top - document.getElementById("inspector").getBoundingClientRect().bottom));
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await expect.poll(navBottom).toBe(resting + 34);
     await expect.poll(async () => page.evaluate(() => {
       const nav = document.querySelector(".inspector-actions").getBoundingClientRect();
       const sheet = document.getElementById("inspector").getBoundingClientRect();
       return Math.round(nav.top - sheet.bottom);
-    })).toBe(10);
+    })).toBe(restingGap);
+    expect(restingGap, "the sheet and the nav are separated").toBeGreaterThan(0);
     await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } });
-    await expect(nav).toHaveCSS("bottom", "10px");
+    await expect.poll(navBottom).toBe(resting);
   });
 
   test("mobile inspector keeps space below its title and can be manually resized", async ({ page }) => {
@@ -124,18 +133,15 @@ test.describe("Overview / Nearby screen", () => {
   });
 
   test("screen title icons match the back button size even when Back is hidden", async ({ page }) => {
-    for (const id of ["settingsToggle", "searchToggle", "nearbyToggle", "filterToggle", "reportToggle"]) {
+    for (const id of ["settingsToggle", "searchToggle", "nearbyToggle", "reportToggle"]) {
       await page.locator(`#${id}`).click();
-      if (id === "filterToggle") {
-        await expect(page.locator("#onboardingOverlay")).toBeVisible();
-        await page.getByRole("button", { name: "Close map setup" }).click();
-        await expect(page.locator("#onboardingOverlay")).toBeHidden();
-        continue;
-      }
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
-      await expect(icon).toHaveCSS("width", "44px");
-      await expect(icon).toHaveCSS("height", "44px");
+      // The WCAG 2.5.5 minimum touch target.
+      // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
+      // lands on a detached icon (null box) is retried against the one now on screen.
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -144,8 +150,8 @@ test.describe("Overview / Nearby screen", () => {
       await page.locator(`#${id}`).click();
       const wrapper = page.locator("#inspectorTitleEmoji");
       await expect(wrapper.locator(".title-icon").last()).toBeVisible();
-      await expect(wrapper).toHaveCSS("border-top-width", "0px");
-      await expect(wrapper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      expect(await wrapper.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBe(0);
+      expect(await wrapper.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await transparent(page));
     }
   });
 
@@ -158,18 +164,17 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorTitle").last()).toContainText(title);
     }
 
-    // #filterToggle sits inline next to the Nearby heading and opens a modal, so Nearby stays
-    // the current screen while the map setup is in progress.
-    await page.click("#filterToggle");
+    // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
+    await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
-    await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+    await page.getByRole("button", { name: "Review each category" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
-    await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#filterToggle")).toHaveAccessibleName(/^Map setup/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("nav press previews clear when released outside, but remain through the tab click", async ({ page }) => {
@@ -277,6 +282,17 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
+    test("the walking-radius chip in the Nearby list switches between the walk time and All", async ({ page }) => {
+      await setup(page);
+      const chip = page.locator("#inspectorBody [data-action='toggle-radius']");
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(chip).not.toContainText("All");
+      await chip.click();
+      await expect(chip).toContainText("All");
+      await expect(chip).toHaveAttribute("aria-pressed", "false");
+    });
+
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {
       await setup(page);
       const rows = page.locator("#inspectorBody .nearest-item");
@@ -318,41 +334,36 @@ test.describe("Overview / Nearby screen", () => {
     });
   });
 
-  test("filter toggle button is visible in overview mode", async ({ page }) => {
-    await expect(page.locator("#filterToggle")).toBeVisible();
-  });
-
-  test("the filter toggle sits inline with the Nearby heading, adding no extra row", async ({ page }) => {
-    // It only ever changes what this screen shows, so it lives next to the heading itself
-    // instead of as a fifth nav-bar tab -- see spec-data-rendering.md, "Filters is reached
-    // from Nearby, not a nav peer".
-    const titleSection = page.locator(".inspector-title-section");
-    await expect(page.locator("#filterToggle")).toBeVisible();
-    const toggleBox = await page.locator("#filterToggle").boundingBox();
-    const sectionBox = await titleSection.boundingBox();
-    expect(toggleBox.y).toBeGreaterThanOrEqual(sectionBox.y - 1);
-    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(sectionBox.y + sectionBox.height + 1);
+  test("the Nearby rail at rest is just the one strip row of icons and chevron, and only Nearby shows it", async ({ page }) => {
+    // It only ever changes what Nearby and the map show. Map setup is in Settings, not a rail link.
+    const rail = page.locator("#inspectorBody .filter-rail");
+    await expect(rail).toBeVisible();
+    const heights = await rail.evaluate((nav) => ({
+      nav: nav.getBoundingClientRect().height,
+      strip: nav.querySelector(".rail-strip").getBoundingClientRect().height,
+      kids: Array.from(nav.children, (el) => el.className),
+    }));
+    expect(heights.nav, "the rail is the strip row plus its borders and padding, nothing under it").toBeLessThan(heights.strip + 6);
+    await expect(rail.getByRole("button", { name: /Map setup/ })).toHaveCount(0);
 
     await page.click("#searchToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
     await page.click("#settingsToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
+    await expect(page.getByRole("button", { name: "Map setup" })).toBeVisible();
     await page.click("#reportToggle");
-    await expect(page.locator("#filterToggle")).toBeHidden();
+    await expect(rail).toBeHidden();
 
     await page.click("#nearbyToggle");
-    await expect(page.locator("#filterToggle")).toBeVisible();
-    await page.click("#filterToggle");
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await expect(rail).toBeVisible();
   });
 
   test("Map setup keeps Nearby and the header controls in place behind the modal", async ({ page }) => {
-    await page.click("#filterToggle");
-    await expect(page.locator("#filterToggle")).toBeVisible();
+    await openMapSetup(page);
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
     await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
-    await expect(page.locator("#filterToggle")).toBeVisible();
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("settings button is visible in overview mode", async ({ page }) => {
@@ -405,7 +416,8 @@ test.describe("Overview / Nearby screen", () => {
     test("the inspector back arrow appears once the Nearby view is moved, and undoes the move", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      await expect(page.locator("#inspectorBack")).toBeDisabled();
+      // On the first screen there is nothing to go back to, so Back is not drawn at all.
+      await expect(page.locator("#inspectorBack")).toBeHidden();
 
       const originalAnchor = await page.evaluate(() => {
         const origin = nearbyOrigin();
@@ -572,10 +584,11 @@ test.describe("Overview / Nearby screen", () => {
     });
 
     test("'Use my location' stays on screen across all three, and works from any of them", async ({ page }) => {
-      for (const toggle of ["#filterToggle", "#settingsToggle", "#reportToggle"]) {
-        await page.click(toggle);
+      for (const toggle of ["map-setup", "#settingsToggle", "#reportToggle"]) {
+        if (toggle === "map-setup") await openMapSetup(page);
+        else await page.click(toggle);
         await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
-        if (toggle === "#filterToggle") {
+        if (toggle === "map-setup") {
           await page.getByRole("button", { name: "Close map setup" }).click();
           await expect(page.locator("#onboardingOverlay")).toBeHidden();
         }
@@ -627,9 +640,17 @@ test.describe("Overview / Nearby screen", () => {
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
-    async function measureRing(page) {
+    // setup() closes the first-visit card, which grows the sheet from a third to half the screen after the boot fit
+    // was made for the shorter one. Wait for the sheet to land and take the Nearby fit the app makes for it.
+    async function settleOnNearbyFit(page) {
       await page.waitForFunction(() => Boolean(state.userLocation));
       await waitForUiToSettle(page);
+      await page.evaluate(() => goToInitialView());
+      await waitForUiToSettle(page);
+    }
+
+    async function measureRing(page) {
+      await settleOnNearbyFit(page);
       return page.evaluate(() => {
         stopViewportAnimation();
         const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -673,8 +694,7 @@ test.describe("Overview / Nearby screen", () => {
     test("on a portrait phone with the sheet open, the walking-radius circle sits on the map's bottom edge with a label strip above", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await setup(page);
-      await page.waitForFunction(() => Boolean(state.userLocation));
-      await waitForUiToSettle(page);
+      await settleOnNearbyFit(page);
 
       const edges = await page.evaluate(() => {
         stopViewportAnimation();
@@ -1048,27 +1068,59 @@ test.describe("Nearby scroll position during live updates", () => {
       await waitForUiToSettle(page);
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-      const position = await scroll.evaluate(el => {
-        el.scrollTop = Math.min(180, el.scrollHeight - el.clientHeight);
-        return el.scrollTop;
-      });
+      // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      const box = await scroll.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 180);
+      // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
+      // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
+      // position the reader is left at, and must not bring the card back.
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
+      await waitForUiToSettle(page);
+      const position = await scroll.evaluate(el => el.scrollTop);
+      expect(position, "the reader is scrolled down").toBeGreaterThan(0);
       const previousList = await page.locator("#inspectorBody").innerHTML();
       await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
       await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeCloseTo(position, 0);
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
       await page.click("#settingsToggle");
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
     });
   }
+
+  test("a location update on a category landing keeps its card open and the list where the reader left it", async ({ page, context }) => {
+    await setup(page, "/nearby/pubs/?radius=30");
+    await waitForUiToSettle(page);
+    const scroll = page.locator(".inspector-scroll");
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    // A nudge short of the scroll-closes-the-card threshold (40px from the top).
+    await scroll.evaluate(el => { el.scrollTop = 30; });
+    await waitForUiToSettle(page);
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+    const previousList = await page.locator("#inspectorBody").innerHTML();
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+  });
 });
 
 // A Nearby row held down with the mouse looks the same as under a finger. The colours the browser has actually
 // resolved are read back, so these assert what a walker sees. A flat grey fill is how a disabled card looks, and the
 // beyond-radius rows are grey already, so a pressed row has to read as engaged instead: a green tint, a border
 // deeper than the hover's, and a small sink for visitors who allow motion.
+//
+// Why this is a held mouse button and not a held finger (#719, still open): the pressed look is the CSS :active
+// state, and the Playwright/Chromium emulator never applies :active to a touch. On the mobile project
+// (maxTouchPoints 1), a CDP Input.dispatchTouchEvent touchStart held for 700 ms delivers pointerdown and
+// touchstart but leaves element.matches(":active") false, and so does Input.emulateTouchFromMouseEvent
+// (re-checked on this project). A finger press can only be checked on a real device.
 test.describe("Pressing a Nearby row", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
@@ -1102,7 +1154,7 @@ test.describe("Pressing a Nearby row", () => {
       const arrowEl = el.querySelector(".nearest-arrow");
       const arrow = arrowEl && getComputedStyle(arrowEl);
       // What the row sits on: the first opaque background up the tree (a row's own opacity blends with it).
-      let panel = "rgb(255, 255, 255)";
+      let panel = (() => { const probe = document.createElement("span"); probe.style.color = "Canvas"; document.body.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; })();
       for (let up = el.parentElement; up; up = up.parentElement) {
         const bg = getComputedStyle(up).backgroundColor;
         const alpha = bg.match(/[\d.]+/g)[3];
@@ -1323,8 +1375,8 @@ test.describe("Pressing a Nearby row", () => {
     return { rest, pressed };
   }
 
-  const PRESSED_FILL = "rgb(233, 242, 236)";
-  const PRESSED_BORDER = "rgba(47, 121, 83, 0.5)";
+  const PRESSED_FILL = (page) => token(page, "tile-press-bg");
+  const PRESSED_BORDER = (page) => token(page, "tile-press-border");
   const SUNK = "matrix(0.985, 0, 0, 0.985, 0, 0)";
 
   const TILES = {
@@ -1352,8 +1404,8 @@ test.describe("Pressing a Nearby row", () => {
     test(`${name} pressed takes the green fill and border, gains a small shadow and sinks a little`, async ({ page }) => {
       const row = await reach(page);
       const { rest, pressed } = await restAndPressedFeel(page, row, "no-preference");
-      expect(pressed.background).toBe(PRESSED_FILL);
-      expect(pressed.border).toBe(PRESSED_BORDER);
+      expect(pressed.background).toBe(await PRESSED_FILL(page));
+      expect(pressed.border).toBe(await PRESSED_BORDER(page));
       expect(pressed.shadow, "a pressed tile has a shadow, even where it rests flat").not.toBe("none");
       expect(pressed.shadow).not.toBe(rest.shadow);
       expect(rest.transform).toBe("none");
@@ -1361,7 +1413,7 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
-  test("a keyboard-focused Nearby row has a 2px solid ring in the tree ink, 2px clear of the row", async ({ page }) => {
+  test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
@@ -1369,16 +1421,19 @@ test.describe("Pressing a Nearby row", () => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(row).toBeFocused();
-    await expect.poll(() => row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; }))
-      .toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+    await expect.poll(() => row.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+    await expect.poll(() => row.evaluate((el) => getComputedStyle(el).outlineColor), "the tree ink").toBe(await renderedColor(page, "var(--tree)"));
+    const seen = await row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, color: cs.outlineColor, offset: cs.outlineOffset, own: cs.borderTopWidth }; });
+    expect(parseFloat(seen.width), "a ring thicker than the row's own border").toBeGreaterThan(parseFloat(seen.own));
+    expect(parseFloat(seen.offset), "clear of the row, not touching it").toBeGreaterThan(0);
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     const { rest, pressed } = await restAndPressedFeel(page, row, "reduce");
-    expect(pressed.background).toBe(PRESSED_FILL);
-    expect(pressed.border).toBe(PRESSED_BORDER);
+    expect(pressed.background).toBe(await PRESSED_FILL(page));
+    expect(pressed.border).toBe(await PRESSED_BORDER(page));
     expect(pressed.shadow).not.toBe(rest.shadow);
     expect(pressed.transform, "no sink").toBe("none");
   });

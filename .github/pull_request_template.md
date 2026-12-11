@@ -3,7 +3,8 @@
 <!-- Keep the description concise and easy to scan. In 1–3 short bullets, explain who benefits,
      what changes for them, and why it matters. For internal changes, state the practical benefit.
      Include implementation details only when needed to understand an impact or risk.
-     Link related issues. Delete optional sections that do not apply. -->
+     Link related issues: write `Closes #N` (one per line) for each issue this PR fully fixes, so
+     GitHub closes it on merge, and a plain `#N` for issues only related to it. Delete optional sections that do not apply. -->
 
 ## How to test
 
@@ -43,13 +44,14 @@
 
 ## Follow-ups
 
-<!-- Link GitHub issues filed for out-of-scope work, or write "none". -->
+<!-- Link GitHub issues filed for out-of-scope work, or write "none". Use `Closes #N` only for issues fully fixed here. -->
 
 ## Specialist review
 
 <!-- List every local or on-demand specialist that reviewed this PR. Record the head SHA each one
      reviewed; if you push again, rerun only the affected specialists and update the SHA.
-     Use "not selected" with the reason for any specialist whose risk does not apply.
+     Use "not selected" with the reason for any specialist whose risk does not apply. Selection is the
+     lead's call: "not selected" is a finished state and never holds the PR back from ready.
      An on-demand run can be requested with a PR comment: `@claude review <specialist-name>`. -->
 
 | Specialist | Status | Reviewed SHA | Verdict / link |

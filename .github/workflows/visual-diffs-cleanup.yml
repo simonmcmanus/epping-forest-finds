@@ -32,4 +32,7 @@ jobs:
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet -m "chore: remove visual diffs for closed PR #$PR_NUMBER"
-          git push --quiet "https://x-access-token:$PAT@github.com/$GITHUB_REPOSITORY.git" HEAD:visual-diffs
+          # The token travels as a request header, never in the remote URL (so not in .git/config or logs).
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PAT" | base64 | tr -d '\n')"
+          echo "::add-mask::${auth#AUTHORIZATION: basic }"
+          git -c http.https://github.com/.extraheader="$auth" push --quiet origin HEAD:visual-diffs

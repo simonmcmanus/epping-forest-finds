@@ -6,6 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
+from environment_data import line_feature
 from geojson_format import write_feature_lines
 
 ROOT = Path.cwd()
@@ -172,6 +173,7 @@ def main():
 
     parsed = json.loads(raw)
     geojson = build_geojson(parsed.get("elements", []))
+    geojson["features"] = [line_feature(f) for f in geojson["features"]]
     write_feature_lines(GEOJSON_PATH, geojson)
 
     counts = {}

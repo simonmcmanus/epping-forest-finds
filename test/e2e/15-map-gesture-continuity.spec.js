@@ -48,10 +48,14 @@ test.describe("Map gesture continuity", () => {
     const handedOver = await page.evaluate(() => ({
       dragging: state.dragging,
       pinchActive: state.pinchActive,
-      tx: state.viewport.tx,
     }));
     expect(handedOver.pinchActive, "the two-finger radius pinch has ended").toBe(false);
-    expect(handedOver.dragging, "the remaining finger is panning again").toBe(true);
+    expect(handedOver.dragging, "the leftover finger waits out the dead zone before it pans").toBe(false);
+
+    // It then travels well past the dead zone: the pan begins from where it is, and follows.
+    await fireCanvasPointers(page, [["pointermove", 3001, -10, 0]]);
+    expect(await page.evaluate(() => state.dragging), "the remaining finger is panning again").toBe(true);
+    const panStart = await page.evaluate(() => state.viewport.tx);
 
     await fireCanvasPointers(page, [
       ["pointermove", 3001, 50, 0],
@@ -64,10 +68,104 @@ test.describe("Map gesture continuity", () => {
       activePointers: state.activePointers.size,
       selected: state.selected,
     }));
-    expect(Math.abs(after.tx - handedOver.tx), "the map followed that finger").toBeGreaterThan(40);
+    expect(Math.abs(after.tx - panStart), "the map followed that finger").toBeGreaterThan(40);
     expect(after.dragging, "and the gesture is fully torn down once it lifts").toBe(false);
     expect(after.activePointers).toBe(0);
     expect(after.selected, "a multi-touch gesture never registers as a tap").toBeNull();
+  });
+
+  // Ending a ring pinch used to hand the leftover finger straight to a drag, so a few pixels of
+  // drift started a free pan and the walking-distance ring faded away.
+  test("lifting a finger after pinching the ring does not turn small drift into a free pan", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+    const minutesBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3301, -60, 0],
+      ["pointerdown", 3302, 60, 0],
+      ["pointermove", 3301, -90, 0],
+      ["pointermove", 3302, 90, 0],
+      ["pointerup", 3302, 90, 0],
+    ]);
+    await waitForUiToSettle(page);
+    const minutesPinched = await page.evaluate(() => state.walkingDistanceMinutes);
+    expect(minutesPinched, "sanity: the pinch resized the ring").not.toBe(minutesBefore);
+
+    await fireCanvasPointers(page, [
+      ["pointermove", 3301, -85, 5],
+      ["pointermove", 3301, -75, 10],
+    ]);
+    const drift = await page.evaluate(() => ({
+      freePan: state.freePan, dragging: state.dragging, minutes: state.walkingDistanceMinutes,
+      ring: walkingRingOpacity(),
+    }));
+    expect(drift.freePan, "small drift is not a free pan").toBe(false);
+    expect(drift.dragging).toBe(false);
+    expect(drift.minutes, "and the ring size is unchanged by it").toBe(minutesPinched);
+    expect(drift.ring, "and the ring stays drawn").toBe(1);
+
+    await fireCanvasPointers(page, [["pointerup", 3301, -75, 10]]);
+    const end = await page.evaluate(() => ({ selected: state.selected, freePan: state.freePan, pointers: state.activePointers.size }));
+    expect(end.selected, "lifting the last finger is not a tap").toBeNull();
+    expect(end.freePan).toBe(false);
+    expect(end.pointers).toBe(0);
+  });
+
+  // The safety net that ends zoom gestures (a screen change under the fingers) clears the ring pinch while both
+  // fingers are still down; the finger left after one lifts must still get the dead zone.
+  test("a ring pinch cancelled early does not turn the leftover finger's drift into a free pan", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3501, -60, 0],
+      ["pointerdown", 3502, 60, 0],
+      ["pointermove", 3501, -90, 0],
+      ["pointermove", 3502, 90, 0],
+    ]);
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the ring pinch is running").toBe(true);
+    await page.evaluate(() => endAllZoomGestures());
+    expect(await page.evaluate(() => state.pinchActive), "sanity: the safety net ended it").toBe(false);
+    await fireCanvasPointers(page, [
+      ["pointerup", 3502, 90, 0],
+      ["pointermove", 3501, -85, 5],
+      ["pointermove", 3501, -75, 10],
+    ]);
+    const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
+    expect(drift.freePan, "small drift is not a free pan").toBe(false);
+    expect(drift.dragging).toBe(false);
+    await fireCanvasPointers(page, [["pointerup", 3501, -75, 10]]);
+    expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
+  });
+
+  test("after a ring pinch, the leftover finger still pans once it moves well beyond the dead zone", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3401, -60, 0],
+      ["pointerdown", 3402, 60, 0],
+      ["pointermove", 3401, -90, 0],
+      ["pointermove", 3402, 90, 0],
+      ["pointerup", 3402, 90, 0],
+      ["pointermove", 3401, -20, 0],
+    ]);
+    const before = await page.evaluate(() => state.viewport.tx);
+    await fireCanvasPointers(page, [
+      ["pointermove", 3401, 30, 0],
+      ["pointermove", 3401, 80, 0],
+    ]);
+    const after = await page.evaluate(() => ({ tx: state.viewport.tx, dragging: state.dragging }));
+    expect(after.dragging, "the finger is now panning").toBe(true);
+    expect(Math.abs(after.tx - before), "the map follows it from where the pan began").toBeGreaterThan(40);
+    await fireCanvasPointers(page, [["pointerup", 3401, 80, 0]]);
   });
 
   // A cancelled gesture (system swipe, incoming call, the tab backgrounding) used to leave the
@@ -212,6 +310,11 @@ async function recordPaintedPins(page) {
       return build.apply(this, args);
     };
   });
+  // Positive control: the map is showing pins, so a forced draw must reach the recorder. An empty
+  // trace in a test then means nothing painted, not that the hook was bypassed.
+  await page.evaluate(() => requestDraw());
+  await expect.poll(() => page.evaluate(() => window.__pins.length), "the paint recorder records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__pins.length = 0; window.__markerBuilds = 0; });
 }
 
 // Samples the shared pin opacity every animation frame, so a test can see that the pins really
@@ -338,9 +441,16 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
       const containsList = (nodes) => Array.from(nodes).some((node) => node.nodeType === 1
         && (node.matches(".nearest-list") || node.querySelector(".nearest-list")));
       const collect = (records) => {
+        // One refresh may remove the old list and insert the new one in separate records (the patched body
+        // removes the stale nodes, then inserts the fresh ones), or in a single record (a body swap). Either is
+        // one replacement: count a list leaving and a list arriving in the same synchronous batch as one.
+        let removed = 0;
+        let added = 0;
         for (const record of records) {
-          if (containsList(record.removedNodes) && containsList(record.addedNodes)) window.__listReplacements += 1;
+          if (containsList(record.removedNodes)) removed += 1;
+          if (containsList(record.addedNodes)) added += 1;
         }
+        window.__listReplacements += Math.min(removed, added);
       };
       const observer = new MutationObserver(collect);
       observer.observe(els.inspectorBody, { childList: true });
@@ -649,10 +759,10 @@ test.describe("The map-scale wheel zoom hides the pins the same way", () => {
   });
 });
 
-test.describe("Panning keeps the pins and does not recalculate them", () => {
+test.describe("Panning the map pauses the pins until it settles", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("dragging the map moves the existing pins with the ground and never regroups them", async ({ page }) => {
+  test("dragging the map hides the pins without regrouping them, and a fresh set arrives once it settles", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -662,32 +772,31 @@ test.describe("Panning keeps the pins and does not recalculate them", () => {
 
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
-    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; });
     await page.mouse.down();
     for (let i = 1; i <= 12; i += 1) {
       await page.mouse.move(box.x + box.width * 0.5 - i * 6, box.y + box.height * 0.3 + i * 3);
       await waitForFrames(page, 1);
     }
-    const dragging = await page.evaluate(() => {
-      const markers = buildActiveMapMarkers(worldToScreen, false);
-      return {
-        builds: window.__markerBuilds,
-        painted: window.__pins.length,
-        live: zoomGestureLive(),
-        offsets: markers.map((marker) => {
-          const ground = worldToScreen(marker.worldPt);
-          return Math.hypot(marker.screenPt.x - ground.x, marker.screenPt.y - ground.y);
-        }),
-        count: markers.length,
-      };
-    });
+    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; });
+    await waitForFrames(page, 4);
+    const dragging = await page.evaluate(() => ({
+      builds: window.__markerBuilds,
+      painted: window.__pins.length,
+      live: zoomGestureLive(),
+      paused: markerGroupingPaused(),
+      markers: buildActiveMapMarkers(worldToScreen, false).length,
+    }));
     await page.mouse.up();
 
     expect(dragging.live, "a pan is not a zoom gesture").toBe(false);
-    expect(dragging.painted, "pins stay visible while panning").toBeGreaterThan(0);
-    expect(dragging.builds, "panning translates the existing marker layout instead of rebuilding it").toBe(0);
-    expect(dragging.count).toBeGreaterThan(0);
-    for (const offset of dragging.offsets) expect(offset, "each pin sits on its own ground after the pan").toBeLessThan(0.01);
+    expect(dragging.paused, "but the free-panned map's pins are paused while it moves").toBe(true);
+    expect(dragging.painted, "no pins are painted while the map is dragged").toBe(0);
+    expect(dragging.builds, "and none are built").toBe(0);
+    expect(dragging.markers).toBe(0);
+
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => window.__pins.length), "the pins are drawn again once it settles").toBeGreaterThan(0);
   });
 });
 

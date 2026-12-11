@@ -19,6 +19,10 @@ const FIXTURE_TREE = {
  * Must be called before page.goto().
  */
 async function skipOnboarding(page) {
+  // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
+  // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
+  // locally. This is a context route, so a spec's own page route for the tag (the cookie-consent spec) wins.
+  await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
@@ -114,11 +118,31 @@ async function denyGeolocationUnlessGranted(page) {
  * spec/agents.md on a contended CI runner. Waiting for every icon already requested to finish
  * loading (success or error) before the final draw removes that race instead of outrunning it
  * with a longer timeout.
+ *
+ * The final draw also forgets the label side and pin grouping carried over from earlier frames
+ * (see the comment in the body), so the resting map is the same however the camera got there.
+ *
+ * A selected place's route comes from the lazily built routing graph (`ensureRoutingGraph`, js/loader.js).
+ * Until it lands the walk chip shows the straight-line figure and no route line is drawn, and when it lands it
+ * refits the camera, which the freeze below would stop mid-move. So the graph (started here if no draw has yet)
+ * and the refit it triggers are waited out first.
  */
 async function settleMapIconsAndDraw(page) {
+  await page.waitForFunction(() => {
+    if (typeof state === "undefined" || !state.selected || typeof canGuideToPlaces !== "function" || !canGuideToPlaces() || state.routingGraphReady) return true;
+    ensureRoutingGraph();
+    return false;
+  });
+  await waitForViewportToSettle(page);
   await page.evaluate(async () => {
     stopViewportAnimation();
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    // Frame-to-frame memory (the side the "You" label last sat on, which pins were last grouped)
+    // exists to stop pins and labels flickering while the map moves. It also makes the resting
+    // picture depend on exactly which frames were drawn on the way there, which varies run to run.
+    // Start the final draw from a clean slate so it depends only on where the camera ended up.
+    _userLabelSide = "right";
+    resetMarkerGroupMemory();
     draw();
     await Promise.all(
       [...mapImageCache.values()].map((img) =>
@@ -185,7 +209,8 @@ async function waitForCameraStill(page) {
   await page.waitForFunction(() => {
     const v = state.viewport;
     const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    if (window.__stillKey === key && state.viewportAnimationTo == null && !state.nearbyOriginTransition) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null && !state.nearbyOriginTransition;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
     else { window.__stillKey = key; window.__stillRuns = 0; }
     return window.__stillRuns >= 20;
   }, null, { polling: "raf", timeout: 15000 });
@@ -420,7 +445,103 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// The colour the browser renders for a CSS value, so a test compares against the page's own token
+// (var(--verified-green)) and never against an rgb() typed into the test.
+const renderedColor = (page, value) => page.evaluate((v) => {
+  const probe = document.createElement("i");
+  probe.style.color = v;
+  document.body.appendChild(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}, value);
+const token = (page, name) => renderedColor(page, `var(--${name})`);
+const transparent = (page) => renderedColor(page, "transparent");
+
+// The check ring's resting strength (css/inspector.css, `.nearest-item.is-verified::before`) and the strength it keeps on a
+// beyond-radius row, which has no row opacity of its own any more (0.55 x the old 0.85 row dim). No CSS token holds either.
+const RING_RESTING_OPACITY = 0.55;
+const RING_BEYOND_RADIUS_OPACITY = 0.4675;
+
+/**
+ * Opens the full guided Map setup over Nearby, for specs whose subject is the dialog itself. The rail has no
+ * Map setup link (a held group icon opens one category; Settings has the "Map setup" row, both covered in
+ * 71-nearby-category-strip and 05-settings), so these specs start the dialog directly rather than by a control
+ * that is no longer there.
+ */
+async function openMapSetup(page) {
+  await page.evaluate(() => {
+    springInspectorBack({ reframe: false });
+    openFiltersScreen();
+  });
+}
+
+// Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
+// thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
+// out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
+// slide finish before the first sample. `startFn` runs in the same round trip as the immediate
+// first sample, followed by the existing interval cadence. The cadence waits on animation frames
+// rather than a timer, so a late timer cannot skip the rendered part of a short transition.
+function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
+  return page.evaluate(async ({ startSrc, src, count, intervalMs }) => {
+    const fn = (0, eval)(`(${src})`);
+    (0, eval)(`(${startSrc})`)();
+    const out = [fn()];
+    for (let i = 0; i < count; i += 1) {
+      await new Promise((resolve) => {
+        const startedAt = performance.now();
+        const waitForFrame = (timestamp) => {
+          if (timestamp - startedAt >= intervalMs) resolve();
+          else requestAnimationFrame(waitForFrame);
+        };
+        requestAnimationFrame(waitForFrame);
+      });
+      out.push(fn());
+    }
+    return out;
+  }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
+}
+
+/**
+ * The Nearby map with a location fix, on a quiet first screen (the first-location prompts hidden), settled. With
+ * `headingUp` the compass reads 90 degrees and the map is turned to it. Resolves to the canvas's bounding box.
+ */
+async function openNearby(page, { headingUp = false } = {}) {
+  await skipOnboarding(page);
+  // A returning walker who has already said no to the 3D ask: its card would otherwise sit over the sheet on a phone,
+  // and hiding it by hand below leaves the camera fitted to a taller map than the one the test then sees.
+  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  if (headingUp) {
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForFrames(page, 3);
+  }
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    // The first-location prompts are not what these journeys are about, and can sit over the map.
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+  });
+  return page.locator("#mapCanvas").boundingBox();
+}
+
 module.exports = {
+  openMapSetup,
+  openNearby,
+  renderedColor,
+  token,
+  transparent,
+  RING_RESTING_OPACITY,
+  RING_BEYOND_RADIUS_OPACITY,
   setup,
   waitForCameraStill,
   waitForSelectionCameraSettled,
@@ -428,6 +549,7 @@ module.exports = {
   holdRingFraming,
   waitForUiToSettle,
   waitForFrames,
+  sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,
   mockCowApi,

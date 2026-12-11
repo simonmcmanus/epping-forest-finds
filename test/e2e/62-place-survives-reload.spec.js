@@ -5,14 +5,9 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const path = require("node:path");
-const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
 
-// The /find/<slug>/ pages are gitignored build output and CI's e2e job does not build, so generate
-// them (same as 30-find-pages). One worker, so none reads a page while another rewrites it.
-test.describe.configure({ mode: "default" });
-test.beforeAll(() => generateBusinessPages(path.join(__dirname, "..", "..")));
+// The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
 const PLACE_NAME = "The Foresters Arms";
 

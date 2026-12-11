@@ -8,7 +8,8 @@ function headsUpScore(entry, origin, heading) {
   const metres = Number(entry && entry.metres);
   if (!Number.isFinite(metres)) return Number.POSITIVE_INFINITY;
   if (!origin || !Number.isFinite(heading)) return metres;
-  const item = entry.item;
+  // A tree listed at its reported spot is ahead or behind by where people say it is.
+  const item = entry.reportedHere || entry.item;
   // Trails and water features are lines/areas with no single coordinate to take a bearing
   // to, so they keep their plain distance rank rather than being guessed at.
   if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return metres;

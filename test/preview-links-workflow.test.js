@@ -16,7 +16,7 @@ const START = '<!-- preview-links:start -->';
 const END = '<!-- preview-links:end -->';
 const block = (body) => body.slice(body.indexOf(START), body.indexOf(END) + END.length);
 
-function harness({ statuses, statusesByRef, name = 'The Plough', payload, latestBody, latestHeadSha, headShas, latestState }) {
+function harness({ statuses, statusesByRef, name = 'The Plough', payload, latestBody, latestHeadSha, headShas, latestState, associated = [], eventName = 'pull_request', livePr }) {
   const updates = [];
   const statusRefs = [];
   let getCalls = 0;
@@ -24,12 +24,13 @@ function harness({ statuses, statusesByRef, name = 'The Plough', payload, latest
   const github = {
     rest: {
       repos: {
-        listPullRequestsAssociatedWithCommit: async () => ({ data: [] }),
+        listPullRequestsAssociatedWithCommit: async () => ({ data: associated }),
         listCommitStatusesForRef: async ({ ref }) => { statusRefs.push(ref); return { data: statusesByRef ? statusesByRef[ref] || [] : statuses }; },
         getContent: async () => ({ data: { content: Buffer.from(JSON.stringify(index)).toString('base64') } }),
       },
       pulls: {
         get: async () => {
+          if (livePr) return { data: livePr };
           const call = getCalls++;
           const sha = headShas ? headShas[Math.min(call, headShas.length - 1)] : (latestHeadSha || payload.pull_request.head.sha);
           return { data: { ...payload.pull_request, state: latestState || payload.pull_request.state, head: { sha }, body: latestBody === undefined ? payload.pull_request.body : latestBody } };
@@ -38,7 +39,7 @@ function harness({ statuses, statusesByRef, name = 'The Plough', payload, latest
     },
     paginate: async () => [],
   };
-  const context = { repo: { owner: 'o', repo: 'r' }, eventName: 'pull_request', payload };
+  const context = { repo: { owner: 'o', repo: 'r' }, eventName, payload };
   const core = { warning() {}, notice() {}, info() {} };
   return { github, context, core, updates, statusRefs };
 }
@@ -120,6 +121,23 @@ test('a run does not write when the PR head moves while it is working', async ()
 
 test('a run does not write to a PR that was closed while it was working', async () => {
   const h = harness({ statuses: success, payload: prPayload(mangled), latestState: 'closed' });
+  await run(h.github, h.context, h.core);
+  assert.equal(h.updates.length, 0);
+});
+
+const statusPayload = (sha) => ({ sha, target_url: `${PREVIEW}/` });
+const openPr = (sha) => ({ number: 7, state: 'open', head: { sha }, body: mangled });
+
+test('a Netlify status event writes the preview from its target_url into the PR for that commit', async () => {
+  const h = harness({ eventName: 'status', payload: statusPayload('abc'), associated: [openPr('abc')], livePr: openPr('abc') });
+  await run(h.github, h.context, h.core);
+  assert.equal(h.updates.length, 1);
+  assert.equal(h.updates[0].pull_number, 7);
+  assert.ok(block(h.updates[0].body).includes(`<img src="${PREVIEW}/data/icons/home.png"`));
+});
+
+test('a Netlify status event for a stale commit does not write the PR', async () => {
+  const h = harness({ eventName: 'status', payload: statusPayload('old'), associated: [openPr('old')], livePr: openPr('new') });
   await run(h.github, h.context, h.core);
   assert.equal(h.updates.length, 0);
 });

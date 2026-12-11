@@ -14,6 +14,14 @@ function itemLonLatForTap(item, tapLonLat) {
   return tapLonLat;
 }
 
+// A pin a free-panned map draws past the walking ring is a real, highlighted location: a tap on it
+// opens it like one inside the ring rather than moving the browse point.
+function isPanReachPin(hit) {
+  if (!panReachActive() || !hit.item) return false;
+  const set = activeIconLookup()[hit.type === "addedtree" ? "tree" : hit.type];
+  return Boolean(set && set.has(hit.item));
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -41,12 +49,14 @@ function handleMapClick(event) {
     return;
   }
   if (cluster && !pinDrawnOverCluster(screen, cluster)) {
+    let capturedOrigin = null;
     if (state.selected) {
-      state.selected = null;
-      clearSelectionClusterRecord();
+      // The origin is read as drawn before the selection clears (the basis flips with it); the cluster focus
+      // slides from there with its one Nearby slide -- see clearSelectionForNearbyIfSelected (js/nav.js).
+      capturedOrigin = clearSelectionForNearbyIfSelected();
       syncHashFromSelection();
     }
-    if (focusNearbyOnClusterGroup(cluster)) {
+    if (focusNearbyOnClusterGroup(cluster, { capturedOrigin })) {
       requestDraw();
       return;
     }
@@ -79,14 +89,16 @@ function handleMapClick(event) {
   // screen there and would make almost any tap relocate. An open-ground tap still does, though
   // -- they draw the same ring, and moving it is one of the things it must stay possible to do
   // from them. Neither ever dismisses the screen itself.
-  // On the Nearby screen only a highlighted location -- a pin inside the walking ring -- is a
-  // selection target. Everything else (open ground, streets, trails, and pins beyond the ring)
-  // moves the browse point, so a tap never opens a road or an out-of-radius place by accident.
+  // On the Nearby screen a location pin is always a selection target, inside the walking ring or beyond
+  // it: a pin is drawn because it is worth opening, so a tap on it opens it. The ring only decides the
+  // other hits: a path, water or environment area opens when it is inside the ring, and open ground,
+  // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
   // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
   // ring does not decide what is worth opening: every location on screen is selectable there.
-  const isLocationHit = ["tree", "addedtree", "cow", "landmark", "path", "water", "environment"].includes(hit.type);
-  const onHighlightedLocation = isLocationHit
-    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)));
+  const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
+  const onHighlightedLocation = isPinHit || (isLocationHit
+    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit)));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
     focusNearbyOnMapPoint(lonLat, world);
     return;
@@ -94,7 +106,7 @@ function handleMapClick(event) {
 
   state.clusterZoomed = false;
   // The group this pick belongs to: the one just expanded, or the one the current selection came
-  // from (tapping a dimmed sibling). A place outside it ends the group context.
+  // from (a list pick from its place panel). A place outside it ends the group context.
   const pickGroup = state.clusterExpanded || selectionClusterGroup();
   exitClusterExpansion();
   state.selectionCluster = clusterGroupHasItem(pickGroup, hit.item) ? pickGroup : null;
@@ -227,20 +239,23 @@ function findHit(screen, world) {
   }
   _hitTestMarkerCache = null;
   const selectedItem = hasRealSelection() ? state.selected.item : null;
-  // Dimmed members of the selected place's group (selectionSiblingLookup) are tappable as lone pins
-  // at the ordinary pin hit size; shouldDrawMapIcon refuses everything while a place is selected.
-  const siblingsActive = Boolean(selectionClusterGroup());
-  if (siblingsActive && selectedItem && selectedItem.point && MARKER_TYPES.includes(state.selected.type)) {
-    // The selected place's own target wins wherever a sibling's overlaps it.
-    const selectedDistance = pinDistance(toScreen(selectedItem.point), selectedItem);
-    if (selectedDistance < mapMarkerPinHitRadius(dpr, pinScaleFor(selectedItem))) {
-      return { type: state.selected.type, item: selectedItem, distance: selectedDistance };
+  // Community screen: a lone community mark opens the location it stands for, like a Nearby pin tap.
+  if (communityScreenOpen() && typeof communityMarkLocation === "function") {
+    let bestMark = null;
+    for (const mark of iconLookup[COMMUNITY_MARKER_TYPE] || []) {
+      const marker = markerByItem.get(mark);
+      if (!marker || marker.items.length !== 1) continue;
+      const distance = pinDistance(toScreen(mark.point), mark);
+      if (distance >= mapMarkerPinHitRadius(dpr, pinScaleFor(mark))) continue;
+      if (bestMark && distance >= bestMark.distance) continue;
+      const location = communityMarkLocation(mark);
+      if (location) bestMark = { ...location, distance };
     }
+    if (bestMark) return bestMark;
   }
   function isTappablePin(type, item) {
     const marker = markerByItem.get(item);
     if (item === selectedItem) return true;
-    if (siblingsActive) return Boolean(iconLookup[type] && iconLookup[type].has(item) && marker && marker.items.length === 1);
     return shouldDrawMapIcon(type, item, iconLookup) && marker && marker.items.length === 1;
   }
 
@@ -415,7 +430,7 @@ function showTreeDetails(tree, distance, label) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
-    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres} m`],
+    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres}m`],
   ];
   const tag = treeTagLabel(tree);
   const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${escapeHtml(tag ?? "No tag recorded")}</dd></div>`;
@@ -455,8 +470,8 @@ function showTreeDetails(tree, distance, label) {
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${verified.detail}${communityTopSlotHtml(tree)}${measurementsHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${commentsHtml}</section>`;
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
 }
 
 function showLandmarkDetails(place, distance) {
@@ -678,7 +693,7 @@ function showRailwayDetails(railway) {
   ].filter(([, value]) => value != null && value !== "");
 
   const technicalRows = [
-    ["Gauge", props.gauge ? `${props.gauge} mm` : null],
+    ["Gauge", props.gauge ? `${props.gauge}mm` : null],
     ["Electrified", props.electrified === "yes" ? "Yes" : props.electrified === "no" ? "No" : props.electrified],
     ["Voltage", props.voltage ? `${props.voltage} V` : null],
     ["Frequency", props.frequency ? `${props.frequency} Hz` : null],
@@ -746,6 +761,9 @@ function showEnvironmentDetails(feature) {
 // --- Overview screen ---
 
 let _overviewListKey;
+// The rail markup that _overviewListKey was taken with, so a card or fold change re-keys by swapping just that
+// part (repaintRail) instead of rebuilding the whole list to compute it again.
+let _overviewKeyRailHtml = "";
 
 function invalidateOverviewListKey() {
   _overviewListKey = undefined;
@@ -775,9 +793,142 @@ function serverRenderedNearbyListStillValid() {
 // is pending (locateUser, js/app.js). Deliberately not routed through transitionInspectorBody: that
 // slides the whole body in, and this is a state change inside a list that is already on screen.
 function showNearbyLocatingState() {
+  endNearbyHold();
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
-  els.inspectorBody.innerHTML = `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+  els.inspectorBody.innerHTML = nearbyLocatingHtml();
+}
+
+// --- Nearby settling hold ---
+// A plain app boot of Nearby used to repaint the list several times while it settled: the High Beach
+// stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead boot holds the list
+// (beginNearbySkeleton) and selectOverview() draws nothing new until releaseNearbySkeleton() says position
+// and data have settled, so the real list lands once at release (a reader's own input during the static hold applies at
+// once and may add one render). Two modes: "skeleton" (app.html boot) paints a calm
+// shimmering placeholder from first paint; "static" (bare /nearby's generated index) keeps its server-rendered
+// list on screen, dimmed and aria-busy, and only suppresses rebuilds. Landings never hold.
+// The hold ends in one place (endNearbyHold): release, a reader's own locate tap, a boot error, or the bound.
+const NEARBY_SKELETON_MAX_MS = 8000;
+let _nearbySkeletonHold = false;
+let _nearbyHoldMode = "skeleton";
+// The bound passed while the first fix was still on its way: the hold stays (boot's own location bound ends
+// it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
+let _nearbyHoldLocating = false;
+let _nearbySkeletonTimer = null;
+
+function nearbySkeletonHtml() {
+  // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
+  // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
+  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico"></span></span>`).join("");
+  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
+  const bar = `<span class="nearby-skel-line nearby-skel-summary"></span>`;
+  const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
+  // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
+  const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+}
+
+function nearbySkeletonShowing() {
+  return Boolean(els.inspectorBody && els.inspectorBody.querySelector(".nearby-skeleton"));
+}
+
+function nearbySkeletonHolding() {
+  return _nearbySkeletonHold;
+}
+
+function nearbyLocatingHtml() {
+  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+}
+
+// Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
+// a refresh in place does not.
+// aria-busy needs the value "true" (an empty attribute reads as false).
+function setNearbyBusy(busy) {
+  if (busy) els.inspectorBody.setAttribute("aria-busy", "true");
+  else els.inspectorBody.removeAttribute("aria-busy");
+}
+
+function paintNearbyHold(animate = false) {
+  const body = els.inspectorBody;
+  if (_nearbyHoldMode === "static") {
+    // No visual treatment: the static list is the valid default list, and a dim would flash at boot.
+    setNearbyBusy(!_nearbyHoldLocating);
+    return;
+  }
+  els.inspectorType.textContent = "Finding places near you…";
+  const locating = _nearbyHoldLocating;
+  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
+    setNearbyBusy(!locating);
+    return;
+  }
+  _overviewListKey = undefined;
+  const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
+  if (animate) transitionInspectorBody(html, "back", null, {});
+  else body.innerHTML = html;
+  // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
+  setNearbyBusy(!locating);
+}
+
+// Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
+// stalled request can never leave it up: the timer lets the list render whatever it has.
+function beginNearbySkeleton(mode = "skeleton") {
+  _nearbySkeletonHold = true;
+  _nearbyHoldMode = mode;
+  _nearbyHoldLocating = false;
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
+  els.inspector.classList.add("nearby-overview");
+  if (mode === "skeleton") {
+    els.inspectorTitle.textContent = "Nearby";
+    paintNearbyHold();
+  } else {
+    els.inspectorBody.setAttribute("aria-busy", "true");
+  }
+}
+
+// Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
+// pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
+// draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+function endNearbyHold(keepPendingCue = false) {
+  if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonHold = false;
+  _nearbyHoldLocating = false;
+  els.inspectorBody?.removeAttribute("aria-busy");
+}
+
+// A reader's own change to what the list shows (a rendered filter change, a radius pinch or wheel). It ends the hold
+// only where the reader is looking at a live list on Nearby that would otherwise ignore them: bare /nearby's static
+// list. A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius;
+// input on another screen (a place, Settings) is not about Nearby's list and leaves the hold alone.
+function endNearbyHoldForInput() {
+  if (!_nearbySkeletonHold || _nearbyHoldMode !== "static" || !_serverRenderedNearbyList) return;
+  if (!isOverviewScreenActive()) return;
+  endNearbyHold();
+  // The static list was built for the default radius and filters: the render that follows the input must rebuild
+  // the live list (one render at the new radius), not keep the static one because no real fix has arrived.
+  _serverRenderedNearbyList = false;
+}
+
+function releaseNearbySkeleton({ timedOut = false } = {}) {
+  if (!_nearbySkeletonHold) return;
+  // Bound reached while the first fix is still on its way: keep holding, but say so. Boot's own location
+  // bound releases it, and the list then renders once for the fix (or for the refusal).
+  if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
+    _nearbyHoldLocating = true;
+    // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
+    els.inspectorBody?.removeAttribute("aria-busy");
+    if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
+    return;
+  }
+  endNearbyHold(true);
+  // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
+  // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
+  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
+  // frame, or drop it (the row was not there any more) so it cannot appear later.
+  if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
+  else if (nearbyCue) nearbyCue = null;
 }
 
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
@@ -786,25 +937,60 @@ function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
   if (!nav || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
-  if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
+  railAfterInsert();
+}
+
+// A failed boot with nothing server-rendered to keep writes its error into the panel. Later arrivals
+// (walker data, a location fix) ask Nearby to render, but the routed screen never opened, so they must not
+// replace the error. It stays until the reader navigates (goToInitialView, a Nearby re-tap) or another
+// screen takes the panel over.
+let _bootFailureShown = false;
+function markBootFailureShown() {
+  _bootFailureShown = true;
+}
+function bootFailureStillShowing() {
+  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.textContent.includes("Could not fully load map data")) return true;
+  _bootFailureShown = false;
+  return false;
 }
 
 function selectOverview(animate = false) {
+  if (bootFailureStillShowing()) return;
   // Keep live data/location/heading refreshes from replacing the held gesture's list
   // or re-announcing its floor note. Each input clears its state before the final refresh.
   if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)
-    || Number.isFinite(state.wheelRadiusTargetMinutes))) return;
-  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+    || Number.isFinite(state.wheelRadiusTargetMinutes))) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
+  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
+  // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
+  // Only while that list is still what is on screen: after a place or another screen replaced it, coming back
+  // paints the skeleton instead (screen-entry slide, and the one real render still comes on release).
+  if (nearbySkeletonHolding() && _nearbyHoldMode === "static") {
+    if (_serverRenderedNearbyList) {
+      paintNearbyHold();
+      swapStaticChipsForRail();
+      // A rail tap that changed nothing leaves nothing to patch; do not let the flag leak to a later render.
+      railPatchPending = false;
+      return;
+    }
+    _nearbyHoldMode = "skeleton";
+  }
   // A landing's server-rendered list already shows the High Beach default it would otherwise
   // rebuild here (default location, no real fix yet), so keep it. Every early caller -- boot's own
   // reveal, the tree chunks arriving after data has loaded -- would otherwise clear it and repaint
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    railPatchPending = false;
     return;
   }
   _serverRenderedNearbyList = false;
@@ -834,12 +1020,18 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  if (nearbySkeletonHolding()) {
+    paintNearbyHold(animate);
+    railPatchPending = false;
+    return;
+  }
   const listHtml = overviewNearestListHtml();
+  nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   // Keeps the frame's rows warm for a zoom gesture, which must not scan (nearbyFrameRows). A read only.
   if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) nearbyFrameRows();
   els.inspectorType.textContent = overviewHeadingText();
-  const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  const listKey = overviewListKeyOf(listHtml);
 
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
     const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
@@ -848,6 +1040,7 @@ function selectOverview(animate = false) {
   }
 
   _overviewListKey = listKey;
+  _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
@@ -860,7 +1053,6 @@ function selectOverview(animate = false) {
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       animateNearestItemReorder(previousNearestPositions);
-      if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
     }, { preserveScroll });
   }
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
@@ -871,29 +1063,41 @@ function selectOverview(animate = false) {
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
 }
 
-// A filter-rail tap changes which places show, not which screen the reader is on, so the panel
-// does not slide. The rail's pills are kept (and glide to their new slots, new ones pop in), and
-// the list is merged by place: rows that stay keep their node and slide to their new position,
-// new rows step in one after another, rows that go fade out from where they were. Returns false
-// (caller rebuilds the body the ordinary way) only when the old body has no rail to keep, e.g. the
-// first tap on a server-rendered landing.
-function patchOverviewBody(html, keep = null) {
+// The list's identity for "did anything change": its markup without the live walk-time chips.
+function overviewListKeyOf(listHtml) {
+  return listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+}
+
+// A filter-rail change alters which places show, not which screen the reader is on, so the panel
+// does not slide. The rail node is kept and patched (patchRail), and the list is merged by place: rows that
+// stay keep their node and slide to their new position, new rows step in one after another, rows that go
+// fade out from where they were. `motion: false` (a GPS or heading refresh, or reduced motion) keeps the rail
+// node too, so an open card and the focus inside it survive, but swaps the list without animating. Returns
+// false (caller rebuilds the body the ordinary way) only when the old body has no live rail to keep, e.g. the
+// first render over a skeleton.
+function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
-  const oldRail = body && body.querySelector(".filter-rail");
-  if (!oldRail || prefersReducedMotion()) return false;
+  const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
+  if (!oldRail || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const newRail = tpl.content.querySelector(".filter-rail");
   if (!newRail) return false;
+  const listMotion = motion && !prefersReducedMotion();
+  // Rows swapped under the reader can clamp or anchor the scroll offset; that is not a scroll gesture.
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
 
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  const scrollTop = scroll ? scroll.scrollTop : 0;
   const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
+  // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
     const key = keyOf(li);
-    if (key) oldItems.set(key, { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth });
+    if (key) oldItems.set(key, listMotion ? { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth } : { el: li });
   });
 
-  patchRailPills(oldRail, newRail);
+  patchRail(oldRail, newRail, { animate: motion });
 
   // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt.
@@ -901,71 +1105,587 @@ function patchOverviewBody(html, keep = null) {
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node !== newRail) body.insertBefore(node, keep);
   });
+  // A card or fold move still running carries the new nodes along from where it has got to.
+  const running = _railMotion.get(oldRail);
+  if (running) running.rehome();
+  if (!listMotion) {
+    const plain = body.querySelector(".nearest-list");
+    if (plain) mergeNearestList(plain, oldItems, keyOf, { animate: false });
+    if (scroll) scroll.scrollTop = scrollTop;
+    return true;
+  }
 
   const list = body.querySelector(".nearest-list");
   if (!list) {
     Array.from(body.children).filter((node) => node !== oldRail && node !== keep)
-      .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
+      .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out", fill: "backwards" }));
     return true;
   }
   mergeNearestList(list, oldItems, keyOf);
   return true;
 }
 
-function patchRailPills(oldRail, newRail) {
-  const oldPills = oldRail.querySelector(".rail-pills");
-  const newPills = newRail.querySelector(".rail-pills");
-  const scrollLeft = oldPills.scrollLeft;
-  const first = new Map();
-  oldPills.querySelectorAll("[data-rail-key]").forEach((el) => {
-    const r = el.getBoundingClientRect();
-    first.set(el.dataset.railKey, [r.left, r.top]);
-  });
-  const existing = new Map(Array.from(oldPills.querySelectorAll("[data-rail-key]"), (el) => [el.dataset.railKey, el]));
-  const entering = [];
-  for (const next of Array.from(newPills.children)) {
-    const key = next.dataset.railKey;
-    let el = existing.get(key);
-    if (el) {
-      const wasOn = el.classList.contains("is-on");
-      el.classList.toggle("is-on", next.classList.contains("is-on"));
-      el.innerHTML = next.innerHTML;
-      if (wasOn !== el.classList.contains("is-on")) {
-        if (typeof prefersReducedMotion !== "function" || !prefersReducedMotion()) {
-          const restingShadow = getComputedStyle(el).boxShadow;
-          el.animate([
-            { boxShadow: restingShadow },
-            { boxShadow: "0 0 0 3px rgba(81, 128, 91, 0.18)", offset: 0.55 },
-            { boxShadow: restingShadow },
-          ], { duration: 320, easing: "ease-out" });
-        }
-      }
-      el.setAttribute("aria-pressed", next.getAttribute("aria-pressed"));
-      existing.delete(key);
-    } else {
-      el = next;
-      entering.push(el);
-    }
-    oldPills.appendChild(el);
-  }
-  existing.forEach((el) => el.remove());
-  // A toggle is an in-place edit, so never take horizontal control away from someone who has
-  // deliberately scrolled the rail. The browser clamps this if the new row is shorter.
-  oldPills.scrollLeft = scrollLeft;
-  oldPills.querySelectorAll("[data-rail-key]").forEach((el) => {
-    const was = first.get(el.dataset.railKey);
-    if (!was) return;
-    const now = el.getBoundingClientRect();
-    const dx = was[0] - now.left;
-    const dy = was[1] - now.top;
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
-  });
-  entering.forEach((el) => el.animate([{ opacity: 0, transform: "scale(0.7)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }));
+// ---- Nearby rail motion --------------------------------------------------------------------------------
+// The card slides in from just above its rest (no scale) and the rows below glide with it. Layout is never animated: the
+// card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
+// after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
+// piece. Only transform, opacity and clip-path run per frame.
+const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+// Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
+// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
+// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
+const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
+const RAIL_OPEN_MS = 360;
+const RAIL_CLOSE_MS = 300;
+const RAIL_SWITCH_MS = 280;
+const RAIL_FOLD_MS = 320;
+const RAIL_STAGGER_MS = 25;
+const RAIL_FADE_MS = 140;
+// A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
+const RAIL_CLOSE_FADE = 0.55;
+const RAIL_SETTLE_MS = 300;
+// Scroll events until this time are the layout settling after a card move, not the reader (nav.js).
+let railScrollFreezeUntil = 0;
+// One in-flight card move per rail: { anims, hold, meta, finish }.
+const _railMotion = new WeakMap();
+let _railResizeObserver = null;
+
+// While a rail move runs the layout is already final and a translate hides the difference, so the browser also
+// moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
+// anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
+// Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
+// may lift the opt-out.
+const _anchoringHolds = new WeakMap();
+function suspendScrollAnchoring(nav) {
+  const scroller = nav.closest(".inspector-scroll");
+  if (!scroller) return () => {};
+  _anchoringHolds.set(scroller, (_anchoringHolds.get(scroller) || 0) + 1);
+  scroller.classList.add("is-rail-moving");
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (_anchoringHolds.get(scroller) || 1) - 1;
+    _anchoringHolds.set(scroller, left);
+    if (left === 0) scroller.classList.remove("is-rail-moving");
+  };
 }
 
-function mergeNearestList(list, oldItems, keyOf) {
+function railFollowers(nav) {
+  const followers = [];
+  for (let node = nav.nextElementSibling; node; node = node.nextElementSibling) followers.push(node);
+  return followers;
+}
+
+// Starts the follower translation (everything after the rail) and returns a function that gives
+// any follower added since the same animation at the same point in its run. A save or a GPS refresh replaces the
+// nodes after the rail while a move is running (patchOverviewBody); without this the new nodes would sit at
+// their final place and the list would step.
+function followRailMove(nav, frames, timing, anims, railAnim) {
+  const followed = new Set();
+  let started = false;
+  const apply = () => {
+    for (const el of railFollowers(nav)) {
+      if (followed.has(el)) continue;
+      const anim = el.animate(frames, timing);
+      // A follower that arrives mid-run joins at the rail's own point in the run (the rail's animation is the one
+      // clock that is never replaced).
+      // Sharing its start time (not copying its current time) keeps them in step through the frame the copy lands in.
+      if (started) {
+        if (railAnim.startTime != null) anim.startTime = railAnim.startTime;
+        else {
+          // The rail's own start is still pending (the redraw landed before its first frame). Copying its current time
+          // would start this copy a frame after the rail for the whole move, so hold it at the rail's point and share
+          // the rail's start time the moment the rail has one.
+          anim.pause();
+          anim.currentTime = railAnim.currentTime || 0;
+          railAnim.ready.then(() => { if (anim.playState !== "idle" && railAnim.startTime != null) anim.startTime = railAnim.startTime; }, () => {});
+        }
+      }
+      followed.add(el);
+      anims.push(anim);
+    }
+    started = true;
+  };
+  apply();
+  return apply;
+}
+
+function railIndex(nav, key) {
+  return Array.from(nav.querySelectorAll(".rail-ico")).findIndex((icon) => icon.dataset.railKey === key);
+}
+
+// The open icon's centre-bottom as the indicator's translate, or null with no open icon. Pure layout reads.
+function railIndicatorSpot(nav) {
+  const ind = nav.querySelector(".rail-ind");
+  const open = nav.querySelector(".rail-ico.is-open");
+  if (!ind || !open) return null;
+  return {
+    x: open.offsetLeft + open.offsetWidth / 2 - ind.offsetWidth / 2,
+    y: open.offsetTop + open.offsetHeight - ind.offsetHeight - 1,
+  };
+}
+
+// Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
+// starts in place and fades in.
+// `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
+function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  const ind = nav.querySelector(".rail-ind");
+  if (!ind) return;
+  const open = nav.querySelector(".rail-ico.is-open");
+  if (!open) {
+    ind.classList.remove("is-shown");
+    return;
+  }
+  // Every read first, then the writes: one layout, however the indicator moves.
+  const { x, y } = spot || railIndicatorSpot(nav);
+  const next = `translate(${x}px, ${y}px)`;
+  const wasShown = ind.classList.contains("is-shown");
+  // `seen` is where the reader last saw it, read before a card move in flight was finished (finishing places the
+  // indicator at the new icon at once, which would otherwise read as "already there" and never slide).
+  const from = slide && wasShown ? (seen || getComputedStyle(ind).transform) : null;
+  const placed = from && from !== "none" ? new DOMMatrixReadOnly(from) : null;
+  ind.style.transform = next;
+  ind.classList.add("is-shown");
+  if (placed && (Math.abs(placed.m41 - x) > 0.5 || Math.abs(placed.m42 - y) > 0.5)) {
+    // fill backwards: a frame that samples it a hair before its start time still shows the origin, not the end.
+    ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE, fill: "backwards" });
+  }
+}
+
+// Called wherever a rail has just been inserted (first render, a rebuilt body, the static swap): the
+// indicator needs layout to find its icon, and again whenever the strip is resized or re-wrapped.
+function railAfterInsert() {
+  const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
+  if (!nav || typeof nav.querySelector !== "function") return;
+  placeRailIndicator(nav);
+  if (typeof ResizeObserver !== "function") return;
+  if (!_railResizeObserver) {
+    _railResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const owner = entry.target.closest(".filter-rail");
+        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+      }
+    });
+  }
+  _railResizeObserver.disconnect();
+  const strip = nav.querySelector(".rail-strip");
+  if (strip) _railResizeObserver.observe(strip);
+}
+
+// One count badge changes: the old digit slides out as the new one slides in.
+function syncRailBadge(icon, next, motion) {
+  const disc = icon.querySelector(".rail-ico-disc");
+  const oldBadge = disc.querySelector(".rail-ico-n");
+  const newBadge = next.querySelector(".rail-ico-n");
+  if (!oldBadge && !newBadge) return;
+  if (!oldBadge) {
+    const badge = newBadge.cloneNode(true);
+    disc.appendChild(badge);
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    return;
+  }
+  if (!newBadge) {
+    if (motion) {
+      const ghost = oldBadge.cloneNode(true);
+      disc.appendChild(ghost);
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+        .finished.then(() => ghost.remove(), () => ghost.remove());
+    }
+    oldBadge.remove();
+    return;
+  }
+  const value = oldBadge.querySelector(".rail-n-val");
+  const text = newBadge.textContent;
+  if (value.textContent === text) return;
+  if (motion) {
+    const ghost = value.cloneNode(true);
+    ghost.classList.add("is-ghost");
+    oldBadge.appendChild(ghost);
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+      .finished.then(() => ghost.remove(), () => ghost.remove());
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+  }
+  value.textContent = text;
+}
+
+function setTextIfChanged(node, text) {
+  if (node && node.textContent !== text) node.textContent = text;
+}
+
+function copyAttributes(target, source, names) {
+  for (const name of names) {
+    const value = source.getAttribute(name);
+    if (value === null) target.removeAttribute(name);
+    else if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+  }
+}
+
+// The card's live parts for the same open group: the chip states, edited in place so the
+// nodes (and any focus on them) stay.
+function syncRailPeekContents(card, next) {
+  const nextChips = new Map(Array.from(next.querySelectorAll(".rail-chip"), (chip) => [chip.dataset.railSub, chip]));
+  card.querySelectorAll(".rail-chip").forEach((chip) => {
+    const fresh = nextChips.get(chip.dataset.railSub);
+    if (!fresh) return;
+    chip.className = fresh.className;
+    copyAttributes(chip, fresh, ["aria-pressed"]);
+  });
+}
+
+// The card as `next` describes it (a different group, or shown/hidden), no animation.
+function applyRailPeekState(card, next) {
+  card.hidden = next.hidden;
+  card.dataset.railPeek = next.dataset.railPeek;
+  card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
+  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  syncRailPeekContents(card, next);
+}
+
+function paintOf(el) {
+  const style = getComputedStyle(el);
+  return { opacity: style.opacity, transform: style.transform === "none" ? "none" : style.transform };
+}
+
+// Moves the card from its current state to the one `fresh` describes. Interrupting a move in flight
+// starts from where the reader sees it; a repeat of the state already on its way leaves the move running.
+function syncRailPeek(nav, fresh, { animate, read = null }) {
+  const wrap = nav.querySelector(".rail-peek-wrap");
+  const card = wrap.querySelector(".rail-peek");
+  const next = fresh.querySelector(".rail-peek");
+  const fromKey = card.dataset.railPeek;
+  const toKey = next.dataset.railPeek;
+  if (fromKey === toKey) {
+    if (toKey) syncRailPeekContents(card, next);
+    return;
+  }
+  const reduced = prefersReducedMotion();
+  // The card changing the layout under the list can shift the scroll offset; that is not the reader scrolling.
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  const live = _railMotion.get(nav);
+  // A fold in flight has no card to carry: the card move starts from the settled layout.
+  const liveCard = live && live.kind !== "fold" ? live : null;
+  let from = 0;
+  let carry = null;
+  let carryHidden = 0;
+  if (animate && !reduced) {
+    if (liveCard) {
+      from = liveCard.extentNow();
+      carry = paintOf(card);
+    } else {
+      from = wrap.offsetHeight;
+      // An unfold in flight (a wrapped strip, a landing's card) still hides part of the layout below the rail:
+      // carry that into the card move so the list goes on from where the reader sees it instead of snapping.
+      if (live) carryHidden = Math.max(0, live.hold - live.extentNow());
+    }
+  }
+  if (live) live.finish();
+  // The outgoing chips' place in the card, read before anything is written (the clone is laid over it below).
+  let chipsAt = null;
+  if (animate && !reduced && fromKey && toKey) {
+    const old = card.querySelector(".rail-peek-chips");
+    chipsAt = { top: old.offsetTop - card.offsetTop - card.clientTop, left: old.offsetLeft - card.offsetLeft - card.clientLeft, width: old.offsetWidth };
+  }
+  if (!animate || reduced) {
+    applyRailPeekState(card, next);
+    if (animate && toKey) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "backwards" });
+    return;
+  }
+
+  const releaseAnchoring = suspendScrollAnchoring(nav);
+  const opening = !fromKey;
+  const closing = !toKey;
+  const switching = !opening && !closing;
+  const dir = switching ? Math.sign(railIndex(nav, toKey) - railIndex(nav, fromKey)) || 1 : 0;
+  const anims = [];
+  let leaving = null;
+  if (switching) {
+    leaving = card.querySelector(".rail-peek-chips").cloneNode(true);
+    leaving.classList.add("is-leaving");
+    leaving.setAttribute("aria-hidden", "true");
+    leaving.inert = true;
+  }
+
+  // Structure first (no frame is painted in between), then one layout read.
+  if (closing) {
+    card.dataset.railPeek = "";
+    card.inert = true;
+  } else {
+    applyRailPeekState(card, next);
+    card.inert = false;
+    if (leaving) {
+      card.classList.add("is-moving");
+      leaving.style.cssText = `position:absolute;top:${chipsAt.top}px;left:${chipsAt.left}px;width:${chipsAt.width}px;`;
+      card.appendChild(leaving);
+    }
+  }
+  // One read phase for everything the move needs, then the writes that depend on it.
+  const natural = wrap.offsetHeight;
+  if (read) read.spot = railIndicatorSpot(nav);
+  const target = closing ? 0 : natural;
+  const hold = Math.max(natural, from);
+  if (hold > natural) wrap.style.minHeight = `${hold}px`;
+  const duration = opening ? RAIL_OPEN_MS : closing ? RAIL_CLOSE_MS : RAIL_SWITCH_MS;
+  const timing = { duration, easing: opening ? RAIL_OPEN_EASE : closing ? RAIL_CLOSE_EASE : RAIL_EASE, fill: "both" };
+
+  const x0 = hold - from + carryHidden;
+  const x1 = hold - target;
+  let rehome = null;
+  if (x0 !== 0 || x1 !== 0) {
+    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    anims.push(railAnim);
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
+    anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
+  }
+  if (opening || closing) {
+    const hidden = { opacity: 0, transform: "translateY(-8px)" };
+    const shown = carry || { opacity: 1, transform: "none" };
+    if (closing) {
+      // The slide shares the move's curve; the fade is its own linear run over the first part of the same duration.
+      anims.push(card.animate([{ transform: shown.transform }, { transform: hidden.transform }], timing));
+      anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
+    } else {
+      anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+    }
+  }
+  if (opening) {
+    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
+      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
+        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
+    });
+  }
+  if (switching) {
+    anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
+    anims.push(card.querySelector(".rail-peek-chips:not(.is-leaving)").animate([{ transform: `translateX(${dir * 26}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], timing));
+    anims.push(card.querySelector(".rail-peek-title").animate([{ transform: `translateX(${dir * 14}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], timing));
+  }
+  railScrollFreezeUntil = performance.now() + duration + 200;
+
+  let done = false;
+  const record = {
+    kind: "peek",
+    hold,
+    rehome() { if (!done && rehome) rehome(); },
+    // The card area's extent right now: the held layout less what the follower translation is hiding.
+    extentNow() {
+      const follower = railFollowers(nav)[0];
+      if (!follower) return target;
+      const transform = getComputedStyle(follower).transform;
+      return hold + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+    },
+    finish() {
+      if (done) return;
+      done = true;
+      anims.forEach((anim) => anim.cancel());
+      if (leaving) leaving.remove();
+      wrap.style.minHeight = "";
+      card.classList.remove("is-moving");
+      if (closing) {
+        card.hidden = true;
+        card.inert = false;
+        card.querySelector(".rail-peek-title").innerHTML = "";
+        card.querySelector(".rail-peek-chips").innerHTML = "";
+      }
+      if (_railMotion.get(nav) === record) _railMotion.delete(nav);
+      // A resize or rotation during the move left the indicator where the old layout had the icon.
+      placeRailIndicator(nav);
+      // Last: the layout writes above have all landed while the scroller still opts out of anchoring.
+      releaseAnchoring();
+    },
+  };
+  _railMotion.set(nav, record);
+  Promise.all(anims.map((anim) => anim.finished)).then(() => record.finish(), () => {});
+}
+
+// Brings the rail node already on screen to what `fresh` describes without replacing it.
+function patchRail(nav, fresh, { animate = true } = {}) {
+  // A GPS or heading refresh brings the same rail again: nothing to patch and nothing to measure.
+  const signature = fresh.outerHTML;
+  if (nav._railSignature === signature) return;
+  const motion = animate && !prefersReducedMotion();
+  const wasOpen = nav.querySelector(".rail-ico.is-open");
+  const indicator = nav.querySelector(".rail-ind");
+  const indicatorSeen = motion && wasOpen && indicator && indicator.classList.contains("is-shown") ? getComputedStyle(indicator).transform : null;
+  const folding = nav.classList.contains("is-collapsed") !== fresh.classList.contains("is-collapsed");
+  fresh.querySelectorAll(".rail-ico").forEach((next) => {
+    const icon = nav.querySelector(`.rail-ico[data-rail-key="${next.dataset.railKey}"]`);
+    if (!icon) return;
+    icon.className = next.className;
+    copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label"]);
+    syncRailBadge(icon, next, motion);
+  });
+  const read = {};
+  if (folding) syncRailFold(nav, fresh, { animate });
+  // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
+  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate, read });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen, spot: read.spot });
+  // The slim bar's summary follows the selection (a save from Map setup while folded changes it).
+  const fold = nav.querySelector(".rail-fold");
+  const nextFold = fresh.querySelector(".rail-fold");
+  copyAttributes(fold, nextFold, ["aria-expanded", "aria-label", "title"]);
+  setTextIfChanged(fold.querySelector(".rail-fold-hint"), nextFold.querySelector(".rail-fold-hint").textContent);
+  const summary = fold.querySelector(".rail-summary");
+  const nextSummary = nextFold.querySelector(".rail-summary");
+  if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+  // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
+  setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
+  nav._railSignature = signature;
+}
+
+// Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at
+// once and what the reader sees is clipped back to the animated extent (the rail's clip-path) while the
+// list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
+// and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
+// it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
+// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
+// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+function syncRailFold(nav, fresh, { animate }) {
+  const folding = fresh.classList.contains("is-collapsed");
+  const strip = nav.querySelector(".rail-strip");
+  const icons = nav.querySelector(".rail-icons");
+  const fold = nav.querySelector(".rail-fold");
+  const wrap = nav.querySelector(".rail-peek-wrap");
+  const card = nav.querySelector(".rail-peek");
+  const next = fresh.querySelector(".rail-peek");
+  const reduced = prefersReducedMotion();
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  const live = _railMotion.get(nav);
+  const motion = animate && !reduced;
+  // The extent the reader sees right now: the held layout less what the follower translation hides.
+  let from = 0;
+  let ghost = null;
+  if (motion) {
+    const follower = railFollowers(nav)[0];
+    const transform = follower ? getComputedStyle(follower).transform : "none";
+    from = nav.offsetHeight + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+    if (folding) {
+      // The icons leave as a copy over the bar (the strip itself is about to hide them).
+      ghost = document.createElement("div");
+      ghost.className = "rail-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.inert = true;
+      icons.querySelectorAll(".rail-ico").forEach((icon) => {
+        const copy = icon.cloneNode(true);
+        copy.removeAttribute("aria-controls");
+        ghost.appendChild(copy);
+      });
+    }
+  }
+  if (live) live.finish();
+  const releaseAnchoring = motion ? suspendScrollAnchoring(nav) : () => {};
+
+  // Structure first (no frame is painted in between), then one layout read. Folding keeps the open card laid
+  // out until the move ends; unfolding applies the card the fresh rail describes.
+  nav.classList.toggle("is-collapsed", folding);
+  if (!folding || !motion) applyRailPeekState(card, next);
+  if (!folding) card.inert = false;
+  if (!motion) {
+    if (!folding && animate) icons.querySelectorAll(".rail-ico").forEach((icon) => icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "backwards" }));
+    return;
+  }
+
+  const natural = nav.offsetHeight;
+  const hold = Math.max(natural, from);
+  if (hold > natural) nav.style.minHeight = `${hold}px`;
+  if (folding) {
+    wrap.style.display = "block";
+    strip.appendChild(ghost);
+  }
+  const timing = { duration: RAIL_FOLD_MS, easing: RAIL_CLOSE_EASE, fill: "both" };
+  const x0 = hold - from;
+  const x1 = hold - natural;
+  const anims = [];
+  let rehome = null;
+  if (x0 !== 0 || x1 !== 0) {
+    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    anims.push(railAnim);
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
+    anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
+  }
+  const shown = { opacity: 1, transform: "none" };
+  const hidden = { opacity: 0, transform: "translateY(-8px)" };
+  if (folding) {
+    anims.push(wrap.animate([{ transform: shown.transform }, { transform: hidden.transform }], timing));
+    anims.push(wrap.animate([{ opacity: 1 }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
+  } else {
+    anims.push(wrap.animate([hidden, shown], timing));
+  }
+  if (folding) {
+    anims.push(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "both" }));
+    const summary = fold.querySelector(".rail-summary");
+    if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+  } else {
+    icons.querySelectorAll(".rail-ico").forEach((icon) => {
+      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    });
+  }
+  railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;
+
+  let done = false;
+  const record = {
+    kind: "fold",
+    hold,
+    rehome() { if (!done && rehome) rehome(); },
+    extentNow() {
+      const follower = railFollowers(nav)[0];
+      const transform = follower ? getComputedStyle(follower).transform : "none";
+      return hold + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+    },
+    finish() {
+      if (done) return;
+      done = true;
+      anims.forEach((anim) => anim.cancel());
+      if (ghost) ghost.remove();
+      wrap.style.display = "";
+      nav.style.minHeight = "";
+      if (folding) applyRailPeekState(card, next);
+      if (_railMotion.get(nav) === record) _railMotion.delete(nav);
+      placeRailIndicator(nav);
+      releaseAnchoring();
+    },
+  };
+  _railMotion.set(nav, record);
+  Promise.all(anims.map((anim) => anim.finished)).then(() => record.finish(), () => {});
+}
+
+// Brings `node` to what `next` describes in place, so unchanged children (the row's icon <img>) keep their
+// element and never repaint blank while they re-decode.
+function morphNode(node, next) {
+  if (node.nodeType !== 1 || next.nodeType !== 1) return;
+  // A row's reorder glide (animateNearestItemReorder) lives in its inline style; a patch landing mid-glide must not wipe it.
+  const gliding = node._nearestReorderTransitionToken ? "style" : "";
+  Array.from(node.attributes).forEach((a) => { if (a.name !== gliding && !next.hasAttribute(a.name)) node.removeAttribute(a.name); });
+  Array.from(next.attributes).forEach((a) => { if (a.name !== gliding && node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
+  morphChildren(node, next);
+}
+
+function morphChildren(node, next) {
+  const olds = Array.from(node.childNodes);
+  const news = Array.from(next.childNodes);
+  news.forEach((child, i) => {
+    const old = olds[i];
+    if (!old) node.appendChild(child);
+    else if (old.nodeType === 3 && child.nodeType === 3) { if (old.nodeValue !== child.nodeValue) old.nodeValue = child.nodeValue; }
+    else if (old.nodeType === 1 && child.nodeType === 1 && old.tagName === child.tagName) morphNode(old, child);
+    else old.replaceWith(child);
+  });
+  olds.slice(news.length).forEach((old) => old.remove());
+}
+
+function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
   const rows = Array.from(list.children);
   const nextKeys = new Set(rows.map(keyOf));
+  if (!animate) {
+    rows.forEach((li) => {
+      const kept = oldItems.get(keyOf(li));
+      if (!kept) return;
+      morphNode(kept.el, li);
+      li.replaceWith(kept.el);
+    });
+    return;
+  }
   list.style.position = "relative";
   const listTop = list.getBoundingClientRect().top;
 
@@ -985,7 +1705,7 @@ function mergeNearestList(list, oldItems, keyOf) {
   const settled = rows.map((li) => {
     const kept = oldItems.get(keyOf(li));
     if (kept) {
-      kept.el.innerHTML = li.innerHTML;
+      morphNode(kept.el, li);
       li.replaceWith(kept.el);
       return { el: kept.el, was: kept.top };
     }
@@ -1003,7 +1723,7 @@ function mergeNearestList(list, oldItems, keyOf) {
       return;
     }
     const dy = was - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
   });
 }
 
@@ -1075,6 +1795,125 @@ function animateNearestItemReorder(previousPositions) {
 
 function isOverviewScreenActive() {
   return !state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen;
+}
+
+// --- Nearby cue: a quiet in-list pointer at one row ---
+// Replaces the old full-width "You're next to a tree" and "event on now" overlays. The cue teaches how the
+// Nearby list works (the row to tap is in the list, with its own points) instead of interrupting the screen:
+// the row keeps its normal layout and gains a light accent edge and one line of text. It exists only while the
+// Nearby list is on screen and fades with the first of: tapping a row, leaving the cue's own timer.
+const NEARBY_CUE_MS = 15000;
+// How long a cue eases out before its markup goes (matches the CSS leave animation, 220 ms, plus a little slack).
+const NEARBY_CUE_LEAVE_MS = 260;
+let nearbyCue = null; // { kind, type, key, text, topOnly, target, onShown, onOpen, onClear, shown }
+let nearbyCueTimer = null;
+
+// Asks for a cue on the row (type, key). Returns true only once that row was actually drawn with it: the
+// Nearby list is on screen, the row is in the list and, for topOnly, is its first row. `onShown` runs then, so
+// "seen" and "alerted" bookkeeping only counts cues the user could see.
+function nearbyCueRequest(cue) {
+  if (!isOverviewScreenActive()) return false;
+  if (nearbyCue && nearbyCue.shown) return false; // one cue at a time: the next fix asks again once it has gone
+  // A fix that cannot draw the cue (the row is not in the list, or not first) must not rebuild the list for nothing.
+  if (!nearbyCueRowIsListed(cue)) return false;
+  nearbyCueClear();
+  nearbyCue = { ...cue, shown: false };
+  // While boot holds the list nothing is drawn, so the cue stays pending: the one render on release draws the row
+  // with it (and "shown"/"alerted" bookkeeping runs then). Asking again later would find the moment gone.
+  if (nearbySkeletonHolding()) return false;
+  selectOverview();
+  const shown = Boolean(nearbyCue && nearbyCue.shown);
+  if (!shown) nearbyCue = null;
+  else nearbyCueRevealRow();
+  return shown;
+}
+
+// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
+function nearbyCueRevealRow() {
+  if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+}
+
+// Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
+// fix still answers truly): the first in-radius row for a topOnly cue, any displayed row otherwise.
+function nearbyCueRowIsListed(cue) {
+  if (cue.type !== "tree" && cue.type !== "landmark") return true;
+  const entries = headsUpSortedEntries(overviewItemsForActiveFilter()).slice(0, state.nearestItemsCount).filter((entry) => !entry.outOfRadius);
+  const keyOf = (entry) => entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "landmark" ? placeHashKey(entry.item) : null;
+  return (cue.topOnly ? entries.slice(0, 1) : entries).some((entry) => entry.type === cue.type && keyOf(entry) === cue.key);
+}
+
+// Clears the cue (the tree-nudge toggle must not remove an event cue, so it names its own kind).
+// `onlyKind` ("nudge", "event" or "adventure") clears just that kind of cue.
+function nearbyCueClear(onlyKind) {
+  if (onlyKind && nearbyCue && nearbyCue.kind !== onlyKind) return;
+  clearTimeout(nearbyCueTimer);
+  const gone = nearbyCue;
+  nearbyCue = null;
+  if (gone && gone.shown && typeof gone.onClear === "function") gone.onClear(Boolean(gone.opened));
+  const body = typeof els !== "undefined" && els.inspectorBody;
+  if (!body || typeof body.querySelectorAll !== "function") return;
+  const instant = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  body.querySelectorAll(".nearest-item.is-cue").forEach((row) => {
+    if (row.classList.contains("is-cue-leaving")) return;
+    const cueEl = typeof row.querySelector === "function" ? row.querySelector(".nearest-cue") : null;
+    if (instant || typeof row.addEventListener !== "function") {
+      row.classList.remove("is-cue", "is-cue-in");
+      if (cueEl) cueEl.remove();
+      return;
+    }
+    // Ease out, then drop the markup: on the row's own leave animation, or a timer if that never fires.
+    // A list rebuild that replaces the row first makes the finish a harmless no-op.
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      row.removeEventListener("animationend", onEnd);
+      row.classList.remove("is-cue", "is-cue-in", "is-cue-leaving");
+      if (cueEl) cueEl.remove();
+    };
+    const onEnd = (event) => { if (event.target === row && event.animationName === "nearest-cue-leave") finish(); };
+    row.classList.remove("is-cue-in");
+    row.classList.add("is-cue-leaving");
+    row.addEventListener("animationend", onEnd);
+    setTimeout(finish, NEARBY_CUE_LEAVE_MS);
+  });
+}
+
+// Called once per list build: a cue that was on screen but whose row is no longer drawn with it (the tree stopped
+// being the top row, the event left the list) is over, so it must not keep blocking the next cue.
+function nearbyCueSettle() {
+  if (!nearbyCue || !nearbyCue.shown) return;
+  if (nearbyCue.emitted) { nearbyCue.emitted = false; return; }
+  nearbyCueClear();
+}
+
+// The reader opened the cued row: the cue's own "start" runs, then the cue is over.
+function nearbyCueOpened(type, key) {
+  const cue = nearbyCue;
+  if (cue && cue.shown && cue.type === type && cue.key === key) {
+    cue.opened = true;
+    if (typeof cue.onOpen === "function") cue.onOpen();
+  }
+  nearbyCueClear();
+}
+
+// Called while the list's rows are built (renderNearestItemsHtml): the class and line for this row, if it is the one.
+function nearbyCueForRow(type, key, isTop) {
+  const cue = nearbyCue;
+  if (!cue || cue.type !== type || cue.key !== key || (cue.topOnly && !isTop) || !isOverviewScreenActive()) return null;
+  cue.emitted = true;
+  // Only the first draw eases in; a later rebuild of the list redraws the settled state without replaying it.
+  const entering = !cue.shown;
+  if (!cue.shown) {
+    cue.shown = true;
+    nearbyCueTimer = setTimeout(nearbyCueClear, NEARBY_CUE_MS);
+    if (typeof cue.onShown === "function") cue.onShown();
+  }
+  return { cls: entering ? " is-cue is-cue-in" : " is-cue", html: `<span class="nearest-cue"><span class="nearest-cue-body">${cue.html || escapeHtml(cue.text)}</span></span>` };
 }
 
 // --- Screen transition ---
@@ -1154,19 +1993,28 @@ function applyScreenTransition(direction, onDone) {
 function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
-  const oldRail = preserveScroll && els.inspectorBody.querySelector(".filter-rail .rail-pills");
-  const railScrollLeft = oldRail ? oldRail.scrollLeft : 0;
+  // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
+  // rebuilt) so an open card and the focus inside it survive. Only screen entry starts at the top.
+  if (preserveScroll && patchOverviewBody(newHtml, null, { motion: false })) {
+    _serverRenderedNearbyList = false;
+    els.inspectorBody.removeAttribute("aria-busy");
+    if (typeof updateDocumentTitle === "function") updateDocumentTitle();
+    _transitionSnapshot = null;
+    if (onDone) onDone();
+    if (scroll) scroll.scrollTop = scrollTop;
+    return;
+  }
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   els.inspectorBody.innerHTML = newHtml;
+  railAfterInsert();
+  // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
+  els.inspectorBody.removeAttribute("aria-busy");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (preserveScroll) {
-    // GPS/heading refreshes update the current list; only screen entry starts at the top.
     // Restore after hydration/reordering too, since replacing rows can clamp the offset.
     _transitionSnapshot = null;
-    // Restore the sideways category row before its overflow hints are attached.
-    const newRail = els.inspectorBody.querySelector(".filter-rail .rail-pills");
-    if (newRail) newRail.scrollLeft = railScrollLeft;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
   } else {
@@ -1209,6 +2057,8 @@ function drawInspectorIconMotion(motion) {
 }
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false }) {
+  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
+  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
@@ -1235,15 +2085,22 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
 
   // Apply chrome updates
-  // Back lives in the nav bar and is always rendered, so it is disabled rather than hidden: showing
-  // or dimming it never moves the title or the tabs.
+  // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
+  // screen it is disabled, which also draws it invisible (see .nav-back:disabled).
   els.inspectorBack.disabled = !showBack;
+  // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
+  const signOut = document.getElementById("communitySignOut");
+  if (signOut) signOut.hidden = true;
   els.inspectorTitleEmoji.hidden = !emoji;
   els.inspectorTitleEmoji.setAttribute("aria-hidden", titleLink ? "false" : "true");
   if (emoji && emoji.includes("<")) {
-    els.inspectorTitleEmoji.innerHTML = titleLink
+    const html = titleLink
       ? `<a class="inspector-title-link" href="${escapeHtml(titleLink)}" aria-label="Nearby">${emoji}</a>`
       : emoji;
+    // The same icon again (a filter change re-renders Nearby) keeps its node, so the image does not repaint blank.
+    const next = document.createElement("div");
+    next.innerHTML = html;
+    morphChildren(els.inspectorTitleEmoji, next);
   } else {
     els.inspectorTitleEmoji.textContent = emoji || "";
   }
@@ -1257,15 +2114,9 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (els.searchToggle) els.searchToggle.classList.remove("screen-active");
   if (showBack) {
     state.filterScreenOpen = false;
-    if (els.filterToggle) els.filterToggle.classList.remove("screen-active");
   }
   if (els.reportToggle) els.reportToggle.classList.remove("active");
   if (els.settingsToggle) els.settingsToggle.classList.remove("active");
-  // Every screen entry point routes through here, so this is also where the inline filter
-  // toggle next to the Nearby/Filters heading hides itself for every other screen (a selected
-  // place, Settings, Report) -- openSearchScreen re-derives it again once searchScreenOpen
-  // itself is set, just after its own call into this function.
-  updateFilterUi();
   // Every screen change routes through here, so this is the one place the browse-anchor bar
   // needs re-evaluating as the user moves between Nearby, Filters, Settings, Report and a
   // selection (js/nav.js).
@@ -1281,9 +2132,16 @@ function markerOpacityFor(kind, item) {
   const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
-    return 0;
+    // The other members of the group the place was picked from are not drawn at all.
+    const pickGroup = selectionClusterGroup();
+    if (pickGroup && clusterGroupHasItem(pickGroup, item)) return 0;
+    // Everything else stays faintly drawn, still dimmed further by the filters.
+    return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
+  return filterMarkerOpacityFor(kind, item);
+}
 
+function filterMarkerOpacityFor(kind, item) {
   if (!state.overviewFilters.length) {
     return 1;
   }
@@ -1305,6 +2163,7 @@ function focusOverviewItem(type, key) {
     setStatus("Use my location first.");
     return;
   }
+  nearbyCueOpened(type, key);
   state.clusterZoomed = false;
   // The Nearby list only offers members of the expanded group, so a list pick is always one of them.
   const pickGroup = state.clusterExpanded;
@@ -1635,7 +2494,7 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
   if (!places.length) return "";
   const cards = places
     .map(({ place, metres }) => {
-      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placePrimaryFilterKey(place));
+      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placeLabelFilterKey(place));
       const icon = subfilter ? appIconHtml(subfilter.icon) : "";
       return `<li><a class="nearest-item nearby-link" href="/find/${escapeHtml(place.findSlug)}/">` +
         `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
@@ -1774,7 +2633,7 @@ function detailsHtml(rows, { labels = true } = {}) {
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
       let display;
       try { display = new URL(value).hostname.replace(/^www\./, ""); } catch (_) { display = value; }
-      ddContent = `<a href="${escapeHtml(value)}" target="_blank" rel="noreferrer">${escapeHtml(display)}</a>`;
+      ddContent = externalLinkHtml(value, display);
     } else if (label === "Phone" && typeof value === "string" && value.trim()) {
       // A tel: link is the one piece of contact detail worth a direct tap on a phone --
       // the static /find/<slug>/ page already does this (scripts/generate-business-pages.js);
@@ -1824,7 +2683,7 @@ function namedTreeDetailsHtml(tree) {
         const title = source && source.title ? String(source.title) : "Source";
         const url = source && source.url ? String(source.url) : "";
         if (!url) return `<li>${escapeHtml(title)}</li>`;
-        return `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(title)}</a></li>`;
+        return `<li>${externalLinkHtml(url, title)}</li>`;
       }).join("")}</ul>`
       : "";
 
@@ -1843,6 +2702,40 @@ function buildNamedTreeStoryIndex(historicalNamedTreeEnrichment) {
   for (const story of stories) {
     if (!story || !story.name) continue;
     index.set(normalizeStoryName(story.name), story);
+  }
+  return index;
+}
+
+// Joins the hand-curated named-tree registry (data/named-trees.json) onto loaded trees by recordNumber.
+// Sets `namedTreeMatches` on each matching tree (an existing match with the same name is kept) and returns
+// the story index merged over `baseIndex`. A missing or malformed registry leaves trees untouched.
+function applyNamedTreeRegistry(trees, registry, baseIndex = new Map()) {
+  const index = new Map(baseIndex);
+  const entries = Array.isArray(registry && registry.namedTrees) ? registry.namedTrees : [];
+  const byRecord = new Map();
+  for (const entry of entries) {
+    if (!entry || !entry.name || entry.recordNumber == null) continue;
+    index.set(normalizeStoryName(entry.name), {
+      name: entry.name,
+      alternateNames: entry.alternateNames,
+      verificationStatus: entry.verificationStatus,
+      historicalSignificance: entry.historicalSignificance,
+      sources: entry.sources,
+    });
+    byRecord.set(String(entry.recordNumber), {
+      name: entry.name,
+      matchStatus: entry.matchStatus,
+      matchedBy: entry.matchedBy,
+      confidence: entry.confidence,
+    });
+  }
+  if (!byRecord.size) return index;
+  for (const tree of trees) {
+    const match = byRecord.get(String(tree.recordNumber));
+    if (!match) continue;
+    const existing = Array.isArray(tree.namedTreeMatches) ? tree.namedTreeMatches : [];
+    const same = (m) => normalizeStoryName(m.historicalNamedTreeEnrichmentName || m.name || "") === normalizeStoryName(match.name);
+    tree.namedTreeMatches = existing.some(same) ? existing : [...existing, match];
   }
   return index;
 }
@@ -1877,7 +2770,7 @@ function folkloreNote(place, options = {}) {
   const externalLinks = Array.isArray(place.externalLinks) ? place.externalLinks : [];
 
   const sourceList = sourceLinks.length
-    ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sourceLinks.map((url) => `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(url)}</a></li>`).join("")}</ul>`
+    ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sourceLinks.map((url) => `<li>${externalLinkHtml(url, url)}</li>`).join("")}</ul>`
     : "";
 
   const externalList = externalLinks.length
@@ -1886,7 +2779,7 @@ function folkloreNote(place, options = {}) {
       const url = link.url ? String(link.url) : "";
       const title = link.title ? String(link.title) : url;
       if (!url) return "";
-      return `<li><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(title)}</a></li>`;
+      return `<li>${externalLinkHtml(url, title)}</li>`;
     }).join("")}</ul>`
     : "";
 

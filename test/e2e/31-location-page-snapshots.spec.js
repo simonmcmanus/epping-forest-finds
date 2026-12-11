@@ -6,14 +6,8 @@
 
 const { test, expect } = require("@playwright/test");
 
-// beforeAll rewrites generated pages on disk; keep this file in one worker so no other worker
-// reads a page mid-rewrite (the config is otherwise fullyParallel).
-test.describe.configure({ mode: "default" });
-const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const businessIndex = require("../../data/business-slugs.json");
 const { gotoAndWaitForMap, settleMapIconsAndDraw, skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
-
-const REPO_ROOT = require("node:path").join(__dirname, "..", "..");
 
 // A real business picked from the data rather than a hardcoded name that could close or be renamed,
 // the same way 30-find-pages.spec.js picks its example pub. The first pub with an address and
@@ -21,10 +15,7 @@ const REPO_ROOT = require("node:path").join(__dirname, "..", "..");
 const EXAMPLE_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.address && e.lat != null);
 
 test.describe("location page snapshots", () => {
-  // Build output (gitignored); CI's e2e job does not build, so generate it here as 30-find-pages does.
-  test.beforeAll(() => {
-    generateBusinessPages(REPO_ROOT);
-  });
+  // The business pages are gitignored build output, written once by global-setup.js.
 
   test("snapshot: location page", async ({ page }) => {
     await skipOnboarding(page);
