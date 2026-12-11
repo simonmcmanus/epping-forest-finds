@@ -64,6 +64,48 @@ function tiltAdvanceLimitBounce(previousBeta, nextBeta, dt) {
   }
 }
 
+// One step of the phone-pitch filter: a critically damped spring (the exact closed-form solution, so the
+// result is the same at any frame rate) on the smoothed pitch, with the speed it is moving at kept in
+// state.tiltBetaVelocity. The tilt therefore eases its speed in from rest and out into the target, not only its
+// angle. It never carries past the target (a target that stops short ends the move there, with no speed left)
+// and stays within 0-90 degrees, so the limit bounce (tiltAdvanceLimitBounce) is the only overshoot there is.
+function tiltBetaSpringStep(position, velocity, target, dt, omega) {
+  const e0 = position - target;
+  const k = velocity + omega * e0;
+  const decay = Math.exp(-omega * dt);
+  let nextPosition = target + (e0 + k * dt) * decay;
+  let nextVelocity = (velocity - omega * k * dt) * decay;
+  if (e0 * (nextPosition - target) < 0) {
+    nextPosition = target;
+    nextVelocity = 0;
+  }
+  if (nextPosition < 0 || nextPosition > 90) {
+    nextPosition = nextPosition < 0 ? 0 : 90;
+    nextVelocity = 0;
+  }
+  return { position: nextPosition, velocity: nextVelocity };
+}
+
+// Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
+// Returns the pitch before the step.
+function tiltAdvanceBeta(dt) {
+  const previousBeta = state.tiltBetaSmoothed;
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, state.tiltBetaTarget, dt,
+    TILT_BETA_SMOOTHING_RATE * TILT_BETA_SPRING_OMEGA_PER_RATE);
+  state.tiltBetaSmoothed = step.position;
+  state.tiltBetaVelocity = step.velocity;
+  tiltAdvanceLimitBounce(previousBeta, step.position, dt);
+  return previousBeta;
+}
+
+// True while the pitch filter still has work: short of its target, or still moving. `settled` uses the looser
+// bounds the loop stops at; the strict ones keep it running.
+function tiltBetaInMotion(settled = false) {
+  const gap = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed);
+  const speed = Math.abs(state.tiltBetaVelocity);
+  return settled ? (gap >= 0.1 || speed >= 0.5) : (gap >= 0.05 || speed >= 0.25);
+}
+
 // The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
 // ease-in out of flat that the camera angle has (but keeps the ease into the cap): the tilted fit is a
 // little wider than the level frame at the same zoom, so the zoom-in has to start building as soon as the

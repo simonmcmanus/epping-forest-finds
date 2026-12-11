@@ -85,7 +85,8 @@ const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surroundi
 const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
 const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
-const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate (tau ~0.31 s) -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_SPRING_OMEGA_PER_RATE = 1.5; // the critically damped pitch spring's natural frequency (rad/s) per unit of that rate: about 0.35 s to cover half a lift, about 1 s to settle -- see tiltBetaSpringStep()
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -430,6 +431,7 @@ const state = {
   backgroundedUserLocation: null,
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
+  tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
   // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
   map3dEnabled: FULL_3D_ENABLED,
@@ -1229,6 +1231,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
     state.tiltBetaSmoothed = 0;
+    state.tiltBetaVelocity = 0;
     startCompassSmoothing();
   }
   const point = state.userLocation.point;
@@ -4524,9 +4527,9 @@ function startCompassSmoothing() {
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
-    const hasBetaWork = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= 0.05
-      || state.tiltLimitBounceSeconds != null;
+    const hasBetaWork = tiltBetaInMotion() || state.tiltLimitBounceSeconds != null;
     if (!hasHeading && !hasBetaWork) {
+      state.tiltBetaVelocity = 0;
       state.compassAnimationFrame = null;
       state.compassAnimationFrameRequestedAt = null;
       state.compassAnimationTime = null;
@@ -4553,10 +4556,7 @@ function startCompassSmoothing() {
     // collapse (tiltInfluence) as well as the rotateX camera tilt, and a phone lifts
     // through the whole 0-12deg dead zone quickly, so a fast filter here reads as the
     // collapsing map pins snapping to size rather than easing in.
-    const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
-    const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-TILT_BETA_SMOOTHING_RATE * dt));
-    tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
+    const previousBeta = tiltAdvanceBeta(dt);
     rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
@@ -4603,8 +4603,8 @@ function startCompassSmoothing() {
       : 0;
     const lastEventAge = state.compassLastEventAt == null ? Infinity : (timestamp - state.compassLastEventAt);
     const sensorIsActive = lastEventAge < HEADING_UP_SENSOR_ACTIVE_MS;
-    const betaSettled = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) < 0.1
-      && state.tiltLimitBounceSeconds == null;
+    const betaSettled = !tiltBetaInMotion(true) && state.tiltLimitBounceSeconds == null;
+    if (betaSettled) state.tiltBetaVelocity = 0; // resting: the next lift starts from zero speed
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();
       state.compassAnimationFrame = null;

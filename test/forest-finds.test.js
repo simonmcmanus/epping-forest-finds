@@ -699,6 +699,8 @@ globalThis.__forestFindsTest = {
   tiltRotateXDeg,
   flatNearbyFrameWeight,
   tiltInfluence,
+  tiltAdvanceBeta,
+  tiltBetaInMotion,
   tiltRenderStale,
   TILT_RENDER_STALE_DEG,
   tiltAnchorFraction,
@@ -3236,6 +3238,111 @@ test("tiltPinScale ramps collapse across the whole active-tilt range, not just a
   app.state.tiltBetaSmoothed = 85;
   const maxTilt = app.tiltPinScale(wellBehind);
   assert.ok(maxTilt < midTilt, "collapse should be greatest near max tilt");
+});
+
+// The phone-pitch filter: a second-order spring on the smoothed pitch, so the tilt eases its speed in and out.
+function runPitchFilter(fps, seconds, { from = 0, to = 60, limit = 100 } = {}) {
+  resetData(app);
+  app.state.tiltBetaSmoothed = from;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = to;
+  app.state.tiltLimitBounceSeconds = null;
+  const samples = [];
+  const dt = 1 / fps;
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    app.tiltAdvanceBeta(dt);
+    samples.push(app.state.tiltBetaSmoothed);
+  }
+  return samples;
+}
+
+test("the pitch filter eases the tilt's speed in: it starts from rest and accelerates", () => {
+  const samples = runPitchFilter(60, 0.5);
+  const firstStep = samples[0];
+  const laterStep = samples[9] - samples[8];
+  assert.ok(firstStep < laterStep, `the first frame moves less than a later one (${firstStep} then ${laterStep})`);
+  assert.ok(firstStep < 0.3, `the first frame barely moves a 60 degree lift (${firstStep})`);
+});
+
+test("the pitch filter approaches its target monotonically and never overshoots it", () => {
+  for (const [from, to] of [[0, 60], [60, 0], [20, 40], [70, 30]]) {
+    const samples = runPitchFilter(60, 4, { from, to });
+    const sign = Math.sign(to - from);
+    let previous = from;
+    for (const value of samples) {
+      assert.ok((value - previous) * sign >= -1e-9, `${from}->${to} never reverses`);
+      assert.ok((to - value) * sign >= -1e-9, `${from}->${to} never passes the target (${value})`);
+      previous = value;
+    }
+    assert.ok(Math.abs(samples[samples.length - 1] - to) < 0.1, `${from}->${to} arrives`);
+  }
+});
+
+test("the pitch filter does not carry its speed past a target that stops short", () => {
+  resetData(app);
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = 80;
+  for (let i = 0; i < 20; i += 1) app.tiltAdvanceBeta(1 / 60); // moving fast towards 80
+  assert.ok(app.state.tiltBetaVelocity > 10, "the tilt is moving");
+  app.state.tiltBetaTarget = app.state.tiltBetaSmoothed + 0.5; // the phone is stopped almost where it is
+  let previous = app.state.tiltBetaSmoothed;
+  for (let i = 0; i < 240; i += 1) {
+    app.tiltAdvanceBeta(1 / 60);
+    assert.ok(app.state.tiltBetaSmoothed <= app.state.tiltBetaTarget + 1e-9, "never passes the new target");
+    previous = app.state.tiltBetaSmoothed;
+  }
+  assert.ok(Math.abs(previous - app.state.tiltBetaTarget) < 0.1);
+});
+
+test("the pitch filter gives the same tilt at 30fps and 60fps", () => {
+  const at30 = runPitchFilter(30, 3);
+  const at60 = runPitchFilter(60, 3);
+  for (const seconds of [0.2, 0.5, 1, 2, 3]) {
+    const a = at30[Math.round(seconds * 30) - 1];
+    const b = at60[Math.round(seconds * 60) - 1];
+    assert.ok(Math.abs(a - b) < 0.3, `${seconds}s: ${a} vs ${b}`);
+  }
+});
+
+test("the pitch filter stays within 0 to 90 degrees and stops asking for frames once settled", () => {
+  const up = runPitchFilter(60, 6, { from: 0, to: 120 });
+  assert.ok(Math.max(...up) <= 90, "never past straight up");
+  const down = runPitchFilter(60, 6, { from: 30, to: -40 });
+  assert.ok(Math.min(...down) >= 0, "never below flat");
+
+  runPitchFilter(60, 6, { from: 0, to: 45 });
+  assert.equal(app.tiltBetaInMotion(), false, "settled: no more frames are needed for the pitch");
+  runPitchFilter(60, 0.2, { from: 0, to: 45 });
+  assert.equal(app.tiltBetaInMotion(), true, "still moving early in the lift");
+  // Arrived by position but still carrying speed: not settled.
+  app.state.tiltBetaTarget = 45;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.tiltBetaVelocity = 20;
+  assert.equal(app.tiltBetaInMotion(), true, "speed alone keeps the loop running");
+});
+
+test("the limit bounce starts once when the pitch crosses the cap and the spring does not double it", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = 85;
+  app.state.tiltLimitBounceSeconds = null;
+  let starts = 0;
+  let wasRunning = false;
+  let peak = 0;
+  for (let i = 0; i < 600; i += 1) {
+    app.tiltAdvanceBeta(1 / 60);
+    const running = app.state.tiltLimitBounceSeconds != null;
+    if (running && !wasRunning) starts += 1;
+    wasRunning = running;
+    peak = Math.max(peak, app.tiltRotateXDeg());
+  }
+  assert.equal(starts, 1, "one bounce per crossing");
+  assert.equal(app.state.tiltLimitBounceSeconds, null, "and it ends");
+  assert.ok(peak < 70 + 4, `the plane peaks within the bounce amplitude of the cap (${peak})`);
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-6, "and rests on the cap");
 });
 
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
