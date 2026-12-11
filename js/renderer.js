@@ -688,13 +688,15 @@ function drawMovedReports(ctx, toScreen) {
 // cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
 // before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
 // pin keeps its own ground point.
-function adventureHighlightPinTip(markers, item, tilted) {
-  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted)) return null;
+function adventureHighlightPinTip(markers, item, toScreen, tilted) {
+  // No pin is painted while the shared pin fade is out or the selection hides them.
+  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted) || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return null;
   const dpr = pixelRatio();
   for (const marker of markers) {
     if (!marker.items || !marker.items.includes(item)) continue;
     const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
-    return near ? marker.screenPt : null;
+    // The tip goes through the overlay's own projection, so it and the ground-point fallback agree.
+    return near ? toScreen(marker.worldPt) : null;
   }
   return null;
 }
@@ -704,7 +706,7 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   const highlight = treeAdventureHighlight();
   if (!highlight || !highlight.item || !highlight.item.point) return;
   if (!toScreen) toScreen = worldToScreen;
-  const p = adventureHighlightPinTip(markers, highlight.item, tilted) || toScreen(highlight.item.point);
+  const p = adventureHighlightPinTip(markers, highlight.item, toScreen, tilted) || toScreen(highlight.item.point);
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;

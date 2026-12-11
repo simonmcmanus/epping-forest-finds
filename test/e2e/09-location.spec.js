@@ -162,7 +162,6 @@ test.describe("Location and GPS — happy path", () => {
             if (Math.hypot(raw.x - marker.screenPt.x, raw.y - marker.screenPt.y) < 30 * dpr) continue;
             treeAdventureTargetItem = tree;
             treeAdventureHighlightStart();
-            await new Promise((resolve) => setTimeout(resolve, 300));
             return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y) };
           }
           const c = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
