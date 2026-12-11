@@ -90,11 +90,12 @@ exports.handler = async (event) => {
     // left out), and the app keeps its older reading of the outcome for it.
     const firstCheckPaid = Array.isArray(computed.firstCheckPaid) ? new Set(computed.firstCheckPaid) : null;
     const confirmationPaid = Array.isArray(computed.confirmationPaid) ? new Set(computed.confirmationPaid) : null;
+    const supersededReports = Array.isArray(computed.supersededReports) ? new Set(computed.supersededReports) : null;
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
       let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
-      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id), ...(firstCheckPaid && confirmationPaid ? { firstPaid: firstCheckPaid.has(r.id), confirmPaid: confirmationPaid.has(r.id) } : {}) };
+      return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome, adventurePaid: adventurePaid.has(r.id), ...(firstCheckPaid && confirmationPaid && supersededReports ? { firstPaid: firstCheckPaid.has(r.id), confirmPaid: confirmationPaid.has(r.id), superseded: supersededReports.has(r.id) } : {}) };
     });
     return {
       statusCode: 200,

@@ -99,8 +99,9 @@ function mixedLedger() {
   ];
 }
 
-async function rebuilt(reports) {
+async function rebuilt(reports, links = {}) {
   const store = memoryStore();
+  for (const [device, account] of Object.entries(links)) await store.put(`devicelink/${device}`, { account });
   for (const [i, r] of reports.entries()) await store.put(`reports/${i}`, r);
   const devices = [...new Set(reports.map((r) => r.deviceId))];
   for (const d of devices) await store.put(`mine/${d}`, reports.filter((r) => r.deviceId === d));
@@ -221,4 +222,56 @@ test("the running total on this device does not add the first-check star, even f
   assert.equal(context.communityPendingScore(first, 0).points, POINTS.verify);
   const others = { "tree:2": { id: "opt-other-0001", status: "VERIFIED", ts: 1000, others: true } };
   assert.equal(context.communityPendingScore(others, 0).points, POINTS.verify + POINTS.verifyConfirmed, "the confirmation is still counted");
+});
+
+// --- one account on two devices is one voice: rows still add up per device ---
+
+async function expectRowsMatchScores(reports, links) {
+  const { store, devices } = await rebuilt(reports, links);
+  const rows = {};
+  for (const device of devices) {
+    rows[device] = await rowTotals(device, reports);
+    const sum = Object.values(rows[device]).reduce((total, row) => total + (row.total || 0), 0);
+    assert.equal(sum, (await computed.loadScore(store, device)).points, `${device} rows against its score`);
+  }
+  return rows;
+}
+
+test("two devices on one account, the older one's check still adds up: rows equal each device's score", async () => {
+  // dev(1) checks first, a stranger confirms, then the same person checks again on dev(2): that later report is the account's voice.
+  const reports = [
+    report({ id: "acct-first-0001", deviceId: dev(1), target: "tree:20", ts: 5001 }),
+    report({ id: "acct-other-0001", deviceId: dev(3), target: "tree:20", ts: 5002 }),
+    report({ id: "acct-later-0001", deviceId: dev(2), target: "tree:20", ts: 5003 }),
+  ];
+  const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-x", [dev(2)]: "acct-x" });
+  assert.equal(rows[dev(1)]["tree:20"].total, POINTS.firstCheck, "the older device keeps only the first-check star");
+  assert.match(rows[dev(1)]["tree:20"].none, /later check of this tree from your account counts instead/);
+  assert.equal(rows[dev(2)]["tree:20"].total, POINTS.verify + POINTS.verifyConfirmed);
+});
+
+test("the first verify made on a different device from the one holding the account's latest report", async () => {
+  const reports = [
+    report({ id: "acct2-first-001", deviceId: dev(2), target: "tree:21", ts: 6001 }),
+    report({ id: "acct2-later-001", deviceId: dev(1), target: "tree:21", ts: 6002 }),
+    report({ id: "acct2-other-001", deviceId: dev(3), target: "tree:21", ts: 6003 }),
+  ];
+  const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-y", [dev(2)]: "acct-y" });
+  assert.equal(rows[dev(2)]["tree:21"].total, POINTS.firstCheck);
+  assert.equal(rows[dev(1)]["tree:21"].total, POINTS.verify + POINTS.verifyConfirmed);
+  assert.equal(rows[dev(3)]["tree:21"].total, POINTS.verify + POINTS.verifyConfirmed);
+});
+
+// --- a far newest report whose row carries the first-check star ---
+
+test("a far newest report that carries the first-check star says it earned nothing itself, not that it earns 0", () => {
+  const { context } = loadCommunity();
+  const paid = { first: new Set(["far-newest-01"]), confirmed: new Set(), superseded: new Set() };
+  const row = context.communityFindPoints({ id: "far-newest-01", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
+  assert.equal(row.total, POINTS.firstCheck);
+  assert.equal(JSON.stringify(row.earned.map(([text]) => text)), JSON.stringify(["First to check this tree"]));
+  assert.equal(row.none, "Made outside the 10 m check zone, so this report earned nothing itself. The star below is from your earlier check.");
+  const plain = context.communityFindPoints({ id: "far-newest-02", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
+  assert.equal(plain.total, 0);
+  assert.match(plain.none, /so it earns 0 stars\./);
 });

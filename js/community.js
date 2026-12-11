@@ -3878,12 +3878,12 @@ function communityReadAdventurePaid() {
   try { return new Set(JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY))) || []); } catch { return new Set(); }
 }
 
-// What the server paid beyond the base point, per report: `{ first: Set, confirmed: Set }` of report ids, or null until a
+// What the server paid beyond the base point, per report: `{ first, confirmed, superseded }` sets of report ids, or null until a
 // list from a server that says so has been stored (an older snapshot, or nothing fetched yet).
 function communityReadStarsPaid() {
   try {
     const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_STARS_PAID_KEY)));
-    return stored && Array.isArray(stored.first) && Array.isArray(stored.confirmed) ? { first: new Set(stored.first), confirmed: new Set(stored.confirmed) } : null;
+    return stored && Array.isArray(stored.first) && Array.isArray(stored.confirmed) ? { first: new Set(stored.first), confirmed: new Set(stored.confirmed), superseded: new Set(stored.superseded || []) } : null;
   } catch { return null; }
 }
 
@@ -4107,6 +4107,8 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   const serverSaid = Boolean(starsPaid && known);
   const firstPaid = serverSaid && starsPaid.first.has(entry.id);
   const confirmPaid = serverSaid && starsPaid.confirmed.has(entry.id);
+  // Another device on the same account reported on this tree later; only that report scores (the first-check star apart).
+  const superseded = serverSaid && starsPaid.superseded.has(entry.id);
   const firstLine = ["First to check this tree", P.firstCheck];
   if (outcome === "waiting") {
     none = `Still waiting to send. ${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} are counted once it is sent.`;
@@ -4121,7 +4123,13 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = `A place report earns ${POINTS_CURRENCY.plural} only once it is confirmed.`; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
-    none = `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns ${communityPointsPhrase(0)}.`;
+    // The first-check star can still sit on this row (an earlier near check on the tree, since replaced by this far one).
+    none = firstPaid
+      ? `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so this report earned nothing itself. The ${POINTS_CURRENCY.singular} below is from your earlier check.`
+      : `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns ${communityPointsPhrase(0)}.`;
+    final = true;
+  } else if (superseded && kind === "tree") {
+    none = `A later check of this tree from your account counts instead, so this one adds no ${POINTS_CURRENCY.plural} of its own.`;
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
@@ -4164,7 +4172,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   // The first-check star belongs to the person's first verify of a tree, and stays with them if they later changed their
   // mind, so it can sit on a row whose latest report is a problem report (or a far one); it is already there on a verify row.
   if (firstPaid && kind === "tree" && !unknown.length && !earned.includes(firstLine)) earned.push(firstLine);
-  if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
+  if (kind === "tree" && !entry.far && !superseded && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
     if (outcome === "validated") { earned.push(["The City of London register agrees", P.register]); atLeast = maybe.length > 0; }
     else later.push(["The City of London register agrees", P.register, true]);
   }
@@ -4443,16 +4451,18 @@ async function communityRefreshLog() {
     const paid = [];
     const firstPaid = [];
     const confirmPaid = [];
+    const superseded = [];
     // Only a server that sends both flags on every report is taken as saying what it paid.
     let starsKnown = Array.isArray(data.reports);
     for (const report of data.reports || []) {
       outcomes[report.id] = report.outcome;
       if (report.adventurePaid === true) paid.push(report.id);
-      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean") starsKnown = false;
+      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") starsKnown = false;
+      if (report.superseded === true) superseded.push(report.id);
       if (report.firstPaid === true) firstPaid.push(report.id);
       if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
-    if (starsKnown) localStorage.setItem(communityScoped(COMMUNITY_STARS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid }));
+    if (starsKnown) localStorage.setItem(communityScoped(COMMUNITY_STARS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
     else localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));

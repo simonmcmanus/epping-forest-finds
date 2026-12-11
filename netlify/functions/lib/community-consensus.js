@@ -395,6 +395,10 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // another person also made) or the second-finder bonus (a new tree two people found).
   const firstCheckPaid = new Set();
   const confirmationPaid = new Set();
+  // A tree report that is its own device's newest on the target but not its voice's: another device on the same account
+  // reported on that tree later, and only that later report scores. The row for the older device says so.
+  const latestIds = new Set(latest.map((r) => r.id));
+  const supersededReports = new Set(latestPerDevice(valid.filter((r) => r.kind === "tree" && !isMovedConfirm(r))).filter((r) => !latestIds.has(r.id)).map((r) => r.id));
   for (const r of [...latest].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
     const voter = voterOf(r.deviceId);
     const eligible = adventureReportIds instanceof Set
@@ -485,7 +489,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
