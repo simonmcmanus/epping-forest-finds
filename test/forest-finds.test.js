@@ -694,6 +694,7 @@ globalThis.__forestFindsTest = {
   isOverviewScreenActive,
   secondaryScreenActive,
   tiltRotateXDeg,
+  flatNearbyFrameWeight,
   tiltInfluence,
   tiltRenderStale,
   TILT_RENDER_STALE_DEG,
@@ -2923,6 +2924,27 @@ test("leaving flat eases in gently and the whole gentle range is one smooth, mon
     previous = angle;
   }
   assert.ok(worstStep < 0.2, `no step between 0.1 degree pitch samples (worst ${worstStep})`);
+});
+
+test("the level Nearby frame is held at the tilt threshold and handed over completely, smoothly, a few degrees later", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  const weightAt = (beta) => {
+    app.state.tiltBetaSmoothed = beta;
+    return app.flatNearbyFrameWeight();
+  };
+  assert.equal(weightAt(0), 1, "level: the level frame in full");
+  assert.equal(weightAt(12), 1, "at the threshold the level frame is still whole, so nothing steps");
+  assert.equal(weightAt(60), 0, "well into tilt only the tilted fit remains");
+  let previous = 1;
+  for (let beta = 12; beta <= 40; beta += 0.25) {
+    const weight = weightAt(beta);
+    assert.ok(weight <= previous + 1e-12, `the hand-over never reverses (beta ${beta})`);
+    assert.ok(previous - weight < 0.05, `no step in the hand-over (beta ${beta})`);
+    previous = weight;
+  }
 });
 
 test("the gentle tilt bounces slightly past its limit when the phone reaches it, then settles back", () => {

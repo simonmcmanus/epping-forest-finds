@@ -5558,8 +5558,8 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 // and continuous, and the ramp is normalised so the largest offered tilt gets the whole floor), so crossing the threshold never steps the user across the map; flat view keeps the
 // balanced position untouched.
 function floorTiltedFocusY(y, focusRect) {
-  // Normalised by the largest rotateX this build offers (the gentle 64 of the 75 full-3D degrees while
-  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 64/75 of it.
+  // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
+  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
   const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
@@ -5875,7 +5875,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // of the pivot towards the horizon -- so the scale the fit believes fills the screen
   // renders the target into a fraction of it. Measured on a 1000x800 stage with a
   // destination 580 m dead ahead: the framed band came out 1.17x too wide at beta 30,
-  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md). Every
+  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md; measured against the
+  // earlier linear tilt ramp, so read them as the order of magnitude). Every
   // constraint below is the same inequality as before with the projection substituted
   // in, so with tilt inactive (or projectTilt off) tiltCos is 1, k is 0, and each one
   // collapses back to the exact flat expression it replaced.
@@ -6303,7 +6304,8 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // which is what a heads-up view is for: the ring still runs off the sides (and behind you,
 // as it already did), it is simply no longer the thing being framed.
 //
-// Ramped by tiltAnchorFraction(), like nearbyPivotAnchorFraction is, so the flat 2D fit --
+// Ramped by tiltFitZoomFraction() (the pitch ramp without the camera angle's ease-in out of flat, so the
+// zoom keeps up as the level frame hands over), so the flat 2D fit --
 // which is precisely about seeing the whole ring -- is untouched at 1.0, and raising the
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
@@ -6313,7 +6315,7 @@ function nearbyFirstPersonFitZoom(browsing) {
   // show the whole nearest area around the tapped point (see tiltHidesWhatIsBehind), so it
   // keeps the plain fit.
   if (browsing) return 1;
-  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
+  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltFitZoomFraction();
 }
 
 // The single animated Nearby refit waiting for an in-flight camera move to land (see the guard in
