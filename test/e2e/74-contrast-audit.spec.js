@@ -136,7 +136,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         return {
           bar: getComputedStyle(bar).backgroundColor,
           navSurface: getComputedStyle(surfaceEl).backgroundColor,
-          navRing: getComputedStyle(surfaceEl).boxShadow,
+          navInk: getComputedStyle(active).color,
           segOn: getComputedStyle(on).backgroundColor,
           segOff: getComputedStyle(off).backgroundColor,
           segTrack: getComputedStyle(segments).backgroundColor,
@@ -144,8 +144,10 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       });
       // Light: the selected tab is a soft wash, not a 3:1 fill (follow-up: light selected nav tab contrast); only dark is held to 3:1.
       const fillRatio = contrastOver(look.navSurface, look.bar);
-      if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(3);
+      if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(6);
       const segRatio = contrastOver(look.segOn, look.segOff.startsWith("rgba(0, 0, 0, 0)") ? look.segTrack : look.segOff);
+      // Dark selected tab ink on its fill: 4.5:1 for the label (the icon follows it).
+      if (theme === "dark") expect(contrastOver(look.navInk, look.navSurface), `selected nav ink ${look.navInk} on ${look.navSurface}`).toBeGreaterThanOrEqual(4.5);
       expect(segRatio, `selected Appearance segment ${look.segOn} against its neighbours`).toBeGreaterThanOrEqual(3);
 
     });
@@ -169,20 +171,23 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         const surfaceEl = bar.querySelector(".screen-active") && (bar.querySelector(".nav-highlight") && getComputedStyle(bar.querySelector(".nav-highlight")).opacity !== "0" ? bar.querySelector(".nav-highlight") : bar.querySelector(".screen-active"));
         return {
           indicators: Number(outline) + Number(afterRing),
+          isSelected: el.classList.contains("screen-active"),
           colour: afterRing && !outline ? after.borderTopColor : s.outlineColor,
           bar: getComputedStyle(bar).backgroundColor,
           selected: surfaceEl ? getComputedStyle(surfaceEl).backgroundColor : null,
         };
       });
       expect(look.indicators, `${id}: exactly one visible focus indicator`).toBe(1);
-      expect(contrastOver(look.colour, look.bar), `${id} focus ${look.colour} on bar ${look.bar}`).toBeGreaterThanOrEqual(3);
+      // A ring on the selected tile sits on the bright fill (dark ring); on any other tab it sits on the bar (white ring).
+      const background = look.isSelected ? look.selected : look.bar;
+      expect(contrastOver(look.colour, background), `${id} focus ${look.colour} on ${look.isSelected ? "selected fill" : "bar"} ${background}`).toBeGreaterThanOrEqual(3);
       return look;
     };
-    // Nearby is the selected tab here: every tab's ring (the selected one included) must also clear the selected fill.
+    // Nearby is the selected tab here: its ring must clear the bright selected fill, the others' the bar.
     for (const id of ["#nearbyToggle", "#searchToggle", "#settingsToggle", "#reportToggle"]) {
       const look = await checkRing(id);
       expect(look.selected, "a tab is selected").not.toBeNull();
-      expect(contrastOver(look.colour, look.selected), `${id} focus ${look.colour} on selected fill ${look.selected}`).toBeGreaterThanOrEqual(3);
+      expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
     }
     // Opening a place enables Back, the fifth control in the bar.
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -198,11 +203,11 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
 // Each exempt key is pinned to a floor (its measured minimum over both ground stops, less a 0.05 tolerance), so a palette edit
 // cannot degrade a faint-by-design entry silently: exempt from the 3:1 target, never from "no worse than today".
 const FAINT_BY_DESIGN = {
-  dark: { roadTertiary: 2.23, roadResidential: 1.68, roadService: 1.41, roadAlley: 1.24, roadDefault: 1.68 },
+  dark: { roadPrimary: 2.67, roadSecondary: 2.05, roadTertiary: 1.59, roadResidential: 1.33, roadService: 1.19, roadAlley: 1.11, roadDefault: 1.33 },
   light: { waterAreaStroke: 2.06, anchor: 2.69, roadMotorway: 1.85, roadTrunk: 1.27, roadPrimary: 0.95, roadSecondary: 0.97, roadTertiary: 1.02, roadResidential: 1.01, roadService: 1.0, roadAlley: 0.98, roadDefault: 1.0, waterLine: 2.36, pastureStroke: 1.41 },
 };
 const FAINT_REASON = {
-  dark: "minor roads (tertiary, residential, service, alley, default) recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md); motorway to secondary and every path class stay at 3:1",
+  dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
   light: "the light palette is the long-standing look and must stay pixel-identical; its roads are pale casings and its water and rail lines are soft",
 };
 const LABELS = ["labelInk", "labelGreen", "labelWater", "movedLabelInk", "loadingText"];

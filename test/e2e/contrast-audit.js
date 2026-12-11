@@ -63,6 +63,13 @@ function auditInPage({ scopeSelector, grounds }) {
       }
       const c = parse(cs.backgroundColor);
       if (c && c[3] > 0) layers = layers.map((under) => over(c, under));
+      // The selected nav tab's fill is a shared sibling layer (.nav-highlight) sliding behind the tabs, not a background
+      // of the tab itself: text in the selected tab is judged on that layer.
+      if (e.classList.contains("nav-has-highlight") && el.closest(".screen-active")) {
+        const highlight = e.querySelector(":scope > .nav-highlight");
+        const hc = highlight && getComputedStyle(highlight).opacity !== "0" ? parse(getComputedStyle(highlight).backgroundColor) : null;
+        if (hc && hc[3] > 0) layers = layers.map((under) => over(hc, under));
+      }
     }
     return layers;
   };
