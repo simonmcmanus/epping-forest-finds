@@ -215,7 +215,6 @@ function advanceLocationGlide(now = performance.now()) {
     state.locationGlide = null;
     if (arrived && from.x === to.x && from.y === to.y) return false;
     state.userLocation = locationAtPoint(to, glide.accuracy);
-    state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
     refitHeadingUpOnGlide({ landing: true });
     return true;
   }
@@ -224,7 +223,6 @@ function advanceLocationGlide(now = performance.now()) {
   const alpha = 1 - Math.exp(-dt / glide.tau);
   const next = { x: from.x + dx * alpha, y: from.y + dy * alpha };
   state.userLocation = locationAtPoint(next, glide.accuracy);
-  state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
   if (glide.track) panViewportWithUser(from, next);
   refitHeadingUpOnGlide();
   return true;
