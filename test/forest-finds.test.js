@@ -22107,6 +22107,17 @@ test("footprints are the hull projected through the active tilt, and still conta
     const squashed = flat.map(project);
     const top = Math.min(...squashed.map(p => p.y));
     assert.ok(Math.min(...points.map(p => p.y)) <= top, "the outline reaches at least as high as the tilted ground hull");
+    // Every tilted ground-hull vertex is inside or on the outline (nudged a hair toward its centre so a
+    // vertex lying exactly on the edge is not at the mercy of the ray cast).
+    const cx = points.reduce((a, p) => a + p.x, 0) / points.length;
+    const cy = points.reduce((a, p) => a + p.y, 0) / points.length;
+    for (const v of squashed) {
+      const nudged = { x: v.x + (cx - v.x) * 1e-6, y: v.y + (cy - v.y) * 1e-6 };
+      assert.ok(footprintContains(points, nudged), "a tilted ground-hull vertex is inside the outline");
+    }
+    const xs = points.map(p => p.x), sx = squashed.map(p => p.x);
+    assert.ok(Math.min(...xs) <= Math.min(...sx) + 1e-9 && Math.max(...xs) >= Math.max(...sx) - 1e-9,
+      "the outline is at least as wide as the tilted ground hull");
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
   }
 });

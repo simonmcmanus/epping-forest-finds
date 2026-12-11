@@ -1226,6 +1226,27 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const list = markerFootprints(markers, projection.toFlat, projection.project, null, tilted);
       const headOf = item => pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
       const centre = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length });
+      const pointInside = (pts, x, y) => {
+        let on = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const a = pts[i], b = pts[j];
+          if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) on = !on;
+        }
+        return on;
+      };
+      // Each member's pin head, sized at that pin's own drawn (tilt) scale, sits inside its footprint.
+      const headsCovered = list.every(({ marker, points }) => marker.items.every(item => {
+        const a = toScreen(item.point);
+        const head = pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted));
+        return [[-0.95, -0.05], [0.95, -0.05], [-0.95, -0.95], [0.95, -0.95]]
+          .every(([fx, fy]) => pointInside(points, a.x + fx * head.halfWidth, a.y + fy * head.height));
+      }));
+      // ...and does not reach above the tallest of those heads by more than its small ground padding,
+      // so a head sized without the tilt scale (a collapsed far pin drawn full size) is caught.
+      const headsTight = list.every(({ marker, points }) => {
+        const tops = marker.items.map(item => toScreen(item.point).y - pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted)).height);
+        return Math.min(...points.map(p => p.y)) >= Math.min(...tops) - 8 * pixelRatio();
+      });
       let ownOffset = 0, flatOffset = 0, spread = 0;
       for (const { marker, points } of list) {
         const hull = centre(points);
@@ -1237,7 +1258,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         flatOffset = Math.max(flatOffset, Math.hypot(hull.x - flat.x, hull.y - flat.y));
         spread = Math.max(spread, Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)));
       }
-      return { tilted, count: list.length, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
+      return { tilted, count: list.length, headsCovered, headsTight, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
     })()`;
     const flat = await page.evaluate(MEASURE);
     expect(flat.count, 'the default view draws footprints').toBeGreaterThan(0);
@@ -1278,6 +1299,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const tilted = await page.evaluate(MEASURE);
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
+    expect(tilted.headsCovered, 'tilted, every pin head at its own tilt scale sits inside its footprint').toBe(true);
+    expect(tilted.headsTight, 'tilted, the footprint reaches no higher than the tallest pin head (at its own tilt scale)').toBe(true);
     expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins\' heads').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });
