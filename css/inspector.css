@@ -1531,7 +1531,8 @@ textarea.report-textarea {
 /* Standalone rows (a detail value, a Sources list item) keep a comfortable tap height. */
 dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px; }
 /* Community links keep the community colour and weight; they become a flex row so the icon sits centred. */
-.community-link.ext-link { display: inline-flex; align-items: center; gap: 0.3em; color: var(--tree); font-weight: 700; }
+.community-link.ext-link { display: inline-flex; align-items: center; gap: 0.3em; color: var(--tree); font-weight: 700; text-decoration-thickness: 1px; text-decoration-color: var(--border-accent, currentColor); }
+.community-link.ext-link:hover { text-decoration-color: currentColor; }
 .community-link.ext-link .ext-link-icon { margin-left: 0; }
 
 /* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
