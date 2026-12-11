@@ -566,26 +566,30 @@ moving the real GPS fix:
   back button). Opening a `#near=` link — fresh, or via a hand-edited/`hashchange` fragment —
   resolves through `applyNearbyAnchorFromRoute` (`js/nav.js`), which calls the very
   `setNearbyAnchor` a tap does, so the result is identical to tapping that spot by hand.
-- **Outside the nearest area, everything relocates.** The walking-radius ring *is* the nearest
-  area: everything the Nearby view is about — the list, the highlighted locations — lives inside
-  it, so while the Nearby view is showing (`isOverviewScreenActive()`, which excludes
-  Filter/Settings/Report — those deliberately frame the map wider than the ring to show where
-  each selected kind lies, so "outside the ring" is most of what is on screen there and this
-  rule would make almost any tap relocate), *any* tap beyond the ring relocates, whatever it
-  landed on, including a location pin beyond the ring (only highlighted pins inside the ring are
-  selectable), not just taps on open ground (`isOutsideNearestArea` in `js/nav.js`, measured from
-  `nearbyOrigin()` so it follows the browse anchor once one is set). This exists for streets and
-  waymarked trails: their lines are terrain, drawn right across the map, so without this rule a
-  tap into the out-of-radius corners of the Nearby screen opened a navigation view to whichever
-  road ran through there instead of browsing that spot. Inside the ring, streets and trails
-  do not select either: on Nearby only a highlighted location pin inside the ring opens, and every
-  other tap moves the browse point. Far from the forest (`isFarFromForest()`) the ring is centred on
-  High Beach, so every location on screen opens instead (`handleMapClick`, `js/inspector.js`). The rule also catches out-of-radius
-  *pins*, which are only ever drawn when the radius filter is toggled off
-  (`state.showAllOutsideRadius`); those items stay reachable from the nearby list, which is
-  unaffected. It does not apply once something is selected: from a selected-detail view, a tap
-  on a street selects that street at any distance (there is no ring being shown to be outside
-  of), and a tap on open ground returns to Nearby focused there, per the rule below.
+- **Outside the nearest area, terrain relocates but location pins still open.** The walking-radius
+  ring *is* the nearest area: the list and the highlighted locations live inside it. While the
+  Nearby view is showing (`isOverviewScreenActive()`, which excludes Filter/Settings/Report — those
+  deliberately frame the map wider than the ring to show where each selected kind lies, so "outside
+  the ring" is most of what is on screen there and this rule would make almost any tap relocate), a
+  tap beyond the ring on open ground, a street, or a trail, water or area hit relocates
+  (`isOutsideNearestArea` in `js/nav.js`, measured from `nearbyOrigin()` so it follows the browse
+  anchor once one is set). A *location pin* (tree, added tree, cow, landmark) is the exception: a
+  pin that is drawn is always selectable, inside the ring or beyond it, so tapping a pin beyond the
+  ring opens its detail and does not relocate the browse point to the tapped spot (selecting clears any browse anchor, as for in-ring pins). The relocation exists for streets and
+  waymarked trails: their lines are terrain, drawn right across the map, so without it a tap into
+  the out-of-radius corners of the Nearby screen opened a navigation view to whichever road ran
+  through there instead of browsing that spot. In short, on Nearby: location pins (tree, added tree,
+  cow, landmark) select wherever they are; path/trail, water and environment hits select inside
+  the ring and move the browse point beyond it, except that far from the forest every location is
+  selectable and a pan-reach pin (one the visitor has panned to, reached by free pan) is selectable
+  too (`isFarFromForest()`, `isPanReachPin()`); streets and open ground never select and always move
+  the browse point. Far from the forest (`isFarFromForest()`) the
+  ring is centred on High Beach, so every location on screen opens instead (`handleMapClick`,
+  `js/inspector.js`). Out-of-radius *pins* are only ever drawn when the radius filter is toggled off
+  (`state.showAllOutsideRadius`) or as a fallback for a filter with nothing inside the ring; the
+  nearby list is unaffected. The relocation rule does not apply once something is selected: from a
+  selected-detail view, a tap on a street selects that street at any distance (there is no ring being
+  shown to be outside of), and a tap on open ground returns to Nearby focused there, per the rule below.
 - **Tap-to-relocate from a selection or an expanded group:** the same tap made while a location
   is selected, or while a group is expanded, also leaves that view — the anchor is set and
   `goToInitialView()` returns to Nearby framed on the tapped spot. The anchor is set *before*
@@ -1232,7 +1236,7 @@ Settings groups preferences into rounded cards with a tinted walking-radius card
 
 Search, Settings, and Report share identical navigation behaviour, gated by the shared `secondaryScreenActive()` helper (`state.searchScreenOpen || state.selected?.type === "settings" || state.selected?.type === "report"`). Map setup is a modal over Nearby and does not participate in this secondary-screen state. Where the points below say "all three", Search is the third and behaves the same — except for its highlighted set and its camera, which fits only its own matches (see "Search's camera and highlighting" below):
 
-- **Map canvas tap on open ground does not dismiss the screen**, but it *does* move the browse anchor, exactly as on Nearby. Only the Nearby button, the header back arrow and the URL return to overview. The Nearby button's rule on Nearby is set out in the Nearby button bullets of `spec.md`, not repeated here. The "any tap beyond the ring relocates" rule is Nearby-only: these screens deliberately frame the map wider than the ring, so most of what is on screen is outside it.
+- **Map canvas tap on open ground does not dismiss the screen**, but it *does* move the browse anchor, exactly as on Nearby. Only the Nearby button, the header back arrow and the URL return to overview. The Nearby button's rule on Nearby is set out in the Nearby button bullets of `spec.md`, not repeated here. The beyond-the-ring relocation rule (terrain, streets and open ground) is Nearby-only: these screens deliberately frame the map wider than the ring, so most of what is on screen is outside it.
 - **Everything that removes or adjusts the browse anchor works here too.** All three screens draw the same walking-radius ring around the same `nearbyOrigin()`, and it would be incoherent for the ring to be visible and un-editable: the `#nearbyAnchorBar` "Use my location" control is inspector chrome and stays on screen across all of them, pinch-to-resize the radius engages here, and `overviewItemsForActiveFilter()` reads `nearbyOrigin()` so the matches inside the ring come from the spot the ring is actually drawn around.
 - **Map icon set: the ring's contents, exactly as on Nearby, plus the nearest match of each selected filter.** `buildFullNearbyIconLookup()` (`js/renderer.js`) reads `overviewItemsForActiveFilter()` on every screen, so the highlighted locations are the ones inside the walking radius, scanned from `nearbyOrigin()` — and resizing the ring from any of these screens (the Settings slider, the two-finger pinch, the wheel/trackpad gesture, all of which engage here) re-derives what is highlighted, rather than redrawing the same circle with the same pins inside it. These screens differ from Nearby in one respect only: they additionally highlight the single nearest match of each selected filter when it falls *outside* the ring — `addNearestSelectedFilterReach()`, reading the same `nearestSelectedFilterEntries()` their camera fit reaches for (see below). Those items are drawn at full strength like every other pin (see "Out-of-radius clusters" above), an item already inside the ring is left to the in-radius pass rather than being re-added, and with the radius toggle off (`state.showAllOutsideRadius`) the reach is skipped entirely, since the unlimited set already holds those matches and nothing is out-of-radius on a screen state that is ignoring the radius. Without this the fit framed a match the map drew nothing for, so the zoom-out looked like it had reached for empty ground.
 - **Camera fit on the secondary screens.** All three use the same "survey mode" camera fit (see Survey mode under Camera Behavior below) — the walking-radius ring plus the nearest match for each selected filter, so the view zooms out past the ring far enough to show that each selected kind exists and which way it lies, even when every one of them is outside the walking radius. Opening Filters (`openFiltersScreen`) triggers this fit with a 420ms animation. Opening Settings, Feedback (`openSettings`, `openReportModal`) or Search does not move the camera by itself, so moving between those screens keeps the current zoom; Search then fits its matches once the user types (see the fit bullet below). Every secondary screen (Filters, Search, Settings, Feedback, Community) holds the camera the same way while it is open: a plain GPS fix or heading-up compass tick leaves the map exactly where it was, so switching between the screens, or opening one from a zoomed-in place, never changes the view. `alignHeadingUpNavigationViewport` returns immediately for a call with neither `force` nor `animate` while `secondaryScreenActive()` is true (Search holds against every call, including forced ones). A deliberate refit still runs: the Settings radius slider and pinch, a filter change, opening Filters, and a layout change all pass `force` or `animate`. A window resize while heading-up is live under a secondary screen (including the on-screen keyboard opening on the Report form) is not one of those: it leaves the camera where it was, and closing the keyboard leaves it there too. Before this, a tick on Settings, Feedback or Filters re-fitted to the survey target, so opening one of them from a zoomed-in place and then getting a GPS fix snapped the map out to the ring. Because `nearestSelectedFilterPoints()` ignores the walking radius, this fit reaches filtered items beyond the radius, not just items within it; it measures "nearest" from `nearbyOrigin()`, the same origin the ring is drawn around and the in-radius scan runs from, so browsing a spot moves the reach with it. The items it reaches for are highlighted on the map too — see "Map icon set" above.

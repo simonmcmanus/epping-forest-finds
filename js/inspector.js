@@ -89,14 +89,16 @@ function handleMapClick(event) {
   // screen there and would make almost any tap relocate. An open-ground tap still does, though
   // -- they draw the same ring, and moving it is one of the things it must stay possible to do
   // from them. Neither ever dismisses the screen itself.
-  // On the Nearby screen only a highlighted location -- a pin inside the walking ring -- is a
-  // selection target. Everything else (open ground, streets, trails, and pins beyond the ring)
-  // moves the browse point, so a tap never opens a road or an out-of-radius place by accident.
+  // On the Nearby screen a location pin is always a selection target, inside the walking ring or beyond
+  // it: a pin is drawn because it is worth opening, so a tap on it opens it. The ring only decides the
+  // other hits: a path, water or environment area opens when it is inside the ring, and open ground,
+  // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
   // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
   // ring does not decide what is worth opening: every location on screen is selectable there.
-  const isLocationHit = ["tree", "addedtree", "cow", "landmark", "path", "water", "environment"].includes(hit.type);
-  const onHighlightedLocation = isLocationHit
-    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit));
+  const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
+  const onHighlightedLocation = isPinHit || (isLocationHit
+    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit)));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
     focusNearbyOnMapPoint(lonLat, world);
     return;

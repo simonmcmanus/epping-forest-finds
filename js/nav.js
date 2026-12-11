@@ -2173,9 +2173,11 @@ function updateNearbyAnchorBar() {
 
 // The Nearby view's "nearest area" is the walking-radius ring drawn around nearbyOrigin().
 // Everything the view is about -- the list, the highlighted locations -- lives inside it, so a tap beyond it reads as "show me what's over there", never as "navigate to
-// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap whatever it
-// landed on: streets and waymarked trails are drawn right across the map and would otherwise
-// keep opening a navigation view from the far corners of the Nearby screen.
+// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap unless it landed
+// on a location pin (tree, added tree, cow, landmark), which still selects: open ground, streets,
+// and trail/water/environment hits all move the view, because streets and waymarked trails are
+// drawn right across the map and would otherwise keep opening a navigation view from the far
+// corners of the Nearby screen.
 function isOutsideNearestArea(lonLat) {
   const origin = nearbyOrigin();
   if (!origin) return false;
@@ -2184,8 +2186,9 @@ function isOutsideNearestArea(lonLat) {
 }
 
 // Called from handleMapClick (js/inspector.js) whenever a map tap should move the Nearby view
-// rather than select something: a tap on open ground anywhere, or any tap at all outside the
-// nearest area (above). The tapped spot becomes the Nearby view's browse origin -- the walking
+// rather than select something: a tap on open ground anywhere, or a tap outside the nearest
+// area (above) that is not on a location pin -- pins there select instead. The tapped spot becomes the
+// Nearby view's browse origin -- the walking
 // radius is redrawn around it and the nearby list re-reads from it, without touching the real
 // GPS fix. An open-ground tap relocates at any distance, including inside the current radius.
 //
