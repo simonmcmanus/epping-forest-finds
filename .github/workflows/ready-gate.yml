@@ -1,9 +1,17 @@
 name: Ready gate guard
 
-# When a PR is marked ready for review, re-check the required CI checks on the
-# live head. If any is missing, pending or not successful, the PR is converted
-# back to draft with a comment naming the blockers. CLAUDE.md forbids marking a
-# PR ready while the gate is open; this enforces it after the fact.
+# When CI finishes on a ready PR, re-check the required CI checks on the live
+# head. If any is missing or not successful, the PR is converted back to draft
+# with a comment naming the blockers. CLAUDE.md forbids marking a PR ready while
+# the gate is open; this enforces it after the fact.
+# It runs when a CI run completes (workflow_run), not when the PR is marked
+# ready. The ready_for_review version had to wait for CI inside the job, so
+# every ready PR held one of the account's concurrent-job slots for up to 40
+# minutes doing nothing, and when CI was still queued at the deadline it
+# drafted a PR that had not failed anything; marking it ready again restarted
+# CI at the back of the queue. Now a check that is still queued or running
+# (a newer run on the same head) means "not finished": the guard leaves the PR
+# alone and judges again when that run completes.
 # The conversion uses the GitHub App token. The comment uses this workflow's own
 # token (pull-requests: write), because the shared App is refused Issues-API
 # writes with HTTP 403. The comment is best effort: once the PR is back in draft
@@ -11,15 +19,17 @@ name: Ready gate guard
 # blockers are written to the job summary instead.
 # This is a guard on the lead's gate, not a replacement for it: the lead still
 # evaluates the gate before marking ready. It never approves, labels or merges.
-# It runs on pull_request, not pull_request_target: every pull_request_target run
-# of this workflow was refused at startup with no job
-# (startup_failure, "workflow file issue") from 2 Dec 2026, while this repository's
-# other workflows ran normally. The guard only acts on same-repository PRs, which
-# receive the repository secrets and a GITHUB_TOKEN with pull-requests: write.
-# It checks out only the base commit for its own scripts, never PR code.
+# A workflow_run job runs this file and its scripts from the default branch,
+# never PR code, and only acts on same-repository PRs (a fork PR's run lists no
+# pull request). Draft PRs, whose CI runs are skipped, start no guard job, and
+# neither does a cancelled run: CI cancels a PR's run only when a newer run on
+# the PR replaces it, and that run's completion is the one to judge. (A run
+# cancelled by hand with no replacement therefore leaves the PR as it is; re-run
+# it and the guard judges the re-run.)
 on:
-  pull_request:
-    types: [ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 permissions:
   contents: read
@@ -27,15 +37,20 @@ permissions:
   checks: read
 
 concurrency:
-  group: ready-gate-${{ github.event.pull_request.number }}
+  group: ready-gate-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   guard:
     name: Return to draft if the gate is open
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0] != null
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     steps:
       - name: Create GitHub App token
         id: app-token
@@ -44,10 +59,9 @@ jobs:
           app-id: ${{ secrets.CACHE_VERSION_APP_ID }}
           private-key: ${{ secrets.CACHE_VERSION_APP_PRIVATE_KEY }}
 
-      - name: Check out trusted base code
+      - name: Check out trusted default-branch code
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Re-check required checks on the live head
@@ -55,7 +69,8 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           COMMENT_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
@@ -64,31 +79,37 @@ jobs:
             echo "PR is closed or already a draft; nothing to do."
             exit 0
           fi
-          # Judge the live head, whatever event fired: a ready PR must be green on
-          # the head that would merge. A push does not fire ready_for_review, so
-          # comparing against the event's head would leave a red push unchecked.
+          # Judge the live head, whatever run finished: a ready PR must be green on
+          # the head that would merge. The completed run may be for an older head
+          # (superseded by a push); then the newer head's run is still pending.
           HEAD_SHA=$(jq -r .head.sha <<<"$pr")
           NODE_ID=$(jq -r .node_id <<<"$pr")
 
-          # CI starts on this same ready_for_review event, so checks are still
-          # missing or pending when this runs. Wait for them (bounded) before
-          # judging. The commit's check-runs span every workflow run (check suite) on
-          # the head, so an earlier completed success counts while the ready event's
-          # newer run is pending; filter=all also keeps re-run attempts of a job within
-          # one suite (filter=latest would collapse them). The script counts only
-          # github-actions runs. A concluded failure is judged as soon as nothing is pending.
-          deadline=$(( $(date +%s) + ${READY_GATE_WAIT_SECONDS:-2400} ))
-          while :; do
-            # JSON-lines: one compact check-run object per line, safe across pages.
-            gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?filter=all&per_page=100" --paginate \
-              --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
-            result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
-            open=$(jq -r '[.blockers[] | select(test(" is (missing|queued|in_progress|waiting|requested|pending)$"))] | length' <<<"$result")
-            if [ "$open" = "0" ] || [ "$(date +%s)" -ge "$deadline" ]; then break; fi
-            sleep 30
-          done
+          # The commit's check-runs span every workflow run (check suite) on the
+          # head, so an earlier completed success counts while a newer run is
+          # pending; filter=all also keeps re-run attempts of a job within one suite
+          # (filter=latest would collapse them). The script counts only
+          # github-actions runs. One read, no waiting: this job must not hold a
+          # runner while CI runs.
+          # JSON-lines: one compact check-run object per line, safe across pages.
+          gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?filter=all&per_page=100" --paginate \
+            --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
+          result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
           if [ "$(jq -r .ok <<<"$result")" = "true" ]; then
             echo "::notice::Required checks are green on $HEAD_SHA."
+            exit 0
+          fi
+          # A required check still queued or running is not a failure yet: CI on this
+          # head has not finished, and its completion starts this guard again, so
+          # leave the PR as it is. A missing check means the same when the finished
+          # run was for an older head (the live head's run has not started). When it
+          # was for the live head, CI has finished there and a missing check is a
+          # blocker.
+          waiting='queued|in_progress|waiting|requested|pending'
+          if [ "${RUN_HEAD_SHA:-}" != "$HEAD_SHA" ]; then waiting="missing|$waiting"; fi
+          open=$(jq -r --arg w "$waiting" '[.blockers[] | select(test(" is (" + $w + ")$"))] | length' <<<"$result")
+          if [ "$open" != "0" ]; then
+            echo "CI has not finished on $HEAD_SHA; the guard judges it when that run completes."
             exit 0
           fi
 
@@ -100,7 +121,7 @@ jobs:
             }' -f id="$NODE_ID" >/dev/null
           echo "Returned PR #$PR_NUMBER to draft."
           {
-            echo "This PR was marked ready while the gate was open, so it was returned to draft."
+            echo "CI finished on this PR with the gate open, so it was returned to draft."
             echo
             echo "Outstanding on \`$HEAD_SHA\`:"
             jq -r '.blockers[] | "- " + .' <<<"$result"
