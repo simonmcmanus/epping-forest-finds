@@ -17590,12 +17590,54 @@ test("a place's website row is an external link with the shared style, icon and 
 
 test("a place's sources and external links use the shared external link style", () => {
   const html = app.folkloreNote({
-    sourceLinks: ["https://example.org/a"],
-    externalLinks: [{ title: "Epping Forest history", url: "https://example.org/b" }],
+    sourceLinks: [{ url: "https://example.org/a", title: "The Oak Legend" }],
+    externalLinks: [{ url: "https://example.org/b", title: "Epping Forest history" }],
   });
   assertHasElement(html, 'li > a.ext-link[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
+  assertElementText(html, 'a.ext-link[href="https://example.org/a"] > .ext-link-label', "The Oak Legend");
+  assertHasElement(html, 'a.ext-link[href="https://example.org/a"] > svg.ext-link-icon', "source link has the icon");
   assertElementText(html, 'a.ext-link[href="https://example.org/b"] > .ext-link-label', "Epping Forest history");
   assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
+});
+
+test("an untitled source or external link is labelled with its tidy hostname, not the address", () => {
+  const html = app.folkloreNote({
+    sourceLinks: [{ url: "https://www.example.org/a", title: null }, "https://www.plain.test/x"],
+    externalLinks: [{ url: "https://www.other.test/y", title: null }],
+  });
+  assertElementText(html, 'a.ext-link[href="https://www.example.org/a"] > .ext-link-label', "example.org");
+  assertElementText(html, 'a.ext-link[href="https://www.plain.test/x"] > .ext-link-label', "plain.test");
+  assertElementText(html, 'a.ext-link[href="https://www.other.test/y"] > .ext-link-label', "other.test");
+});
+
+test("a place with no external links after de-duplication shows no External links heading", () => {
+  const [place] = app.normalizeFolkloreLocations({
+    link_titles: { "https://example.org/a": "The Oak Legend" },
+    locations: [{
+      id: "f1", name: "Oak", coordinates: { latitude: 51.65, longitude: 0.05 }, story: "A tale.",
+      source_links: ["https://example.org/a"],
+      external_links: [{ title: "machine label", url: "https://example.org/a" }],
+    }],
+  });
+  const html = app.folkloreNote(place);
+  assert.ok(html.includes("Sources"), "sources heading shown");
+  assert.ok(!html.includes("External links"), "no empty External links heading");
+  assert.equal((html.match(/class="ext-link"/g) || []).length, 1, "the page is listed once");
+  assertElementText(html, "a.ext-link > .ext-link-label", "The Oak Legend");
+  assert.ok(!html.includes("machine label"), "the machine-made label is not shown");
+});
+
+test("folklore source and external links take their titles from link_titles and are de-duplicated", () => {
+  const [place] = app.normalizeFolkloreLocations({
+    link_titles: { "https://a.test/": "Page A", "https://c.test/": "Page C" },
+    locations: [{
+      id: "f2", name: "Elm", coordinates: { latitude: 51.65, longitude: 0.05 }, story: "A tale.",
+      sources: ["https://a.test/", "https://a.test/", "https://b.test/", "", 7],
+      external_links: [{ title: "old", url: "https://c.test/" }, { url: "https://c.test/" }, { url: "https://a.test/" }, { title: "no url" }],
+    }],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(place.sourceLinks)), [{ url: "https://a.test/", title: "Page A" }, { url: "https://b.test/", title: null }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(place.externalLinks)), [{ url: "https://c.test/", title: "Page C" }]);
 });
 
 test("externalLinkHtml escapes the address and label", () => {

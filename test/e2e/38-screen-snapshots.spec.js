@@ -833,19 +833,25 @@ test.describe("External link snapshots", () => {
       coordinates: { latitude: 51.6652, longitude: 0.0452 },
       story: "A fixture legend with references.",
       confidence: "high",
-      source_links: ["https://www.example.org/sources/legend-oak"],
-      external_links: [{ title: "Forest folklore archive", url: "https://www.example.org/archive/legend-oak" }],
+      source_links: ["https://www.example.org/sources/legend-oak", "https://www.untitled.test/notes"],
+      external_links: [{ title: "machine-made label", url: "https://www.example.org/archive/legend-oak" }],
+    };
+    const linkTitles = {
+      "https://www.example.org/sources/legend-oak": "The Legend of the Snapshot Oak",
+      "https://www.example.org/archive/legend-oak": "Forest folklore archive",
     };
     await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
-    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture], link_titles: linkTitles } }));
     await setup(page, "/nearby?filters=false");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-links-snapshot"));
     await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Links Oak" }).click();
     await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Links Oak");
     const links = page.locator("#inspectorBody .story-list .ext-link");
-    await expect(links).toHaveCount(2);
+    await expect(links).toHaveCount(3);
     await expect(links.first()).toBeVisible();
-    await expect(links.last()).toContainText("Forest folklore archive");
+    await expect(links.nth(0)).toContainText("The Legend of the Snapshot Oak");
+    await expect(links.nth(1)).toContainText("untitled.test");
+    await expect(links.nth(2)).toContainText("Forest folklore archive");
     await settle(page);
     await expect(page).toHaveScreenshot("place-folklore-links.png", { fullPage: false });
   });

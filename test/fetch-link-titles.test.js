@@ -1,0 +1,37 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { cleanTitle, extractTitle, wikipediaTitle, collectUrls } = require("../scripts/fetch-link-titles");
+
+test("a Wikipedia article URL gives its title without fetching", () => {
+  assert.equal(wikipediaTitle("https://en.wikipedia.org/wiki/Turpin%27s_Cave"), "Turpin's Cave - Wikipedia");
+  assert.equal(wikipediaTitle("https://en.wikipedia.org/wiki/Tom_King_(highwayman)"), "Tom King (highwayman) - Wikipedia");
+  assert.equal(wikipediaTitle("https://example.org/wiki/Foo"), null);
+});
+
+test("cleanTitle decodes entities, collapses whitespace and title-cases shouting", () => {
+  assert.equal(cleanTitle("  Dick &amp; Tom\n  &#8211; &#x2019;s  "), "Dick & Tom – ’s");
+  assert.equal(cleanTitle("EPPING FOREST GHOSTS"), "Epping Forest Ghosts");
+  assert.equal(cleanTitle("BBC"), "Bbc");
+  assert.equal(cleanTitle("A1"), "A1");
+});
+
+test("cleanTitle rejects empty and bot or error page titles", () => {
+  for (const bad of ["", "   ", "Just a moment...", "Access Denied", "404 Not Found", "Page not found", "Error", null, 5]) {
+    assert.equal(cleanTitle(bad), null, String(bad));
+  }
+});
+
+test("extractTitle reads the title tag, falling back to og:title", () => {
+  assert.equal(extractTitle("<html><head><TITLE>\n Hello &amp; welcome </TITLE></head></html>"), "Hello & welcome");
+  assert.equal(extractTitle('<head><title></title><meta content="Shared name" property="og:title"></head>'), "Shared name");
+  assert.equal(extractTitle("<head><title>Just a moment...</title></head>"), null);
+  assert.equal(extractTitle("<p>no title</p>"), null);
+});
+
+test("collectUrls gathers sources, source_links and external link URLs once", () => {
+  const urls = collectUrls({ locations: [
+    { source_links: ["https://a.test/", 5], external_links: [{ url: "https://b.test/" }, { title: "x" }] },
+    { sources: ["https://a.test/", "https://c.test/"] },
+  ] });
+  assert.deepEqual([...urls].sort(), ["https://a.test/", "https://b.test/", "https://c.test/"]);
+});

@@ -244,12 +244,16 @@ Each item is normalized to:
   latitude, longitude,
   point: projectLonLat(longitude, latitude),
   folkloreSummary,
-  sourceLinks: [],
-  externalLinks: [],
+  sourceLinks: [{ url, title }],   // title = link_titles[url] or null
+  externalLinks: [{ url, title }], // same shape; never repeats a sourceLinks URL
   source: "Folklore dataset",
   dataSource: "folklore"
 }
 ```
+
+#### Folklore link titles
+
+Each link on a folklore place is shown as the linked page's title, not its address. The dataset carries a top-level `link_titles` object (URL to page title), filled at data time by `node scripts/fetch-link-titles.js`: English Wikipedia article URLs get "Article name - Wikipedia" from the URL, other pages have their `<title>` (or `og:title`) fetched, and `--import <file.json>` merges a reviewed URL-to-title map (`--no-fetch` skips the network). Titles are cleaned (entities decoded, whitespace collapsed, all-caps title-cased); empty titles and bot or error pages are left out, and entries for URLs no longer referenced are dropped. The loader builds `sourceLinks` (from `source_links` or `sources`) and `externalLinks` (from `external_links[].url`) as `{ url, title }`, ignoring the old machine-made `title`, removing repeats, and dropping from `externalLinks` any URL already in `sourceLinks`, so a page is listed once per place. No runtime fetch happens.
 
 Folklore topic classification detects: `blue_plaque`, `film_tv`, `ww2`, `royal`, `social_history` from text content.
 
