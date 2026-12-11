@@ -22432,6 +22432,21 @@ test("two group markers close together each get a footprint around their own mem
   assert.equal(items.length, 6);
 });
 
+test("a group footprint covers every member's pin head, so no member pin sits on bare ground", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const dpr = app.pixelRatio();
+  const radius = 30 * dpr * app.mapEmojiScale() * 2.2 * 0.32;
+  for (const { marker, points } of footprintsFor(markers)) {
+    for (const item of marker.items) {
+      // The head of a lone pin: 2.4R wide, rising 2.3R above the point. Probe just inside each corner.
+      for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2], [0, -2.2]]) {
+        const probe = { x: item.point.x + dx * radius, y: item.point.y + dy * radius };
+        assert.ok(footprintContains(points, probe), `${item.id} pin head point (${dx}, ${dy}) is inside its footprint`);
+      }
+    }
+  }
+});
+
 test("an isolated group still draws its footprint, and individual pins draw none", () => {
   const far = footprintLayout(footprintBoxW() * 6);
   assert.equal(far.markers.length, 2);
@@ -22472,7 +22487,7 @@ test("a footprint of coincident members is a small finite shape, and a duplicate
   const [first] = footprintsFor(markers);
   assert.ok(first.points.length >= 3 && first.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
   const size = extent(first.points);
-  assert.ok(size.w > 0 && size.w < 30 * app.pixelRatio() && size.h < 30 * app.pixelRatio(), `small shape, got ${size.w}x${size.h}`);
+  assert.ok(size.w > 0 && size.w < 70 * app.pixelRatio() && size.h < 70 * app.pixelRatio(), `small shape, got ${size.w}x${size.h}`);
   const duplicate = markers[0] === first.marker ? markers[0] : markers[1];
   const doubled = { ...duplicate, items: [...duplicate.items, duplicate.items[0], duplicate.items[0]] };
   const again = app.markerFootprints([doubled, markers.find(m => m !== duplicate)], markerScreen, markerScreen)
@@ -22495,8 +22510,23 @@ test("footprints are the hull projected through the active tilt, and still conta
   const plain = footprintsFor(markers);
   assert.equal(projected.length, 2);
   for (const { marker, points } of projected) {
+    // The ground hull is tilted once (squashed here), while pin heads stay upright above their
+    // projected points, so the outline is the squashed hull widened by those heads.
     const flat = plain.find(f => f.marker === marker).points;
-    assert.deepEqual(points.map(p => [p.x, p.y]), flat.map(p => { const q = project(p); return [q.x, q.y]; }));
+    const squashed = flat.map(project);
+    const top = Math.min(...squashed.map(p => p.y));
+    assert.ok(Math.min(...points.map(p => p.y)) <= top, "the outline reaches at least as high as the tilted ground hull");
+    // Every tilted ground-hull vertex is inside or on the outline (nudged a hair toward its centre so a
+    // vertex lying exactly on the edge is not at the mercy of the ray cast).
+    const cx = points.reduce((a, p) => a + p.x, 0) / points.length;
+    const cy = points.reduce((a, p) => a + p.y, 0) / points.length;
+    for (const v of squashed) {
+      const nudged = { x: v.x + (cx - v.x) * 1e-6, y: v.y + (cy - v.y) * 1e-6 };
+      assert.ok(footprintContains(points, nudged), "a tilted ground-hull vertex is inside the outline");
+    }
+    const xs = points.map(p => p.x), sx = squashed.map(p => p.x);
+    assert.ok(Math.min(...xs) <= Math.min(...sx) + 1e-9 && Math.max(...xs) >= Math.max(...sx) - 1e-9,
+      "the outline is at least as wide as the tilted ground hull");
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
   }
 });

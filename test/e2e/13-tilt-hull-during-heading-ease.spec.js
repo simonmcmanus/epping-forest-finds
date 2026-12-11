@@ -35,7 +35,7 @@ test("in 3D tilt, a group's footprint hull keeps its tilted shape while the head
     const marker = { items: oaks };
     const hull = () => {
       const { toFlat, project } = footprintProjection(worldToScreenForOverlayTilted, true);
-      return markerFootprints([marker], toFlat, project)[0]?.points.map((p) => ({ x: p.x, y: p.y })) ?? null;
+      return markerFootprints([marker], toFlat, project, null, true)[0]?.points.map((p) => ({ x: p.x, y: p.y })) ?? null;
     };
     const atRest = hull();
     // The same camera, mid ease: only the heading-up entry animation is in flight.
