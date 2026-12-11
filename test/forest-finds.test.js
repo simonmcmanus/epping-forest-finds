@@ -23143,3 +23143,16 @@ runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+test("memoised tag and search normalisation return identical output on repeated calls", () => {
+  const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
+  const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
+  for (let pass = 0; pass < 3; pass += 1) {
+    tagInputs.forEach((input, i) => assert.equal(app.normalizeTag(input), tagExpected[i], `pass ${pass}: ${String(input)}`));
+  }
+  const searchInputs = ["St Mary's Church", "Café  Rouge", "  EF-1234  ", "St Mary’s", null, undefined, "", 1234];
+  const searchExpected = ["st marys church", "cafe rouge", "ef 1234", "st marys", "", "", "", "1234"];
+  for (let pass = 0; pass < 3; pass += 1) {
+    searchInputs.forEach((input, i) => assert.equal(app.normalizeSearchText(input), searchExpected[i], `pass ${pass}: ${String(input)}`));
+  }
+});
