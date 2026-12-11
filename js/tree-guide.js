@@ -283,7 +283,15 @@ function treeGuideToggleAnimated(card) {
   const shut = { height: "0px", opacity: "0", paddingBottom: "0px" };
   const start = from || (opening ? shut : rest);
   const end = opening ? rest : shut;
-  const animation = body.animate([start, end], { duration: TREE_GUIDE_MOVE_MS, easing: "ease" });
+  // The natural height is measured once, at the start: the rows' thumbnails are fixed 96x72 boxes and text is already laid out, so
+  // nothing late changes it, and a stale value could at worst leave a sub-pixel step that the finishing cancel() shows as no jump.
+  // A reversal scales the time by the share of the distance left, so one from near the end is not a slow full replay.
+  const full = parseFloat(rest.height) || 1;
+  const now = from ? parseFloat(from.height) || 0 : opening ? 0 : full;
+  const left = opening ? (full - now) / full : now / full;
+  const duration = from ? Math.max(80, Math.round(TREE_GUIDE_MOVE_MS * Math.min(1, Math.max(0, left)))) : TREE_GUIDE_MOVE_MS;
+  // fill "forwards" holds the end frame until settle() cancels it, so a closing card never flashes a full-height body before `open` goes.
+  const animation = body.animate([start, end], { duration, easing: "ease", fill: "forwards" });
   const move = { animation, closing: !opening, settled: false };
   card.treeGuideMove = move;
   const settle = () => {

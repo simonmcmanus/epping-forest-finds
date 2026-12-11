@@ -7,7 +7,7 @@
 // (a modal dialog) without opening the card. Open, each of Bark and Leaf is a row with its own thumbnail beside its own
 // description, and the links are full-width rows.
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, sampleEvery, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const BEECH = "r20647"; // Common Beech / Fagus sylvatica, Veteran Pollard
 const MISLABELLED_HORNBEAM = "r19420"; // common name "Common Beech", Latin name Carpinus betulus
@@ -155,25 +155,87 @@ test.describe("How to identify card", () => {
     expect(heights.some((h) => h > 1 && h < final - 1), `heights ${heights.join(",")}`).toBe(true);
   });
 
-  test("a rapid double click or a click mid-move settles with the card and its body in step", async ({ page }) => {
+  test("a click during a running move reverses it and the card settles with its body in step", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     const summary = guide.locator("> summary");
-    await summary.dblclick();
+    // The second click is fired from inside the page the moment a move is seen running, so no timing guess is involved.
+    const interrupted = await guide.evaluate((card) => new Promise((resolve) => {
+      const body = card.querySelector(".tree-guide-body");
+      card.querySelector("summary").click();
+      const wait = () => {
+        const h = body.getBoundingClientRect().height;
+        if (body.style.overflow !== "hidden" || h < 5) return requestAnimationFrame(wait);
+        card.querySelector("summary").click();
+        resolve({ h, open: card.open });
+      };
+      requestAnimationFrame(wait);
+    }));
+    expect(interrupted.h, "caught mid-move").toBeGreaterThan(0);
+    expect(interrupted.open, "the interrupted open is still open while it reverses").toBe(true);
     await expect(guide).toHaveJSProperty("open", false);
     await expect(guide.getByText(BARK_TEXT)).toBeHidden();
     await summary.click();
-    await page.waitForTimeout(80);
-    await summary.click();
-    await page.waitForTimeout(60);
-    await summary.click();
     await expect(guide).toHaveJSProperty("open", true);
     await expect(guide.getByText(BARK_TEXT)).toBeVisible();
+    await summary.dblclick();
+    await expect(guide).toHaveJSProperty("open", true);
     const body = guide.locator(".tree-guide-body");
-    await expect.poll(() => body.evaluate((el) => `${el.style.height}|${el.style.overflow}|${el.style.opacity}`)).toBe("||");
+    await expect.poll(() => body.evaluate((el) => `${el.style.height}|${el.style.overflow}|${el.style.opacity}|${el.getAnimations().length}`)).toBe("|||0");
     await expect(summary).toBeFocused();
     await expect(toggleWord(guide)).toHaveText("Close");
+  });
+
+  for (const direction of ["open", "close"]) {
+    test(`during ${direction} the summary, stack, text and pill do not move on any frame`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide);
+      if (direction === "close") await expandGuide(guide);
+      await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+      const samples = await sampleEvery(page,
+        () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
+        () => {
+          const card = document.querySelector(".tree-detail .tree-guide");
+          const top = card.getBoundingClientRect();
+          const r = (sel) => { const b = card.querySelector(sel).getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
+          return { body: card.querySelector(".tree-guide-body").getBoundingClientRect().height, rects: [r(":scope > summary"), r(".tree-guide-stack"), r(".tree-guide-summary-text"), r(".tree-guide-toggle")] };
+        }, 22, 16);
+      expect(Math.max(...samples.map((x) => x.body)) - Math.min(...samples.map((x) => x.body)), "the body really moved").toBeGreaterThan(50);
+      for (const sample of samples) {
+        sample.rects.forEach((rect, i) => rect.forEach((v, j) => expect(Math.abs(v - samples[0].rects[i][j]), `rect ${i}[${j}]`).toBeLessThanOrEqual(1)));
+      }
+    });
+  }
+
+  test("closing a card scrolled to the very end settles smoothly into view: one direction, no jump at the end", async ({ page }) => {
+    // The scroller's height shrinks with the body, so its scrollTop clamps and the card is carried down with it. That is the
+    // natural bottom-anchored behaviour (the card eases into view; it is not a header glitch), so this proves it is one smooth
+    // movement: monotonic, no overshoot, and the last frame of the move is the resting position (no jump when `open` goes).
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await expandGuide(guide);
+    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.getAnimations().length)).toBe(0);
+    const scrolled = await guide.evaluate((card) => {
+      let el = card.parentElement;
+      while (el && !(el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+      if (!el) return false;
+      el.scrollTop = el.scrollHeight;
+      return true;
+    });
+    test.skip(!scrolled, "the card fits without scrolling at this size, so there is nothing to clamp");
+    const samples = await sampleEvery(page,
+      () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
+      () => document.querySelector(".tree-detail .tree-guide").getBoundingClientRect().top, 30, 16);
+    const trace = `card top per frame: ${samples.map((v) => Math.round(v)).join(",")}`;
+    for (let i = 1; i < samples.length; i += 1) expect(samples[i] - samples[i - 1], trace).toBeGreaterThanOrEqual(-1);
+    await expect(guide).toHaveJSProperty("open", false);
+    const rest = await guide.evaluate((card) => card.getBoundingClientRect().top);
+    expect(Math.abs(rest - samples[samples.length - 1]), trace).toBeLessThanOrEqual(1);
   });
 
   test("with reduced motion the body is there the moment the card is tapped", async ({ page }) => {
