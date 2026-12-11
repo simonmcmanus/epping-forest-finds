@@ -3510,7 +3510,7 @@ function navigationViewHtml() {
     card("Completed", String(s.completed)),
     card("Completion rate", pct(s.completionRate)),
     card("Median arrival", s.medianArriveMinutes === null ? "n/a" : `${s.medianArriveMinutes.toFixed(s.medianArriveMinutes % 1 ? 1 : 0)} min`, "Median time to arrive", "median time to arrive"),
-    card("Distance walked", `${(s.totalDistanceWalkedM / 1000).toFixed(2)} km`),
+    card("Distance walked", `${(s.totalDistanceWalkedM / 1000).toFixed(2)}km`),
     card("Median detour", s.medianDetourRatio === null ? "n/a" : `${s.medianDetourRatio.toFixed(2)}x`, "Median detour ratio: distance walked divided by the shortest route"),
     card("Detour sample", String(s.detourCount), "Number of journeys with a detour ratio", "number of journeys with a detour ratio"),
   ].join("");
@@ -3906,7 +3906,7 @@ function durationText(minutes) {
   const m = total % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
-const distanceText = (metres) => (ppFinite(metres) ? `${(metres / 1000).toFixed(1)} km` : "—");
+const distanceText = (metres) => (ppFinite(metres) ? `${(metres / 1000).toFixed(1)}km` : "—");
 function dateTimeText(ts) {
   const t = Date.parse(ts);
   return ppFinite(t) ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown time";

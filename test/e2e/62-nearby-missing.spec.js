@@ -30,7 +30,7 @@ test.describe("Nearby: something missing from here", () => {
     await toggle(page).click();
     await expect(page.getByText("What's missing?")).toBeVisible();
     await pickPlace(page);
-    await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10 m/);
+    await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10m/);
 
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
@@ -484,7 +484,7 @@ test.describe("Nearby: something missing from here", () => {
     const line = page.locator(".nearby-missing-location");
     await expect(line).toContainText(/only accurate to/);
     await context.setGeolocation({ latitude: 51.6655, longitude: 0.0457, accuracy: 6 });
-    await expect(line).toContainText(/accurate to about 6 m/, { timeout: 15000 });
+    await expect(line).toContainText(/accurate to about 6m/, { timeout: 15000 });
   });
 
   test("an empty Something else report focuses the details and marks them invalid", async ({ page }) => {
@@ -561,7 +561,7 @@ test.describe("Nearby missing snapshots", () => {
     await captureReports(page);
     await openNearbyList(page);
     await toggle(page).click();
-    await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10 m/);
+    await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10m/);
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-missing-form-accurate.png", { fullPage: false });
   });

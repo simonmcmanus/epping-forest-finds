@@ -467,6 +467,7 @@ globalThis.__forestFindsTest = {
   performance,
   formatDistance,
   escapeHtml,
+  externalLinkHtml,
   loadJsonWithin,
   fetchMapData,
   _markDataUpdateAvailable,
@@ -772,6 +773,7 @@ globalThis.__forestFindsTest = {
   iconPath,
   appIconHtml,
   matchesPlaceFilter,
+  normalizeFolkloreLocations,
   getTransportType,
   placePrimaryFilterKey,
   placeIconSlug,
@@ -783,6 +785,7 @@ globalThis.__forestFindsTest = {
   nearestCowTo,
   nearbySectionsHtml,
   detailsHtml,
+  folkloreNote,
   nearbyWithinWalkHtml,
   showsEverythingFromQuery,
   nearbyAnchorRouteValue,
@@ -1023,6 +1026,8 @@ globalThis.__forestFindsTest = {
   communityVerifiedDetailHtml,
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
+  communityPlaceIssueStatusHtml,
+  communityPublicNoticeHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -5160,6 +5165,69 @@ test("the Nearby list shows a place the same pin the map draws for it", () => {
   }
 });
 
+// A real folklore record, run through the same classification the loader uses.
+function folkloreBluePlaque(name, topicCategory) {
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "folklore-bp-test", name: `Blue Plaque: ${name}`,
+    category: ["blue plaque", "heritage plaque", "Loughton Town Council blue plaques", topicCategory],
+    coordinates: { latitude: 51.65171, longitude: 0.05642 },
+    story: "A plaque.",
+  }] });
+  return place;
+}
+
+test("a blue plaque is listed under the Plaques chip only, never under a topic chip", () => {
+  // Oriolet's plaque is tagged medicine, so it turned up under "Medical sites" and was
+  // labelled "Medical sites". Every blue plaque belongs to Plaques alone.
+  const { matchesPlaceFilter, placeLabelFilterKey } = app;
+  const topicChips = [
+    "historic", "monuments", "history_general", "ww2", "royal", "social_history",
+    "celebrity_association", "science", "education", "medicine", "literature", "theatre",
+    "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
+  ];
+  for (const topic of ["medicine", "education", "art", "literature", "ww2", "church", "science", "politics", "theatre", "film_tv", "monument", "legend"]) {
+    const plaque = folkloreBluePlaque("Someone Notable", topic);
+    assert.equal(matchesPlaceFilter(plaque, "plaques"), true, `${topic} plaque is on Plaques`);
+    assert.equal(matchesPlaceFilter(plaque, "blue_plaques"), true, `${topic} plaque keeps the blue_plaques pin key`);
+    for (const chip of topicChips) {
+      assert.equal(matchesPlaceFilter(plaque, chip), false, `${topic} blue plaque must not be under ${chip}`);
+    }
+    assert.equal(placeLabelFilterKey(plaque), "plaques", `${topic} plaque is labelled Plaques`);
+    assert.equal(app.placeIconSlug(plaque), "blue-plaques", `${topic} plaque still draws the roundel`);
+    // A topic chip added to the History, Locations or Stories groups later is covered here too.
+    for (const group of app.FILTER_GROUPS.filter((g) => ["history", "locations", "stories"].includes(g.key))) {
+      for (const sub of group.subfilters) {
+        if (sub.key === "plaques") continue;
+        assert.equal(matchesPlaceFilter(plaque, sub.key), false, `${topic} blue plaque must not be under the ${sub.label} chip`);
+      }
+    }
+  }
+
+  const clinic = { category: "clinic", categoryTags: ["medicine"] };
+  assert.equal(matchesPlaceFilter(clinic, "medicine"), true, "a non-plaque medical place is still Medical sites");
+});
+
+test("the Nearby list shows a medicine-tagged blue plaque under Plaques, not Medical sites", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.userLocation = makePoint(app, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(app, 0.001, 0) };
+  const clinic = { id: "clinic-1", name: "Forest Clinic", category: "clinic", categoryTags: ["medicine"], ...makePoint(app, 0.002, 0) };
+  app.state.landmarks.push(plaque, clinic);
+
+  app.setOverviewFilters(["medicine"], { persist: false });
+  let html = app.overviewNearestHtml();
+  assertLacksText(html, "Oriolet", "the plaque is not listed under Medical sites");
+  assertShowsText(html, "Forest Clinic", "a real medical place still is");
+
+  app.setOverviewFilters(["plaques"], { persist: false });
+  html = app.overviewNearestHtml();
+  assertShowsText(html, "Oriolet", "the plaque is listed under Plaques");
+  assertShowsText(html, "Plaques", "and labelled Plaques");
+  assertLacksText(html, "Medical sites", "never labelled Medical sites");
+  app.setOverviewFilters([]);
+});
+
 test("a blue plaque draws as a plaque rather than whatever topic it is also tagged with", () => {
   // Jacob Epstein's blue plaque is tagged `art`, and with the plaque keys
   // missing from the priority list it drew an artist's palette on the map.
@@ -6792,13 +6860,13 @@ test("escaping a missing value for HTML shows nothing, not the word undefined or
 });
 
 test("formatDistance uses metres under 1km and trims unnecessary km decimals", () => {
-  assert.equal(app.formatDistance(850), "850 m");
-  assert.equal(app.formatDistance(1500), "1.5 km");
-  assert.equal(app.formatDistance(5000), "5 km");
-  assert.equal(app.formatDistance(9940), "9.9 km");
-  assert.equal(app.formatDistance(12300), "12 km");
-  assert.equal(app.formatDistance(999.6), "1 km", "a distance that rounds up to a whole kilometre reads as kilometres");
-  assert.equal(app.formatDistance(999.4), "999 m");
+  assert.equal(app.formatDistance(850), "850m");
+  assert.equal(app.formatDistance(1500), "1.5km");
+  assert.equal(app.formatDistance(5000), "5km");
+  assert.equal(app.formatDistance(9940), "9.9km");
+  assert.equal(app.formatDistance(12300), "12km");
+  assert.equal(app.formatDistance(999.6), "1km", "a distance that rounds up to a whole kilometre reads as kilometres");
+  assert.equal(app.formatDistance(999.4), "999m");
 });
 
 test("nearby list shows tag number for trees", () => {
@@ -9373,7 +9441,7 @@ test("a missing-from-here report is filed at the walker's accurate fix with the 
     assert.match(body.locationContext.name, /\S/);
     assert.match(body.details, /^Tree missing from the Nearby list\./);
     assert.match(body.details, /Big oak by the gate/);
-    assert.match(line.textContent, /accurate to about 8 m/);
+    assert.match(line.textContent, /accurate to about 8m/);
     assert.match(status.textContent, /review/i);
   });
 });
@@ -9382,7 +9450,7 @@ test("a missing-from-here report with no accurate fix explains itself and is not
   resetData(app);
   for (const [location, expected] of [
     [null, /Turn on location/],
-    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120 m/],
+    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120m/],
   ]) {
     app.state.userLocation = location;
     const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
@@ -9427,7 +9495,7 @@ test("a missing report opened from Search attaches the location when there is a 
     await app.submitNearbyMissingReport(wrapper);
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
-    assert.match(line.textContent, /We'll include where you are now, accurate to about 8 m\./);
+    assert.match(line.textContent, /We'll include where you are now, accurate to about 8m\./);
   });
 });
 
@@ -9448,7 +9516,7 @@ test("a Tree report opened from Search still needs an accurate fix", async () =>
 
 for (const [label, accuracy, expected] of [
   ["unknown", undefined, /^Waiting for a GPS fix…$/],
-  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+  ["poor", 80, /^GPS is only accurate to 80m\. Step into the open and wait a moment\.$/],
 ]) {
   test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
     resetData(app);
@@ -16770,6 +16838,20 @@ test("nearbySectionsHtml puts Places close by above Nearest on a /find/ business
   assert.ok(placesIndex < nearestIndex, "Places close by comes before Nearest");
 });
 
+test("blue plaque rows in Places close by show the plaque icon", () => {
+  resetData(app);
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
+  app.state.landmarks.push({
+    id: "node/9", name: "Blue Plaque Row", findSlug: "blue-plaque-row", latitude: 51.652, longitude: 0.05,
+    folkloreTopics: ["blue_plaque"], categoryTags: ["blue_plaque", "plaque"],
+  });
+
+  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+  assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
+  const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
+  assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
+});
+
 test("nearbySectionsHtml gives a place with no /find/ page of its own the same Nearest section, so no location is a dead end", () => {
   resetData(app);
   const busStop = { findSlug: null, latitude: 51.65, longitude: 0.05, category: "bus_stop" };
@@ -16783,6 +16865,70 @@ test("detailsHtml links a Phone row as a tel: link rather than inert text", () =
   const html = app.detailsHtml([["Phone", "01234 567890"]]);
   assertHasElement(html, 'dd > a[href="tel:01234 567890"]', "the phone number is a tel: link");
   assertElementText(html, "dd > a", "01234 567890");
+});
+
+test("a place's website row is an external link with the shared style, icon and safe new-tab attributes", () => {
+  const html = app.detailsHtml([["Website", "https://www.example.com/visit"]], { labels: false });
+  assertHasElement(html, 'dd > a.ext-link[href="https://www.example.com/visit"][target="_blank"][rel="noopener noreferrer"]', "website is a shared external link");
+  assertElementText(html, "dd > a.ext-link > .ext-link-label", "example.com");
+  assertHasElement(html, 'dd > a.ext-link > svg.ext-link-icon[aria-hidden="true"]', "the arrow icon is decorative");
+  assertHasElement(html, "dd > a.ext-link .sr-only", "assistive tech is told the link opens in a new tab");
+});
+
+test("a place's sources and external links use the shared external link style", () => {
+  const html = app.folkloreNote({
+    sourceLinks: ["https://example.org/a"],
+    externalLinks: [{ title: "Epping Forest history", url: "https://example.org/b" }],
+  });
+  assertHasElement(html, 'li > a.ext-link[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
+  assertElementText(html, 'a.ext-link[href="https://example.org/b"] > .ext-link-label', "Epping Forest history");
+  assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
+});
+
+test("externalLinkHtml escapes the address and label", () => {
+  const html = app.externalLinkHtml('https://x.test/?a="1"&b=<2>', "<b>Hi</b>");
+  assert.ok(!html.includes("<b>"), "label is escaped");
+  assert.ok(html.includes("&lt;b&gt;Hi&lt;/b&gt;"), "label shows as text");
+  assert.ok(html.includes("&quot;1&quot;"), "quotes in the address are escaped");
+  assert.ok(html.includes("&amp;b=&lt;2&gt;"), "ampersand and angle brackets in the address are escaped");
+});
+
+test("externalLinkHtml adds extra classes and lets an aria-label replace the new-tab hint", () => {
+  const plain = app.externalLinkHtml("https://x.test/", "Go");
+  assertHasElement(plain, "a.ext-link .sr-only", "the new-tab hint is read out");
+  assertLacksElement(plain, "a[aria-label]", "no aria-label by default");
+  const custom = app.externalLinkHtml("https://x.test/", "Go", { className: "extra one", ariaLabel: 'Go to "X"' });
+  assertHasElement(custom, "a.ext-link.extra.one", "extra classes are added");
+  assert.ok(custom.includes('aria-label="Go to &quot;X&quot;"'), "aria-label is set and escaped");
+  assertLacksElement(custom, ".sr-only", "an aria-label replaces the hint");
+});
+
+test("the community 'View reports' link is a shared external link that keeps its community link class", () => {
+  const html = app.communityPlaceIssueStatusHtml("place:x", { total: 2, open: 1, items: [] });
+  assertHasElement(html, ".community-place-status-detail a.ext-link.community-link[target=\"_blank\"][rel=\"noopener noreferrer\"]", "View reports link");
+  assertElementText(html, "a.ext-link > .ext-link-label", "View reports");
+  assertHasElement(html, "a.ext-link > svg.ext-link-icon", "icon present");
+});
+
+test("the community 'Privacy & Terms' link is a shared external link inside the public notice paragraph", () => {
+  const html = app.communityPublicNoticeHtml();
+  assertHasElement(html, 'p.community-public-notice a.ext-link[href="/terms.html#community-reports"][target="_blank"]', "Privacy & Terms link");
+  assertElementText(html, "p.community-public-notice a.ext-link > .ext-link-label", "Privacy & Terms");
+});
+
+test("a moved tree's 'Open in Maps' link is a shared external link keeping its community classes", () => {
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    assertHasElement(html, ".community-moved-links a.ext-link.community-link.community-moved-maps[target=\"_blank\"][rel=\"noopener noreferrer\"]", "Open in Maps is a shared external link");
+    assertElementText(html, "a.community-moved-maps > .ext-link-label", "Open in Maps");
+    assertHasElement(html, "a.community-moved-maps > svg.ext-link-icon", "icon present");
+  });
+});
+
+test("a phone number stays a plain tel: link without the external link style", () => {
+  const html = app.detailsHtml([["Phone", "01234 567890"]]);
+  assertLacksElement(html, ".ext-link", "a phone call does not open a new tab");
+  assertLacksElement(html, 'a[target="_blank"]', "a phone call does not open a new tab");
 });
 
 test("detailsHtml renders Opening hours as plain text like any other detail row", () => {
@@ -17918,10 +18064,10 @@ test("a high-value tree's check card says plainly what a check earns, only while
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
-    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
+    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
     assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
@@ -18232,9 +18378,9 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away\nWalk within 10 m to verify", "the distance and the walking rule are separate lines");
-  assert.equal(tree(4), "Within 10 m. You can verify it now.");
-  assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
+  assert.equal(tree(240), "240m away\nWalk within 10m to verify", "the distance and the walking rule are separate lines");
+  assert.equal(tree(4), "Within 10m. You can verify it now.");
+  assert.equal(place(240), "240m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");
   assert.equal(place(null), "Turn on location to see how far it is");
   assert.doesNotMatch(place(240), /point/i);
@@ -22779,7 +22925,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   const html = app.communityMovedFigureHtml({ target: MOVED_TARGET, tlat: 51.66, tlon: 0.04, lat: 51.66 + 100 / 110540, lon: 0.04 });
   assert.match(html, /role="img"/);
   assert.match(html, /aria-labelledby="communityMovedFig[\w-]+-t communityMovedFig[\w-]+-d"/);
-  assert.ok(visibleTextOf(html).includes("100 m to the north"), "the description gives the distance and way");
+  assert.ok(visibleTextOf(html).includes("100m to the north"), "the description gives the distance and way");
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
@@ -22789,7 +22935,7 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     const text = visibleTextOf(html).replace(/\s+/g, " ");
     assert.ok(text.includes("Questioned by the community"));
     assert.ok(text.includes("People say this tree is at a different place from where the register has it."));
-    assert.ok(text.includes("about 120 m to the north"), text);
+    assert.ok(text.includes("about 120m to the north"), text);
     assert.ok(text.includes("2 people have reported it"));
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
@@ -22817,7 +22963,7 @@ test("a walker far from the reported spot is told to walk there, with the distan
   });
   withMovedTree(() => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
-    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01] m away/, "at the listed spot, about 120 m from the reported one");
+    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01]m away/, "at the listed spot, about 120 m from the reported one");
     assert.match(html, /community-moved-verify-btn"[^>]*aria-disabled="true"/, "the action is inert until a tap would count");
   }, { at: MOVED_LISTED });
   withMovedTree(() => {
@@ -22934,7 +23080,7 @@ test("the reported-here cue and its +10 chip appear only within 10 m of the repo
     const entry = { kind: "tree", type: "tree", item: tree, metres: 30, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude } };
     assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false, "30 m away: an ordinary row");
     assert.equal(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"), false, "no prize beyond 10 m");
-    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\d m away$/, "neutral copy with the distance");
+    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\dm away$/, "neutral copy with the distance");
   }, { at: north(30) });
   withMovedTree((tree) => {
     assert.equal(app.communityReportedLabel({ reportedHere: {}, item: tree, metres: 4 }), "Reported here");
@@ -22983,9 +23129,9 @@ test("the +10 waiting for the server stops counting when a newer overlay no long
 
 test("the guidance reuses the add-a-tree wording for a coarse fix, says nothing technical for an unknown one, and ends every line with a full stop", () => {
   const guide = (state, accuracy, metres = 4) => app.communityMovedGuideText({ state, metres }, accuracy);
-  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45 m. Step into the open and wait a moment.");
+  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45m. Step into the open and wait a moment.");
   assert.equal(guide("poor", undefined), "Waiting for your location. Step into the open and wait a moment.");
-  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300 m away.");
+  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300m away.");
   for (const line of [guide("none"), guide("near", 5), guide("far", 5, 300), guide("poor", 40), guide("poor")]) assert.match(line, /\.$/);
   assert.ok(!/GPS fix/.test([guide("poor", 40), guide("poor")].join(" ")));
 });
@@ -23081,7 +23227,7 @@ test("standing on a reported spot whose stars are gone, the Nearby row says wher
   withMovedTree((tree) => {
     const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
     assert.equal(app.communityReportedLabel(entry), "At the reported spot");
-    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
+    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40m away");
   }, { entry: movedEntry({ mv: 2 }) });
 });
 

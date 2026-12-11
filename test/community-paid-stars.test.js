@@ -271,7 +271,7 @@ test("a far newest report that carries the first-check star says it earned nothi
   const row = context.communityFindPoints({ id: "far-newest-01", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
   assert.equal(row.total, POINTS.firstCheck);
   assert.equal(JSON.stringify(row.earned.map(([text]) => text)), JSON.stringify(["First to check this tree"]));
-  assert.equal(row.none, "Made outside the 10 m check zone, so this report earned nothing itself. The star below is from your earlier check.");
+  assert.equal(row.none, "Made outside the 10m check zone, so this report earned nothing itself. The star below is from your earlier check.");
   const plain = context.communityFindPoints({ id: "far-newest-02", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
   assert.equal(plain.total, 0);
   assert.match(plain.none, /so it earns 0 stars\./);
