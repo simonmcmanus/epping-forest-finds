@@ -145,6 +145,20 @@ test("pruning removes daily counters older than yesterday and keeps yesterday's 
   assert.deepStrictEqual([...store.data.keys()].sort(), ["accounts/bbb-2026-12-10", "accounts/bbb-2026-12-11", "devices/ccc-2026-12-01", "ips/aaa-2026-12-10", "ips/aaa-2026-12-11"]);
 });
 
+test("pruning deletes at most 2000 stale counters per run and the next run finishes the rest", async () => {
+  const store = memoryStore();
+  const now = Date.UTC(2026, 11, 11, 12);
+  for (let i = 0; i < 2300; i += 1) store.data.set(`ips/h${i}-2026-12-01`, { n: 1 });
+  store.data.set("accounts/keep-2026-12-10", { n: 1 });
+  store.data.set("ips/keep-2026-12-11", { n: 1 });
+  const stale = () => [...store.data.keys()].filter((k) => k.endsWith("-2026-12-01")).length;
+  await pruneDailyCaps(store, now);
+  assert.strictEqual(stale(), 300);
+  await pruneDailyCaps(store, now);
+  assert.strictEqual(stale(), 0);
+  assert.deepStrictEqual([...store.data.keys()].sort(), ["accounts/keep-2026-12-10", "ips/keep-2026-12-11"]);
+});
+
 test("deleting an account's community data removes its daily report counters", withEnv({ COMMUNITY_REF_SECRET: "test-secret-one" }, async () => {
   const store = memoryStore();
   store.data.set(`devicelink/${dev(1)}`, { account: "acct-one" });

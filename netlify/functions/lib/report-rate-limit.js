@@ -9,6 +9,7 @@
 // answers 503 and the app's outbox sends the report again), because letting reports through unmetered would
 // leave the GitHub token open to abuse. Usage tracking, which holds no such token, opts out with `failOpen`.
 const { createHash, createHmac } = require("crypto");
+const { mapLimit } = require("./map-limit");
 
 const DEFAULT_LIMITS = { perIp: 20, perDevice: 10, global: 300 };
 const HOUR_MS = 60 * 60 * 1000;
@@ -67,16 +68,23 @@ const dailySecret = () => process.env.COMMUNITY_REF_SECRET || process.env.AUTH_S
 const dailyKeyHash = (value, secret = dailySecret()) => createHmac("sha256", secret).update(String(value)).digest("hex").slice(0, 24);
 
 // Deletes ips/ and accounts/ daily counters whose trailing -YYYY-MM-DD day is older than yesterday (UTC).
+// Best effort: at most PRUNE_MAX_PER_RUN deletions per run (the next hourly run takes the rest; keys older than
+// yesterday are only ever deleted), PRUNE_CONCURRENCY at a time, and a failed delete is skipped, never thrown.
+const PRUNE_MAX_PER_RUN = 2000;
+const PRUNE_CONCURRENCY = 8;
 async function pruneDailyCaps(store, now = Date.now()) {
   const oldest = new Date(now - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  let removed = 0;
+  const stale = [];
   for (const prefix of ["ips/", "accounts/"]) {
     for (const key of await store.list(prefix)) {
       const m = /-(\d{4}-\d{2}-\d{2})$/.exec(key);
-      if (m && m[1] < oldest) { await store.delete(key); removed += 1; }
+      if (m && m[1] < oldest) stale.push(key);
     }
   }
-  return removed;
+  const results = await mapLimit(stale.slice(0, PRUNE_MAX_PER_RUN), PRUNE_CONCURRENCY, async (key) => {
+    try { await store.delete(key); return 1; } catch { return 0; }
+  });
+  return results.reduce((a, b) => a + b, 0);
 }
 
 // Resolves { ok: true } and counts the report, or { ok: false, retryAfter } (seconds) when a cap is hit, or
