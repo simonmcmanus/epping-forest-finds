@@ -3493,6 +3493,42 @@ test("with no ?tilt= tuning the tilt is the shipped curve, and a tuned cap and p
   app.state.tiltTuning = {};
 });
 
+test("with the compass live, a zoom that goes with a moving pitch eases in small steps instead of holding 13% then gliding", () => {
+  resetData(app);
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  const fit = (scale) => scale / buffer;
+  const live = (now) => { app.state.compassLastEventAt = now; };
+  const resolveTwice = (target, previous, now) => {
+    app.state.headingUpScaleEaseAt = null;
+    app.state.headingUpScaleEasing = false;
+    live(now);
+    app.resolveHeadingUpTargetScale(fit(target), previous, false, now); // starts the ease clock
+    live(now + 16);
+    return app.resolveHeadingUpTargetScale(fit(target), previous, false, now + 16);
+  };
+  app.state.headingUpScaleFitBeta = null;
+
+  // The phone is being lifted (speed 40 deg/s) and the fit wants 5% more zoom: well inside the 13% hold, yet it eases in.
+  app.state.tiltBetaVelocity = 40;
+  const lifted = resolveTwice(1050, 1000, 1000);
+  assert.ok(lifted > 1000 && lifted < 1050, `follows a lift in a small step (${lifted})`);
+  assert.ok(lifted - 1000 < 15, `one frame moves it only a little (${lifted - 1000})`);
+
+  // The same fit with the pitch at rest (heading noise) is held.
+  app.state.tiltBetaVelocity = 0;
+  assert.equal(resolveTwice(1050, 1000, 5000), 1000, "held when the pitch is not moving");
+
+  // A lift whose fit wants a small zoom-out is held: lifting the phone never zooms the map out.
+  app.state.tiltBetaVelocity = 40;
+  assert.equal(resolveTwice(950, 1000, 9000), 1000, "a zoom-out while lifting is held");
+
+  // Lowering the phone eases the zoom out with it.
+  app.state.tiltBetaVelocity = -40;
+  const lowered = resolveTwice(950, 1000, 13000);
+  assert.ok(lowered < 1000 && lowered > 950, `follows a lowering out (${lowered})`);
+  app.state.tiltBetaVelocity = 0;
+});
+
 test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);

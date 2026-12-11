@@ -212,6 +212,44 @@ test.describe("3D tilt view", () => {
     expect(fits[fits.length - 1], "and the lift does zoom in").toBeGreaterThan(fits[0] * 1.1);
   });
 
+  test("a live compass lift zooms in as the phone rises instead of holding the zoom and then gliding", async ({ page }) => {
+    // The 13% hold that guards a walking heading against jitter must not govern a phone that is actually being
+    // lifted: with the compass events arriving, the zoom follows the pitch in small steps and never zooms out.
+    await tiltToSettled(page, 10);
+    const frames = await page.evaluate(async () => {
+      state.compassHeadingTarget = 40;
+      state.compassHeading = 40;
+      state.renderedNavigationHeading = 40;
+      const out = [];
+      const started = performance.now();
+      for (let i = 0; i < 150; i += 1) {
+        const seconds = (performance.now() - started) / 1000;
+        state.compassLastEventAt = performance.now();
+        state.tiltBetaTarget = Math.min(40, 10 + 20 * seconds); // a 1.5 second lift from 10 to 40 degrees
+        startCompassSmoothing();
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        out.push({ t: seconds, beta: state.tiltBetaSmoothed, scale: state.viewport.scale });
+        if (seconds > 3.5) break;
+      }
+      return out;
+    });
+    const start = frames[0].scale;
+    const end = frames[frames.length - 1].scale;
+    const at = (beta) => frames.find((frame) => frame.beta >= beta)?.scale ?? end;
+    let worstStep = 0;
+    let falls = 0;
+    for (let i = 1; i < frames.length; i += 1) {
+      worstStep = Math.max(worstStep, frames[i].scale / frames[i - 1].scale - 1);
+      if (frames[i].scale < frames[i - 1].scale * 0.999) falls += 1;
+    }
+    const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
+    console.log(`LIVE ${test.info().project.name} gain ${label} end ${(end / start).toFixed(3)} worstFrameStep ${(worstStep * 100).toFixed(2)}%`);
+    expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
+    expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
+    expect(worstStep, "no single frame steps the zoom by more than a few percent").toBeLessThan(0.03);
+    expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
+  });
+
   test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
     // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
     // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
