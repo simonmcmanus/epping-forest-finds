@@ -10,8 +10,7 @@ const USER_RADAR_RADIUS_METRES = 80;
 
 const mapImageCache = new Map();
 
-// Map palette. Light is exactly the long-standing look; dark is a calm dark ground with lifted
-// feature colours (labels 4.5:1, lines and areas 3:1 against the ground). `MP` is the one lookup
+// Map palette. Light is exactly the long-standing look; dark is a night map (see MAP_PALETTE_DARK). `MP` is the one lookup
 // every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
 // followed by a redraw, so a frame does no theme or DOM reads. Pins keep their white head in both
 // themes, so PNG icons that assume a pale ground stay legible without a halo.
@@ -40,33 +39,40 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
+  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null, userLabelInk: "#14211d",
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
+// Dark is a "night map": a cool slate ground darker than the panel (#1c2025) so the panel separates from it, muted
+// mid-luminance paths and roads in a clear hierarchy, soft tonal land areas whose fill (not outline) carries them, a
+// deeper readable blue for water, quiet buildings with no bright outline, and soft off-white labels with a dark halo
+// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information).
 const MAP_PALETTE_DARK = Object.freeze({
-  baseFrom: "#1c2621", baseTo: "#141b17", baseLine: "rgba(190, 215, 200, 0.07)", loadingText: "#a9b8ae",
-  layerBuffer: { fill: "rgba(85, 190, 180, 0.2)", stroke: "rgba(110, 205, 195, 0.8)", width: 1.8 },
-  layerMain: { fill: "rgba(90, 170, 115, 0.22)", stroke: "rgba(120, 205, 145, 0.9)", width: 2.5 },
-  pathCasing: "rgba(10, 16, 13, 0.8)",
-  pathBridleway: "rgba(222, 178, 120, 0.95)", pathByway: "rgba(184, 174, 245, 0.95)", pathPermissive: "rgba(140, 180, 232, 0.95)",
-  pathTrail: "rgba(212, 168, 238, 0.95)", pathDefault: "rgba(140, 206, 160, 0.92)",
-  labelHalo: "rgba(10, 16, 13, 0.88)", labelHaloSoft: "rgba(10, 16, 13, 0.85)",
-  labelInk: "rgba(228, 238, 231, 0.96)", labelGreen: "rgba(178, 222, 180, 0.96)", labelWater: "rgba(150, 204, 240, 0.96)",
-  roadCasing: "rgba(0, 0, 0, 0.35)",
-  roadMotorway: "rgba(240, 120, 98, 0.9)", roadTrunk: "rgba(246, 170, 92, 0.88)", roadPrimary: "rgba(250, 214, 120, 0.85)",
-  roadSecondary: "rgba(238, 244, 190, 0.78)", roadTertiary: "rgba(214, 224, 218, 0.72)", roadResidential: "rgba(214, 224, 218, 0.62)",
-  roadService: "rgba(214, 224, 218, 0.52)", roadAlley: "rgba(214, 224, 218, 0.42)", roadDefault: "rgba(214, 224, 218, 0.56)",
-  waterAreaFill: "rgba(70, 135, 200, 0.3)", waterAreaStroke: "rgba(112, 172, 228, 0.8)", waterLine: "rgba(118, 178, 232, 0.9)",
-  natureFill: "rgba(105, 175, 100, 0.16)", natureStroke: "rgba(130, 195, 115, 0.6)",
-  openLandFill: "rgba(150, 188, 105, 0.16)", openLandStroke: "rgba(160, 200, 110, 0.55)",
-  railStroke: "rgba(196, 202, 198, 0.88)", railCasing: "rgba(0, 0, 0, 0.45)", railTunnel: "rgba(0, 0, 0, 0.4)",
-  gardenFill: "rgba(120, 180, 95, 0.18)", gardenStroke: "rgba(140, 200, 110, 0.55)",
-  buildingFill: "rgb(66, 74, 70)", buildingOutline: "rgba(140, 200, 115, 0.45)",
-  pastureFill: "rgba(214, 166, 100, 0.14)", pastureStroke: "rgba(224, 178, 112, 0.55)",
-  movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(10, 16, 13, 0.88)", movedLabelInk: "#f0d78a",
+  baseFrom: "#11161d", baseTo: "#0b0f13", baseLine: "rgba(150, 175, 205, 0.05)", loadingText: "#a3afbd",
+  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
+  pathCasing: "rgba(8, 11, 15, 0.72)",
+  pathBridleway: "rgba(184, 146, 100, 0.94)", pathByway: "rgba(144, 136, 204, 0.94)", pathPermissive: "rgba(104, 144, 190, 0.94)",
+  pathTrail: "rgba(172, 130, 190, 0.94)", pathDefault: "rgba(116, 156, 138, 0.92)",
+  labelHalo: "rgba(9, 12, 16, 0.88)", labelHaloSoft: "rgba(9, 12, 16, 0.85)",
+  labelInk: "rgba(224, 231, 238, 0.95)", labelGreen: "rgba(172, 210, 178, 0.95)", labelWater: "rgba(142, 192, 238, 0.95)",
+  roadCasing: "rgba(0, 0, 0, 0.4)",
+  roadMotorway: "rgba(214, 124, 104, 0.9)", roadTrunk: "rgba(212, 154, 96, 0.88)", roadPrimary: "rgba(204, 178, 108, 0.86)",
+  roadSecondary: "rgba(172, 180, 156, 0.8)", roadTertiary: "rgba(150, 162, 176, 0.72)", roadResidential: "rgba(138, 150, 164, 0.7)",
+  roadService: "rgba(116, 128, 142, 0.6)", roadAlley: "rgba(96, 108, 122, 0.44)", roadDefault: "rgba(120, 132, 146, 0.56)",
+  waterAreaFill: "rgba(44, 104, 176, 0.38)", waterAreaStroke: "rgba(88, 150, 214, 0.8)", waterLine: "rgba(94, 156, 220, 0.9)",
+  natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.3)",
+  openLandFill: "rgba(104, 136, 76, 0.16)", openLandStroke: "rgba(124, 154, 90, 0.26)",
+  railStroke: "rgba(140, 150, 162, 0.82)", railCasing: "rgba(0, 0, 0, 0.45)", railTunnel: "rgba(0, 0, 0, 0.4)",
+  gardenFill: "rgba(78, 130, 88, 0.15)", gardenStroke: "rgba(98, 150, 104, 0.22)",
+  buildingFill: "rgb(31, 39, 49)", buildingOutline: "rgba(60, 72, 88, 0.45)",
+  pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
+  movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  walkingDim: "rgba(0, 0, 0, 0.45)", coneDim: "rgba(0, 0, 0, 0.15)",
-  routeHalo: "rgba(10, 16, 13, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
+  walkingDim: "rgba(2, 4, 7, 0.6)", coneDim: "rgba(2, 4, 7, 0.2)",
+  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#7fbf9c",
+  rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
+  ringEdge: "rgba(196, 226, 255, 0.95)", ringEdgeBand: "rgba(4, 6, 10, 0.6)", userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -1534,8 +1540,8 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
 // coin dissolving into a flat gap. Stroked, not filled: the circle's interior must stay fully
 // clear so the map underneath is untouched, exactly as the surrounding comment on
 // drawWalkingRadiusDimming requires.
-const NEARBY_RIM_HIGHLIGHT = "rgba(255, 250, 235, 0.55)";
-const NEARBY_RIM_SHADOW = "rgba(20, 30, 24, 0.16)";
+// (Light keeps these exact values through the palette's rimHighlight/rimShadow; dark also draws a crisp ringEdge
+// line on the boundary, over a dark separation band, so the circle reads against the linework crossing it.)
 
 // The feedback stays on the actual radius boundary. Only its light breathes: the
 // radius and camera never move to suggest that more zoom is available.
@@ -1692,13 +1698,24 @@ function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
   const lineWidth = Math.max(1.5 * dpr, radiusPx * 0.012);
   const inset = lineWidth * 1.2;
   ctx.save();
+  if (MP.ringEdge) {
+    // Dark only: a dark band (separates the line from the paths under it) and a bright cool core, both on the boundary.
+    for (const [width, style] of [[6 * dpr, MP.ringEdgeBand], [2.2 * dpr, MP.ringEdge]]) {
+      ctx.beginPath();
+      if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
+      else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    }
+  }
   ctx.beginPath();
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx - inset);
   else ctx.arc(center.x, center.y, radiusPx - inset, 0, Math.PI * 2);
   const gradient = ctx.createLinearGradient(center.x - radiusPx, center.y - radiusPx, center.x + radiusPx, center.y + radiusPx);
-  gradient.addColorStop(0, NEARBY_RIM_HIGHLIGHT);
+  gradient.addColorStop(0, MP.rimHighlight);
   gradient.addColorStop(0.55, "rgba(255, 250, 235, 0)");
-  gradient.addColorStop(1, NEARBY_RIM_SHADOW);
+  gradient.addColorStop(1, MP.rimShadow);
   ctx.strokeStyle = gradient;
   ctx.lineWidth = lineWidth;
   ctx.stroke();
@@ -4093,7 +4110,7 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     ctx.restore();
     return;
   }
-  ctx.fillStyle = "#14211d";
+  ctx.fillStyle = MP.userLabelInk;
   const fontSize = 11 * dpr * dotScale;
   ctx.font = `800 ${fontSize}px system-ui`;
   // The glyphs' real extent (cap height, no descender in "You"), not the font box around them.
