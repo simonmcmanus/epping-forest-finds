@@ -534,11 +534,12 @@ function drawOverlay() {
   const paintedMarkers = !needsMarkers ? null
     : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
   const highlightedMarker = drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
-  if (highlightedMarker && !useOverlayForPins) {
+  if (highlightedMarker && !useOverlayForPins && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
     // The flat map's pins are on the canvas below this one, so the disc would sit over its own pin.
     // Paint just that pin again here, over the disc. drawMapMarkers records what it paints for the
     // "You" label to steer clear of, so keep the main pass's record rather than replacing it with
-    // this one-pin list.
+    // this one-pin list. Only while the pins are fully opaque: a second, translucent copy over the
+    // main canvas's would add opacity, so during a fade the pin stays under the disc.
     const mainPassSpecs = _drawnMarkerSpecs;
     drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
     _drawnMarkerSpecs = mainPassSpecs;
@@ -717,8 +718,9 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   if (!highlight || !highlight.item || !highlight.item.point) return null;
   if (!toScreen) toScreen = worldToScreen;
   const marker = adventureHighlightMarker(markers, highlight.item, tilted);
-  // The tip goes through the overlay's own projection, so it and the ground-point fallback agree.
-  const p = marker ? toScreen(marker.worldPt) : toScreen(highlight.item.point);
+  // The disc follows the pin's own screen point (the projection the pin is painted with, on either
+  // canvas), so the two can never drift apart; with no pin it marks the tree's own point.
+  const p = marker ? marker.screenPt : toScreen(highlight.item.point);
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
