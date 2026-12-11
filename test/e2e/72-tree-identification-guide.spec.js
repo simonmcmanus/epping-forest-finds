@@ -266,17 +266,43 @@ test.describe("How to identify card", () => {
           near(sample.pill, samples[0].pill, 1, "pill on every frame");
           expect(Math.abs(sample.summary[3] - samples[0].summary[3]), "header height").toBeLessThanOrEqual(1);
         }
-        for (let i = 1; i < samples.length; i += 1) {
-          // frame-rate independent: no step faster than about 4x the average speed of the whole widening
-          const total = Math.abs(samples[samples.length - 1].text[2] - samples[0].text[2]);
-          const allowed = (total / (direction === "open" ? 320 : 200)) * (samples[i].t - samples[i - 1].t) * 4 + 2;
-          const bound = Math.max(allowed, total * 0.55); // a dropped frame on a busy machine may carry more, a one-frame jump never fits
-          expect(Math.abs(samples[i].text[2] - samples[i - 1].text[2]), `text width step ${i}`).toBeLessThanOrEqual(bound);
-          expect(Math.abs(samples[i].text[1] - samples[i - 1].text[1]), `text top step ${i}`).toBeLessThanOrEqual(18);
-        }
         // end states match the rest layouts
         const rest = await restState(guide);
         near(samples[samples.length - 1].pill, rest.pill, 1, "pill at rest");
+      });
+    }
+
+    for (const width of [320, 390, 1000]) {
+      test(`the text widens continuously while the card ${direction}s at ${width}px: scrubbed through the move, no step is a snap`, async ({ page }) => {
+        // The animations are paused and stepped through their own timeline in fixed slices, so a slow or starved machine cannot
+        // drop frames out of the measurement: it checks the width is a smooth function of move time, not how fast frames arrive.
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.setViewportSize({ width, height: 800 });
+        await openTree(page, BEECH);
+        const guide = page.locator(".tree-detail .tree-guide");
+        await waitForGuidePhotos(guide);
+        if (direction === "close") await expandGuide(guide);
+        await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+        const slices = 40;
+        const samples = await guide.evaluate((card, slices) => {
+          card.querySelector("summary").click();
+          const moves = card.getAnimations({ subtree: true });
+          for (const move of moves) move.pause();
+          const end = Math.max(...moves.map((move) => move.effect.getComputedTiming().endTime));
+          const out = [];
+          for (let i = 0; i <= slices; i += 1) {
+            for (const move of moves) move.currentTime = (end * i) / slices;
+            out.push({ text: card.querySelector(".tree-guide-summary-text").getBoundingClientRect().width, top: card.querySelector(".tree-guide-summary-text").getBoundingClientRect().top - card.getBoundingClientRect().top });
+          }
+          return out;
+        }, slices);
+        const total = Math.abs(samples[slices].text - samples[0].text);
+        expect(total, "the text really widens").toBeGreaterThan(60);
+        for (let i = 1; i <= slices; i += 1) {
+          // one 40th of the move: the steepest part of the easing carries a few percent of the widening, a snap carries all of it
+          expect(Math.abs(samples[i].text - samples[i - 1].text), `text width step ${i}`).toBeLessThanOrEqual(total * 0.15 + 1);
+          expect(Math.abs(samples[i].top - samples[i - 1].top), `text top step ${i}`).toBeLessThanOrEqual(18);
+        }
       });
     }
 
@@ -1300,7 +1326,9 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    await rowOf(guide, "bark").scrollIntoViewIfNeeded();
+    // the card sits below the community check, so bring the photo rows to the middle of the screen before asserting
+    await rowOf(guide, "leaf").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(rowButton(guide, "bark")).toBeInViewport();
     await expect(rowButton(guide, "leaf")).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -1313,8 +1341,9 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    await guide.getByRole("link", { name: /pollards and coppards/ }).scrollIntoViewIfNeeded();
-    await expect(guide.locator(".tree-guide-form")).toBeInViewport();
+    await guide.getByRole("link", { name: /pollards and coppards/ }).evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await expect(guide.getByRole("link", { name: /pollards and coppards/ })).toBeInViewport();
+    await expect(guide.getByRole("link", { name: "Find other beech trees" })).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-links.png", { fullPage: false });
