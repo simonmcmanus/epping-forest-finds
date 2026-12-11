@@ -733,6 +733,8 @@ If enriched named-tree data exists, include:
 
 Show place name/category/address/contact/source and appropriate emoji by type.
 
+External links share one style (`externalLinkHtml` in `js/shared.js`, `.ext-link`): the place's website, its Sources and External links lists, and the community "View reports" and "Privacy & Terms" links. Each is underlined text in the place ink colour with a small decorative arrow, opens in a new tab and says so to screen readers. The icon-only Open in Maps button keeps its own markup and tokens. The links stay inline so they wrap inside a sentence; the community links (View reports, the moved-place Open in Maps) keep the community link colour. The moved-place Open in Maps link is one of these links too. Phone numbers stay `tel:` links.
+
 ### Cow details
 
 Show serial/type/coordinates/last update/source.
