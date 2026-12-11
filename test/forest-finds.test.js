@@ -23184,6 +23184,25 @@ test("footprints are the hull projected through the active tilt, and still conta
   }
 });
 
+test("a tilted footprint is just the ground hull tilted, not stretched up by upright pin heads", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const project = (p) => ({ x: p.x * 0.5 + 100, y: p.y * 0.25 + 40 });
+  const ground = app.markerFootprints(markers, markerScreen, p => p, null, false);
+  const tilted = app.markerFootprints(markers, markerScreen, project, null, true);
+  const flatMap = app.markerFootprints(markers, markerScreen, project, null, false);
+  assert.equal(tilted.length, 2);
+  const topOf = points => Math.min(...points.map(p => p.y));
+  for (const { marker, points } of tilted) {
+    const tiltedGround = app.markerFootprints([marker], markerScreen, p => p, null, true)[0].points.map(project);
+    assert.ok(Math.abs(topOf(points) - topOf(tiltedGround)) < 1e-6,
+      "the tilted footprint reaches no higher than its projected ground hull");
+    const withHeads = flatMap.find(f => f.marker === marker).points;
+    assert.ok(topOf(withHeads) < topOf(points) - 5, "the flat-map footprint still rises over each pin head");
+    for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+  assert.equal(ground.length, 2);
+});
+
 test("footprint hulls keep the tilt projection while the heading eases", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
