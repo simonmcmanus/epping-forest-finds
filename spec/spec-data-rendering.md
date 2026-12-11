@@ -1949,7 +1949,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     timing, zero gap between the clip edge and the list top on every frame). Measured at 136px: the earlier close ran
     240ms with the card scaling to 0.94 and opacity under 0.05 at 76% of the time. It ends exactly on the resting layout (the card's `finish()` hides it after the clip has already reached the
     end). Switching groups keeps `RAIL_EASE`. Layout is claimed at once and the rail is clipped back to
-    the card's visible extent (`clip-path`) while everything after the rail rides a `translateY`
+    the card's visible extent (`clip-path`, which reaches up past the rail by `--grab-overhang` so the rail's shadow, the paint over the gap above the stuck rail, stays whole and no scrolled list row shows above or through the band during any card or fold move) while everything after the rail rides a `translateY`
     by the height difference, so only transform, opacity and clip-path run per frame. A move interrupted by
     another tap (rapid taps, open then switch, open then close) starts from the current visual extent and
     settles on the last state; a filter save during a move leaves it running. With `prefers-reduced-motion` the

@@ -1143,6 +1143,8 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
+// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
+const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
 // Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
@@ -1447,7 +1449,7 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
   const x1 = hold - target;
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    const railAnim = nav.animate([{ clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x0}px 0)` }, { clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
@@ -1612,7 +1614,7 @@ function syncRailFold(nav, fresh, { animate }) {
   const anims = [];
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    const railAnim = nav.animate([{ clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x0}px 0)` }, { clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));

@@ -1748,6 +1748,44 @@ test.describe("Nearby category strip motion", () => {
     expect(await anchoring(page), "after a replaced move").toBe("auto");
   });
 
+  // Scrolled, the rail is stuck below the grab area and the gap above it is painted by the rail itself. A move clips
+  // the rail back to its extent, so that gap must stay painted: no list row may show above or through the band.
+  test("scrolled, no list content shows above the rail while it folds, unfolds or closes a card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 600; });
+    await waitForUiToSettle(page);
+    const gap = await page.evaluate(() => {
+      const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
+      const top = box.top;
+      const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
+      return { x: box.left + 24, y: top, width: box.width - 48, height: railTop - top - 1 };
+    });
+    expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
+    const atRest = await page.screenshot({ clip: gap });
+    const seek = (progress) => page.evaluate((p) => {
+      document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => {
+        a.pause();
+        a.currentTime = a.effect.getComputedTiming().endTime * p;
+      });
+    }, progress);
+    const probe = async (label, start) => {
+      await start();
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
+      for (const progress of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        await seek(progress);
+        const frame = await page.screenshot({ clip: gap });
+        expect(frame.equals(atRest), `${label}: the gap above the rail at ${progress * 100}% of the move shows list content`).toBe(true);
+      }
+      await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => a.finish()));
+      await noRailAnimation(page);
+      await waitForUiToSettle(page);
+    };
+    await probe("opening a card", () => icon(page, "food").click());
+    await probe("closing the card", () => page.locator("#inspectorBody .rail-peek-x").click());
+    await probe("folding", () => fold(page).click());
+    await probe("unfolding", () => fold(page).click());
+  });
+
   test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
     await openCardSettled(page, "food");
     await fold(page).click();
