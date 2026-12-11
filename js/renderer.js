@@ -10,6 +10,81 @@ const USER_RADAR_RADIUS_METRES = 80;
 
 const mapImageCache = new Map();
 
+// Map palette. Light is exactly the long-standing look; dark is a night map (see MAP_PALETTE_DARK). `MP` is the one lookup
+// every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
+// followed by a redraw, so a frame does no theme or DOM reads. Pins keep their white head in both
+// themes, so PNG icons that assume a pale ground stay legible without a halo.
+const MAP_PALETTE_LIGHT = Object.freeze({
+  baseFrom: "#edf2e9", baseTo: "#cfdccb", baseLine: "rgba(42, 64, 55, 0.11)", loadingText: "#526158",
+  layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
+  pathCasing: "rgba(255, 255, 255, 0.82)",
+  pathBridleway: "rgba(113, 77, 35, 0.9)", pathByway: "rgba(72, 61, 139, 0.92)", pathPermissive: "rgba(57, 90, 138, 0.88)",
+  pathTrail: "rgba(109, 68, 140, 0.9)", pathDefault: "rgba(41, 82, 59, 0.86)",
+  labelHalo: "rgba(255, 255, 255, 0.92)", labelHaloSoft: "rgba(255, 255, 255, 0.85)",
+  labelInk: "rgba(45, 59, 52, 0.95)", labelGreen: "rgba(42, 74, 44, 0.95)", labelWater: "rgba(35, 92, 133, 0.95)",
+  roadCasing: "rgba(0, 0, 0, 0.15)",
+  roadMotorway: "rgba(229, 105, 82, 0.75)", roadTrunk: "rgba(245, 161, 80, 0.7)", roadPrimary: "rgba(252, 214, 112, 0.65)",
+  roadSecondary: "rgba(244, 250, 191, 0.6)", roadTertiary: "rgba(255, 255, 255, 0.55)", roadResidential: "rgba(255, 255, 255, 0.45)",
+  roadService: "rgba(255, 255, 255, 0.35)", roadAlley: "rgba(255, 255, 255, 0.25)", roadDefault: "rgba(255, 255, 255, 0.4)",
+  waterAreaFill: "rgba(88, 151, 212, 0.22)", waterAreaStroke: "rgba(47, 114, 178, 0.62)", waterLine: "rgba(47, 114, 178, 0.72)",
+  natureFill: "rgba(105, 163, 94, 0.12)", natureStroke: "rgba(72, 130, 65, 0.46)",
+  openLandFill: "rgba(142, 178, 98, 0.16)", openLandStroke: "rgba(104, 138, 62, 0.4)",
+  railStroke: "rgba(60, 60, 60, 0.85)", railCasing: "rgba(255, 255, 255, 0.45)", railTunnel: "rgba(255, 255, 255, 0.3)",
+  gardenFill: "rgba(120, 175, 90, 0.18)", gardenStroke: "rgba(90, 140, 70, 0.45)",
+  buildingFill: "rgb(152, 152, 152)", buildingOutline: "rgba(90, 140, 70, 0.45)",
+  pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
+  movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
+  anchor: "#c9660c",
+  walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
+  routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
+  footprint: "#233d30",
+  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null, userLabelInk: "#14211d",
+  limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
+});
+// Dark is a "night map": a cool slate ground darker than the panel (#1c2025) so the panel separates from it, muted
+// mid-luminance paths and roads in a clear hierarchy, soft tonal land areas whose fill (not outline) carries them, a
+// deeper readable blue for water, quiet buildings with no bright outline, and soft off-white labels with a dark halo
+// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information).
+const MAP_PALETTE_DARK = Object.freeze({
+  baseFrom: "#11161d", baseTo: "#0b0f13", baseLine: "rgba(150, 175, 205, 0.05)", loadingText: "#a3afbd",
+  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
+  pathCasing: "rgba(8, 11, 15, 0.72)",
+  pathBridleway: "rgba(158, 126, 90, 0.92)", pathByway: "rgba(124, 118, 176, 0.92)", pathPermissive: "rgba(92, 126, 168, 0.92)",
+  pathTrail: "rgba(150, 114, 168, 0.92)", pathDefault: "rgba(92, 128, 112, 0.92)",
+  labelHalo: "rgba(9, 12, 16, 0.88)", labelHaloSoft: "rgba(9, 12, 16, 0.85)",
+  labelInk: "rgba(224, 231, 238, 0.95)", labelGreen: "rgba(172, 210, 178, 0.95)", labelWater: "rgba(142, 192, 238, 0.95)",
+  roadCasing: "rgba(0, 0, 0, 0.4)",
+  roadMotorway: "rgba(170, 112, 98, 0.74)", roadTrunk: "rgba(166, 134, 94, 0.68)", roadPrimary: "rgba(150, 134, 98, 0.62)",
+  roadSecondary: "rgba(112, 120, 118, 0.56)", roadTertiary: "rgba(96, 106, 120, 0.46)", roadResidential: "rgba(80, 90, 104, 0.4)",
+  roadService: "rgba(66, 76, 90, 0.36)", roadAlley: "rgba(58, 68, 82, 0.3)", roadDefault: "rgba(80, 90, 104, 0.4)",
+  waterAreaFill: "rgba(44, 104, 176, 0.38)", waterAreaStroke: "rgba(88, 150, 214, 0.8)", waterLine: "rgba(94, 156, 220, 0.9)",
+  natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.22)",
+  openLandFill: "rgba(104, 136, 76, 0.16)", openLandStroke: "rgba(124, 154, 90, 0.26)",
+  railStroke: "rgba(140, 150, 162, 0.82)", railCasing: "rgba(0, 0, 0, 0.45)", railTunnel: "rgba(0, 0, 0, 0.4)",
+  gardenFill: "rgba(78, 130, 88, 0.12)", gardenStroke: "rgba(98, 150, 104, 0.16)",
+  buildingFill: "rgb(21, 27, 35)", buildingOutline: "rgba(32, 41, 53, 0.16)",
+  pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
+  movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
+  anchor: "#f0944a",
+  walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
+  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
+  footprint: "#7fbf9c",
+  rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
+  ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
+  // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
+  limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
+});
+function mapPaletteFor(resolved) { return resolved === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT; }
+let MP = mapPaletteFor(typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.resolved() : "light");
+if (typeof ForestFindsTheme !== "undefined") {
+  ForestFindsTheme.onChange((resolved) => {
+    MP = mapPaletteFor(resolved);
+    if (typeof requestDraw === "function") requestDraw();
+  });
+}
+
 // Animation state for smooth pulsing without Date.now() jitter
 let _animationStartTime = null;
 
@@ -426,7 +501,7 @@ function drawFrame() {
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
   // nudge if an orientation frame arrived while the page was resuming.
   if (typeof startCompassSmoothing === "function"
-      && Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) > 0.05) {
+      && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
@@ -526,10 +601,28 @@ function drawOverlay() {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
   }
+  // The first-location highlight is anchored to the pin that holds its tree, so it is built from
+  // the markers the map paints (the overlay's own set when it draws the pins).
+  // Only built when the overlay draws the pins or a highlight needs them: on the flat map with no
+  // cue nothing here reads the markers, and the overlay repaints every frame while a cue pulses.
+  const needsMarkers = useOverlayForPins || (typeof treeAdventureHighlight === "function" && Boolean(treeAdventureHighlight()));
+  const paintedMarkers = !needsMarkers ? null
+    : useOverlayForPins ? mapMarkersToPaint(toScreen, true) : mapMarkersToPaint(worldToScreen, false);
+  const highlightedMarker = drawAdventureHighlight(ctx, toScreen, paintedMarkers, useOverlayForPins);
+  if (highlightedMarker && !useOverlayForPins && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
+    // The flat map's pins are on the canvas below this one, so the disc would sit over its own pin.
+    // Paint just that pin again here, over the disc. drawMapMarkers records what it paints for the
+    // "You" label to steer clear of, so keep the main pass's record rather than replacing it with
+    // this one-pin list. Only while the pins are fully opaque: a second, translucent copy over the
+    // main canvas's would add opacity, so during a fade the pin stays under the disc.
+    const mainPassSpecs = _drawnMarkerSpecs;
+    drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
+    _drawnMarkerSpecs = mainPassSpecs;
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
-    drawMapMarkers(ctx, mapMarkersToPaint(toScreen, true), toScreen, true);
+    drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
   drawFilterTransitionPins(ctx, toScreen);
@@ -538,7 +631,6 @@ function drawOverlay() {
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
-  drawAdventureHighlight(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
@@ -641,7 +733,7 @@ function drawMovedReports(ctx, toScreen) {
     ctx.lineCap = "round";
     ctx.setLineDash(_movedDash);
     ctx.lineWidth = 1.5 * dpr;
-    ctx.strokeStyle = "rgba(122, 82, 8, 0.85)";
+    ctx.strokeStyle = MP.movedLine;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -663,9 +755,9 @@ function drawMovedReports(ctx, toScreen) {
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
       ctx.lineWidth = 3 * dpr;
-      ctx.strokeStyle = "#fff";
+      ctx.strokeStyle = MP.movedLabelHalo;
       ctx.strokeText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
-      ctx.fillStyle = "#5c4600";
+      ctx.fillStyle = MP.movedLabelInk;
       ctx.fillText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
     }
     ctx.restore();
@@ -676,17 +768,39 @@ function drawMovedReports(ctx, toScreen) {
 // a gold disc with a dark-gold ring (colour and shape, so it never relies on hue alone) that
 // breathes gently. treeAdventureHighlight() (js/adventure.js) says which tree, and its phase
 // (0..1) drives the pulse; with reduced motion the phase stays at 0, a static highlight.
-function drawAdventureHighlight(ctx, toScreen) {
-  if (typeof treeAdventureHighlight !== "function") return;
+//
+// The disc is anchored to the pointer tip of the pin that holds the tree (its own pin, or the
+// cluster pin when the tree is grouped), so it never floats away from the pin it marks. It is drawn
+// before the pins where the overlay paints them, so the pin card covers it; a tree with no painted
+// pin keeps its own ground point.
+function adventureHighlightMarker(markers, item, tilted) {
+  // No pin is painted while the shared pin fade is out or the selection hides them.
+  if (!Array.isArray(markers) || pinsHiddenBySelection(tilted) || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return null;
+  const dpr = pixelRatio();
+  for (const marker of markers) {
+    if (!marker.items || !marker.items.includes(item)) continue;
+    const near = isNearCanvas(marker.screenPt, marker.items.length > 1 ? 84 * dpr : MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 2);
+    return near ? marker : null;
+  }
+  return null;
+}
+
+// Returns the marker the disc is anchored to (null when it is at the tree's own point), so the
+// caller can put that pin back over the disc where the pins are on a different canvas.
+function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
+  if (typeof treeAdventureHighlight !== "function") return null;
   const highlight = treeAdventureHighlight();
-  if (!highlight || !highlight.item || !highlight.item.point) return;
+  if (!highlight || !highlight.item || !highlight.item.point) return null;
   if (!toScreen) toScreen = worldToScreen;
-  const p = toScreen(highlight.item.point);
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const marker = adventureHighlightMarker(markers, highlight.item, tilted);
+  // The disc follows the pin's own screen point (the projection the pin is painted with, on either
+  // canvas), so the two can never drift apart; with no pin it marks the tree's own point.
+  const p = marker ? marker.screenPt : toScreen(highlight.item.point);
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
   const dpr = pixelRatio();
   const w = state.canvasLogicalWidth;
   const h = state.canvasLogicalHeight;
-  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return;
+  if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
   ctx.save();
   ctx.beginPath();
@@ -708,6 +822,7 @@ function drawAdventureHighlight(ctx, toScreen) {
   ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+  return marker;
 }
 
 // Marks state.nearbyAnchor (the Nearby view's browse point, set by tapping open ground -- see
@@ -725,12 +840,12 @@ function drawNearbyAnchorMarker(ctx, toScreen) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(point.x, point.y, 6 * dpr, 0, Math.PI * 2);
-  ctx.strokeStyle = "#c9660c";
+  ctx.strokeStyle = MP.anchor;
   ctx.lineWidth = 2 * dpr;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(point.x, point.y, 3 * dpr, 0, Math.PI * 2);
-  ctx.fillStyle = "#c9660c";
+  ctx.fillStyle = MP.anchor;
   ctx.fill();
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 1.5 * dpr;
@@ -741,22 +856,19 @@ function drawNearbyAnchorMarker(ctx, toScreen) {
 // Flat-mode footprint/roof colour. 3D building extrusion (walls in tilt mode) was
 // removed entirely for performance (see project notes) -- this constant remains
 // because the always-on flat 2D footprint layer below still uses it.
-const BUILDING_FILL_RGB = [152, 152, 152];
-const BUILDING_FILL = `rgb(${BUILDING_FILL_RGB[0]}, ${BUILDING_FILL_RGB[1]}, ${BUILDING_FILL_RGB[2]})`;
 // Building footprints never set an outline of their own, so for as long as the map has had them
 // they were stroked with whatever style the last environment feature left on the context -- a
 // garden's, since gardens come last in local-environment.geojson. That is the look every screenshot
 // baseline records. Culling off-screen features changes which feature draws last, so the outline
 // is now stated rather than inherited.
-const BUILDING_OUTLINE = "rgba(90, 140, 70, 0.45)";
 const BUILDING_OUTLINE_WIDTH = 1.2;
 
 function drawCowPastures(ctx) {
   if (!state.cowPastures.length) return;
   const dpr = pixelRatio();
   ctx.save();
-  ctx.fillStyle = "rgba(154, 106, 47, 0.10)";
-  ctx.strokeStyle = "rgba(154, 106, 47, 0.35)";
+  ctx.fillStyle = MP.pastureFill;
+  ctx.strokeStyle = MP.pastureStroke;
   ctx.lineWidth = 1.3 * dpr;
 
   for (const pasture of state.cowPastures) {
@@ -850,14 +962,14 @@ function drawPaths(ctx) {
   for (const path of itemsOverlappingView(state.paths, view)) {
 
     const pathColor = path.pathType === "bridleway"
-      ? "rgba(113, 77, 35, 0.9)"
+      ? MP.pathBridleway
       : path.pathType === "byway"
-        ? "rgba(72, 61, 139, 0.92)"
+        ? MP.pathByway
         : path.pathType === "permissive"
-          ? "rgba(57, 90, 138, 0.88)"
+          ? MP.pathPermissive
           : path.pathType === "waymarked_trail"
-            ? "rgba(109, 68, 140, 0.9)"
-            : "rgba(41, 82, 59, 0.86)";
+            ? MP.pathTrail
+            : MP.pathDefault;
     const dash = path.pathType === "bridleway"
       ? [7 * dpr, 4.5 * dpr]
       : path.pathType === "byway"
@@ -875,7 +987,7 @@ function drawPaths(ctx) {
 
       ctx.setLineDash(dash);
       ctx.lineWidth = baseWidth + 1.9 * dpr;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+      ctx.strokeStyle = MP.pathCasing;
       ctx.stroke();
 
       ctx.lineWidth = baseWidth;
@@ -902,10 +1014,10 @@ function drawPaths(ctx) {
       const point = worldToScreen(item.anchor);
       if (!isNearCanvas(point, 28 * dpr)) continue;
       ctx.globalAlpha = behindAlpha;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.strokeStyle = MP.labelHalo;
       ctx.lineWidth = 3 * dpr;
       ctx.strokeText(item.path.name, point.x, point.y);
-      ctx.fillStyle = "rgba(45, 59, 52, 0.95)";
+      ctx.fillStyle = MP.labelInk;
       ctx.fillText(item.path.name, point.x, point.y);
       registerMapLabelHit("path", item.path, point, item.path.name, ctx, 12 * dpr);
       ctx.globalAlpha = 1;
@@ -938,39 +1050,39 @@ function drawRoads(ctx) {
     let roadColor, roadWidth;
     switch (road.roadType) {
       case "motorway":
-        roadColor = "rgba(229, 105, 82, 0.75)";
+        roadColor = MP.roadMotorway;
         roadWidth = clamp(3.5 + zoomLevel * 0.35, 2.5, 5) * dpr;
         break;
       case "trunk":
-        roadColor = "rgba(245, 161, 80, 0.7)";
+        roadColor = MP.roadTrunk;
         roadWidth = clamp(3 + zoomLevel * 0.3, 2, 4.5) * dpr;
         break;
       case "primary":
-        roadColor = "rgba(252, 214, 112, 0.65)";
+        roadColor = MP.roadPrimary;
         roadWidth = clamp(2.5 + zoomLevel * 0.25, 1.8, 4) * dpr;
         break;
       case "secondary":
-        roadColor = "rgba(244, 250, 191, 0.6)";
+        roadColor = MP.roadSecondary;
         roadWidth = clamp(2 + zoomLevel * 0.2, 1.5, 3.5) * dpr;
         break;
       case "tertiary":
-        roadColor = "rgba(255, 255, 255, 0.55)";
+        roadColor = MP.roadTertiary;
         roadWidth = clamp(1.8 + zoomLevel * 0.18, 1.3, 3) * dpr;
         break;
       case "residential":
-        roadColor = "rgba(255, 255, 255, 0.45)";
+        roadColor = MP.roadResidential;
         roadWidth = clamp(1.5 + zoomLevel * 0.15, 1, 2.5) * dpr;
         break;
       case "service":
-        roadColor = "rgba(255, 255, 255, 0.35)";
+        roadColor = MP.roadService;
         roadWidth = clamp(1.2 + zoomLevel * 0.1, 0.8, 2) * dpr;
         break;
       case "alley":
-        roadColor = "rgba(255, 255, 255, 0.25)";
+        roadColor = MP.roadAlley;
         roadWidth = clamp(0.8 + zoomLevel * 0.08, 0.6, 1.5) * dpr;
         break;
       default:
-        roadColor = "rgba(255, 255, 255, 0.4)";
+        roadColor = MP.roadDefault;
         roadWidth = clamp(1.5 + zoomLevel * 0.15, 1, 2.5) * dpr;
     }
 
@@ -980,7 +1092,7 @@ function drawRoads(ctx) {
       ctx.beginPath();
       if (!traceAllPath(ctx, segment)) continue;
 
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.15)";
+      ctx.strokeStyle = MP.roadCasing;
       ctx.lineWidth = roadWidth + (1.5 * dpr);
       ctx.stroke();
 
@@ -1012,8 +1124,8 @@ function drawEnvironment(ctx) {
 
     if (type === "hydrology_area") {
       drawEnvironmentPolygon(ctx, geometry, {
-        fill: "rgba(88, 151, 212, 0.22)",
-        stroke: "rgba(47, 114, 178, 0.62)",
+        fill: MP.waterAreaFill,
+        stroke: MP.waterAreaStroke,
         width: 1.1 * dpr,
       });
       const name = feature.properties && feature.properties.name;
@@ -1023,8 +1135,8 @@ function drawEnvironment(ctx) {
 
     if (type === "nature_designation") {
       drawEnvironmentPolygon(ctx, geometry, {
-        fill: "rgba(105, 163, 94, 0.12)",
-        stroke: "rgba(72, 130, 65, 0.46)",
+        fill: MP.natureFill,
+        stroke: MP.natureStroke,
         width: 1.1 * dpr,
       });
       const name = feature.properties && feature.properties.name;
@@ -1034,8 +1146,8 @@ function drawEnvironment(ctx) {
 
     if (type === "open_land") {
       drawEnvironmentPolygon(ctx, geometry, {
-        fill: "rgba(142, 178, 98, 0.16)",
-        stroke: "rgba(104, 138, 62, 0.4)",
+        fill: MP.openLandFill,
+        stroke: MP.openLandStroke,
         width: 1 * dpr,
       });
       const name = feature.properties && feature.properties.name;
@@ -1051,7 +1163,7 @@ function drawEnvironment(ctx) {
 
     if (type === "hydrology_line") {
       drawEnvironmentLines(ctx, geometry, {
-        stroke: "rgba(47, 114, 178, 0.72)",
+        stroke: MP.waterLine,
         width: 1.5 * dpr,
       });
       const name = feature.properties && feature.properties.name;
@@ -1060,8 +1172,8 @@ function drawEnvironment(ctx) {
 
     if (type === "railway") {
       drawRailwayLines(ctx, geometry, feature.properties, {
-        stroke: "rgba(60, 60, 60, 0.85)",
-        casing: "rgba(255, 255, 255, 0.45)",
+        stroke: MP.railStroke,
+        casing: MP.railCasing,
         width: 2.5 * dpr,
         casingWidth: 4.5 * dpr,
       });
@@ -1069,8 +1181,8 @@ function drawEnvironment(ctx) {
 
     if (type === "garden") {
       drawEnvironmentPolygon(ctx, geometry, {
-        fill: "rgba(120, 175, 90, 0.18)",
-        stroke: "rgba(90, 140, 70, 0.45)",
+        fill: MP.gardenFill,
+        stroke: MP.gardenStroke,
         width: 1.2 * dpr,
       });
     }
@@ -1094,8 +1206,8 @@ function drawEnvironment(ctx) {
     for (const feature of environmentFeaturesInView(state.buildingFeatures, view)) {
       const geom = feature.geometry || {};
       drawEnvironmentPolygon(ctx, geom, {
-        fill: BUILDING_FILL,
-        stroke: BUILDING_OUTLINE,
+        fill: MP.buildingFill,
+        stroke: MP.buildingOutline,
         width: BUILDING_OUTLINE_WIDTH * dpr,
       });
     }
@@ -1288,10 +1400,10 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
     if (fontSize + padding > screenMaxY - screenMinY) continue;
 
     ctx.globalAlpha = behindAlpha;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.strokeStyle = MP.labelHaloSoft;
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
-    ctx.fillStyle = "rgba(42, 74, 44, 0.95)";
+    ctx.fillStyle = MP.labelGreen;
     ctx.fillText(name, point.x, point.y);
     registerMapLabelHit("environment", feature, point, name, ctx, 12 * dpr);
   }
@@ -1318,10 +1430,10 @@ function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
     const point = worldToScreen(worldPoint);
     if (!isNearCanvas(point, 28 * dpr)) continue;
     ctx.globalAlpha = behindAlpha;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.strokeStyle = MP.labelHalo;
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
-    ctx.fillStyle = "rgba(45, 59, 52, 0.95)";
+    ctx.fillStyle = MP.labelInk;
     ctx.fillText(name, point.x, point.y);
     registerMapLabelHit("environment", feature, point, name, ctx, 12 * dpr);
   }
@@ -1357,10 +1469,10 @@ function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
       if (ctx.measureText(name).width + 20 * dpr > screenWidth || ctx.font.match(/([0-9]+(?:\.[0-9]+)?)px/)?.[1] * 1 + 20 * dpr > screenHeight) continue;
     }
     ctx.globalAlpha = behindAlpha;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.strokeStyle = MP.labelHalo;
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
-    ctx.fillStyle = "rgba(35, 92, 133, 0.95)";
+    ctx.fillStyle = MP.labelWater;
     ctx.fillText(name, point.x, point.y);
     registerMapLabelHit("water-label", feature, point, name, ctx, 12 * dpr);
   }
@@ -1395,7 +1507,7 @@ function drawRailwayLines(ctx, geometry, properties, style) {
     if (railwayType === "subway") {
       ctx.save();
       ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+      ctx.strokeStyle = MP.railTunnel;
       ctx.lineWidth = style.width * 0.6;
       ctx.stroke();
       ctx.restore();
@@ -1431,8 +1543,6 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 // clearness is the point (a filled-in circle used to read as *less* important than the map
 // around it), and giving the cone its own shade rather than clearing it too keeps the circle
 // the brightest thing on screen while still tying the "You" dot to it.
-const WALKING_RADIUS_DIM = "rgba(18, 28, 23, 0.4)";
-const NEARBY_CONE_DIM = "rgba(18, 28, 23, 0.13)";
 
 // Inside the radius stays completely untouched ("clear"). Flat and tilted maps share one
 // crisp implementation: fill everywhere except the radius shape and cone (evenodd, using the
@@ -1449,7 +1559,7 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   if (cone) {
     ctx.beginPath();
     traceNearbyUserConePath(ctx, cone);
-    ctx.fillStyle = NEARBY_CONE_DIM;
+    ctx.fillStyle = MP.coneDim;
     ctx.fill();
   }
 
@@ -1459,7 +1569,7 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
   ctx.closePath();
   if (cone) traceNearbyUserConePath(ctx, cone);
-  ctx.fillStyle = WALKING_RADIUS_DIM;
+  ctx.fillStyle = MP.walkingDim;
   ctx.fill("evenodd");
   ctx.restore();
 }
@@ -1470,8 +1580,8 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
 // coin dissolving into a flat gap. Stroked, not filled: the circle's interior must stay fully
 // clear so the map underneath is untouched, exactly as the surrounding comment on
 // drawWalkingRadiusDimming requires.
-const NEARBY_RIM_HIGHLIGHT = "rgba(255, 250, 235, 0.55)";
-const NEARBY_RIM_SHADOW = "rgba(20, 30, 24, 0.16)";
+// (Light keeps these exact values through the palette's rimHighlight/rimShadow; dark also draws a crisp ringEdge
+// line on the boundary, over a dark separation band, so the circle reads against the linework crossing it.)
 
 // The feedback stays on the actual radius boundary. Only its light breathes: the
 // radius and camera never move to suggest that more zoom is available.
@@ -1485,10 +1595,7 @@ const WALKING_RADIUS_LIMIT_INHALE_MS = 500;
 // ~350 deg), so it reads as a deliberate light on the boundary and not as a stock error state.
 // A pale inner-edge specular gives the line a crisp lit lip, and the halo falls from a
 // mid-tone near the core to a deeper garnet so it stays visible over both light and dark terrain.
-const WALKING_RADIUS_LIMIT_CORE = "180, 40, 64";
-const WALKING_RADIUS_LIMIT_HIGHLIGHT = "255, 200, 186";
-const WALKING_RADIUS_LIMIT_HALO = "150, 30, 54";
-const WALKING_RADIUS_LIMIT_HALO_INNER = "170, 35, 60";
+// The colours themselves are the limitCore / limitHighlight / limitHalo / limitHaloInner entries of the map palette.
 // Smoothstep-style falloff (1 at the edge, 0 at the reach) so the halo has no visible band.
 const walkingRadiusLimitFalloff = t => (1 - t) * (1 - t) * (1 + 2 * t);
 const WALKING_RADIUS_LIMIT_FALLOFF = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(t => [t, walkingRadiusLimitFalloff(t)]);
@@ -1576,7 +1683,7 @@ function drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr) {
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
   else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
   ctx.lineWidth = 2.5 * dpr;
-  ctx.strokeStyle = `rgba(${WALKING_RADIUS_LIMIT_CORE}, ${opacity})`;
+  ctx.strokeStyle = `rgba(${MP.limitCore}, ${opacity})`;
   ctx.stroke();
   // One extra stroke: a thin specular on the inner lip of the core, so the line looks lit.
   const lip = 0.9 * dpr;
@@ -1584,7 +1691,7 @@ function drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr) {
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx - lip);
   else ctx.arc(center.x, center.y, radiusPx - lip, 0, Math.PI * 2);
   ctx.lineWidth = 0.8 * dpr;
-  ctx.strokeStyle = `rgba(${WALKING_RADIUS_LIMIT_HIGHLIGHT}, ${opacity * 0.5})`;
+  ctx.strokeStyle = `rgba(${MP.limitHighlight}, ${opacity * 0.5})`;
   ctx.stroke();
   ctx.restore();
 }
@@ -1598,8 +1705,8 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     const glow = ctx.createRadialGradient(center.x, center.y, radiusPx - inner, center.x, center.y, radiusPx + outer);
     const edge = inner / (inner + outer);
     const halo = (rgb, a) => `rgba(${rgb}, ${opacity * a})`;
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) glow.addColorStop(edge * (1 - t), halo(WALKING_RADIUS_LIMIT_HALO_INNER, a));
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) if (t > 0) glow.addColorStop(edge + (1 - edge) * t, halo(WALKING_RADIUS_LIMIT_HALO, a));
+    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) glow.addColorStop(edge * (1 - t), halo(MP.limitHaloInner, a));
+    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) if (t > 0) glow.addColorStop(edge + (1 - edge) * t, halo(MP.limitHalo, a));
     ctx.beginPath();
     ctx.arc(center.x, center.y, radiusPx + outer, 0, Math.PI * 2);
     ctx.fillStyle = glow;
@@ -1620,7 +1727,7 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     for (let step = shoulder.steps; step >= 1; step--) {
       const outer = step === shoulder.steps ? 0 : covered(step + 1);
       ctx.lineWidth = 2 * shoulder.reach * step / shoulder.steps;
-      ctx.strokeStyle = `rgba(${shoulder.outside ? WALKING_RADIUS_LIMIT_HALO : WALKING_RADIUS_LIMIT_HALO_INNER}, ${1 - (1 - covered(step)) / (1 - outer)})`;
+      ctx.strokeStyle = `rgba(${shoulder.outside ? MP.limitHalo : MP.limitHaloInner}, ${1 - (1 - covered(step)) / (1 - outer)})`;
       ctx.stroke();
     }
     ctx.restore();
@@ -1631,13 +1738,25 @@ function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
   const lineWidth = Math.max(1.5 * dpr, radiusPx * 0.012);
   const inset = lineWidth * 1.2;
   ctx.save();
+  if (MP.ringEdge) {
+    // Dark only: a dark band (separates the line from the paths under it) and a bright cool core, both on the boundary.
+    ctx.beginPath();
+    if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
+    else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+    ctx.lineWidth = 4 * dpr;
+    ctx.strokeStyle = MP.ringEdgeBand;
+    ctx.stroke();
+    ctx.lineWidth = 1.6 * dpr;
+    ctx.strokeStyle = MP.ringEdge;
+    ctx.stroke();
+  }
   ctx.beginPath();
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx - inset);
   else ctx.arc(center.x, center.y, radiusPx - inset, 0, Math.PI * 2);
   const gradient = ctx.createLinearGradient(center.x - radiusPx, center.y - radiusPx, center.x + radiusPx, center.y + radiusPx);
-  gradient.addColorStop(0, NEARBY_RIM_HIGHLIGHT);
+  gradient.addColorStop(0, MP.rimHighlight);
   gradient.addColorStop(0.55, "rgba(255, 250, 235, 0)");
-  gradient.addColorStop(1, NEARBY_RIM_SHADOW);
+  gradient.addColorStop(1, MP.rimShadow);
   ctx.strokeStyle = gradient;
   ctx.lineWidth = lineWidth;
   ctx.stroke();
@@ -1887,10 +2006,10 @@ function drawSelectedRoute(ctx) {
   ctx.moveTo(points[0].x, points[0].y);
   for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
   ctx.setLineDash([10 * dpr, 8 * dpr]);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = MP.routeHalo;
   ctx.lineWidth = haloLineWidth;
   ctx.stroke();
-  ctx.strokeStyle = "rgba(179, 79, 49, 0.9)";
+  ctx.strokeStyle = MP.routeLine;
   ctx.lineWidth = routeLineWidth;
   ctx.stroke();
   ctx.restore();
@@ -1898,12 +2017,12 @@ function drawSelectedRoute(ctx) {
 
 function drawBase(ctx, width, height) {
   const gradient = ctx.createLinearGradient(0, 0, width, height);
-  gradient.addColorStop(0, "#edf2e9");
-  gradient.addColorStop(1, "#cfdccb");
+  gradient.addColorStop(0, MP.baseFrom);
+  gradient.addColorStop(1, MP.baseTo);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = "rgba(42, 64, 55, 0.11)";
+  ctx.strokeStyle = MP.baseLine;
   ctx.lineWidth = 1.2 * pixelRatio();
 
   if (!state.bounds) {
@@ -1996,15 +2115,13 @@ function drawTiltDistanceFade(ctx, width, height) {
 }
 
 function drawLoading(ctx) {
-  ctx.fillStyle = "#526158";
+  ctx.fillStyle = MP.loadingText;
   ctx.font = `${24 * pixelRatio()}px system-ui`;
   ctx.fillText("Loading offline map data...", 24 * pixelRatio(), 48 * pixelRatio());
 }
 
 function drawLayer(ctx, layer) {
-  const style = layer.key === "buffer"
-    ? { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 }
-    : { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 };
+  const style = layer.key === "buffer" ? MP.layerBuffer : MP.layerMain;
 
   ctx.save();
   ctx.fillStyle = style.fill;
@@ -3260,8 +3377,8 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   if (!footprints.length) return;
   const dpr = pixelRatio();
   ctx.save();
-  ctx.fillStyle = MARKER_COUNT_CHIP_COLOR;
-  ctx.strokeStyle = MARKER_COUNT_CHIP_COLOR;
+  ctx.fillStyle = MP.footprint;
+  ctx.strokeStyle = MP.footprint;
   ctx.lineWidth = FOOTPRINT_STROKE_CSS_PX * dpr;
   ctx.lineJoin = "round";
   for (const { marker, points } of footprints) {
@@ -4063,7 +4180,7 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     ctx.restore();
     return;
   }
-  ctx.fillStyle = "#14211d";
+  ctx.fillStyle = MP.userLabelInk;
   const fontSize = 11 * dpr * dotScale;
   ctx.font = `800 ${fontSize}px system-ui`;
   // The glyphs' real extent (cap height, no descender in "You"), not the font box around them.

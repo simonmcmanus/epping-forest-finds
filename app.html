@@ -22,6 +22,8 @@
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#24382f">
+  <!-- Blocking on purpose: puts the resolved light/dark theme on <html> before the first paint. -->
+  <script src="js/theme.js"></script>
   <title>Nearby | Epping Forest Finds</title>
   <!-- The map itself. The public front door is the marketing homepage at /
        (index.html); this page is reached from there, and during the closed
@@ -256,6 +258,7 @@
   <script src="js/loader.js"></script>
   <script src="js/icon-motion.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="js/tree-guide.js"></script>
   <script src="js/inspector.js"></script>
   <script src="js/onboarding.js"></script>
   <script src="js/permission-asks.js"></script>

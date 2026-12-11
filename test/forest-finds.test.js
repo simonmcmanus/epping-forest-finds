@@ -466,6 +466,8 @@ globalThis.__forestFindsTest = {
   // because the app looks the method up on it at every call.
   performance,
   formatDistance,
+  applyNamedTreeRegistry,
+  namedTreeDetailsHtml,
   escapeHtml,
   externalLinkHtml,
   loadJsonWithin,
@@ -700,6 +702,10 @@ globalThis.__forestFindsTest = {
   tiltRotateXDeg,
   flatNearbyFrameWeight,
   tiltInfluence,
+  tiltTuningFromSearch,
+  tiltAdvanceBeta,
+  tiltBetaInMotion,
+  tiltBetaRest,
   tiltRenderStale,
   TILT_RENDER_STALE_DEG,
   tiltAnchorFraction,
@@ -850,6 +856,12 @@ globalThis.__forestFindsTest = {
   drawClusterMarker,
   clusterTreeIconSrc,
   treeSpeciesIconPath,
+  treeGuideFor,
+  treeGuideSpeciesTrees,
+  searchSpeciesResults,
+  treeGuideHtml,
+  TREE_GUIDES,
+  TREE_GUIDE_PHOTO_CREDITS,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -1088,7 +1100,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -2708,6 +2720,209 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assert.equal(fn("Unknown species", ""), "");
 });
 
+test("the identification guide resolves each recorded species from realistic register values", () => {
+  const name = (common, latin) => app.treeGuideFor(common, latin)?.name ?? null;
+  assert.equal(name("Common Beech", "Fagus sylvatica"), "Common Beech");
+  assert.equal(name("English Oak", "Quercus robur"), "English Oak");
+  assert.equal(name("English oak", "Quercus robur"), "English Oak", "casing in the register does not matter");
+  assert.equal(name("Hornbeam", "Carpinus betulus"), "Hornbeam");
+  assert.equal(name("Holly", "Ilex aquifolium"), "Holly");
+  assert.equal(name("Wild Service", "Sorbus torminalis"), "Wild Service Tree");
+  assert.equal(name("Field Maple", "Acer campestre"), "Field Maple");
+  assert.equal(name("Ash", "Fraxinus excelsior"), "Ash");
+  assert.equal(name(null, "Fagus sylvatica"), "Common Beech", "a missing common name resolves by Latin name");
+  assert.equal(name(null, "Quercus robur"), "English Oak");
+  assert.equal(name("Field Maple", "Field Maple"), "Field Maple", "a common name in the Latin column falls back to the common name");
+  assert.equal(name("Wild Service Tree", null), "Wild Service Tree");
+});
+
+test("the identification guide trusts the Latin name when it disagrees with the common name", () => {
+  const html = app.treeGuideHtml({ commonName: "Common Beech", latinName: "Carpinus betulus" });
+  assert.equal(app.treeGuideFor("Common Beech", "Carpinus betulus").name, "Hornbeam");
+  assertShowsText(html, "Hornbeam");
+  assertLacksText(html, "Common Beech", "the card must not contradict itself with the register's wrong common name");
+  assertLacksText(html, "Fagus", "no beech text appears for a hornbeam");
+});
+
+test("the identification guide shows nothing for a species it cannot resolve", () => {
+  for (const [common, latin] of [["Other", "Other"], [null, null], ["beech = 13,*", null], ["Oak = 7,794", null], ["horn = 3,569", null], ["Birch", "Betula pendula"], ["", ""]]) {
+    assert.equal(app.treeGuideFor(common, latin), null, `${common} / ${latin}`);
+    assert.equal(app.treeGuideHtml({ commonName: common, latinName: latin, treeForm: "Veteran Pollard" }), "", "no empty or placeholder card");
+  }
+  assert.equal(app.treeGuideHtml(null), "");
+});
+
+test("every identification guide names the species, gives a hook, at least three cues and secure links", () => {
+  assert.equal(app.TREE_GUIDES.length, 7);
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.name && guide.latin && guide.hook, guide.key);
+    assert.ok(guide.cues.length >= 3 && guide.cues.length <= 4, `${guide.key} has 3-4 cues`);
+    for (const cue of guide.cues) assert.ok(["Bark", "Leaf", "Buds & fruit", "Shape"].includes(cue.part) && cue.text, guide.key);
+    assert.ok(guide.links.length >= 2);
+    for (const link of guide.links) assert.match(link.url, /^https:\/\//, `${guide.key} link is https`);
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    assertShowsText(html, guide.name);
+    assertShowsText(html, guide.latin);
+    assertShowsText(html, guide.cues[0].text);
+    const cards = queryHtmlAll(html, "details.tree-guide");
+    assert.equal(cards.length, 1, "one native disclosure per card");
+    assert.equal(cards[0].attrs.has("open"), false, "collapsed by default");
+    assert.equal(queryHtmlAll(html, "details.tree-guide > summary").length, 1);
+    assert.equal(queryHtmlAll(html, "h3").length, 0, "no heading inside the summary or card");
+    const summaryText = htmlNodeText(queryHtmlAll(html, "summary")[0]);
+    assert.ok(summaryText.startsWith(`How to identify ${guide.name} ${guide.hook}`), `closed card shows label, species and hook: ${summaryText}`);
+    assert.ok(!summaryText.includes(guide.cues[0].text), "cues are not in the summary");
+  }
+});
+
+test("every identification guide links to its verified Woodland Trust page, with no trailing slash", () => {
+  const base = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
+  const verified = { beech: "common-beech", oak: "english-oak", hornbeam: "hornbeam", holly: "holly", "wild-service": "wild-service-tree", "field-maple": "field-maple", ash: "ash" };
+  assert.equal(app.TREE_GUIDES.map((g) => g.key).sort().join(), Object.keys(verified).sort().join());
+  for (const guide of app.TREE_GUIDES) {
+    const trust = guide.links.find((l) => l.url.includes("woodlandtrust.org.uk"));
+    assert.equal(trust?.url, `${base}${verified[guide.key]}`, guide.key);
+    for (const link of guide.links) assert.ok(!link.url.endsWith("/"), `${guide.key}: ${link.url} must not end in a slash`);
+  }
+});
+
+test("every identification guide links the Epping Forest Heritage Trust pollards page, and the three species it profiles link its main-trees page", () => {
+  const pollards = "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards";
+  const mainTrees = "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens";
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.links.some((l) => l.url === pollards), `${guide.key} links the pollards page`);
+    assert.equal(guide.links.some((l) => l.url === mainTrees), ["beech", "oak", "hornbeam"].includes(guide.key), `${guide.key}: the main-trees page profiles only beech, oak and hornbeam`);
+    assert.ok(!guide.links.some((l) => l.url.includes("cityoflondon.gov.uk")), `${guide.key}: the generic City of London wildlife link is gone`);
+  }
+});
+
+test("every identification guide has a bark and a leaf photo on disk, each fully credited with its licence", () => {
+  for (const guide of app.TREE_GUIDES) {
+    for (const kind of ["bark", "leaf"]) {
+      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
+      assert.ok(credit?.title && credit.author && credit.license, `${guide.key} ${kind} credit has title, author and licence`);
+      if (credit.license === "Public domain") assert.equal(credit.licenseUrl, null);
+      else assert.match(credit.licenseUrl, /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, `${guide.key} ${kind} links its licence deed`);
+      assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
+      const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
+      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
+    }
+  }
+  assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
+});
+
+test("the species list for Find other trees matches by the guide's own rules, including null and varied common names, and never junk", () => {
+  app.state.trees = [
+    { recordNumber: 1, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 2, commonName: null, latinName: "Fagus sylvatica", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 3, commonName: "beech", latinName: "Fagus sylvatica 'Purpurea'", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 4, commonName: "Beech", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 5, commonName: "beech = 13,*", latinName: "", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 6, commonName: "Common Beech", latinName: "Carpinus betulus", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 7, commonName: "English oak", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 8, commonName: "Oak", latinName: "Quercus robur", latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 9, commonName: "Other", latinName: null, latitude: 51.6, longitude: 0.05 },
+    { recordNumber: 10, commonName: "Beechnut Road", latinName: null, latitude: 51.6, longitude: 0.05 },
+  ];
+  const ids = (key) => Array.from(app.treeGuideSpeciesTrees(key), (t) => t.recordNumber).sort((a, b) => a - b);
+  assert.deepEqual(ids("beech"), [1, 2, 3, 4], "null common name, cultivar suffix and lower-case all count; junk and a hornbeam mislabelled as beech do not");
+  assert.deepEqual(ids("oak"), [7, 8]);
+  assert.deepEqual(ids("hornbeam"), [6], "the Latin name wins over the common name, as on the card");
+  assert.deepEqual(ids("holly"), []);
+  const many = Array.from({ length: 40 }, (_, i) => ({ recordNumber: 100 + i, commonName: "Common Beech", latinName: "Fagus sylvatica", latitude: 51.6 + i / 1e5, longitude: 0.05 }));
+  app.state.trees = many;
+  assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
+});
+
+test("every species card tells the walker about the species in Epping Forest with a Heritage Trust source, and offers a find-others link", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const forest = queryHtmlAll(html, ".tree-guide-forest");
+    assert.equal(forest.length, 1, `${guide.key} has one In Epping Forest paragraph`);
+    assert.match(html, /In Epping Forest/);
+    assert.match(html, /Source: Epping Forest Heritage Trust/);
+    const links = queryHtmlAll(html, ".tree-guide-links a");
+    assert.match(links[0].attrs.get("href"), /^\/nearby\/search\?species=/, `${guide.key} first link lists the species`);
+    assert.equal(links[0].attrs.get("target"), undefined, "an in-app link, same tab");
+    assert.ok(guide.details.bark && guide.details.leaf, `${guide.key} has longer bark and leaf descriptions`);
+  }
+});
+
+test("the open identification card gives Bark and Leaf each a photo button beside its own description, with a closed photo credits disclosure", () => {
+  const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
+  const thumbs = queryHtmlAll(html, "summary img");
+  assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
+  const stackGlyph = queryHtmlAll(html, "summary .tree-guide-stack svg");
+  assert.equal(stackGlyph.length, 1, "one enlarge glyph on the closed stack");
+  assert.equal(stackGlyph[0].attrs.get("aria-hidden"), "true");
+  assert.equal(["button", "a", "[tabindex]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
+  const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
+  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf"], "only Bark and Leaf rows carry a photo");
+  const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
+  assert.deepEqual(buttons.map((b) => b.attrs.get("aria-label")), ["Bark photo of English Oak, enlarge", "Leaf photo of English Oak, enlarge"]);
+  for (const b of buttons) assert.equal(b.attrs.get("type"), "button");
+  const barkRow = htmlNodeText(rows[0]);
+  assert.match(barkRow, /Bark\s*Deeply fissured, grey-brown bark\./, "the bark description sits in the bark row");
+  assert.doesNotMatch(barkRow, /Lobed leaves/);
+  assert.match(htmlNodeText(rows[1]), /Leaf\s*Lobed leaves/);
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 4, "Buds & fruit and Shape stay as plain rows");
+  for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
+  assert.equal(queryHtmlAll(html, "img").length, 4, "two stack photos and the two row photos, nothing else");
+  assert.equal(queryHtmlAll(html, "button img").length, 2, "each row photo is inside its button");
+  const credits = queryHtmlAll(html, "details.tree-guide-credits");
+  assert.equal(credits.length, 1);
+  assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
+  const text = htmlNodeText(credits[0]);
+  assert.ok(text.startsWith("Photo credits"));
+  assert.match(text, /\u201cOak tree Quercus robur bark at High Beach, Essex, England\u201d by Acabashi \(\s*CC BY-SA 4\.0\s*\), from Wikimedia Commons, cropped and resized\./);
+  assert.match(text, /Each photo stays under its own licence\./);
+  const links = queryHtmlAll(html, ".tree-guide-credits a");
+  assert.equal(links.length, 4, "title and licence for each photo");
+  assert.ok(links.some((a) => a.attrs.get("href") === "https://creativecommons.org/licenses/by-sa/4.0/"));
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel"), /noopener/);
+    assert.match(a.attrs.get("aria-label"), /\(opens in a new tab\)$/);
+  }
+});
+
+test("every identification guide card draws one link row per link, each opening in a new tab", () => {
+  for (const guide of app.TREE_GUIDES) {
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    const all = queryHtmlAll(html, ".tree-guide-link");
+    assert.equal(all[0].attrs.get("class").includes("tree-guide-link-find"), true, "the find-others row comes first");
+    const rows = all.slice(1);
+    assert.deepEqual(rows.map((a) => a.attrs.get("href")), Array.from(guide.links, (l) => l.url), guide.key);
+    assert.deepEqual(rows.map((a) => a.attrs.get("aria-label")), Array.from(guide.links, (l) => `${l.label} (opens in a new tab)`), guide.key);
+  }
+});
+
+test("the identification guide opens its links in a new tab and says so to screen readers", () => {
+  const html = app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus" });
+  const links = queryHtmlAll(html, "a").filter((a) => !(a.attrs.get("href") ?? "").startsWith("/"));
+  assert.ok(links.some((a) => (a.attrs.get("href") ?? "").startsWith("https://www.woodlandtrust.org.uk/")), "a Woodland Trust link");
+  assert.equal(links.filter((a) => (a.attrs.get("href") ?? "").startsWith("https://efht.org.uk/")).length, 3, "the two Epping Forest Heritage Trust links and the source credit");
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel") ?? "", /noopener/);
+    assert.match(a.attrs.get("aria-label") ?? "", /opens in a new tab/);
+  }
+});
+
+test("the identification guide explains pollard and coppice forms only when the form matches", () => {
+  const note = (treeForm) => visibleTextOf(app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus", treeForm }));
+  assert.match(note("Veteran Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran_Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran Multistem Pollard"), /several stems/i);
+  assert.match(note("Veteran Coppice"), /cut near ground level/i);
+  assert.match(note("Veteran_Coppard"), /several trunks, each cut back like a pollard.*one old stump.*one tree/i, "coppard is explained as the Heritage Trust describes it");
+  assert.doesNotMatch(note("Veteran_Coppard"), /cut back to head height|cut near ground level/i, "and is not mistaken for a plain pollard or coppice");
+  assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
+  assert.doesNotMatch(note(null), /cut back|cut near/i);
+});
+
 test("guided onboarding keeps category groups separate and uses useful defaults", () => {
   const { ONBOARDING_STEPS: steps } = app;
   const compassStep = steps.findIndex((step) => step.type === "compass");
@@ -2715,7 +2930,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each filter group should keep its own onboarding screen");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -3237,6 +3452,384 @@ test("tiltPinScale ramps collapse across the whole active-tilt range, not just a
   app.state.tiltBetaSmoothed = 85;
   const maxTilt = app.tiltPinScale(wellBehind);
   assert.ok(maxTilt < midTilt, "collapse should be greatest near max tilt");
+});
+
+// The phone-pitch filter: a second-order spring on the smoothed pitch, so the tilt eases its speed in and out.
+function runPitchFilter(fps, seconds, { from = 0, to = 60, limit = 100 } = {}) {
+  resetData(app);
+  app.state.tiltBetaSmoothed = from;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = to;
+  app.state.tiltLimitBounceSeconds = null;
+  const samples = [];
+  const dt = 1 / fps;
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    app.tiltAdvanceBeta(dt);
+    samples.push(app.state.tiltBetaSmoothed);
+  }
+  return samples;
+}
+
+test("the pitch filter eases the tilt's speed in: it starts from rest and accelerates", () => {
+  const samples = runPitchFilter(60, 0.5);
+  const firstStep = samples[0];
+  const laterStep = samples[9] - samples[8];
+  assert.ok(firstStep < laterStep, `the first frame moves less than a later one (${firstStep} then ${laterStep})`);
+  assert.ok(firstStep < 0.3, `the first frame barely moves a 60 degree lift (${firstStep})`);
+});
+
+test("the pitch filter approaches its target monotonically and never overshoots it", () => {
+  for (const [from, to] of [[0, 60], [60, 0], [20, 40], [70, 30]]) {
+    const samples = runPitchFilter(60, 4, { from, to });
+    const sign = Math.sign(to - from);
+    let previous = from;
+    for (const value of samples) {
+      assert.ok((value - previous) * sign >= -1e-9, `${from}->${to} never reverses`);
+      assert.ok((to - value) * sign >= -1e-9, `${from}->${to} never passes the target (${value})`);
+      previous = value;
+    }
+    assert.ok(Math.abs(samples[samples.length - 1] - to) < 0.1, `${from}->${to} arrives`);
+  }
+});
+
+test("the pitch filter does not carry its speed past a target that stops short", () => {
+  resetData(app);
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = 80;
+  for (let i = 0; i < 20; i += 1) app.tiltAdvanceBeta(1 / 60); // moving fast towards 80
+  assert.ok(app.state.tiltBetaVelocity > 10, "the tilt is moving");
+  app.state.tiltBetaTarget = app.state.tiltBetaSmoothed + 0.5; // the phone is stopped almost where it is
+  let previous = app.state.tiltBetaSmoothed;
+  for (let i = 0; i < 240; i += 1) {
+    app.tiltAdvanceBeta(1 / 60);
+    assert.ok(app.state.tiltBetaSmoothed <= app.state.tiltBetaTarget + 1e-9, "never passes the new target");
+    previous = app.state.tiltBetaSmoothed;
+  }
+  assert.ok(Math.abs(previous - app.state.tiltBetaTarget) < 0.1);
+});
+
+test("the pitch filter gives the same tilt at 30fps and 60fps", () => {
+  const at30 = runPitchFilter(30, 3);
+  const at60 = runPitchFilter(60, 3);
+  for (const seconds of [0.2, 0.5, 1, 2, 3]) {
+    const a = at30[Math.round(seconds * 30) - 1];
+    const b = at60[Math.round(seconds * 60) - 1];
+    assert.ok(Math.abs(a - b) < 0.3, `${seconds}s: ${a} vs ${b}`);
+  }
+});
+
+test("the pitch filter stays within 0 to 90 degrees and stops asking for frames once settled", () => {
+  const up = runPitchFilter(60, 6, { from: 0, to: 120 });
+  assert.ok(Math.max(...up) <= 90, "never past straight up");
+  const down = runPitchFilter(60, 6, { from: 30, to: -40 });
+  assert.ok(Math.min(...down) >= 0, "never below flat");
+
+  runPitchFilter(60, 6, { from: 0, to: 45 });
+  assert.equal(app.tiltBetaInMotion(), false, "settled: no more frames are needed for the pitch");
+  runPitchFilter(60, 0.2, { from: 0, to: 45 });
+  assert.equal(app.tiltBetaInMotion(), true, "still moving early in the lift");
+  // Arrived by position but still carrying speed: not settled.
+  app.state.tiltBetaTarget = 45;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.tiltBetaVelocity = 20;
+  assert.equal(app.tiltBetaInMotion(), true, "speed alone keeps the loop running");
+});
+
+test("the pitch loop rests for good: once it decides to stop, nothing finds work left to restart it", () => {
+  for (const [from, to] of [[0, 45], [0, 30.3], [50, 20.07], [10, 10.4]]) {
+    for (const fps of [30, 60, 120]) {
+      resetData(app);
+      app.state.tiltBetaSmoothed = from;
+      app.state.tiltBetaVelocity = 0;
+      app.state.tiltBetaTarget = to;
+      app.state.tiltLimitBounceSeconds = null;
+      let frames = 0;
+      // What the compass loop does each frame: step, then rest as soon as the pitch is neither short nor moving.
+      while (app.tiltBetaInMotion() && frames < 2000) {
+        app.tiltAdvanceBeta(1 / fps);
+        frames += 1;
+      }
+      assert.ok(frames < 2000, `${from}->${to} at ${fps}fps comes to rest`);
+      app.tiltBetaRest();
+      // The loop's own continue check, and draw()'s wake-up check, are the same one and are both false.
+      assert.equal(app.tiltBetaInMotion(), false, `${from}->${to} at ${fps}fps: no work left to restart the loop`);
+      assert.equal(app.state.tiltBetaSmoothed, to, "the sub-0.1 degree residual is closed");
+      assert.equal(app.state.tiltBetaVelocity, 0, "and the speed is gone");
+      // And further frames, were any requested, stay put.
+      app.tiltAdvanceBeta(1 / fps);
+      assert.equal(app.state.tiltBetaSmoothed, to);
+    }
+  }
+});
+
+test("the rest snap is imperceptible: under 0.1 degree of pitch is under 0.2 degrees of camera angle", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.userLocation = makePoint(app, 0, 0);
+  let worst = 0;
+  for (let beta = 12; beta <= 66; beta += 0.5) {
+    app.state.tiltBetaSmoothed = beta;
+    const before = app.tiltRotateXDeg();
+    app.state.tiltBetaSmoothed = beta + 0.1;
+    worst = Math.max(worst, Math.abs(app.tiltRotateXDeg() - before));
+  }
+  assert.ok(worst < 0.2, `a 0.1 degree pitch step moves the camera at most ${worst} degrees`);
+});
+
+test("a retarget mid-spring never stops the tilt dead or steps its position", () => {
+  const run = (retargetBy, lead = 20) => {
+    resetData(app);
+    app.state.tiltBetaSmoothed = 0;
+    app.state.tiltBetaVelocity = 0;
+    app.state.tiltBetaTarget = 80;
+    for (let i = 0; i < lead; i += 1) app.tiltAdvanceBeta(1 / 60);
+    const speed = app.state.tiltBetaVelocity;
+    app.state.tiltBetaTarget = app.state.tiltBetaSmoothed + retargetBy;
+    const trace = [];
+    let previous = { position: app.state.tiltBetaSmoothed, velocity: speed };
+    for (let i = 0; i < 180; i += 1) {
+      app.tiltAdvanceBeta(1 / 60);
+      const now = { position: app.state.tiltBetaSmoothed, velocity: app.state.tiltBetaVelocity };
+      trace.push({ dPosition: now.position - previous.position, dVelocity: now.velocity - previous.velocity, ...now });
+      previous = now;
+    }
+    return { speed, trace };
+  };
+  // Stop short: a phone lifted for 8 frames (tens of degrees a second) is stopped 2 degrees ahead. The speed carries
+  // into the stop and decays (at least 30% of it left after the first frame), rather than being cut to zero.
+  const stop = run(2, 8);
+  assert.ok(stop.speed > 20, "moving fast when retargeted");
+  assert.ok(stop.trace[0].velocity > 0.3 * stop.speed, `no velocity cliff in the first frame (${stop.trace[0].velocity} of ${stop.speed})`);
+  assert.ok(stop.trace.every((f) => f.velocity >= -1e-9 && f.dPosition >= -1e-9), "it only ever runs on towards the target");
+  assert.ok(stop.trace.every((f) => f.position <= stop.trace[0].position - stop.trace[0].dPosition + 2 + 1e-9), "and never passes it");
+  // Even a 0.5 degree stop at full speed keeps its speed on the first frame (decaying fast, not zeroed) and never crosses.
+  const hard = run(0.5);
+  assert.ok(hard.trace[0].velocity > 0 && hard.trace.every((f) => f.dPosition >= -1e-9), "a very short stop decays rather than cutting out");
+  // Reversal: the target is now behind. The spring's own acceleration (about 2*omega*speed + omega^2*gap) bounds the change.
+  const omega = 3.2 * 1.5;
+  const back = run(-3);
+  for (const f of back.trace) {
+    assert.ok(Math.abs(f.dVelocity) <= (2 * omega * back.speed + omega * omega * 30) / 60, `velocity step ${f.dVelocity} within the spring's own acceleration`);
+    assert.ok(Math.abs(f.dPosition) <= back.speed / 60 * 1.05, "position never jumps beyond a frame of the speed it had");
+  }
+  assert.ok(back.trace.some((f) => f.velocity < 0), "it turns round through zero speed, smoothly");
+});
+
+test("the limit bounce starts once when the pitch crosses the cap and the spring does not double it", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaTarget = 85;
+  app.state.tiltLimitBounceSeconds = null;
+  let starts = 0;
+  let wasRunning = false;
+  let peak = 0;
+  for (let i = 0; i < 600; i += 1) {
+    app.tiltAdvanceBeta(1 / 60);
+    const running = app.state.tiltLimitBounceSeconds != null;
+    if (running && !wasRunning) starts += 1;
+    wasRunning = running;
+    peak = Math.max(peak, app.tiltRotateXDeg());
+  }
+  assert.equal(starts, 1, "one bounce per crossing");
+  assert.equal(app.state.tiltLimitBounceSeconds, null, "and it ends");
+  assert.ok(peak < 70 + 4, `the plane peaks within the bounce amplitude of the cap (${peak})`);
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-6, "and rests on the cap");
+});
+
+test("a zoom that goes with the phone's pitch follows it in small steps instead of holding and then stepping", () => {
+  resetData(app);
+  app.state.compassLastEventAt = null; // sensor quiet: the fit goes straight there
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  const fit = (scale) => scale / buffer; // the raw fit that buffers down to `scale`
+
+  // Settled pitch: a 1% correction is inside the 2% settle tolerance and held.
+  app.state.tiltBetaSmoothed = 30;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.equal(app.resolveHeadingUpTargetScale(fit(1010), 1000, false, 0), 1000, "held when the pitch is not moving");
+
+  // The pitch rose a degree and the fit wants to zoom in 1%: it follows rather than waiting to cross 2%.
+  app.state.tiltBetaSmoothed = 31;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.ok(Math.abs(app.resolveHeadingUpTargetScale(fit(1010), 1000, false, 0) - 1010) < 1e-6, "follows a rising pitch in");
+
+  // The pitch rose but the fit wants a tiny zoom out: held, so lifting the phone never zooms back out.
+  app.state.headingUpScaleFitBeta = 30;
+  assert.equal(app.resolveHeadingUpTargetScale(fit(990), 1000, false, 0), 1000, "a small zoom-out as the phone rises is held");
+
+  // Lowering the phone zooms out with it, in the same small steps.
+  app.state.tiltBetaSmoothed = 29;
+  app.state.headingUpScaleFitBeta = 30;
+  assert.ok(Math.abs(app.resolveHeadingUpTargetScale(fit(990), 1000, false, 0) - 990) < 1e-6, "follows a lowering pitch out");
+});
+
+test("the ?tilt= developer switch parses and clamps every value, ignores unknown keys and garbage", () => {
+  assert.deepEqual({ ...app.tiltTuningFromSearch("") }, {}, "no param: no overrides");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?radius=10") }, {}, "other params are not tilt tuning");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14") },
+    { ease: 0.25, rate: 3.2, cap: 70, beta: 66, blend: 14 }, "every key reads back");
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=cap:50&radius=10") }, { cap: 50 }, "among other params");
+  // Out-of-range values are clamped to a safe range, never trusted.
+  const wild = { ...app.tiltTuningFromSearch("?tilt=ease:9,rate:100,cap:500,beta:500,blend:500") };
+  assert.equal(wild.ease, 0.6);
+  assert.equal(wild.rate, 10);
+  assert.equal(wild.cap, 75, "never past the largest camera angle the horizon is calibrated to");
+  assert.equal(wild.beta, 90);
+  assert.equal(wild.blend, 40);
+  const tiny = { ...app.tiltTuningFromSearch("?tilt=ease:-1,rate:0,cap:-5,beta:-5,blend:-5") };
+  assert.equal(tiny.ease, 0);
+  assert.equal(tiny.rate, 1);
+  assert.ok(tiny.cap >= 10 && tiny.beta > 12 && tiny.blend >= 2, "lower bounds keep the camera usable");
+  // Unknown keys and garbage fall back to the default (the key is simply absent).
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=foo:1,cap:abc,rate:,ease,beta:Infinity,blend:1e999,:3") }, {});
+  assert.deepEqual({ ...app.tiltTuningFromSearch("?tilt=%%%,,,cap:60") }, { cap: 60 }, "bad pairs do not spoil good ones");
+});
+
+test("with no ?tilt= tuning the tilt is the shipped curve, and a tuned cap and pitch change it", () => {
+  resetData(app);
+  app.state.map3dEnabled = false;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.tiltBetaSmoothed = 80;
+  app.state.tiltLimitBounceSeconds = null;
+  assert.deepEqual({ ...app.state.tiltTuning }, {}, "off by default");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-9, "the shipped gentle cap");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=cap:50");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 50) < 1e-9, "a tuned cap");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=cap:abc");
+  assert.ok(Math.abs(app.tiltRotateXDeg() - 70) < 1e-9, "garbage falls back to the default");
+  app.state.tiltTuning = app.tiltTuningFromSearch("?tilt=beta:80");
+  app.state.tiltBetaSmoothed = 66;
+  assert.ok(app.tiltRotateXDeg() < 69, "reaching the cap later leaves 66 degrees short of it");
+  app.state.tiltTuning = {};
+});
+
+test("with the compass live, a zoom that goes with a moving pitch eases in small steps instead of holding 13% then gliding", () => {
+  resetData(app);
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  const fit = (scale) => scale / buffer;
+  const live = (now) => { app.state.compassLastEventAt = now; };
+  const resolveTwice = (target, previous, now) => {
+    app.state.headingUpScaleEaseAt = null;
+    app.state.headingUpScaleEasing = false;
+    live(now);
+    app.resolveHeadingUpTargetScale(fit(target), previous, false, now); // starts the ease clock
+    live(now + 16);
+    return app.resolveHeadingUpTargetScale(fit(target), previous, false, now + 16);
+  };
+  app.state.headingUpScaleFitBeta = null;
+
+  // The phone is being lifted (speed 40 deg/s) and the fit wants 5% more zoom: well inside the 13% hold, yet it eases in.
+  app.state.tiltBetaVelocity = 40;
+  const lifted = resolveTwice(1050, 1000, 1000);
+  assert.ok(lifted > 1000 && lifted < 1050, `follows a lift in a small step (${lifted})`);
+  assert.ok(lifted - 1000 < 15, `one frame moves it only a little (${lifted - 1000})`);
+
+  // The same fit with the pitch at rest (heading noise) is held.
+  app.state.tiltBetaVelocity = 0;
+  assert.equal(resolveTwice(1050, 1000, 5000), 1000, "held when the pitch is not moving");
+
+  // A lift whose fit wants a small zoom-out is held: lifting the phone never zooms the map out.
+  app.state.tiltBetaVelocity = 40;
+  assert.equal(resolveTwice(950, 1000, 9000), 1000, "a zoom-out while lifting is held");
+
+  // Lowering the phone eases the zoom out with it.
+  app.state.tiltBetaVelocity = -40;
+  const lowered = resolveTwice(950, 1000, 13000);
+  assert.ok(lowered < 1000 && lowered > 950, `follows a lowering out (${lowered})`);
+  app.state.tiltBetaVelocity = 0;
+});
+
+test("a live-compass zoom that follows a lift keeps easing to the fit after the pitch spring slows below 1 degree a second", () => {
+  resetData(app);
+  const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+  app.state.headingUpScaleFitBeta = null;
+  app.state.headingUpScaleEasing = false;
+  app.state.headingUpScaleEaseAt = null;
+  const target = 1120; // the fit asks for 12% more zoom: inside the 13% hold
+  let scale = 1000;
+  let now = 20000;
+  const sizes = [];
+  for (let frame = 0; frame < 200; frame += 1) {
+    now += 16;
+    app.state.compassLastEventAt = now;
+    // The phone is lifted for 6 frames, then the spring decays well below 1 deg/s while the zoom still lags.
+    app.state.tiltBetaVelocity = frame < 6 ? 40 : 0.4;
+    const next = app.resolveHeadingUpTargetScale(target / buffer, scale, false, now);
+    sizes.push(next - scale);
+    scale = next;
+  }
+  assert.ok(sizes.every((step) => step >= -1e-9), "it never zooms out while easing in");
+  assert.ok(Math.max(...sizes) < 1000 * 0.03, `no frame jumps (largest step ${Math.max(...sizes)})`);
+  assert.ok(sizes.slice(6, 26).every((step) => step > 0), "no stall once the pitch speed drops under 1 deg/s");
+  assert.ok(target - scale <= scale * 0.02 + 1e-6, `it runs on to within the usual 2% settle of the fit (${scale})`);
+  // Heading noise with the pitch at rest is still held.
+  app.state.headingUpScaleEasing = false;
+  app.state.tiltBetaVelocity = 0;
+  assert.equal(app.resolveHeadingUpTargetScale(target * 1.05 / buffer, target, false, now + 16), target, "held at rest");
+});
+
+test("the loop's rest snap redraws even when it takes the pitch from just above the tilt threshold to just below it", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = null; // pitch only: no heading-up redraws muddy the count
+  app.state.compassHeadingTarget = null;
+  app.state.selected = null;
+  app.state.map3dEnabled = false;
+  app.state.compassLastEventAt = null;
+  app.state.tiltBetaVelocity = 0;
+  app.state.tiltBetaSmoothed = 12.15; // tilted, by a hair
+  app.state.tiltBetaTarget = 11.95; // the rest snap lands just below the threshold
+  assert.equal(app.tiltActive(), true);
+  let draws = 0;
+  const frames = [];
+  const originalDraw = app.swapGlobalFunction("requestDraw", () => { if (app.state.tiltBetaSmoothed === 11.95) draws += 1; });
+  const originalRaf = app.swapGlobalFunction("requestAnimationFrame", (fn) => { frames.push(fn); return frames.length; });
+  const originalCaf = app.swapGlobalFunction("cancelAnimationFrame", () => {});
+  try {
+    app.startCompassSmoothing();
+    for (let frame = 0; frames.length && frame < 200; frame += 1) frames.shift()(frame * 16 + 100000);
+  } finally {
+    app.swapGlobalFunction("requestDraw", originalDraw);
+    app.swapGlobalFunction("requestAnimationFrame", originalRaf);
+    app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
+  }
+  assert.equal(app.state.tiltBetaSmoothed, 11.95, "the loop rested on the target");
+  assert.equal(app.tiltActive(), false);
+  assert.ok(draws >= 1, "and the level view was drawn after the snap flattened it");
+});
+
+test("tiltPinScale collapse eases in with the camera: pins stay near full size while the view is still almost level", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  app.state.selected = null;
+  app.state.viewport = { scale: 1000, tx: 0, ty: 0 };
+  const wellBehind = makePoint(app, -1, 0).point;
+
+  // 24 degrees is about 16% of the way up the pitch range: the camera has barely left level (rotateX eases in),
+  // so a pin behind the user must still be close to full size, not already 12% smaller as a linear ramp made it.
+  app.state.tiltBetaSmoothed = 24;
+  const early = app.tiltPinScale(wellBehind);
+  assert.ok(early > 0.93, `pins stay close to full size early in the lift, got ${early}`);
+
+  // Continuous and never growing across the whole range, from the threshold to past the cap.
+  let previous = app.tiltPinScale(wellBehind);
+  let worstStep = 0;
+  app.state.tiltBetaSmoothed = 12;
+  previous = app.tiltPinScale(wellBehind);
+  assert.equal(previous, 1, "full size at the threshold");
+  for (let beta = 12.25; beta <= 90; beta += 0.25) {
+    app.state.tiltBetaSmoothed = beta;
+    const scale = app.tiltPinScale(wellBehind);
+    assert.ok(scale <= previous + 1e-9, `scale never grows as the phone lifts (beta ${beta})`);
+    worstStep = Math.max(worstStep, previous - scale);
+    previous = scale;
+  }
+  assert.ok(worstStep < 0.02, `collapse is continuous, worst quarter-degree step ${worstStep}`);
+  assert.equal(previous, 0.3, "fully collapsed at and past the cap");
 });
 
 test("tiltPinScale shrinks smoothly through the ahead/behind boundary instead of snapping", () => {
@@ -3997,6 +4590,25 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
   app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
+});
+
+test("a first visit with no stored filters shows Plaques on the map and in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  assert.ok(freshApp.state.overviewFilters.includes("plaques"), "the first-visit state starts with Plaques on");
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
+  freshApp.state.landmarks.push(plaque);
+  assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
+});
+
+test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
+  const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: ["trees", "cows", "events", "pubs", "churches", "campsites"] }) } });
+  assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.ok(!storedApp.state.overviewFilters.includes("plaques"));
 });
 
 test("a stored empty filter set loads as every category, so an empty saved set never exists", () => {
@@ -6910,6 +7522,47 @@ test("an event whose coordinates are blank is left off the map rather than place
     ],
   };
   assert.deepEqual(app.normalizeEventLocations(data, now).map((e) => e.id), ["real"]);
+});
+
+const bedfordsOakRegistry = {
+  namedTrees: [{
+    recordNumber: 23941,
+    name: "Bedford's Oak",
+    alternateNames: ["Grimston's Oak"],
+    matchStatus: "Named in the register",
+    matchedBy: ["register comment"],
+    confidence: "High",
+    verificationStatus: "Source: Epping Forest Heritage Trust",
+    historicalSignificance: ["It was first known as the Cuckoo Oak."],
+    sources: [{ title: "Heritage Trust page", url: "https://efht.org.uk/example/" }],
+  }],
+};
+
+test("a tree whose record number is in the named-tree file shows its story and source link, with no distance row", () => {
+  const trees = [{ recordNumber: 23941, commonName: "English Oak" }, { recordNumber: 1, commonName: "English Oak" }];
+  const previous = app.state.namedTreeStoriesByName;
+  app.state.namedTreeStoriesByName = app.applyNamedTreeRegistry(trees, bedfordsOakRegistry);
+  try {
+    const html = app.namedTreeDetailsHtml(trees[0]);
+    assert.match(html, /Named tree &amp; folklore/);
+    assert.match(html, /Bedford(&#039;|&#39;|')s Oak/);
+    assert.match(html, /It was first known as the Cuckoo Oak\./);
+    assert.match(html, /href="https:\/\/efht\.org\.uk\/example\/"/);
+    assert.match(html, /Grimston(&#039;|&#39;|')s Oak/);
+    assert.doesNotMatch(html, /Distance to source/);
+    assert.equal(app.namedTreeDetailsHtml(trees[1]), "", "an unmatched tree gets no named-tree section");
+  } finally {
+    app.state.namedTreeStoriesByName = previous;
+  }
+});
+
+test("a missing or malformed named-tree file leaves every tree without a story", () => {
+  for (const registry of [null, undefined, {}, { namedTrees: "nope" }, { namedTrees: [null, { name: "No record" }] }]) {
+    const trees = [{ recordNumber: 23941 }];
+    const index = app.applyNamedTreeRegistry(trees, registry);
+    assert.equal(index.size, 0);
+    assert.equal(app.namedTreeDetailsHtml(trees[0]), "");
+  }
 });
 
 test("escaping a missing value for HTML shows nothing, not the word undefined or null", () => {

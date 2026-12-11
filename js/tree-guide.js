@@ -1,0 +1,729 @@
+// "How to identify" guide for the tree detail screen (js/inspector.js showTreeDetails).
+// Bundled in JS, not fetched, so it works offline. Species resolve by Latin name first, then by an exact
+// common name, because the register has null, mis-cased, mismatched and junk values. A tree whose species
+// cannot be resolved gets no guide at all (treeGuideHtml returns "").
+//
+// LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
+// Trust pages were opened and read on 2026-12-11 (the pollards page explains pollard, coppice and coppard; the main-trees page profiles
+// beech, oak and hornbeam, so only those three guides link it). The Woodland Trust site rejects a trailing slash, so none of these
+// addresses may end in "/". Re-check them before adding or changing any address.
+
+const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
+// Epping Forest Heritage Trust pages, each about the Forest's own trees. The old City of London wildlife link was dropped: its
+// only tree content was one "What is a pollard?" paragraph, so it did not help a walker standing at a tree.
+const TREE_GUIDE_FOREST_TREES_LINK = { label: "Epping Forest Heritage Trust: main trees", url: "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens" };
+const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollards and coppards", url: "https://efht.org.uk/ancient-trees-in-epping-forest-pollards-coppices-coppards" };
+
+const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
+
+// Photo credits, keyed "<guide.key>-<bark|leaf>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240.
+// CC BY and CC BY-SA need the title, author, licence (linked) and a note of changes; the credit disclosure prints them.
+const TREE_GUIDE_PHOTO_CREDITS = {
+  "beech-bark": { title: "Old tree bark patterns, Beech (Fagus sylvatica), Anderson's Mount, Stewarton", author: "Rosser1954", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Old_tree_bark_patterns,_Beech_(Fagus_sylvatica),_Anderson%27s_Mount,_Stewarton.jpg" },
+  "beech-leaf": { title: "Blad van beuk (Fagus sylvatica) 02", author: "Dominicus Johannes Bergsma", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Blad_van_beuk_(Fagus_sylvatica)_02.JPG" },
+  "oak-bark": { title: "Oak tree Quercus robur bark at High Beach, Essex, England", author: "Acabashi", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Oak_tree_Quercus_robur_bark_at_High_Beach,_Essex,_England.jpg" },
+  "oak-leaf": { title: "Quercus robur acorns and leaves", author: "Mannivu", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Quercus_robur_acorns_and_leaves.jpg" },
+  "hornbeam-bark": { title: "Carpinus betulus bark Křivoklátsko", author: "Nefronus", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_bark_K%C5%99ivokl%C3%A1tsko.jpg" },
+  "hornbeam-leaf": { title: "Carpinus betulus Aberystwyth 2024", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_Aberystwyth_2024.jpg" },
+  "holly-bark": { title: "Ilex aquifolium bark Hochrüti", author: "Hubi47", license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", url: "https://commons.wikimedia.org/wiki/File:Ilex_aquifolium_bark_Hochr%C3%BCti.jpg" },
+  "holly-leaf": { title: "Holly berries and leaves", author: "Balise42", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Holly_berries_and_leaves.jpg" },
+  "wild-service-bark": { title: "Sorbus torminalis bark", author: "E Wusk", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_bark.jpg" },
+  "wild-service-leaf": { title: "Sorbus torminalis leaves kz", author: "Kenraiz", license: "Public domain", licenseUrl: null, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_leaves_kz.jpg" },
+  "field-maple-bark": { title: "Acer campestre bark 1", author: "Spiritia", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_bark_1.jpg" },
+  "field-maple-leaf": { title: "Acer campestre leaves 01 by Line1", author: "Liné1", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_leaves_01_by_Line1.jpg" },
+  "ash-bark": { title: "Pörtschach Hans-Pruscha-Weg Park Esche Borke 03032022 2252", author: "Johann Jaritz", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:P%C3%B6rtschach_Hans-Pruscha-Weg_Park_Esche_Borke_03032022_2252.jpg" },
+  "ash-leaf": { title: "Fraxinus excelsior Lincolnshire 2026 Leaf", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Fraxinus_excelsior_Lincolnshire_2026_Leaf.jpg" },
+};
+
+const TREE_GUIDES = [
+  {
+    key: "beech",
+    name: "Common Beech",
+    latin: "Fagus sylvatica",
+    latinNames: ["fagus sylvatica"],
+    commonNames: ["common beech", "beech", "european beech"],
+    hook: "Smooth, silver-grey bark, like an elephant's skin.",
+    forest: "Beech is one of the Forest's three dominant trees, and it takes over on the drier, better-drained, hillier ground in the north. It can grow taller than 40 metres, with a large domed crown. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Beech bark stays smooth and thin even on very old trees, with a silvery sheen and the odd crease or scar. Hornbeam looks similar at a glance, but its trunk is fluted with muscular ridges, where beech is round and smooth. Many old beeches in Epping Forest are pollards, with a gnarled crown on a smooth trunk.",
+      leaf: "Beech leaves are 4 to 9 cm long, oval and pointed at the tip, with a wavy edge that is not toothed. Young leaves are lime green and hairy along the edge, then darken and lose the hairs. Hornbeam leaves are a similar shape but have a finely toothed edge and a pleated look. Many dead beech leaves cling on through the winter, especially on young trees." },
+    cues: [
+      { part: "Bark", text: "Smooth, silver-grey 'elephant-skin' bark, often with faint horizontal creases like eyebrows." },
+      { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
+      { part: "Buds & fruit", text: "Long, slender, pointed copper-coloured buds. Spiky husks hold the beechnuts." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Beech", "common-beech"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "oak",
+    name: "English Oak",
+    latin: "Quercus robur",
+    latinNames: ["quercus robur"],
+    commonNames: ["english oak", "oak", "common oak", "pedunculate oak"],
+    hook: "Acorns on long stalks, leaves on almost none: the English oak giveaway.",
+    forest: "Oak is one of the Forest's three dominant trees. It can reach 20 to 40 metres and live for over a thousand years, and it does well on the London clay in the south, often with hornbeam and a holly understorey. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Old English oak bark is grey-brown with deep, rough fissures and ridges, and gets more gnarled with age. Sweet chestnut can look similar, but its ridges often spiral around the trunk, where an oak's run more or less straight up and down.",
+      leaf: "English oak leaves are around 10 cm long, with four or five deep, rounded lobes, and come out in April or May. They have a pair of small, ear-like lobes at the base, where they meet an almost non-existent stalk. Sweet chestnut leaves are long and glossy with sharp, saw-like teeth and no lobes. Sessile oak, a close relative, has a clear stalk on its leaves." },
+    cues: [
+      { part: "Bark", text: "Deeply fissured, grey-brown bark." },
+      { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
+      { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
+      { part: "Shape", text: "Many in the forest are pollards, with a knobbly crown." },
+    ],
+    links: [treeGuideWoodlandTrustLink("English oak", "english-oak"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "hornbeam",
+    name: "Hornbeam",
+    latin: "Carpinus betulus",
+    latinNames: ["carpinus betulus"],
+    commonNames: ["hornbeam", "common hornbeam"],
+    hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
+    forest: "Hornbeam is one of the Forest's three dominant trees. On the London clay in the south, hornbeam and oak woods with a holly understorey are typical, as at Bury Wood. Its timber was prized for its strength, and it can live for over 300 years. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
+      leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall." },
+    cues: [
+      { part: "Bark", text: "Grey bark with vertical, sinewy ridges, often twisted." },
+      { part: "Leaf", text: "Oval leaves with sharply double-toothed edges and pleated, parallel veins. Beech leaves are smooth-edged." },
+      { part: "Buds & fruit", text: "Papery, three-lobed bracts hold the small nutlets." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Hornbeam", "hornbeam"), TREE_GUIDE_FOREST_TREES_LINK, TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "holly",
+    name: "Holly",
+    latin: "Ilex aquifolium",
+    latinNames: ["ilex aquifolium"],
+    commonNames: ["holly", "common holly", "english holly"],
+    hook: "Glossy, spiny leaves, green all year.",
+    forest: "Holly forms the understorey beneath hornbeam and oak on the London clay in the south of the Forest, as in Bury Wood. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Holly bark is smooth and grey, even on old trees, often with small bumps and patches of lichen. Because few other native trees keep glossy, spiny leaves through the winter, the leaves are the easiest way to be sure.",
+      leaf: "Holly leaves are glossy, dark green and leathery, with a wavy, spiny edge. Leaves higher up on an older tree are often smooth-edged with few or no spines, so a spineless leaf can still be holly. It stays green all winter, when most trees are bare." },
+    cues: [
+      { part: "Bark", text: "Smooth, grey bark." },
+      { part: "Leaf", text: "Glossy, dark leaves with spiny edges." },
+      { part: "Buds & fruit", text: "Red berries, on female trees only." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Holly", "holly"), TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "wild-service",
+    name: "Wild Service Tree",
+    latin: "Sorbus torminalis",
+    latinNames: ["sorbus torminalis"],
+    commonNames: ["wild service tree", "wild service"],
+    hook: "Looks like a maple, but isn't: pointed lobes and flaking bark.",
+    forest: "The wild service tree is native to the Forest, where it is rare. Field maple and ash are also native here. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
+      leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn." },
+    cues: [
+      { part: "Bark", text: "Dark, scaly bark that flakes off in small plates." },
+      { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
+      { part: "Buds & fruit", text: "Small brown berries with pale speckles." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Wild service tree", "wild-service-tree"), TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "field-maple",
+    name: "Field Maple",
+    latin: "Acer campestre",
+    latinNames: ["acer campestre"],
+    commonNames: ["field maple"],
+    hook: "Small, rounded-lobed leaves and corky bark.",
+    forest: "Field maple is native to the Forest, along with ash and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
+      leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn." },
+    cues: [
+      { part: "Bark", text: "Corky, fissured bark." },
+      { part: "Leaf", text: "Small leaves with three to five rounded lobes." },
+      { part: "Buds & fruit", text: "Paired, winged seeds that spread out flat, in a straight line." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Field maple", "field-maple"), TREE_GUIDE_POLLARDS_LINK],
+  },
+  {
+    key: "ash",
+    name: "Ash",
+    latin: "Fraxinus excelsior",
+    latinNames: ["fraxinus excelsior"],
+    commonNames: ["ash", "common ash"],
+    hook: "Feathery leaves made of many leaflets, and black buds.",
+    forest: "Ash is native to the Forest, along with field maple and the rare wild service tree. Epping Forest has about 55,000 ancient veteran trees, more than any other single site in Europe.",
+    details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
+      leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig." },
+    cues: [
+      { part: "Bark", text: "Pale grey bark with shallow, diamond-shaped ridges." },
+      { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
+      { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'. Many ash trees are affected by ash dieback." },
+    ],
+    links: [treeGuideWoodlandTrustLink("Common ash", "ash"), TREE_GUIDE_POLLARDS_LINK],
+  },
+];
+
+// Bark and Leaf photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them).
+const TREE_GUIDE_KINDS = ["bark", "leaf"];
+const treeGuideKindLabel = (kind) => (kind === "bark" ? "Bark" : "Leaf");
+const treeGuidePhotoSrc = (guide, kind) => `data/trees/guide/${guide.key}-${kind}.webp`;
+const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
+
+const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"/></svg>`;
+
+// The closed card's decorative stack: two overlapping, slightly tilted photos. aria-hidden with alt="", so the summary's
+// accessible name stays text only. Tapping one opens the photo viewer (see the click listener below). A small enlarge glyph on the
+// front (bark) photo says so; it is purely visual (aria-hidden, pointer-events none in CSS), so the stack stays unfocusable.
+function treeGuideStackHtml(guide) {
+  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}${treeGuideEnlargeIcon.replace("tree-guide-enlarge", "tree-guide-enlarge tree-guide-stack-glyph")}</span>`;
+}
+
+
+// The credit sentence for one photo (title, author, linked licence, what was done to it), shared by the credits disclosure and the viewer.
+function treeGuideCreditTextHtml(guide, kind) {
+  const c = TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
+  const title = `<a href="${escapeHtml(c.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(c.title)}, photo credit (opens in a new tab)">“${escapeHtml(c.title)}”</a>`;
+  const licence = c.licenseUrl
+    ? `<a href="${escapeHtml(c.licenseUrl)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(c.license)} licence (opens in a new tab)">${escapeHtml(c.license)}</a>`
+    : escapeHtml(c.license);
+  return `${title} by ${escapeHtml(c.author)} (${licence}), from Wikimedia Commons, cropped and resized.`;
+}
+
+function treeGuideCreditItemHtml(guide, kind) {
+  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${treeGuideCreditTextHtml(guide, kind)}</li>`;
+}
+
+function treeGuideCreditsHtml(guide) {
+  return `<details class="tree-guide-credits"><summary>Photo credits</summary><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(guide, kind)).join("")}</ul><p>Each photo stays under its own licence.</p></details>`;
+}
+
+const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
+
+// A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
+// button, its credit line and the viewer's photo go, but its description row stays as text. With both gone the stack and the
+// credits disclosure go too. If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
+// bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
+function treeGuidePhotoFailed(img) {
+  const card = img.closest(".tree-guide") || (img.closest(".tree-guide-viewer") && treeGuideViewerCards.get(img.closest(".tree-guide-viewer")));
+  const kind = img.dataset.photo;
+  if (!card || !TREE_GUIDE_KINDS.includes(kind)) return;
+  const active = document.activeElement;
+  card.classList.add(`tree-guide-no-${kind}`);
+  const hidden = [];
+  for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"], .tree-guide-credits li[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
+  const bothFailed = TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k));
+  const stack = card.querySelector(".tree-guide-stack");
+  if (stack) {
+    if (bothFailed) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
+  }
+  const credits = card.querySelector(".tree-guide-credits");
+  if (credits && bothFailed) { credits.hidden = true; hidden.push(credits); }
+  const viewer = treeGuideViewers.get(card);
+  if (viewer) treeGuideViewerSync(viewer, card);
+  if (active && hidden.some((node) => node.contains(active))) {
+    const summary = card.querySelector(".tree-guide-summary");
+    if (summary && summary.focus) summary.focus();
+  } else if (viewer && active && viewer.contains(active) && active.hidden) {
+    // The open viewer's "See ..." button went with the other photo: keep focus inside the dialog, on its Close button.
+    const close = viewer.querySelector(".tree-guide-viewer-close");
+    if (close) close.focus();
+  }
+}
+
+// The photo viewer: one native modal <dialog> per card, built on first use and placed inside the tree detail (so it keeps the
+// detail's styling tokens; being in the top layer it needs no z-index). It shows one photo large with its own description and
+// credit, and a button to swap to the other photo in place.
+const treeGuideViewers = new WeakMap(); // card -> dialog
+const treeGuideViewerCards = new WeakMap(); // dialog -> card
+let treeGuideViewerCount = 0;
+
+function treeGuideGuideOf(card) {
+  return TREE_GUIDES.find((g) => g.key === card.dataset.guide) || null;
+}
+
+function treeGuideViewerSync(dialog, card, announce = false) {
+  const guide = treeGuideGuideOf(card);
+  if (!guide) return;
+  const kind = dialog.dataset.photo;
+  const other = kind === "bark" ? "leaf" : "bark";
+  const cue = guide.cues.find((c) => c.part === treeGuideKindLabel(kind));
+  const img = dialog.querySelector(".tree-guide-viewer-photo");
+  const failed = treeGuideCardFailed(card, kind);
+  img.hidden = failed;
+  dialog.querySelector(".tree-guide-viewer-unavailable").hidden = !failed;
+  img.dataset.photo = kind;
+  if (!failed) { img.setAttribute("src", treeGuidePhotoSrc(guide, kind)); img.setAttribute("alt", `${guide.name} ${kind}`); }
+  dialog.querySelector(".tree-guide-viewer-title").textContent = `${guide.name} ${kind}`;
+  dialog.querySelector(".tree-guide-viewer-text").textContent = cue ? cue.text : "";
+  const detail = guide.details && guide.details[kind] ? guide.details[kind] : "";
+  dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
+  const credit = dialog.querySelector(".tree-guide-viewer-credit");
+  credit.hidden = failed;
+  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Photo credit</span> ${treeGuideCreditTextHtml(guide, kind)}`;
+  const button = dialog.querySelector(".tree-guide-viewer-other");
+  button.hidden = treeGuideCardFailed(card, other);
+  button.dataset.photo = other;
+  button.textContent = `See ${other}`;
+  // Announce a swap once (the dialog's own name does the announcing on first open, so the region starts empty). A photo that fails
+  // while its viewer is open is announced as "Photo unavailable." so a screen reader user learns it is missing.
+  const live = announce ? `${guide.name} ${kind}. ${failed ? "Photo unavailable. " : ""}${cue ? cue.text : ""} ${detail}`.trim() : (failed ? `${guide.name} ${kind}. Photo unavailable.` : "");
+  dialog.querySelector(".tree-guide-viewer-live").textContent = live;
+}
+
+function treeGuideOpenViewer(card, kind, opener) {
+  const guide = treeGuideGuideOf(card);
+  if (!guide || treeGuideCardFailed(card, kind)) return;
+  let dialog = treeGuideViewers.get(card);
+  if (!dialog || !dialog.isConnected) {
+    dialog = document.createElement("dialog");
+    dialog.className = "tree-guide-viewer";
+    const id = `tree-guide-viewer-title-${++treeGuideViewerCount}`;
+    dialog.setAttribute("aria-labelledby", id);
+    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
+    (card.closest(".tree-detail") || card.parentElement || document.body).appendChild(dialog);
+    treeGuideViewers.set(card, dialog);
+    treeGuideViewerCards.set(dialog, card);
+  }
+  dialog.dataset.photo = kind;
+  dialog.treeGuideOpener = opener || card.querySelector(".tree-guide-summary");
+  treeGuideViewerSync(dialog, card);
+  // The closed stack has had its entrance by the time someone taps it.
+  card.classList.add("tree-guide-seen");
+  if (!dialog.open && dialog.showModal) dialog.showModal();
+}
+
+// Open/close is one continuous move inside one box, and the header never moves: the card (border, radius, shadow) grows as the body's height
+// animates, the two stack photos "unstack" into the row thumbnails (a FLIP move: each thumbnail starts at its stack photo's place and
+// tilt and springs to rest), and the descriptions wipe in outward from their photo. Close is the quicker reverse with no overshoot.
+// Everything is measured once, then animated with the Web Animations API: transform for the photos, opacity/clip/translate for the
+// descriptions and row cards, box-shadow and border for the photo's look in flight, height for the space (and the scroll-hold spacer).
+// The stack's column stays reserved, so the title, hook and pill do not move. Returns false when the browser should toggle natively
+// and instantly (reduced motion, or no Element.animate).
+const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf"];
+const TREE_GUIDE_OPEN_MOVE = { space: 340, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 420, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 260, textDelay: 200, textEase: "cubic-bezier(0.22, 1, 0.36, 1)" };
+const TREE_GUIDE_CLOSE_MOVE = { space: 220, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 240, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 110, textDelay: 0, textEase: "cubic-bezier(0.4, 0, 1, 1)" };
+
+// The nearest ancestor that scrolls (the inspector body). A move must never change its scroll position.
+function treeGuideScroller(card) {
+  for (let el = card.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return null;
+}
+
+// One scroll hold per scroller, shared by every move that touches it (a tap during the settle, a reversal, two cards). While any move runs
+// it (1) turns scroll anchoring off, because anchoring "keeps" a node below the card still by changing scrollTop as the card's height
+// changes, and (2) keeps the scroller's scroll extent constant with a spacer at its end (padding would also grow the scroller's own box,
+// which has a max-height). The spacer is animated in step with the body on the same timeline (spacer = start height + body outer height -
+// body's current outer height, clamped at 0), so it needs no per-frame script, survives a reversal because it reverses with the body, and
+// works the same for open and close. One card per scroller is a precondition (a tree detail shows one .tree-guide): two moves on one spacer
+// would not compose, because each computes its own start and end height. When the last move ends, if the scroller must now end sooner (the card sat at the very end), one
+// deliberate eased scroll settles it, and only then is the spacer removed.
+const treeGuideHolds = new WeakMap();
+
+function treeGuideHoldBegin(el) {
+  let hold = treeGuideHolds.get(el);
+  if (!hold) {
+    hold = { el, owners: new Set(), anchor: el.style.overflowAnchor, spacer: null, frame: null, settle: null };
+    treeGuideHolds.set(el, hold);
+    el.style.overflowAnchor = "none";
+  }
+  treeGuideHoldCancelSettle(hold);
+  if (!hold.spacer || !hold.spacer.isConnected) {
+    hold.spacer = hold.spacer || document.createElement("div");
+    hold.spacer.setAttribute("aria-hidden", "true");
+    hold.spacer.className = "tree-guide-scroll-hold";
+    el.appendChild(hold.spacer);
+  }
+  return hold;
+}
+
+// Only a connectivity watch (no layout reads): a move whose card was replaced (navigation, refresh, another place) is dropped.
+function treeGuideHoldWatch(hold) {
+  if (hold.frame !== null) return;
+  const tick = () => {
+    hold.frame = null;
+    for (const owner of [...hold.owners]) if (!owner.card.isConnected) owner.abort();
+    if (hold.owners.size) hold.frame = requestAnimationFrame(tick);
+  };
+  hold.frame = requestAnimationFrame(tick);
+}
+
+function treeGuideHoldCancelSettle(hold) {
+  if (!hold.settle) return;
+  hold.settle.cancel();
+  hold.settle = null;
+}
+
+function treeGuideHoldFinish(hold) {
+  treeGuideHoldCancelSettle(hold);
+  if (hold.frame !== null) { cancelAnimationFrame(hold.frame); hold.frame = null; }
+  if (hold.spacer) hold.spacer.remove();
+  hold.el.style.overflowAnchor = hold.anchor;
+  treeGuideHolds.delete(hold.el);
+}
+
+function treeGuideHoldEnd(hold, owner) {
+  hold.owners.delete(owner);
+  if (hold.owners.size) return;
+  if (hold.frame !== null) { cancelAnimationFrame(hold.frame); hold.frame = null; }
+  if (!hold.el.isConnected || !hold.spacer.isConnected) { treeGuideHoldFinish(hold); return; }
+  hold.spacer.style.height = `${owner.spacerEnd}px`;
+  treeGuideHoldSettle(hold);
+}
+
+// One eased scroll to where the scroller must now end (nothing when it already ends beyond the scroll position). Done when it has arrived,
+// never on a timer that could outlast or undercut a long glide. When the reader takes the scroller over (wheel, touch, press, key), the glide
+// is cancelled in place and the spacer stays; the hold is only given back once the reader's own scrolling has stopped, and then settles again
+// if the reader left the scroller past its new end. A press or Enter/Space inside a card's summary is about to start a move, so it is not a takeover (a wheel, touch or other key there is):
+// the click that follows reuses this hold.
+const TREE_GUIDE_TAKEOVER = ["wheel", "touchstart", "pointerdown", "keydown"];
+const TREE_GUIDE_FINGER = ["touchstart", "touchend", "touchcancel", "pointerdown", "pointerup", "pointercancel"];
+// A finger whose end never reaches the scroller (its target was removed, or the browser lost the touch) stops holding the release back once
+// the scroller has not moved for this many frames (about two seconds).
+const TREE_GUIDE_FINGER_HOLD_FRAMES = 120;
+// Only a press (pointerdown) or Enter/Space inside a summary is about to start a toggle. A wheel, touch or any other key there (arrows,
+// PageUp/PageDown) is the reader scrolling, and takes over like anywhere else.
+function treeGuidePendingToggle(event) {
+  if (!event.target || !event.target.closest || !event.target.closest(".tree-guide-summary")) return false;
+  if (event.type === "pointerdown") return true;
+  return event.type === "keydown" && (event.key === "Enter" || event.key === " " || event.key === "Spacebar");
+}
+function treeGuideHoldSettle(hold) {
+  const el = hold.el;
+  const content = el.scrollHeight - hold.spacer.offsetHeight;
+  const target = Math.max(0, content - el.clientHeight);
+  if (el.scrollTop <= target + 0.5) { treeGuideHoldFinish(hold); return; }
+  let frame = null;
+  let last = el.scrollTop;
+  let still = 0;
+  let phase = "glide";
+  let held = 0;
+  // Only fingers that began inside this scroller count (a finger resting elsewhere on the screen never blocks the release).
+  const touchIds = new Set();
+  const touchPointers = new Set();
+  const fingerDown = () => touchIds.size > 0 || touchPointers.size > 0;
+  const stop = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    for (const type of TREE_GUIDE_TAKEOVER) el.removeEventListener(type, takeOver);
+    for (const type of TREE_GUIDE_FINGER) el.removeEventListener(type, trackFinger, true);
+  };
+  const trackFinger = (event) => {
+    if (event.type.startsWith("touch")) {
+      const changed = event.changedTouches || [];
+      for (let i = 0; i < changed.length; i += 1) { if (event.type === "touchstart") touchIds.add(changed[i].identifier); else touchIds.delete(changed[i].identifier); }
+    } else if (event.pointerType === "touch") {
+      if (event.type === "pointerdown") touchPointers.add(event.pointerId); else touchPointers.delete(event.pointerId);
+    }
+  };
+  const takeOver = (event) => {
+    if (event && treeGuidePendingToggle(event)) return;
+    if (phase !== "glide") return;
+    phase = "reader";
+    el.scrollTo({ top: el.scrollTop, behavior: "instant" });
+    still = 0;
+    last = el.scrollTop;
+  };
+  hold.settle = { cancel: () => { stop(); if (phase === "glide") el.scrollTo({ top: el.scrollTop, behavior: "instant" }); } };
+  for (const type of TREE_GUIDE_FINGER) el.addEventListener(type, trackFinger, { passive: true, capture: true });
+  for (const type of TREE_GUIDE_TAKEOVER) el.addEventListener(type, takeOver, { passive: true });
+  el.scrollTo({ top: target, behavior: "smooth" });
+  const watch = () => {
+    frame = null;
+    if (!el.isConnected) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
+    const moved = Math.abs(el.scrollTop - last) >= 0.1;
+    held = moved || !fingerDown() ? 0 : held + 1;
+    if (held > TREE_GUIDE_FINGER_HOLD_FRAMES) { touchIds.clear(); touchPointers.clear(); held = 0; }
+    still = !moved && !fingerDown() ? still + 1 : 0;
+    last = el.scrollTop;
+    if (phase === "glide" && (Math.abs(el.scrollTop - target) <= 1 || still > 30)) { stop(); hold.settle = null; treeGuideHoldFinish(hold); return; }
+    if (phase === "reader" && still >= 8) { stop(); hold.settle = null; if (!hold.owners.size) treeGuideHoldSettle(hold); return; }
+    frame = requestAnimationFrame(watch);
+  };
+  frame = requestAnimationFrame(watch);
+}
+
+// The instant toggle (reduced motion, no Web Animations): the browser flips `open` right after the click, so scroll anchoring is held off
+// across it, through the same registry, until the layout it causes has been drawn.
+function treeGuideHoldInstant(card) {
+  const scroller = treeGuideScroller(card);
+  if (!scroller) return;
+  const hold = treeGuideHoldBegin(scroller);
+  const owner = { card, spacerEnd: parseFloat(hold.spacer.style.height) || 0, abort() {} };
+  hold.owners.add(owner);
+  requestAnimationFrame(() => requestAnimationFrame(() => treeGuideHoldEnd(hold, owner)));
+}
+
+function treeGuideToggleAnimated(card) {
+  if (!card || !card.matches || !card.matches(".tree-guide")) return false;
+  const body = card.querySelector(":scope > .tree-guide-body");
+  if (!body || typeof body.animate !== "function") return false;
+  const running = card.treeGuideMove;
+  if (!running && typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  if (running) {
+    // A click mid-move reverses every animation from where it is, so nothing snaps and open stays in step with what is drawn.
+    running.target = !running.target;
+    card.classList.toggle("tree-guide-closing", !running.target);
+    running.pending = running.anims.length;
+    for (const animation of running.anims) animation.reverse();
+    return true;
+  }
+  const opening = !card.open;
+  const cfg = opening ? TREE_GUIDE_OPEN_MOVE : TREE_GUIDE_CLOSE_MOVE;
+  card.classList.add("tree-guide-moving");
+  card.classList.toggle("tree-guide-closing", !opening);
+  if (opening) card.open = true;
+  // A first-visit entrance animation still running on the stack photos would give a tilted, offset start: finish it before reading.
+  const entrance = card.querySelector(":scope > summary .tree-guide-stack");
+  if (entrance && entrance.getAnimations) for (const running of entrance.getAnimations({ subtree: true })) running.finish();
+  // Read everything once, in the final-closed header layout (the stack column is reserved at all times) with the body at its natural height.
+  const summary = card.querySelector(":scope > summary");
+  const stack = summary && summary.querySelector(".tree-guide-stack");
+  const bodyStyle = getComputedStyle(body);
+  const rest = { height: bodyStyle.height, paddingBottom: bodyStyle.paddingBottom };
+  const flights = [];
+  if (stack && !stack.hidden) {
+    for (const kind of TREE_GUIDE_KINDS_ORDER) {
+      const photo = stack.querySelector(`.tree-guide-stack-photo[data-photo="${kind}"]`);
+      const thumb = card.querySelector(`.tree-guide-row-btn[data-photo="${kind}"]`);
+      if (!photo || !thumb || photo.hidden || thumb.hidden) continue;
+      const from = photo.getBoundingClientRect();
+      const to = thumb.getBoundingClientRect();
+      if (!to.width) continue;
+      const tilt = parseFloat(getComputedStyle(photo).getPropertyValue("--tilt")) || 0;
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      const scale = photo.offsetWidth / thumb.offsetWidth;
+      const photoLook = getComputedStyle(photo);
+      const thumbLook = getComputedStyle(thumb);
+      flights.push({ kind, thumb, text: thumb.closest(".tree-guide-cue") && thumb.closest(".tree-guide-cue").querySelector(".tree-guide-cue-text"),
+        look: { borderWidth: photoLook.borderTopWidth, borderColor: photoLook.borderTopColor, boxShadow: photoLook.boxShadow, borderRadius: photoLook.borderTopLeftRadius },
+        restLook: { borderWidth: thumbLook.borderTopWidth, borderColor: thumbLook.borderTopColor, boxShadow: thumbLook.boxShadow, borderRadius: thumbLook.borderTopLeftRadius },
+        from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
+    }
+  }
+  const anims = [];
+  let longest = null;
+  let longestEnd = -1;
+  // keyframes are written open-ward (closed state first); a close plays them reversed with the close timings.
+  const play = (element, frames, timing) => {
+    const ordered = opening ? frames : frames.slice().reverse();
+    const animation = element.animate(ordered, { fill: "both", ...timing });
+    anims.push(animation);
+    const end = (timing.delay || 0) + timing.duration;
+    if (end > longestEnd) { longestEnd = end; longest = animation; }
+    return animation;
+  };
+  body.style.clipPath = "inset(-200px -16px 0 -16px)"; // clip the bottom edge only, so the flying photos are not cut at the top
+  play(body, [{ height: "0px", paddingBottom: "0px" }, { height: rest.height, paddingBottom: rest.paddingBottom }], { duration: cfg.space, easing: cfg.spaceEase });
+  // the rest of the body (links, form note, credits) fades with the space; the cue rows reveal with it and their text has its own fade
+  for (const child of body.children) {
+    if (child.matches(".tree-guide-cues")) continue;
+    play(child, [{ opacity: 0 }, { opacity: 1 }], { duration: cfg.space, easing: cfg.spaceEase });
+  }
+  // the description reveals outward from its photo: wiped in from the thumbnail side, sliding a few pixels and fading
+  const reveal = [{ opacity: 0, transform: "translateX(-14px)", clipPath: "inset(0 100% 0 0)" }, { opacity: 1, transform: "translateX(0px)", clipPath: "inset(0 0 0 0)" }];
+  const order = opening ? flights : flights.slice().reverse();
+  order.forEach((flight, index) => {
+    const delay = index * cfg.stagger;
+    // the thumbnail wears the stack photo's white border and shadow while it travels, so nothing pops at either handover
+    play(flight.thumb, [{ transform: flight.from, borderWidth: flight.look.borderWidth, borderColor: flight.look.borderColor, borderRadius: flight.look.borderRadius }, { transform: flight.to, borderWidth: flight.restLook.borderWidth, borderColor: flight.restLook.borderColor, borderRadius: flight.restLook.borderRadius }], { duration: cfg.photo, delay, easing: cfg.photoEase });
+    // the shadow lifts while the photo is in the air and settles back as it lands (its own animation: a keyframe in the middle of the
+    // transform's would restart that curve)
+    play(flight.thumb, [{ boxShadow: flight.look.boxShadow }, { boxShadow: "0 14px 26px rgba(27, 65, 43, 0.3)", offset: 0.45 }, { boxShadow: flight.restLook.boxShadow }], { duration: cfg.photo, delay, easing: "ease-in-out" });
+    if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
+  });
+  for (const row of card.querySelectorAll(".tree-guide-cue-text")) {
+    if (flights.some((flight) => flight.text === row)) continue;
+    play(row, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
+  }
+  // the row cards (fill and outline) fade in as the space opens; their text and thumbnails are separate, so nothing travelling fades
+  for (const rowCard of card.querySelectorAll(".tree-guide-cue")) {
+    const look = getComputedStyle(rowCard);
+    play(rowCard, [{ backgroundColor: "rgba(255, 255, 255, 0)", borderColor: "rgba(255, 255, 255, 0)" }, { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor }], { duration: cfg.space, easing: cfg.spaceEase });
+  }
+  const scroller = treeGuideScroller(card);
+  const hold = scroller ? treeGuideHoldBegin(scroller) : null;
+  const spacerStart = hold ? parseFloat(hold.spacer.style.height) || 0 : 0;
+  const outer = parseFloat(rest.height) || 0; // border-box: the computed height already includes the bottom padding
+  if (hold) play(hold.spacer, [{ height: `${spacerStart + outer}px` }, { height: `${spacerStart}px` }], { duration: cfg.space, easing: cfg.spaceEase });
+  const move = { anims, target: opening, pending: anims.length, done: false, hold, card, spacerEnd: spacerStart };
+  card.treeGuideMove = move;
+  if (hold) { hold.owners.add(move); treeGuideHoldWatch(hold); }
+  const settle = () => {
+    if (move.done) return;
+    move.done = true;
+    if (!move.target) card.open = false;
+    move.spacerEnd = move.target ? spacerStart : spacerStart + outer; // a close keeps the extent until the settle scroll has landed
+    for (const animation of anims) animation.cancel();
+    card.classList.remove("tree-guide-moving", "tree-guide-closing");
+    body.style.clipPath = "";
+    card.treeGuideMove = null;
+    if (move.hold) treeGuideHoldEnd(move.hold, move);
+  };
+  // The inspector body was replaced mid-move (another place, a refresh): drop the animations and give the scroller back.
+  move.abort = () => {
+    if (move.done) return;
+    move.done = true;
+    for (const animation of anims) animation.cancel();
+    card.treeGuideMove = null;
+    if (move.hold) treeGuideHoldEnd(move.hold, move);
+  };
+  for (const animation of anims) animation.onfinish = () => { move.pending -= 1; if (move.pending <= 0) settle(); };
+  return true;
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (img && img.matches && img.matches(".tree-guide-stack-photo, .tree-guide-row-photo, .tree-guide-viewer-photo")) treeGuidePhotoFailed(img);
+  }, true);
+
+  // Capture phase, so a tap on a closed-stack photo can stop the summary from toggling the card. No inline handlers (CSP).
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || !target.closest) return;
+    const stackPhoto = target.closest(".tree-guide-stack-photo");
+    if (stackPhoto) {
+      const card = stackPhoto.closest(".tree-guide");
+      if (card) { event.preventDefault(); treeGuideOpenViewer(card, stackPhoto.dataset.photo, null); }
+      return;
+    }
+    const summary = target.closest(".tree-guide-summary");
+    if (summary && treeGuideToggleAnimated(summary.parentElement)) { event.preventDefault(); return; }
+    if (summary) treeGuideHoldInstant(summary.parentElement);
+    const rowButton = target.closest(".tree-guide-row-btn");
+    if (rowButton) {
+      const card = rowButton.closest(".tree-guide");
+      if (card) treeGuideOpenViewer(card, rowButton.dataset.photo, rowButton);
+      return;
+    }
+    const dialog = target.closest(".tree-guide-viewer");
+    if (!dialog) return;
+    if (target.closest(".tree-guide-viewer-close")) { dialog.close(); return; }
+    if (target === dialog) {
+      // A backdrop tap closes only when the press AND the release both landed on the backdrop, outside the dialog's box: not a scrollbar
+      // click, and not a text-selection or drag that started inside and ended outside.
+      const r = dialog.getBoundingClientRect();
+      const outside = event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+      if (dialog.treeGuidePressedBackdrop && outside) dialog.close();
+      dialog.treeGuidePressedBackdrop = false;
+      return;
+    }
+    const other = target.closest(".tree-guide-viewer-other");
+    const card = treeGuideViewerCards.get(dialog);
+    if (other && card) { dialog.dataset.photo = other.dataset.photo; treeGuideViewerSync(dialog, card, true); }
+  }, true);
+
+  // Remember whether a press started on the backdrop (the dialog element itself), for the backdrop-close rule above.
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target;
+    if (target && target.matches && target.matches(".tree-guide-viewer")) target.treeGuidePressedBackdrop = true;
+    else if (target && target.closest) { const d = target.closest(".tree-guide-viewer"); if (d) d.treeGuidePressedBackdrop = false; }
+  }, true);
+
+  // "close" does not bubble. Focus returns to whatever opened the viewer (the summary, for a closed-stack photo).
+  document.addEventListener("close", (event) => {
+    const dialog = event.target;
+    if (!dialog || !dialog.matches || !dialog.matches(".tree-guide-viewer")) return;
+    const opener = dialog.treeGuideOpener;
+    const target = opener && opener.isConnected && !opener.hidden ? opener : (treeGuideViewerCards.get(dialog) || document).querySelector?.(".tree-guide-summary");
+    if (target && target.focus) target.focus();
+  }, true);
+
+  // Once opened, the closed card's photos have had their entrance; it does not replay each time the card is closed again.
+  document.addEventListener("toggle", (event) => {
+    const card = event.target;
+    if (card && card.matches && card.matches(".tree-guide") && card.open) card.classList.add("tree-guide-seen");
+  }, true);
+}
+
+function treeGuideNormalise(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+// Latin name first (a leading binomial match, so a trailing cultivar or authority does not matter), then an exact
+// common name. Junk such as "beech = 13,*", "Other" or null resolves to nothing. When the two disagree the
+// Latin name wins, and the card only ever shows the guide's own names, never the register's.
+function treeGuideFor(commonName, latinName) {
+  const latin = treeGuideNormalise(latinName);
+  const byLatin = latin && TREE_GUIDES.find((g) => g.latinNames.some((n) => latin === n || latin.startsWith(`${n} `)));
+  if (byLatin) return byLatin;
+  const common = treeGuideNormalise(commonName);
+  return (common && TREE_GUIDES.find((g) => g.commonNames.includes(common))) || null;
+}
+
+function treeGuideByKey(key) {
+  return TREE_GUIDES.find((g) => g.key === key) || null;
+}
+
+// Every tree of one species, resolved exactly as the card resolves it (treeGuideFor: Latin name first, so a null or differently
+// cased common name still counts, then an exact common name), so "Find other beech trees" and the card agree. Cached per trees array.
+let treeGuideSpeciesCache = null;
+function treeGuideSpeciesTrees(key) {
+  const trees = typeof state !== "undefined" && state && Array.isArray(state.trees) ? state.trees : [];
+  if (!treeGuideSpeciesCache || treeGuideSpeciesCache.source !== trees || treeGuideSpeciesCache.length !== trees.length) {
+    // One pass buckets every tree by species, so all seven lists share a single scan of the register.
+    const byKey = new Map(TREE_GUIDES.map((g) => [g.key, []]));
+    for (const tree of trees) {
+      const guide = treeGuideFor(tree.commonName, tree.latinName);
+      if (guide) byKey.get(guide.key).push(tree);
+    }
+    treeGuideSpeciesCache = { source: trees, length: trees.length, byKey };
+  }
+  return treeGuideSpeciesCache.byKey.get(key) || [];
+}
+
+// One line on what the recorded form means, only for forms we can explain.
+function treeGuideFormNote(treeForm) {
+  const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
+  // Coppard, as the Epping Forest Heritage Trust explains it (the pollards page linked from every card).
+  if (/\bcoppard\b/.test(form)) return "Coppard: several trunks, each cut back like a pollard, growing from one old stump. Together they count as one tree.";
+  if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
+  if (/\bpollard\b/.test(form)) {
+    return /\bmultistem\b/.test(form)
+      ? "Multistem pollard: cut back to head height repeatedly for wood, leaving a knobbly crown with several stems."
+      : "Pollard: cut back to head height repeatedly for wood, leaving a knobbly crown.";
+  }
+  return "";
+}
+
+function treeGuideHtml(tree) {
+  if (!tree) return "";
+  const guide = treeGuideFor(tree.commonName, tree.latinName);
+  if (!guide) return "";
+  const photoCue = (cue) => {
+    const kind = cue.part === "Bark" ? "bark" : cue.part === "Leaf" ? "leaf" : "";
+    const text = `<span class="tree-guide-cue-text"><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></span>`;
+    if (!kind) return `<li class="tree-guide-cue">${text}</li>`;
+    const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">${treeGuideEnlargeIcon}</button>`;
+    return `<li class="tree-guide-cue tree-guide-cue-photo" data-part="${kind}">${button}${text}</li>`;
+  };
+  const cues = guide.cues.map(photoCue).join("");
+  const form = treeGuideFormNote(tree.treeForm);
+  const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
+  const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
+  const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
+  const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
+  const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
+  const forestHtml = guide.forest ? `<p class="tree-guide-forest"><strong>In Epping Forest</strong> ${escapeHtml(guide.forest)} <a class="tree-guide-source" href="${escapeHtml(TREE_GUIDE_FOREST_TREES_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="Source: Epping Forest Heritage Trust (opens in a new tab)">Source: Epping Forest Heritage Trust</a></p>` : "";
+  const links = findOthers + guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
+  // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
+  // text is its accessible name ("How to identify Common Beech ..."). No heading inside: unreliable for screen readers.
+  // The photo stack comes after the text in the markup (so the summary's text starts "How to identify <species>") and is
+  // moved to the left with CSS order.
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-row"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span><span class="tree-guide-toggle" aria-hidden="true"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span>${treeGuideStackHtml(guide)}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}${forestHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+}
+
+// Large text (a root font of 24px or more, 150% of the usual 16px): the header's hook is not clamped, so the words are never cut off.
+function treeGuideSyncLargeText() {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return;
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  document.documentElement.classList.toggle("tree-guide-large-text", size >= 24);
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  treeGuideSyncLargeText();
+  // At most one style read per frame, however many resize events arrive; also re-checked on rotation and when a page is restored.
+  let largeTextFrame = null;
+  const queueLargeTextCheck = () => {
+    if (largeTextFrame !== null || typeof requestAnimationFrame !== "function") { if (largeTextFrame === null) treeGuideSyncLargeText(); return; }
+    largeTextFrame = requestAnimationFrame(() => { largeTextFrame = null; treeGuideSyncLargeText(); });
+  };
+  for (const name of ["resize", "orientationchange", "pageshow"]) window.addEventListener(name, queueLargeTextCheck);
+}

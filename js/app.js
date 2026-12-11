@@ -16,6 +16,7 @@ const LANDMARK_URLS = [
 ];
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
+const NAMED_TREES_URL = "data/named-trees.json";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
@@ -90,10 +91,23 @@ const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
 const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+// Safe [min, max] for each value of the developer `?tilt=` switch (see tiltTuningFromSearch). cap never exceeds
+// TILT_ROTATEX_MAX, the angle the horizon is calibrated to. `beta` retunes the gentle camera curve only: the full-3D
+// pin collapse (tiltInfluence) stays normalised by TILT_BETA_MAX.
+const TILT_TUNING_LIMITS = {
+  ease: [0, 0.6],    // TILT_EASE_IN_END
+  rate: [1, 10],     // TILT_BETA_SMOOTHING_RATE
+  cap: [10, TILT_ROTATEX_MAX], // TILT_GENTLE_ROTATEX_MAX
+  beta: [TILT_BETA_THRESHOLD + 10, 90], // TILT_GENTLE_BETA_MAX
+  blend: [2, 40],    // TILT_FLAT_FRAME_BLEND_DEG
+};
 const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
 const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
-const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate (tau ~0.31 s) -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate -- gentle enough to read as fluid, still tracks a lifted phone
+const TILT_BETA_REST_GAP_DEG = 0.1;   // the pitch loop rests (snapping the residual) once within this of the target...
+const TILT_BETA_REST_SPEED_DEG = 0.5; // ...and moving slower than this (deg/s); the same pair also starts and continues it
+const TILT_BETA_SPRING_OMEGA_PER_RATE = 1.5; // the critically damped pitch spring's natural frequency (rad/s) per unit of that rate: about 0.35 s to cover half a lift, about 1 s to settle -- see tiltBetaSpringStep()
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -320,6 +334,8 @@ const state = {
   // read back off the input so re-entering Search from a result restores what was typed.
   searchScreenOpen: false,
   searchQuery: "",
+  // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
+  searchSpecies: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
   // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
@@ -416,6 +432,8 @@ const state = {
   // Best heading source seen so far this session -- see orientationHeadingSource().
   compassHeadingSource: HEADING_SOURCE_NONE,
   headingUpScaleEaseAt: null, // timestamp the heading-up scale ease last integrated (see resolveHeadingUpTargetScale)
+  headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
+  headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
   headingUpAnchorFractionSmoothed: null, // the heading-up navigation anchor actually on screen, as a fraction of the focus rect's height -- see resolveHeadingUpAnchorFraction
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
@@ -444,6 +462,8 @@ const state = {
   backgroundedUserLocation: null,
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
+  tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
+  tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
   // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
   map3dEnabled: FULL_3D_ENABLED,
@@ -751,6 +771,7 @@ function nukeIfRequested() {
 
 async function boot() {
   if (nukeIfRequested()) return;
+  state.tiltTuning = tiltTuningFromSearch(window.location.search);
   floatConsentPrompts();
 
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
@@ -1242,6 +1263,8 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
     state.tiltBetaSmoothed = 0;
+    state.tiltBetaVelocity = 0;
+    state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
   const point = state.userLocation.point;
@@ -4067,7 +4090,8 @@ function onNativeHeading(reading) {
     state.compassHeadingSource = HEADING_SOURCE_NATIVE;
     discardCompassHeadingFromWorseSource();
   }
-  applyCompassReading(heading % 360, { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
+  // The plugins report the device's top edge (portrait-referenced), so they need the same screen correction.
+  applyCompassReading(screenRelativeHeading(heading), { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
 }
 
 // remove-then-add is deliberate: on iOS re-registering is what nudges the orientation
@@ -4182,6 +4206,7 @@ function releaseStrandedAnimationFrames() {
   if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
   state.compassAnimationFrame = null;
   state.compassAnimationFrameRequestedAt = null;
+  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
   // A timestamp from before the break would give the first frame back a dt measured in
   // minutes; the loop clamps it, but starting from null is the honest reset.
   state.compassAnimationTime = null;
@@ -4617,9 +4642,9 @@ function startCompassSmoothing() {
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
-    const hasBetaWork = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= 0.05
-      || state.tiltLimitBounceSeconds != null;
+    const hasBetaWork = tiltBetaInMotion() || state.tiltLimitBounceSeconds != null;
     if (!hasHeading && !hasBetaWork) {
+      state.tiltBetaVelocity = 0;
       state.compassAnimationFrame = null;
       state.compassAnimationFrameRequestedAt = null;
       state.compassAnimationTime = null;
@@ -4646,10 +4671,7 @@ function startCompassSmoothing() {
     // collapse (tiltInfluence) as well as the rotateX camera tilt, and a phone lifts
     // through the whole 0-12deg dead zone quickly, so a fast filter here reads as the
     // collapsing map pins snapping to size rather than easing in.
-    const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
-    const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-TILT_BETA_SMOOTHING_RATE * dt));
-    tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
+    const previousBeta = tiltAdvanceBeta(dt);
     rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
@@ -4696,8 +4718,12 @@ function startCompassSmoothing() {
       : 0;
     const lastEventAge = state.compassLastEventAt == null ? Infinity : (timestamp - state.compassLastEventAt);
     const sensorIsActive = lastEventAge < HEADING_UP_SENSOR_ACTIVE_MS;
-    const betaSettled = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) < 0.1
-      && state.tiltLimitBounceSeconds == null;
+    const betaSettled = !tiltBetaInMotion() && state.tiltLimitBounceSeconds == null;
+    // Resting: close the sub-0.1 degree residual and zero the speed (the next lift starts from rest), so that
+    // neither this loop nor draw() finds work left. Redrawn if that nudged a tilted view.
+    // (Active before or after: a snap from just above the threshold to just below it still needs the final level draw.)
+    const wasTilted = betaSettled && tiltActive();
+    if (betaSettled && tiltBetaRest() && (wasTilted || tiltActive())) requestDraw();
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();
       state.compassAnimationFrame = null;
@@ -4751,10 +4777,34 @@ function shortestCompassDelta(fromHeading, toHeading) {
   return raw;
 }
 
+// How far the screen is turned from the phone's natural (portrait) frame, in degrees. Sensors report
+// where the device's top edge points; when the phone is turned sideways the top of the SCREEN is a
+// different edge. 90 = turned counter-clockwise (device top edge now points left of the screen's
+// top), 270 = clockwise. screen.orientation.angle where available, window.orientation (iOS Safari
+// before it shipped the Screen Orientation API; -90 means 270) otherwise.
+function screenOrientationAngle() {
+  let angle = null;
+  try {
+    if (typeof screen !== "undefined" && screen.orientation && Number.isFinite(screen.orientation.angle)) {
+      angle = screen.orientation.angle;
+    } else if (typeof window !== "undefined" && Number.isFinite(window.orientation)) {
+      angle = window.orientation;
+    }
+  } catch {}
+  return Number.isFinite(angle) ? normalizeDegrees(angle) : 0;
+}
+
+// Turns a heading of the device's top edge into the heading of the screen's top. With the top of
+// the screen toward the user's facing direction, the device top edge sits `angle` degrees
+// anticlockwise of it, so screen heading = device heading + angle. Applied once per heading source.
+function screenRelativeHeading(deviceHeading) {
+  return normalizeDegrees(deviceHeading + screenOrientationAngle());
+}
+
 function extractCompassHeading(event) {
   if (!event) return null;
-  if (Number.isFinite(event.webkitCompassHeading)) return normalizeDegrees(event.webkitCompassHeading);
-  if (Number.isFinite(event.alpha)) return normalizeDegrees(360 - event.alpha);
+  if (Number.isFinite(event.webkitCompassHeading)) return screenRelativeHeading(event.webkitCompassHeading);
+  if (Number.isFinite(event.alpha)) return screenRelativeHeading(360 - event.alpha);
   return null;
 }
 
@@ -5009,6 +5059,13 @@ const HEADING_UP_POSITION_PX_THRESHOLD = 0.5; // Ignore half-pixel translation j
 const HEADING_UP_SCALE_BUFFER_RATIO = 0.04; // keep extra off-screen room so quick heading changes do not expose unrendered edges
 const HEADING_UP_SCALE_SETTLE_RATIO = 0.02; // absorb tiny settled scale corrections as visual noise
 const HEADING_UP_SCALE_SETTLE_MIN = 1; // absolute settle tolerance for low zoom values
+// While the phone's pitch is moving, the zoom that goes with it follows the (spring-eased) pitch continuously instead of
+// holding inside the 2% settle tolerance above and then stepping across it, which read as the zoom jumping 2% to 4% every
+// couple of degrees of a lift. Still a small tolerance, so a frame that fits the same as the last one does not re-zoom.
+const HEADING_UP_SCALE_TILT_SETTLE_RATIO = 0.001;
+const HEADING_UP_SCALE_TILT_FIT_FRESH_MS = 1000; // a recorded fit pitch older than this no longer says the phone is moving
+const HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG = 1; // deg/s of pitch speed that counts as the phone actively being lifted or lowered
+const HEADING_UP_SCALE_TILT_MOVING_DEG = 0.01; // pitch change between two fits that counts as the phone still moving
 const HEADING_UP_SENSOR_ACTIVE_MS = 350;
 // Rate (per second) the scale eases toward a non-urgent fit change while compass events
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
@@ -5716,7 +5773,7 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 function floorTiltedFocusY(y, focusRect) {
   // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
   // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
-  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
+  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax();
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
 }
@@ -5798,7 +5855,22 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
   if (!Number.isFinite(previousScale) || previousScale <= 0) return nextScale;
-  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN, previousScale * HEADING_UP_SCALE_SETTLE_RATIO);
+  // A fit that follows the phone's pitch (it moved since the last fit, and the zoom wants to move the same way: in
+  // as the phone rises, out as it lowers) tracks it closely: see HEADING_UP_SCALE_TILT_SETTLE_RATIO. A small
+  // move the other way (the tilted fit is a touch wider than the level one just past the threshold) still holds
+  // inside the settle tolerance, so lifting the phone never zooms the map back out.
+  const fitBetaFresh = Number.isFinite(state.headingUpScaleFitBeta) && Number.isFinite(state.headingUpScaleFitBetaAt)
+    && now - state.headingUpScaleFitBetaAt < HEADING_UP_SCALE_TILT_FIT_FRESH_MS;
+  const pitchChange = fitBetaFresh ? state.tiltBetaSmoothed - state.headingUpScaleFitBeta : 0;
+  // With the compass live the pitch loop's own speed says the phone is being lifted or lowered, whatever the
+  // call rate: the 13% hold below then stands aside (the zoom follows the pitch in small eased steps), while a
+  // fit that wants to move the other way, or heading noise with the pitch at rest, is still held.
+  const followsLivePitch = Math.abs(state.tiltBetaVelocity) >= HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG
+    && (nextScale > previousScale) === (state.tiltBetaVelocity > 0);
+  const followsPitch = followsLivePitch
+    || (Math.abs(pitchChange) > HEADING_UP_SCALE_TILT_MOVING_DEG && (nextScale > previousScale) === (pitchChange > 0));
+  const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN,
+    previousScale * (followsPitch ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
   // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
@@ -5812,6 +5884,8 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // off-screen while it ran. Everything short of that is eased below.
   const urgent = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO;
   if (force || urgent || !headingUpCompassSensorActive(now)) {
+    state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
+    state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
@@ -5832,13 +5906,16 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // way there. `headingUpScaleEasing` latches that glide so it is not cut short the moment
   // it re-enters the band; holding does not freeze the frame, since
   // alignHeadingUpNavigationViewport still re-derives tx/ty every frame.
-  if (!state.headingUpScaleEasing) {
+  if (!state.headingUpScaleEasing && !followsLivePitch) {
     if (Math.abs(nextScale - previousScale) <= previousScale * HEADING_UP_SCALE_HOLD_RATIO) {
       state.headingUpScaleEaseAt = null;
       return previousScale;
     }
     state.headingUpScaleEasing = true;
   }
+  // Following a moving pitch latches the glide too, so it runs on to the fit at the usual rates even once the pitch
+  // spring decays under HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG: the 13% hold must not stop it dead part-way.
+  if (followsLivePitch) state.headingUpScaleEasing = true;
 
   const lastEaseAt = state.headingUpScaleEaseAt;
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;
@@ -7617,7 +7694,7 @@ const TILT_FLAT_FRAME_BLEND_DEG = 14;
 // 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
 function flatNearbyFrameWeight() {
   if (!tiltActive()) return 1;
-  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / TILT_FLAT_FRAME_BLEND_DEG;
+  const t = (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / tiltTuned("blend", TILT_FLAT_FRAME_BLEND_DEG);
   if (!(t < 1)) return 0;
   const eased = t * t * (3 - 2 * t);
   return 1 - Math.max(0, eased);

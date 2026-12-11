@@ -1553,6 +1553,12 @@ function setupSearchAndNavHandlers() {
       setSearchQuery("");
       return;
     }
+    if (event.target.closest("[data-search-species-clear]")) {
+      setSearchSpecies("");
+      const field = document.getElementById("mapSearchInput");
+      if (field) field.focus();
+      return;
+    }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
