@@ -449,7 +449,7 @@ generated report links back to the homepage. This is what lifts both.
 
 **Parity is tested, not just intended.** `test/e2e/30-find-pages.spec.js` loads a
 category page with JS disabled, then forces the live Nearby renderer on the same
-page, and asserts the heading, type line, server rail's category keys and labels,
+page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
 Nearest-card footers carry the same parts as the live row: walk chip with its
 walking icon, type label, optional tree tag, and direction arrow. The static
@@ -727,10 +727,10 @@ branches.
   using the same list and cap as the live screen, under the heading
   "Nearby" and the type line "Nearest selected filters within 30 min walk
   of High Beach". The page also carries the location and cookie banner
-  (`#consentBanner`) and the Map setup button (`#filterToggle`), both hidden in the static
+  (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
-  visitor never sees it flash on and off; both are JS-only controls, so a no-JS visitor never sees
-  a dead button), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
+  visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
+  a card they cannot answer), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
   until a real location fix arrives, and only while the filters are still
   the default set, so nothing repaints as JS starts. The banner hides again
   for a visitor who has already answered the cookie question, and on a
@@ -738,13 +738,19 @@ branches.
   only: cows and events join it only once a real fix rebuilds the list.
 - **The static page carries the Nearby filter rail at the very top of every `/nearby/<slug>/`
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
-  mirrors `filterRailHtml()` (`js/app.js`) with the same `filter-rail`/`rail-pills`/`rail-pill`
-  structure, icons, labels and tick/cross states. Its pills are anchors before JavaScript boots,
-  so crawlers and no-JS visitors can still open a category view; the last "Everything" pill (the "All nearby" link)
-  targets `/nearby?filters=false`. A category landing shows that group's subcategory pills,
-  while bare `/nearby` shows top-level groups using the generated default filter set. Once JS
+  mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
+  `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row, and the card's close) are invisible, inert, `aria-hidden`, untabbable placeholders (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the card's edges and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips carry the checkbox circle glyph (`RAIL_CHIP_CHECK`, `js/categories.js`, shared with the app).
+  The seven group icons and the group's chips are anchors before JavaScript boots, so
+  crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
+  and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
+  has that group's peek card open in the first HTML, its chips reflecting the landing's set (a group
+  landing selects every category in the group; a subcategory landing only that one) and the landing's own
+  link marked `aria-current="page"`. Bare `/nearby` has the card closed (hidden) and the default filter
+  set's badges. The card's close button needs JavaScript, so the static card omits it;
+  the card head's 48px minimum height keeps its height unchanged. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with
-  the live button rail without changing the visible hierarchy. The actual nearby entries sit
+  the live button rail (opening the same card) without changing the visible hierarchy. The actual nearby entries sit
   below this region under a separate `<h3>` such as "Pubs & bars nearby", so the navigation
   cannot be mistaken for the first results.
 - **`trees` and `ponds_streams` get a real nearest-item list exactly like a
@@ -959,7 +965,7 @@ use for the homepage's counts.
   included, so there is always a way out of a now-empty category list.
   A subfilter page's sideways "More in `<group>`:
   `<siblings>`" link is the one piece that stays a plain-text paragraph at
-  the bottom rather than a pill — it isn't reproduced live, the same gap
+  the bottom rather than a chip — it isn't reproduced live, the same gap
   this whole bullet used to describe for everything else before the pill
   row existed.
 - **Business pages remain linked from marketing surfaces and the weekly Ledger**:

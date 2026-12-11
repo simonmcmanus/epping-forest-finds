@@ -7,7 +7,7 @@ const ACTIONS = {slug: 'github-actions'};
 const ok = name => ({name, app: ACTIONS, status: 'completed', conclusion: 'success'});
 const green = () => [
   ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'),
-  ...['desktop', 'mobile'].flatMap(p => [1, 2, 3].map(s => ok(`E2E tests (${p}, shard ${s})`))),
+  ...['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => ok(`E2E tests (${p}, shard ${s})`))),
 ];
 
 test('all required checks green passes the gate', () => {
@@ -63,7 +63,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 
-const E2E_NAMES = ['desktop', 'mobile'].flatMap(p => [1, 2, 3].map(s => `E2E tests (${p}, shard ${s})`));
+const E2E_NAMES = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 // Two "pages" of `gh api --paginate --jq '.check_runs[] | @json'` output, one object per line.
 const jsonLines = skip => {
   const page1 = ['Unit tests', 'Visual snapshots (desktop + mobile)'];
@@ -117,11 +117,14 @@ test('a skipped run newer than a real failure of the same name still blocks', ()
 
 const CI_YML = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
 
-test('required checks follow the ci.yml e2e matrix: two projects by three shards, no shard 4 or 5', () => {
+test('required checks follow the ci.yml e2e matrix: two projects by five shards, no shard 6', () => {
   const names = requiredChecksFromCi(CI_YML);
-  assert.equal(names.filter(n => n.startsWith('E2E tests (')).length, 6);
-  assert.ok(names.includes('E2E tests (mobile, shard 3)'));
-  assert.ok(!names.some(n => /shard [45]\)/.test(n)));
+  assert.equal(names.filter(n => n.startsWith('E2E tests (')).length, 10);
+  assert.ok(names.includes('E2E tests (mobile, shard 5)'));
+  assert.ok(!names.some(n => /shard (0|[6-9])\)/.test(n)));
+  // The per-project visual jobs feed the one combined check; only that one is required.
+  assert.ok(names.includes('Visual snapshots (desktop + mobile)'));
+  assert.ok(!names.includes('Visual snapshots (mobile)') && !names.includes('Visual snapshots (desktop)'));
   assert.deepEqual(evaluateReadyGate(green()), {ok: true, blockers: []});
 });
 

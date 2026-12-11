@@ -27,7 +27,14 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-const FILTER_HINT_KEY = "forest-finds-filter-hint-v1";
+// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+function loadRailCollapsed() {
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+}
+function saveRailCollapsed(collapsed) {
+  try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
+}
 // Matches the onboarding dialog and filter-state.js. Keep the initial map interesting
 // without turning it into a dense wall of pins.
 const DEFAULT_FILTERS = DEFAULT_OVERVIEW_FILTER_KEYS.slice();
@@ -81,9 +88,11 @@ const TILT_HORIZON_GROUND_RATIO = 0.62; // fraction of the space above the pivot
 const TILT_PERSPECTIVE_MIN_PX = 260;    // floor so very short/cramped viewports don't collapse the camera distance towards an unstable near-0 value
 const TILT_PERSPECTIVE_MAX_PX = 2600;   // ceiling so very tall viewports (tablets) don't stretch the camera distance into an implausibly flat, barely-tilted look
 const TILT_ROTATEX_MAX = 75;       // max rotateX deg — the angle the horizon and tilt fit are calibrated to (see tiltPerspectivePx)
-const TILT_GENTLE_ROTATEX_MAX = 64; // visible depth while keeping the surrounding map in view
-const TILT_GENTLE_BETA_MAX = 60;    // reach the default tilt at a normal viewing angle
+const TILT_GENTLE_ROTATEX_MAX = 70; // visible depth while keeping the surrounding map in view
+const TILT_GENTLE_BETA_MAX = 66;    // reach the default tilt at a normal viewing angle
+const TILT_EASE_IN_END = 0.25;     // share of the pitch range over which the tilt eases in from flat -- see tiltEaseIntoLimit()
 const TILT_LIMIT_EASE_START = 0.6;  // share of the pitch range where the tilt starts easing into its cap -- see tiltEaseIntoLimit()
+const TILT_BETA_SMOOTHING_RATE = 3.2; // 1/s; pitch filter rate (tau ~0.31 s) -- gentle enough to read as fluid, still tracks a lifted phone
 const TILT_LIMIT_BOUNCE_DEG = 4;    // peak amplitude of the bounce past the cap; it peaks at roughly 1.5 degrees -- see tiltLimitBounceDeg()
 const TILT_LIMIT_BOUNCE_RATE = 7;   // decay of that bounce (1/s)
 const TILT_LIMIT_BOUNCE_OMEGA = 2 * Math.PI * 1.4; // bounce frequency (rad/s)
@@ -290,6 +299,12 @@ const state = {
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
   // the level it was displayed at, in memory only: a reload starts the rail at its top level.
   nearbyRailGroupKey: undefined,
+  // The rail folded to its slim bar. Remembered on the device (RAIL_COLLAPSED_KEY); a category landing's own
+  // card yields it for that visit (railIsCollapsed) without rewriting the remembered choice.
+  railCollapsed: loadRailCollapsed(),
+  // In memory only: the rail stays unfolded for this visit after a category landing's card overrode the fold,
+  // even once that card is closed (railIsCollapsed). Cleared with every fresh arrival (resetRailVisit).
+  railVisitUnfold: false,
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -788,9 +803,8 @@ async function boot() {
   // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
   // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
   // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
-  // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
-  // control is present. Category/business landings, selected locations, and secondary screens may
-  // still show their own permission card, but must not suggest a control that is hidden there.
+  // Category/business landings, selected locations, and secondary screens may still show their own
+  // permission card.
   const locationChoice = storedLocationChoice();
   // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
   // but never saw the card (the flag is written when it renders) must not get it at a random moment.
@@ -848,8 +862,7 @@ async function boot() {
   const analyticsUnasked = analyticsChoice() === "undecided";
   if (locationUnasked || analyticsUnasked || onboardsFirst) {
     // Every unanswered question is asked in the one non-blocking card, which floats over the map so the map is
-    // usable immediately. A first visit moves from the permission card to the guided setup in
-    // this same slot; the dialog opens only after the reader explicitly chooses it.
+    // usable immediately. A first visit answers the permission card and nothing follows it.
     showConsentBanner({
       askLocation: locationUnasked,
       askAnalytics: analyticsUnasked,
@@ -868,12 +881,10 @@ async function boot() {
       Native.geolocation.getCurrentPosition(
         (pos) => {
           setLocationRequestPending(false);
-          clearPendingSheetHeightWithCard();
           resolve({ ok: true, position: pos });
         },
         (error) => {
           setLocationRequestPending(false);
-          clearPendingSheetHeightWithCard();
           resolve({ ok: false, code: error && error.code });
         },
         // maximumAge 0: a position the browser cached before this page opened can be tens of metres
@@ -1014,6 +1025,8 @@ async function boot() {
           applySelectionFromHash(false);
         }
         setLoadStep("location", "done");
+        // The fix just framed the map for the sheet as it now stands, so no refit is owed.
+        nearbyRefitOwedFromHeight = null;
         updateFarFromForest(latitude, longitude);
         ensureLocationWatch();
 
@@ -1060,6 +1073,7 @@ async function boot() {
         // and not followed by an in-app card asking the same thing again.
         setLoadStep("location", "error");
         rememberLocationChoice("declined");
+        refitNearbyOwedAfterLocationRequest();
       } else {
         // Timed out or no fix. The fallback reveal already happened, so only mark the step and
         // offer the non-blocking invite as a retry.
@@ -1067,6 +1081,7 @@ async function boot() {
         // Permission was not refused, so a slow cold fix (canopy, first GPS lock) must not leave the
         // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
         ensureLocationWatch();
+        refitNearbyOwedAfterLocationRequest();
         if (!locationAlreadyAsked) offerLocationInvite();
       }
     } else {
@@ -1084,7 +1099,6 @@ async function boot() {
       Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
-    showFilterHintIfFirstVisit();
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
     if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
@@ -1105,6 +1119,7 @@ async function boot() {
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
+      markBootFailureShown();
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -1324,7 +1339,6 @@ function locateUser({ initial, preserveSelection = false }) {
   Native.geolocation.getCurrentPosition(
     (position) => {
       setLocationRequestPending(false);
-      clearPendingSheetHeightWithCard();
       const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
@@ -1391,7 +1405,6 @@ function locateUser({ initial, preserveSelection = false }) {
           : "Location was not available yet.")
         : error.message || "Location access was not available.");
       if (!initial) explainRefusedLocationRequest({ denied });
-      clearPendingSheetHeightWithCard();
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
   );
@@ -2473,27 +2486,6 @@ function stepZoomChase(dtMs) {
   });
 }
 
-function attachNearbyRailScrollHints(root = els.inspectorBody) {
-  if (!root?.querySelectorAll) return;
-  for (const row of root.querySelectorAll(".filter-rail .rail-pills")) {
-    if (row.dataset.scrollHintsAttached !== "true") {
-      row.addEventListener("scroll", () => updateNearbyRailScrollHint(row), { passive: true });
-      row.dataset.scrollHintsAttached = "true";
-    }
-    updateNearbyRailScrollHint(row);
-  }
-}
-
-function updateNearbyRailScrollHint(row) {
-  if (!row) return;
-  const rail = row.closest(".filter-rail");
-  if (!rail) return;
-  const maxScrollLeft = row.scrollWidth - row.clientWidth;
-  const isScrollable = maxScrollLeft > 6;
-  rail.classList.toggle("has-left-overflow", isScrollable && row.scrollLeft > 2);
-  rail.classList.toggle("has-right-overflow", isScrollable && row.scrollLeft < maxScrollLeft - 2);
-}
-
 function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
@@ -2531,7 +2523,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     beginOverviewFilterPinTransition(previousPinLookup);
   }
   if (persist) saveFilterState();
-  updateFilterUi();
   syncLiveQueryStringForScreen();
   if (railTap) {
     syncRailUrl();
@@ -2561,34 +2552,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     }
   }
   requestDraw();
-}
-
-function updateFilterUi() {
-  const currentSet = activeOverviewFilterSet();
-
-  // Map setup changes what Nearby shows, so its inline toggle (next to the Nearby heading
-  // -- see app.html) is the way in from Nearby and opens the guided setup. The temporary
-  // selection inside that dialog is rendered by js/onboarding.js and is not written to
-  // state.overviewFilters until Done.
-  if (els.filterToggle) {
-    const activeGroupCount = getActiveGroupKeys(currentSet).length;
-    const hasActiveFilter = activeGroupCount > 0;
-    const locationSelected = Boolean(state.selected);
-    els.filterToggle.hidden = locationSelected || findLandingAwaitingPlace() || state.searchScreenOpen
-      || (state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.classList.toggle("active", hasActiveFilter);
-    els.filterToggle.classList.toggle("screen-active", state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.setAttribute("aria-pressed", hasActiveFilter ? "true" : "false");
-    els.filterToggle.setAttribute("aria-label", hasActiveFilter
-      ? `Map setup: ${activeGroupCount} top-level filter${activeGroupCount === 1 ? "" : "s"} selected`
-      : "Map setup");
-    els.filterToggle.title = "Choose what appears on the map";
-    if (els.filterCount) {
-      els.filterCount.hidden = !hasActiveFilter;
-      els.filterCount.textContent = String(activeGroupCount);
-      els.filterCount.title = `${activeGroupCount} categor${activeGroupCount === 1 ? "y" : "ies"} shown`;
-    }
-  }
 }
 
 function mapSetupModalActive() {
@@ -2623,7 +2586,28 @@ function navHighlightPosition(current) {
     nav.style.setProperty("--nav-highlight-height", `${nextPosition.height}px`);
     nav._navHighlightPosition = nextPosition;
   }
+  nav._navHighlightTarget = current;
   nav.classList.add("nav-has-highlight");
+}
+
+// setNavScreenActive runs many times while the app boots, usually re-asserting the tab that is
+// already highlighted. Measuring forces a layout each time, so a repeat for the tab the highlight
+// already sits on is coalesced into one measurement on the next frame (a different tab, or the
+// first highlight, still measures immediately).
+function navHighlightPositionCoalesced(current) {
+  const nav = current?.closest(".inspector-actions");
+  if (!nav) return;
+  if (nav._navHighlightTarget !== current || !nav.classList.contains("nav-has-highlight")
+    || typeof requestAnimationFrame !== "function") {
+    navHighlightPosition(current);
+    return;
+  }
+  if (nav._navHighlightFrame) return;
+  nav._navHighlightFrame = requestAnimationFrame(() => {
+    nav._navHighlightFrame = 0;
+    const active = nav.querySelector(":scope > .screen-active");
+    if (active) navHighlightPosition(active);
+  });
 }
 
 function previewNavScreenActive(current) {
@@ -2641,19 +2625,18 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.filterToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
-    // .active on the filter toggle means "filters are on" (updateFilterUi owns it), not "current screen".
-    if (el !== els.filterToggle) el.classList.remove("active");
+    el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
     if (previewTarget !== current) {
-      navHighlightPosition(current);
+      navHighlightPositionCoalesced(current);
     } else if (!current.classList.contains("nav-pressing")) {
       current.classList.add("nav-pressing");
     }
@@ -2671,6 +2654,16 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 // local to the dialog until it exits, then the current staged set is applied on every exit. Done
 // remains the explicit final-step action, and backing out never leaves a half-configured map
 // behind. The old /nearby/filter path still enters here for bookmarked links.
+// After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
+function restoreFocusAfterSetup(opener) {
+  const nav = railNavElement();
+  const key = opener && opener.dataset ? opener.dataset.railKey : null;
+  const live = opener && opener.isConnected && opener.offsetParent !== null ? opener
+    : nav && key ? nav.querySelector(`.rail-ico[data-rail-key="${key}"]`) : null;
+  const target = live && live.offsetParent !== null ? live : nav && nav.querySelector(".rail-fold");
+  if (target) target.focus({ preventScroll: true });
+}
+
 function openFilterSetup() {
   if (typeof showOnboarding !== "function") return;
   const overlay = document.getElementById("onboardingOverlay");
@@ -2689,35 +2682,24 @@ function openFilterSetup() {
     : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   state.filterScreenOpen = true;
   setHashFromSelection(ROUTE_FILTERS);
+  const opener = document.activeElement;
 
   showOnboarding({ mode: "filters" }).then((result) => {
     state.filterScreenOpen = false;
+    // A save that arrives with the dialog opened over another screen (Settings) must not leave that screen
+    // on the Nearby address (saveFilterSet rewrites it).
+    const overNearby = isOverviewScreenActive();
     const saved = Array.isArray(result.filters) && applyStagedFilterSet(result.filters);
-    if (!saved && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
-    updateFilterUi();
+    if ((!saved || !overNearby) && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
+    restoreFocusAfterSetup(opener);
   });
 }
 
 function openFiltersScreen() {
   openFilterSetup();
-}
-
-// A held rail pill edits just that category: its chips and a Done button, not the whole map setup
-// flow. Done, the close button, a backdrop tap or Escape all apply the staged set, as in map setup,
-// and the Nearby view behind it is left where it is (no route change).
-function openCategorySetup(groupKey) {
-  if (typeof showOnboarding !== "function") return;
-  const overlay = document.getElementById("onboardingOverlay");
-  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
-  if (overlay._onboardingActive || !FILTER_GROUPS_BY_KEY.has(groupKey)) return;
-
-  showOnboarding({ mode: "category", groupKey }).then((result) => {
-    if (Array.isArray(result.filters)) applyStagedFilterSet(result.filters);
-    updateFilterUi();
-  });
 }
 
 const NATIVE_DATA_STATUS_TEXT = {
@@ -3538,16 +3520,19 @@ function renderNearestItemsWithBeyondLabel(entries) {
   return `${renderNearestItemsHtml(inRadius)}${label}${renderNearestItemsHtml(beyond)}`;
 }
 
-// The filter rail at the top of every Nearby view: one toggle pill per category. The plain /nearby screen
-// shows top-level groups; a /nearby/<category> landing shows that group's subcategories. A pill
-// adds or removes its category from the current (ephemeral) filter set in place -- no screen
-// slide -- so the reader can keep tapping round. It replaces the old /nearby/<slug> breadcrumb
-// chips; generate-find-pages.js still server-renders anchor chips
-// for crawlers and no-JS visitors, and the first render after boot swaps them for this.
-// Set by a rail tap so the next selectOverview() patches the rail and list in place rather than
-// rebuilding the body, which is what lets pills glide and rows animate individually.
+// The category rail at the top of every Nearby view (spec-data-rendering.md "Nearby filter rail"): a strip of
+// one round icon per group and, under it, a peek card for the open group. Tapping an icon opens (or closes)
+// that group's card and never changes the filter set; the card holds a switch for the whole group and one
+// chip per subcategory, and those save the set in place -- no screen slide -- so the reader can keep
+// tapping round. generate-find-pages.js still server-renders anchor chips for crawlers and no-JS
+// visitors, and the first render after boot swaps them for this (swapStaticChipsForRail).
+// Set by a filter save so the next selectOverview() patches the rail and list in place rather than
+// rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
+// The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
+// reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
+// opens that group's card); null is "no card"; a key is that group's card.
 function nearbyRailGroup() {
   if (state.nearbyRailGroupKey !== undefined) {
     return state.nearbyRailGroupKey ? FILTER_GROUPS_BY_KEY.get(state.nearbyRailGroupKey) || null : null;
@@ -3561,16 +3546,28 @@ function nearbyRailGroup() {
   return subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : null;
 }
 
-function railItems() {
+// Every explicit change of the open card goes through here. A card derived from a landing path is what
+// unfolded a remembered fold, so taking over from it keeps the rail unfolded for the visit.
+function setRailGroupKey(key) {
+  if (state.nearbyRailGroupKey === undefined && state.railCollapsed && nearbyRailGroup()) state.railVisitUnfold = true;
+  state.nearbyRailGroupKey = key;
+}
+
+// A fresh arrival at Nearby (the tab, a route apply, a deep link) derives the card and the fold again.
+// `closeCard` is for a direct tap on the Nearby tab: the address still names the landing the render is about
+// to leave, so the card is closed outright rather than derived from that path.
+function resetRailVisit({ closeCard = false } = {}) {
+  state.nearbyRailGroupKey = closeCard ? null : undefined;
+  state.railVisitUnfold = false;
+}
+
+// Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
+function pinRailGroup() {
   const group = nearbyRailGroup();
-  if (group) {
-    return group.subfilters.map((subfilter) => ({
-      key: subfilter.key,
-      label: subfilter.label,
-      icon: subfilter.icon,
-      filterKeys: [subfilter.key],
-    }));
-  }
+  setRailGroupKey(group ? group.key : null);
+}
+
+function railItems() {
   return FILTER_GROUPS.map((groupDefinition) => ({
     key: groupDefinition.key,
     label: groupDefinition.label,
@@ -3579,61 +3576,123 @@ function railItems() {
   }));
 }
 
-function railItemIsActive(item) {
-  const active = new Set(state.overviewFilters);
-  return item.filterKeys.some((key) => active.has(key));
-}
-
 // The categories the rail treats as chosen. A set covering every category is the URL-driven
 // "show all" state (?filters=false), which reads as nothing chosen so the first tap narrows to
-// that one. An empty set is also an explicit show-everything state after the reader switches off
-// their last pill; keeping it empty matters because it lets that pill visibly unselect.
+// that one. An empty set is also an explicit show-everything state; keeping it empty matters
+// because it lets Everything read as the one pressed control.
 function railSelection() {
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
   return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
 }
 
-function railPillKeys() {
-  return railItems().map((item) => item.key);
+// The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
+// subcategories the control stands for. From Everything a
+// press narrows to just those; otherwise it toggles them literally within the current set -- off when they
+// are all in it, on otherwise. Switching the last category off selects Everything, never an empty set.
+function railNextFilters(chosen, keys) {
+  const current = new Set(chosen);
+  let next;
+  if (current.size === 0) {
+    next = keys.slice();
+  } else {
+    const turnOff = keys.every((key) => current.has(key));
+    keys.forEach((key) => (turnOff ? current.delete(key) : current.add(key)));
+    next = Array.from(current);
+  }
+  return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
 }
 
-// The category a rail pill stands for, for holding it open in map setup: a group pill is its own
-// group, a subcategory pill is its parent group. The Everything pill is not a category.
-function railPillGroupKey(key) {
-  const group = FILTER_GROUPS_BY_KEY.get(key);
-  if (group) return group.key;
-  const subfilter = FILTER_SUBFILTERS_BY_KEY.get(key);
-  return subfilter ? subfilter.groupKey : null;
+// Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
+// be seen, so the card wins over a remembered fold for that visit (and stays unfolded once the reader closes
+// it: railVisitUnfold). Nothing is written here: the remembered choice is left alone and applies again on the
+// next plain visit. A card the reader opens is only possible on an unfolded rail, so this only yields to a landing.
+function railIsCollapsed() {
+  return state.railCollapsed && !state.railVisitUnfold && !nearbyRailGroup();
 }
 
-// The group pill that is on says how many of its subcategories are on ("2/3"), so the reader can
-// see how much of the group they have chosen without opening it. A subcategory pill is one
-// category, so it keeps the plain tick.
+// What the slim bar says about the selection: names only, the first two groups in play and a count of the rest
+// ("Nature, Food +2"), or "Everything" (no icons). One decorative icon per chosen group goes before the names. The fractions live in railSummaryDescription, for screen readers.
+function railSummary(chosen) {
+  if (chosen.size === 0) return { text: "Everything", icons: [] };
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+  const rest = groups.length - 2;
+  return { text: rest > 0 ? `${names} +${rest}` : names, icons: groups.map((group) => group.icon) };
+}
+
+// What the slim bar's fractions count, in words, for the fold button's description ("Nature 1/3" is "Nature: 1 of 3
+// categories shown"). Empty under Everything, whose name says it all.
+function railSummaryDescription(chosen) {
+  if (chosen.size === 0) return "";
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const parts = groups.slice(0, 2).map((group) => {
+    const shown = group.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length;
+    return `${group.label}: ${shown} of ${group.subfilters.length} categories shown`;
+  });
+  const rest = groups.length - 2;
+  if (rest > 0) parts.push(`${rest} more ${rest === 1 ? "group" : "groups"}`);
+  return parts.join(", ");
+}
+
+const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
+function railSummaryHtml(collapsed, chosen) {
+  if (!collapsed) return "";
+  const { text, icons } = railSummary(chosen);
+  const marks = icons.length ? `<span class="rail-summary-icons" aria-hidden="true">${icons.map((icon) => appIconHtml(icon)).join("")}</span>` : "";
+  return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
+}
+
+// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
+// only when it is on (the static page's links carry it too).
+function railChipHtml(subfilter, on) {
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
+}
+
+// Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips
+// reading as "nothing shown".
+function railPeekCountText(group, shown, everything) {
+  return everything ? "Everything shown · tap one to narrow" : `${shown} of ${group.subfilters.length} shown`;
+}
+
+// The strip (seven group icons and the fold chevron, one row) and the card shell (always present, hidden while
+// no group is open, so its live count is one persistent node). Every state is a different rendering of this one
+// structure, so the rail can be patched in place (patchRail, js/inspector.js) instead of rebuilt.
 function filterRailHtml() {
-  const allOn = railSelection().length === 0;
-  const allStatus = `<span class="rail-check" aria-hidden="true">${allOn ? "✓" : ""}</span>`;
-  const allPill = `<button class="rail-pill rail-pill--all${allOn ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${allOn}">${appIconHtml("nearby")}<span>Everything</span>${allStatus}</button>`;
-  const groupLevel = !nearbyRailGroup();
-  const activeKeys = new Set(state.overviewFilters);
-  const pills = railItems().map((item) => {
-    const on = railItemIsActive(item);
-    if (groupLevel) {
-      const shown = item.filterKeys.filter((key) => activeKeys.has(key)).length;
-      const total = item.filterKeys.length;
-      // The count is always shown, so "0/4" reads on a group that is off too, and the tick slot is
-      // always reserved. Both are present in every state, so the pill keeps one width when it is
-      // switched on or off; the tabular figures keep "0/4" and "4/4" the same width.
-      const count = `<span class="rail-count${on ? "" : " is-off"}" title="${shown} of ${total} categories shown" aria-hidden="true">${shown}/${total}</span>`;
-      const status = `${count}<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-      const label = `${escapeHtml(item.label)}: ${shown} of ${total} categories shown`;
-      return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${label}" title="Hold to choose ${escapeHtml(item.label)} categories">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
-    }
-    const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-    return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
+  const chosenKeys = railSelection();
+  const chosen = new Set(chosenKeys);
+  const everything = chosenKeys.length === 0;
+  const open = nearbyRailGroup();
+  const icons = railItems().map((item) => {
+    const shown = item.filterKeys.filter((key) => chosen.has(key)).length;
+    const on = !everything && shown > 0;
+    const isOpen = Boolean(open) && open.key === item.key;
+    const label = escapeHtml(item.label);
+    const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${item.filterKeys.length} categories shown`;
+    // Tapping opens the card; it does not toggle, so there is no pressed state, only the name's count.
+    const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
+    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
-  return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${pills}${allPill}</div>` +
-    `</nav>`;
+  const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
+  const openLabel = open ? escapeHtml(open.label) : "";
+  const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
+    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
+    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+  // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
+  // text on open is announced (a live region inside a hidden subtree can miss that first change).
+  const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
+  const collapsed = railIsCollapsed();
+  const summary = railSummary(chosen);
+  // The fold button ends the strip row, in both states: a chevron, and, collapsed, the whole slim bar (summary
+  // and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds. The name never
+  // contradicts aria-expanded and always contains what is visible (WCAG 2.5.3): unfolded the button is a chevron
+  // named for what it folds; folded its name is "Show categories: " and the visible summary, with what a
+  // fraction counts ("Nature 1/3") spelled out in its description.
+  const foldName = collapsed ? `Show categories: ${summary.text}` : "Hide categories";
+  const foldHint = collapsed ? railSummaryDescription(chosen) : "";
+  const fold = `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" aria-describedby="railFoldHint" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}<span class="rail-fold-hint" id="railFoldHint">${escapeHtml(foldHint)}</span></button>`;
+  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${count}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3660,7 +3719,7 @@ function filterKeysEqual(first, second) {
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-// Applies the set Map setup or a held pill's dialog ends with. The dialog starts from the saved set, so
+// Applies the set Map setup ends with. The dialog starts from the saved set, so
 // a set that matches it changed nothing: nothing is saved, and the screen (a landing's list, or any
 // other view) and the URL stay as they are. Only a real change saves, and a save moves a view to plain
 // /nearby.
@@ -3674,39 +3733,93 @@ function applyStagedFilterSet(stagedFilters) {
   return true;
 }
 
-function toggleRailFilter(key) {
-  if (key === "all-nearby") {
-    if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-    const displayedGroup = nearbyRailGroup();
-    state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-    saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true });
-    return;
-  }
-  const displayedGroup = nearbyRailGroup();
-  const item = railItems().find((candidate) => candidate.key === key);
-  if (!item) return;
-  state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-  // The tap edits what is shown on screen. On a category landing that is the landing's own category set;
-  // elsewhere it is the current set. Either way the result is saved.
-  const current = new Set(state.overviewFilters.filter((filterKey) => FILTER_SUBFILTERS_BY_KEY.has(filterKey)));
-  const showingAll = current.size === 0 || current.size >= FILTER_SUBFILTERS.length;
-  // The tapped pill toggles within that set: off if any of its categories is in it, on otherwise.
-  const active = item.filterKeys.some((filterKey) => current.has(filterKey));
-  let next;
-  if (showingAll) {
-    next = item.filterKeys.slice();
-  } else if (active) {
-    item.filterKeys.forEach((filterKey) => current.delete(filterKey));
-    next = Array.from(current);
-  } else {
-    item.filterKeys.forEach((filterKey) => current.add(filterKey));
-    next = Array.from(current);
-  }
-  // Un-pressing the last pill selects Everything rather than saving an empty set. The Everything pill
-  // then shows as pressed, and the list stays populated.
-  if (next.length === 0) next = Array.from(ALL_OVERVIEW_FILTER_KEYS);
+function railHaptic() {
   if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-  saveFilterSet(next, { railTap: true });
+}
+
+// A chip in the open card flips one subcategory. It saves through the same path as any rail change and keeps the
+// card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
+function toggleRailSubfilter(subKey) {
+  if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  railHaptic();
+  pinRailGroup();
+  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+}
+
+function railNavElement() {
+  return els.inspectorBody ? els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)") : null;
+}
+
+// Patches the live rail to the current state without touching the filter set (opening, closing or
+// switching a card), then re-keys the list so the next refresh does not mistake the card for a change.
+function repaintRail({ animate = true } = {}) {
+  const nav = railNavElement();
+  if (!nav) return;
+  const tpl = document.createElement("template");
+  const html = filterRailHtml();
+  tpl.innerHTML = html;
+  const fresh = tpl.content.querySelector(".filter-rail");
+  if (fresh) patchRail(nav, fresh, { animate });
+  // Only the rail changed, so re-key by swapping its markup in the key rather than rebuilding the list.
+  if (!_serverRenderedNearbyList && _overviewListKey !== undefined && _overviewKeyRailHtml) {
+    _overviewListKey = _overviewListKey.replace(_overviewKeyRailHtml, () => html);
+    _overviewKeyRailHtml = html;
+  }
+}
+
+function railIconFor(groupKey) {
+  const nav = railNavElement();
+  return nav ? nav.querySelector(`.rail-ico[data-rail-key="${groupKey}"]`) : null;
+}
+
+// A tap on a group icon opens that group's card, switches the open card to it, or closes it when it is the
+// open one. It is a change of what the rail shows, not of what the list shows. Keyboard activation also
+// moves focus to the card's first chip, so the keyboard reader lands where the choices are.
+function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
+  if (!FILTER_GROUPS_BY_KEY.has(groupKey)) return;
+  // A card needs the strip: from the slim bar, unfold first (and keep it unfolded).
+  if (railIsCollapsed()) {
+    state.railCollapsed = false;
+    saveRailCollapsed(false);
+  }
+  const open = nearbyRailGroup();
+  setRailGroupKey(open && open.key === groupKey ? null : groupKey);
+  repaintRail({ animate: true });
+  if (viaKeyboard && state.nearbyRailGroupKey) {
+    const chip = els.inspectorBody.querySelector(".rail-peek .rail-chip");
+    if (chip) chip.focus({ preventScroll: true });
+  }
+}
+
+// Folds the rail to its slim bar, or unfolds it. Folding closes the open card with it (one move); the choice
+// is remembered on the device. Focus goes to the fold button, which is the same node either way, so a
+// keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
+function toggleRailCollapsed() {
+  const collapse = !railIsCollapsed();
+  state.railCollapsed = collapse;
+  state.railVisitUnfold = false;
+  if (collapse) state.nearbyRailGroupKey = null;
+  saveRailCollapsed(collapse);
+  repaintRail({ animate: true });
+  const nav = railNavElement();
+  const button = nav && nav.querySelector(".rail-fold");
+  if (button) button.focus({ preventScroll: true });
+}
+
+// Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
+// which would otherwise drop focus to the page); `always` also takes focus there when it was elsewhere.
+function closeRailPeek({ always = true } = {}) {
+  const open = nearbyRailGroup();
+  if (!open) return;
+  const nav = railNavElement();
+  const card = nav && nav.querySelector(".rail-peek");
+  const inside = Boolean(card && card.contains(document.activeElement));
+  if (always || inside) {
+    const icon = railIconFor(open.key);
+    if (icon) icon.focus({ preventScroll: true });
+  }
+  setRailGroupKey(null);
+  repaintRail({ animate: true });
 }
 
 function overviewCategoryContentHtml(content, headingExtraHtml = "") {
@@ -3734,8 +3847,12 @@ function overviewNearestHtml() {
   return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
 }
 
+// The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
+let lastOverviewRailHtml = "";
+
 function overviewNearestListHtml() {
-  const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
+  lastOverviewRailHtml = filterRailHtml();
+  const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
@@ -3780,9 +3897,6 @@ function overviewNearestListHtml() {
   const entries = allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
-    if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Choose a category above to list nearby items.</p>`)}`;
-    }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -4536,7 +4650,7 @@ function startCompassSmoothing() {
     // collapsing map pins snapping to size rather than easing in.
     const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
     const previousBeta = state.tiltBetaSmoothed;
-    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
+    state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-TILT_BETA_SMOOTHING_RATE * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
     rescanPanReachForTilt(previousBeta);
 
@@ -5602,8 +5716,8 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
 // and continuous, and the ramp is normalised so the largest offered tilt gets the whole floor), so crossing the threshold never steps the user across the map; flat view keeps the
 // balanced position untouched.
 function floorTiltedFocusY(y, focusRect) {
-  // Normalised by the largest rotateX this build offers (the gentle 64 of the 75 full-3D degrees while
-  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 64/75 of it.
+  // Normalised by the largest rotateX this build offers (the gentle 70 of the 75 full-3D degrees while
+  // full 3D is off), so the app's real maximum tilt reaches the whole floor rather than 70/75 of it.
   const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
   const ramp = Math.min(1, tiltRotateXDeg() / offeredMax);
   return Math.max(y, focusRect.y + focusRect.height * HEADING_UP_MIRRORED_ANCHOR_FLOOR * ramp);
@@ -5918,7 +6032,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // of the pivot towards the horizon -- so the scale the fit believes fills the screen
   // renders the target into a fraction of it. Measured on a 1000x800 stage with a
   // destination 580 m dead ahead: the framed band came out 1.17x too wide at beta 30,
-  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md). Every
+  // 1.96x at beta 60 and 5.27x at beta 85 (claude/heading-up-tilt-aware-fit.md; measured against the
+  // earlier linear tilt ramp, so read them as the order of magnitude). Every
   // constraint below is the same inequality as before with the projection substituted
   // in, so with tilt inactive (or projectTilt off) tiltCos is 1, k is 0, and each one
   // collapses back to the exact flat expression it replaced.
@@ -6346,7 +6461,8 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // which is what a heads-up view is for: the ring still runs off the sides (and behind you,
 // as it already did), it is simply no longer the thing being framed.
 //
-// Ramped by tiltAnchorFraction(), like nearbyPivotAnchorFraction is, so the flat 2D fit --
+// Ramped by tiltFitZoomFraction() (the pitch ramp without the camera angle's ease-in out of flat, so the
+// zoom keeps up as the level frame hands over), so the flat 2D fit --
 // which is precisely about seeing the whole ring -- is untouched at 1.0, and raising the
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
@@ -6356,7 +6472,7 @@ function nearbyFirstPersonFitZoom(browsing) {
   // show the whole nearest area around the tapped point (see tiltHidesWhatIsBehind), so it
   // keeps the plain fit.
   if (browsing) return 1;
-  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
+  return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltFitZoomFraction();
 }
 
 // The single animated Nearby refit waiting for an in-flight camera move to land (see the guard in
@@ -7498,7 +7614,7 @@ const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 // two solve the same circle differently (a 6px bottom inset against the heading-up margin and a centred
 // anchor), so switching at the threshold stepped the zoom a few percent and the "You" marker about 50px in one
 // frame. Level (beta at or under the threshold) is unchanged, and so is any pitch past the band.
-const TILT_FLAT_FRAME_BLEND_DEG = 6;
+const TILT_FLAT_FRAME_BLEND_DEG = 14;
 
 // 1 while level (tilt inactive), easing to 0 across TILT_FLAT_FRAME_BLEND_DEG of pitch past the threshold.
 function flatNearbyFrameWeight() {
@@ -7791,6 +7907,8 @@ function findCowByKey(key) {
 // while it waits rather than appearing only once a fix lands (setLocationRequestPending).
 function setLocationRequestPending(pending) {
   locationRequestPending = pending;
+  // A new request owes nothing from an earlier card answer: it frames the map itself.
+  if (pending) nearbyRefitOwedFromHeight = null;
   // An open Settings location row shows "finding you…" the moment a request starts and goes back to
   // its button or note when one fails, whichever code started or ended the request.
   if (typeof syncSettingsLocationRow === "function") syncSettingsLocationRow();

@@ -74,8 +74,11 @@ async function waitForRoutingGraph(page) {
   await waitForUiToSettle(page);
 }
 
-/** Records every camera move and the alpha each pin is drawn at, from now on. */
-async function startTrace(page) {
+/**
+ * Records every camera move and the alpha each pin is drawn at, from now on. Unless `control` is false it
+ * first proves the hook sees a known draw (the caller must be on a state where pins are painted), then clears.
+ */
+async function startTrace(page, { control = true } = {}) {
   await page.evaluate(() => {
     window.__moves = [];
     window.__pins = [];
@@ -98,6 +101,12 @@ async function startTrace(page) {
       return draw.apply(this, arguments);
     };
   });
+  // Positive control: on this state pins are visible, so a forced draw must reach the hook. An empty
+  // trace later then means nothing drew, not that the app paints through a reference the hook missed.
+  if (!control) return;
+  await page.evaluate(() => requestDraw());
+  await expect.poll(() => page.evaluate(() => window.__pins.length), "the pin trace records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__moves = []; window.__pins = []; window.__draws = 0; });
 }
 
 
@@ -137,13 +146,16 @@ test.describe("A place picked from an expanded group", () => {
       await setup(page);
       await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
       const count = await expandSmallGroup(page);
+      // Positive control while the group's pins are on the map: the hook must record them, so the empty
+      // trace asserted after the pick means nothing drew rather than that the hook was missed.
+      await startTrace(page);
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).not.toBeNull();
       // The first selection's lazy routing-graph build refits the camera when it lands; wait for it and for
       // the selection's own map hold to end, so the sampled frames are drawn from the settled selection.
       await waitForRoutingGraph(page);
       await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
-      await startTrace(page);
+      await startTrace(page, { control: false });
       await page.evaluate(() => requestDraw());
       await waitForRoutingGraph(page);
       await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);

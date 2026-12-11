@@ -467,6 +467,7 @@ globalThis.__forestFindsTest = {
   performance,
   formatDistance,
   escapeHtml,
+  externalLinkHtml,
   loadJsonWithin,
   fetchMapData,
   _markDataUpdateAvailable,
@@ -512,14 +513,16 @@ globalThis.__forestFindsTest = {
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
-  railPillKeys,
-  toggleRailFilter,
+  railNextFilters,
+  toggleRailSubfilter,
+  nearbyRailGroup,
   applyStagedFilterSet,
   navigateInApp,
   overviewHeadingText,
   landingPageCategoryLabel,
   findLandingAwaitingPlace,
   updateDocumentTitle,
+  normalizeTag,
   normalizeSearchText,
   searchQueryTokens,
   searchFieldRank,
@@ -695,6 +698,7 @@ globalThis.__forestFindsTest = {
   isOverviewScreenActive,
   secondaryScreenActive,
   tiltRotateXDeg,
+  flatNearbyFrameWeight,
   tiltInfluence,
   tiltRenderStale,
   TILT_RENDER_STALE_DEG,
@@ -770,6 +774,7 @@ globalThis.__forestFindsTest = {
   iconPath,
   appIconHtml,
   matchesPlaceFilter,
+  normalizeFolkloreLocations,
   getTransportType,
   placePrimaryFilterKey,
   placeIconSlug,
@@ -781,6 +786,7 @@ globalThis.__forestFindsTest = {
   nearestCowTo,
   nearbySectionsHtml,
   detailsHtml,
+  folkloreNote,
   nearbyWithinWalkHtml,
   showsEverythingFromQuery,
   nearbyAnchorRouteValue,
@@ -1027,6 +1033,8 @@ globalThis.__forestFindsTest = {
   communityVerifiedDetailHtml,
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
+  communityPlaceIssueStatusHtml,
+  communityPublicNoticeHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -3085,16 +3093,16 @@ test("full 3D is off by default, so pitching the phone gives a gentle tilt", () 
   const freshApp = loadAppForTests();
   freshApp.state.userLocation = makePoint(freshApp, 0, 0);
   freshApp.state.compassHeading = 90;
-  freshApp.state.tiltBetaSmoothed = 60;
+  freshApp.state.tiltBetaSmoothed = 66;
   assert.equal(freshApp.state.map3dEnabled, false);
   assert.equal(freshApp.tiltActive(), true);
-  assert.ok(freshApp.tiltRotateXDeg() > 0 && freshApp.tiltRotateXDeg() <= 64);
+  assert.ok(freshApp.tiltRotateXDeg() > 0 && freshApp.tiltRotateXDeg() <= 70);
   freshApp.state.tiltBetaSmoothed = 45;
-  assert.ok(freshApp.tiltRotateXDeg() >= 40, "normal phone viewing shows noticeable depth");
-  freshApp.state.tiltBetaSmoothed = 60;
-  assert.equal(freshApp.tiltRotateXDeg(), 64, "default perspective reaches its cap without holding the phone upright");
+  assert.ok(freshApp.tiltRotateXDeg() >= 35, "normal phone viewing shows noticeable depth");
+  freshApp.state.tiltBetaSmoothed = 66;
+  assert.equal(freshApp.tiltRotateXDeg(), 70, "default perspective reaches its cap without holding the phone upright");
   freshApp.state.tiltBetaSmoothed = 85;
-  assert.equal(freshApp.tiltRotateXDeg(), 64, "gentle tilt stays capped when held upright");
+  assert.equal(freshApp.tiltRotateXDeg(), 70, "gentle tilt stays capped when held upright");
   assert.equal(freshApp.isBehindTiltHeading({ x: 0, y: 100 }), false, "gentle tilt keeps surrounding items");
   assert.equal(freshApp.tiltInfluence(), 0, "pins do not collapse with pitch while 3D is off");
 });
@@ -3113,12 +3121,62 @@ test("the gentle tilt eases into its limit instead of stopping dead at the phone
     app.state.tiltBetaSmoothed = beta;
     return app.tiltRotateXDeg();
   };
-  const earlyStep = rotateAt(25.5) - rotateAt(25);
-  const lateStep = rotateAt(60) - rotateAt(59.5);
+  const earlyStep = rotateAt(32.5) - rotateAt(32);
+  const lateStep = rotateAt(66) - rotateAt(65.5);
   assert.ok(earlyStep > 0 && lateStep > 0, "the plane keeps moving up to the limit");
   assert.ok(lateStep < earlyStep * 0.5,
     `the last half-degree of pitch should move the plane much less than an early one (early ${earlyStep}, late ${lateStep})`);
-  assert.ok(Math.abs(rotateAt(60) - 64) < 1e-9, "the limit itself still reaches the gentle cap");
+  assert.ok(Math.abs(rotateAt(66) - 70) < 1e-9, "the limit itself still reaches the gentle cap");
+});
+
+test("leaving flat eases in gently and the whole gentle range is one smooth, monotonic curve", () => {
+  // The camera used to ramp linearly from the engage threshold, so lifting the phone out of
+  // flat jumped the plane up at full rate. It now starts gently (slope zero at the threshold),
+  // runs steadily, and eases into the 70 degree cap: one continuous S-curve.
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.map3dEnabled = false;
+  const rotateAt = (beta) => {
+    app.state.tiltBetaSmoothed = beta;
+    return app.tiltRotateXDeg();
+  };
+  const linearAt = (beta) => 70 * (beta - 12) / (66 - 12);
+  assert.equal(rotateAt(12), 0, "level at the engage threshold");
+  assert.ok(rotateAt(15) < linearAt(15) * 0.5,
+    `the first degrees of lift move the plane well under a linear ramp (got ${rotateAt(15)} vs linear ${linearAt(15)})`);
+  assert.ok(Math.abs(rotateAt(66) - 70) < 1e-9 && Math.abs(rotateAt(90) - 70) < 1e-9, "the cap is 70 degrees");
+  let previous = 0;
+  let worstStep = 0;
+  for (let beta = 12.1; beta <= 90; beta += 0.1) {
+    const angle = rotateAt(beta);
+    assert.ok(angle >= previous - 1e-9, `rotateX never falls as the phone lifts (beta ${beta})`);
+    worstStep = Math.max(worstStep, angle - previous);
+    previous = angle;
+  }
+  assert.ok(worstStep < 0.2, `no step between 0.1 degree pitch samples (worst ${worstStep})`);
+});
+
+test("the level Nearby frame is held at the tilt threshold and handed over completely, smoothly, a few degrees later", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  const weightAt = (beta) => {
+    app.state.tiltBetaSmoothed = beta;
+    return app.flatNearbyFrameWeight();
+  };
+  assert.equal(weightAt(0), 1, "level: the level frame in full");
+  assert.equal(weightAt(12), 1, "at the threshold the level frame is still whole, so nothing steps");
+  assert.equal(weightAt(60), 0, "well into tilt only the tilted fit remains");
+  let previous = 1;
+  for (let beta = 12; beta <= 40; beta += 0.25) {
+    const weight = weightAt(beta);
+    assert.ok(weight <= previous + 1e-12, `the hand-over never reverses (beta ${beta})`);
+    assert.ok(previous - weight < 0.05, `no step in the hand-over (beta ${beta})`);
+    previous = weight;
+  }
 });
 
 test("the gentle tilt bounces slightly past its limit when the phone reaches it, then settles back", () => {
@@ -3148,8 +3206,8 @@ test("the gentle tilt bounces slightly past its limit when the phone reaches it,
     app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
   }
   const peak = Math.max(...seen);
-  assert.ok(peak > 64.5 && peak < 67, `the plane should overshoot the 64° cap slightly, peaking between 64.5 and 67 (got ${peak})`);
-  assert.ok(Math.abs(seen[seen.length - 1] - 64) < 0.05, `the plane should settle back on 64° (got ${seen[seen.length - 1]})`);
+  assert.ok(peak > 70.5 && peak < 73, `the plane should overshoot the 70° cap slightly, peaking between 70.5 and 73 (got ${peak})`);
+  assert.ok(Math.abs(seen[seen.length - 1] - 70) < 0.05, `the plane should settle back on 70° (got ${seen[seen.length - 1]})`);
   assert.equal(app.state.tiltLimitBounceSeconds, null, "the bounce has finished");
   assert.equal(app.state.compassAnimationFrame, null, "once settled the smoothing loop stops rather than spinning on a bounce");
 });
@@ -3179,7 +3237,7 @@ test("a 3D choice stored by an older version of the app does not turn full 3D on
   storedApp.state.userLocation = makePoint(storedApp, 0, 0);
   storedApp.state.tiltBetaSmoothed = 85;
   assert.equal(storedApp.state.map3dEnabled, false, "full 3D stays off whatever was stored");
-  assert.ok(storedApp.tiltRotateXDeg() <= 64, "upright phone still gets only the gentle tilt");
+  assert.ok(storedApp.tiltRotateXDeg() <= 70, "upright phone still gets only the gentle tilt");
 });
 
 test("tiltActive returns false when phone is nearly flat (beta below threshold)", () => {
@@ -3985,16 +4043,6 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("Nearby tells the reader to choose a category from the rail above when no list filter is on", () => {
-  resetData(app);
-  app.state.overviewFilters = ["not-a-list-filter"];
-  app.state.userLocation = makePoint(app, 51.9, 0.9);
-  const html = app.overviewNearestHtml();
-  assertHasElement(html, "nav.filter-rail", "the rail the copy points at is on screen");
-  assertShowsText(html, "Choose a category above to list nearby items.");
-  assertLacksText(html, "Add Trees, Cows");
-});
-
 test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
@@ -4012,93 +4060,139 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
   app.state.showAllOutsideRadius = false;
 });
 
-test("the plain Nearby filter rail counts how many subcategories each enabled group has on", () => {
+test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
   resetData(app);
   app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "trees"];
   const html = app.filterRailHtml();
-  // The visible text of one pill, without its markup: its label, then its count when on.
-  const pillText = (key) => {
-    const [pill] = queryHtmlAll(html, `[data-rail-key="${key}"]`);
-    return pill ? htmlNodeText(pill) : null;
-  };
   assertHasElement(html, 'nav.filter-rail[aria-label="Filter nearby places"]');
-  assertHasElement(html, '.rail-pill--all[data-rail-key="all-nearby"][aria-pressed="false"]');
-  assertHasElement(html, '.rail-pill.is-on[data-rail-key="nature"][aria-pressed="true"]');
-  assert.equal(pillText("nature"), "Nature 1/3 ✓", "one of Nature's three subcategories is on, and the group keeps its tick");
-  assert.equal(pillText("food"), "Food 1/4 ✓", "one of Food's four subcategories is on, and the group keeps its tick");
-  assertHasElement(html, '[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]', "the count is read out with its meaning");
-  assertHasElement(html, '.is-on[data-rail-key="food"][aria-pressed="true"]');
-  assertHasElement(html, '[data-rail-key="transport"][aria-pressed="false"]', "the rail uses top-level groups");
-  assert.equal(pillText("transport"), "Transport 0/4", "a group with nothing on still shows how many it has, with no tick");
-  const keys = queryHtmlAll(html, "[data-rail-key]").map((pill) => pill.attrs.get("data-rail-key"));
-  assert.equal(new Set(keys).size, keys.length, "no category appears twice");
-  assert.ok(keys.includes("nature") && keys.includes("food"), "the top-level categories are in the row");
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]');
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="food"][aria-label="Food: 1 of 4 categories shown"]');
+  assertHasElement(html, '.rail-ico[data-rail-key="transport"][aria-label="Transport: 0 of 4 categories shown"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, '[data-rail-key="nature"] .rail-ico-n')[0]), "1", "an enabled group carries its count");
+  assertLacksElement(html, '[data-rail-key="transport"] .rail-ico-n', "a group that is off has no count badge");
+  const keys = queryHtmlAll(html, ".rail-ico").map((icon) => icon.attrs.get("data-rail-key"));
+  assert.deepEqual(keys, ["nature", "food", "transport", "history", "locations", "stories", "events"], "the seven groups, each once");
+  assertHasElement(html, '.rail-peek[hidden][data-rail-peek=""]', "no card is open on plain Nearby");
+  assertLacksElement(html, '[data-rail-key="all-nearby"]', "there is no Everything control");
+  for (const gone of [".rail-meta", ".rail-link", ".rail-caption"]) assertLacksElement(html, gone, "no meta row, caption or links");
+  assertLacksElement(html, ".rail-switch", "no whole-group switch");
+  assertHasElement(html, ".rail-strip > .rail-icons", "the icons and the chevron share the strip row");
+  assertHasElement(html, ".rail-strip > .rail-fold", "the strip row ends with the fold chevron");
+  assertHasElement(html, '.rail-fold[aria-expanded="true"][aria-controls="railFold"][aria-label="Hide categories"]');
   app.location.pathname = "/";
   app.state.overviewFilters = [];
 });
 
-test("a category Nearby page shows its subcategories and ticks the enabled ones", () => {
+test("the folded bar's button is named for what it does and what it shows, and describes its fractions in words", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = undefined;
+  app.state.railCollapsed = true;
+  app.state.railVisitUnfold = false;
+  app.state.overviewFilters = ["trees", "pubs", "bus", "plaques"];
+  const html = app.filterRailHtml();
+  const fold = queryHtmlAll(html, ".rail-fold")[0];
+  const visible = htmlNodeText(queryHtmlAll(html, ".rail-summary-text")[0]);
+  assert.equal(fold.attrs.get("aria-label"), `Show categories: ${visible}`, "the name starts with a verb and contains the visible text (WCAG 2.5.3)");
+  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
+  assertHasElement(html, '.rail-fold[aria-expanded="false"][aria-describedby="railFoldHint"]');
+  assert.equal(queryHtmlAll(html, ".rail-summary-icons img.app-icon").length, 4, "one decorative icon per chosen group");
+  assertHasElement(html, '.rail-summary-icons[aria-hidden="true"]');
+  app.state.overviewFilters = [];
+  assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-fold")[0].attrs.get("aria-label"), "Show categories: Everything");
+  assert.equal(queryHtmlAll(app.filterRailHtml(), ".rail-summary img").length, 0, "Everything has no icons");
+  app.state.railCollapsed = false;
+  app.location.pathname = "/";
+});
+
+test("a category landing opens that group's card with the enabled subcategories pressed", () => {
   resetData(app);
   app.location.pathname = "/nearby/food/";
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "cafes"];
+  assert.equal(app.nearbyRailGroup().key, "food");
   const html = app.filterRailHtml();
-  assertHasElement(html, '[data-rail-key="all-nearby"][aria-pressed="false"]');
-  assert.deepEqual(Array.from(app.railPillKeys()), ["pubs", "restaurants", "cafes", "shops"]);
-  assertHasElement(html, '[data-rail-key="pubs"][aria-pressed="true"] .rail-check');
-  assertHasElement(html, '[data-rail-key="cafes"][aria-pressed="true"] .rail-check');
-  assertHasElement(html, '[data-rail-key="restaurants"][aria-pressed="false"]');
-  assertLacksElement(html, '[data-rail-key="nature"]');
+  assertHasElement(html, '.rail-ico.is-open[data-rail-key="food"][aria-expanded="true"][aria-controls="railPeek"]');
+  assertHasElement(html, '.rail-peek[data-rail-peek="food"]');
+  assertLacksElement(html, ".rail-peek[hidden]");
+  assert.deepEqual(queryHtmlAll(html, ".rail-chip").map((chip) => chip.attrs.get("data-rail-sub")), ["pubs", "restaurants", "cafes", "shops"]);
+  assertHasElement(html, '.rail-chip.is-on[data-rail-sub="pubs"][aria-pressed="true"]');
+  assertHasElement(html, '.rail-chip[data-rail-sub="restaurants"][aria-pressed="false"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "2 of 4 shown");
+  assertLacksElement(html, ".rail-switch", "the card has no whole-group switch");
+  assertLacksElement(html, ".rail-ico[aria-pressed]");
+  assertHasElement(html, '.filter-rail > .rail-peek-count[aria-live="polite"]');
+  assertLacksElement(html, '.rail-peek-head .rail-peek-count');
+  assert.equal(queryHtmlAll(html, ".rail-chip img.app-icon").length, 4, "every subcategory chip carries its icon");
+
+  // A subcategory landing opens its group's card, with that subcategory pressed.
+  app.location.pathname = "/nearby/cafes/";
+  app.state.overviewFilters = ["cafes"];
+  assert.equal(app.nearbyRailGroup().key, "food");
+  assertHasElement(app.filterRailHtml(), '.rail-chip.is-on[data-rail-sub="cafes"]');
+
+  // Once the reader acts the card they chose wins over the path; null is no card at all.
+  app.state.nearbyRailGroupKey = "nature";
+  assert.equal(app.nearbyRailGroup().key, "nature");
+  app.state.nearbyRailGroupKey = null;
+  assert.equal(app.nearbyRailGroup(), null);
+  app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.state.overviewFilters = [];
 });
 
-test("a filter set covering every category keeps every displayed pill pressed", () => {
+test("with every category shown the rail reads as Everything: nothing pressed, no counts, and 'Everything shown'", () => {
   resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.nearbyRailGroupKey = "nature";
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
   assert.equal(app.railSelection().length, 0);
   const html = app.filterRailHtml();
-  assertHasElement(html, '.rail-pill--all.is-on[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assertHasElement(html, '[aria-pressed="true"]');
-  assertHasElement(html, ".rail-check");
+  assertLacksElement(html, ".rail-ico.is-on");
+  assertLacksElement(html, ".rail-ico-n");
+  assertHasElement(html, '.rail-ico[data-rail-key="nature"][aria-label="Nature: showing everything"]');
+  assertLacksElement(html, '.rail-chip[aria-pressed="true"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "Everything shown · tap one to narrow");
+  app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = [];
+  app.location.pathname = "/";
 });
 
-test("the Everything pill is the last pill in the Nearby filter rail", () => {
-  const keys = queryHtmlAll(app.filterRailHtml(), "[data-rail-key]").map((node) => node.attrs.get("data-rail-key"));
-  assert.ok(keys.length > 2, "the rail has several pills");
-  assert.equal(keys[keys.length - 1], "all-nearby", "Everything closes the rail");
-  assert.equal(keys.filter((key) => key === "all-nearby").length, 1);
+test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {
+  const everything = app.FILTER_SUBFILTERS.map((sub) => sub.key);
+  assert.deepEqual(Array.from(app.railNextFilters([], ["cows"])), ["cows"], "from Everything a chip narrows to just that subcategory");
+  assert.deepEqual(Array.from(app.railNextFilters(["trees", "pubs"], ["cows"])), ["trees", "pubs", "cows"], "a chip adds to the set");
+  assert.deepEqual(Array.from(app.railNextFilters(["trees", "cows", "pubs"], ["cows"])), ["trees", "pubs"], "a chip removes from the set");
+  assert.equal(app.railNextFilters(["trees"], ["trees"]).length, everything.length, "switching the last category off selects Everything");
 });
 
-test("tapping a rail pill narrows to it, a second pill adds to it, and un-pressing the last returns to Everything, all of it saved", () => {
+test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, and un-pressing the last category returns to Everything", () => {
   resetData(app);
   app.location.pathname = "/nearby";
   app.location.search = "";
-  app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
-  app.toggleRailFilter("nature");
-  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows", "ponds_streams"]);
-  assert.equal(app.state.overviewFiltersEphemeral, false, "a rail tap changes the reader's saved filters");
-  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees", "cows", "ponds_streams"]);
-  assert.equal(app.location.pathname, "/nearby", "the plain Nearby rail stays at top-level groups");
-  assert.equal(app.location.search, "", "a rail pick never writes a show= link");
   app.state.nearbyRailGroupKey = "nature";
-  app.toggleRailFilter("ponds_streams");
-  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows"]);
-  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees", "cows"]);
+  app.state.overviewFilters = app.FILTER_SUBFILTERS.map((sub) => sub.key);
+  app.toggleRailSubfilter("trees");
+  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees"]);
+  assert.equal(app.state.overviewFiltersEphemeral, false, "a rail change is the reader's saved choice");
+  assert.deepEqual(Array.from(app.loadStoredOverviewFilters()), ["trees"]);
+  assert.equal(app.state.nearbyRailGroupKey, "nature", "the card stays open while its chips are used");
   assert.equal(app.location.pathname, "/nearby");
-  assert.equal(app.location.search, "");
-  app.location.pathname = "/nearby";
-  app.state.nearbyRailGroupKey = null;
-  app.toggleRailFilter("nature");
-  assert.equal(app.railSelection().length, 0, "nothing chosen represents all filters");
-  assert.equal(app.state.overviewFilters.length, app.FILTER_SUBFILTERS.length, "un-pressing the last pill selects Everything, never an empty set");
+  assert.equal(app.location.search, "", "a rail change never writes a show= link");
+  app.toggleRailSubfilter("cows");
+  assert.deepEqual(Array.from(app.state.overviewFilters), ["trees", "cows"], "a second chip adds to the set");
+  app.toggleRailSubfilter("cows");
+  app.toggleRailSubfilter("trees");
+  assert.equal(app.railSelection().length, 0, "switching the last chip off selects Everything");
+  assert.equal(app.state.overviewFilters.length, app.FILTER_SUBFILTERS.length, "never an empty set");
   assert.equal(app.loadStoredOverviewFilters().length, app.FILTER_SUBFILTERS.length, "Everything is the saved set");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="nature"][aria-pressed="true"]', "every category is on, so Nature shows as pressed");
+  assertLacksElement(app.filterRailHtml(), ".rail-ico.is-on", "Everything reads as nothing pressed");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
+  app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
 });
@@ -4136,20 +4230,21 @@ test("a saved single category without a location is not listed in full, while a 
   app.state.overviewFilters = app.loadStoredOverviewFilters();
 });
 
-test("the Everything rail pill restores every category and keeps a category rail", () => {
+test("switching the last chip off on a landing selects Everything and keeps the card the landing opened", () => {
   resetData(app);
   app.location.pathname = "/nearby/food";
-  app.location.search = "?show=pubs,cafes";
-  app.state.nearbyRailGroupKey = "food";
-  app.state.overviewFilters = ["pubs", "cafes"];
-  app.toggleRailFilter("all-nearby");
+  app.location.search = "?show=pubs";
+  app.state.nearbyRailGroupKey = undefined;
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.nearbyRailGroup().key, "food");
+  app.toggleRailSubfilter("pubs");
   assert.equal(Array.from(app.state.overviewFilters).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","));
   assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","), "Everything is saved");
-  assert.equal(app.state.nearbyRailGroupKey, "food");
+  assert.equal(app.state.nearbyRailGroupKey, "food", "the landing's card stays open after the address moves to plain Nearby");
   assert.equal(app.location.pathname, "/nearby");
   assert.equal(app.location.search, "", "Everything writes plain Nearby, not a view link");
-  assertHasElement(app.filterRailHtml(), '[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assert.equal(Array.from(app.railPillKeys()).join(","), "pubs,restaurants,cafes,shops");
+  assertHasElement(app.filterRailHtml(), '.rail-peek[data-rail-peek="food"]');
+  assertLacksElement(app.filterRailHtml(), ".rail-ico.is-on");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
   app.state.nearbyRailGroupKey = undefined;
@@ -5327,6 +5422,69 @@ test("the Nearby list shows a place the same pin the map draws for it", () => {
   }
 });
 
+// A real folklore record, run through the same classification the loader uses.
+function folkloreBluePlaque(name, topicCategory) {
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "folklore-bp-test", name: `Blue Plaque: ${name}`,
+    category: ["blue plaque", "heritage plaque", "Loughton Town Council blue plaques", topicCategory],
+    coordinates: { latitude: 51.65171, longitude: 0.05642 },
+    story: "A plaque.",
+  }] });
+  return place;
+}
+
+test("a blue plaque is listed under the Plaques chip only, never under a topic chip", () => {
+  // Oriolet's plaque is tagged medicine, so it turned up under "Medical sites" and was
+  // labelled "Medical sites". Every blue plaque belongs to Plaques alone.
+  const { matchesPlaceFilter, placeLabelFilterKey } = app;
+  const topicChips = [
+    "historic", "monuments", "history_general", "ww2", "royal", "social_history",
+    "celebrity_association", "science", "education", "medicine", "literature", "theatre",
+    "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
+  ];
+  for (const topic of ["medicine", "education", "art", "literature", "ww2", "church", "science", "politics", "theatre", "film_tv", "monument", "legend"]) {
+    const plaque = folkloreBluePlaque("Someone Notable", topic);
+    assert.equal(matchesPlaceFilter(plaque, "plaques"), true, `${topic} plaque is on Plaques`);
+    assert.equal(matchesPlaceFilter(plaque, "blue_plaques"), true, `${topic} plaque keeps the blue_plaques pin key`);
+    for (const chip of topicChips) {
+      assert.equal(matchesPlaceFilter(plaque, chip), false, `${topic} blue plaque must not be under ${chip}`);
+    }
+    assert.equal(placeLabelFilterKey(plaque), "plaques", `${topic} plaque is labelled Plaques`);
+    assert.equal(app.placeIconSlug(plaque), "blue-plaques", `${topic} plaque still draws the roundel`);
+    // A topic chip added to the History, Locations or Stories groups later is covered here too.
+    for (const group of app.FILTER_GROUPS.filter((g) => ["history", "locations", "stories"].includes(g.key))) {
+      for (const sub of group.subfilters) {
+        if (sub.key === "plaques") continue;
+        assert.equal(matchesPlaceFilter(plaque, sub.key), false, `${topic} blue plaque must not be under the ${sub.label} chip`);
+      }
+    }
+  }
+
+  const clinic = { category: "clinic", categoryTags: ["medicine"] };
+  assert.equal(matchesPlaceFilter(clinic, "medicine"), true, "a non-plaque medical place is still Medical sites");
+});
+
+test("the Nearby list shows a medicine-tagged blue plaque under Plaques, not Medical sites", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.userLocation = makePoint(app, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(app, 0.001, 0) };
+  const clinic = { id: "clinic-1", name: "Forest Clinic", category: "clinic", categoryTags: ["medicine"], ...makePoint(app, 0.002, 0) };
+  app.state.landmarks.push(plaque, clinic);
+
+  app.setOverviewFilters(["medicine"], { persist: false });
+  let html = app.overviewNearestHtml();
+  assertLacksText(html, "Oriolet", "the plaque is not listed under Medical sites");
+  assertShowsText(html, "Forest Clinic", "a real medical place still is");
+
+  app.setOverviewFilters(["plaques"], { persist: false });
+  html = app.overviewNearestHtml();
+  assertShowsText(html, "Oriolet", "the plaque is listed under Plaques");
+  assertShowsText(html, "Plaques", "and labelled Plaques");
+  assertLacksText(html, "Medical sites", "never labelled Medical sites");
+  app.setOverviewFilters([]);
+});
+
 test("a blue plaque draws as a plaque rather than whatever topic it is also tagged with", () => {
   // Jacob Epstein's blue plaque is tagged `art`, and with the plaque keys
   // missing from the priority list it drew an artist's palette on the map.
@@ -6225,7 +6383,7 @@ test("navigationFocusPoint for a routed line behind the user moves smoothly as t
   };
   let previous = yAt(12 - 0.01); // just below TILT_BETA_THRESHOLD
   let worstStep = 0;
-  for (let beta = 12; beta <= 60; beta += 0.5) { // up to TILT_GENTLE_BETA_MAX
+  for (let beta = 12; beta <= 66; beta += 0.5) { // up to TILT_GENTLE_BETA_MAX
     const y = yAt(beta);
     worstStep = Math.max(worstStep, Math.abs(y - previous));
     previous = y;
@@ -6393,6 +6551,23 @@ test("in 3D the nearby camera frames past the edges of the walking radius instea
     Math.abs(app.maxNearbyHeadingUpScale(tiltFocus, focusRect) - plainFit * app.NEARBY_TILT_FIT_ZOOM) < 1e-6,
     "full 3D frames past the ring edges",
   );
+});
+
+test("the nearby zoom-in starts building as soon as the phone leaves flat, so the map never zooms out on the way up", () => {
+  // The tilted fit is wider than the level frame at the same zoom, so the first-person zoom has to climb with
+  // the pitch from the threshold, not follow the camera angle's slow ease-in out of flat.
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.selected = null;
+  let previous = 1;
+  for (let beta = 12; beta <= 30; beta += 1) {
+    app.state.tiltBetaSmoothed = beta;
+    const zoom = app.nearbyFirstPersonFitZoom(false);
+    assert.ok(zoom >= previous, `zoom does not fall as the phone rises (beta ${beta})`);
+    assert.ok(zoom >= 1 + 0.006 * (beta - 12), `zoom keeps pace with the pitch (beta ${beta}: ${zoom})`);
+    previous = zoom;
+  }
 });
 
 test("browsing a tapped spot in 3D keeps framing the whole nearest area rather than zooming into it", () => {
@@ -6942,13 +7117,13 @@ test("escaping a missing value for HTML shows nothing, not the word undefined or
 });
 
 test("formatDistance uses metres under 1km and trims unnecessary km decimals", () => {
-  assert.equal(app.formatDistance(850), "850 m");
-  assert.equal(app.formatDistance(1500), "1.5 km");
-  assert.equal(app.formatDistance(5000), "5 km");
-  assert.equal(app.formatDistance(9940), "9.9 km");
-  assert.equal(app.formatDistance(12300), "12 km");
-  assert.equal(app.formatDistance(999.6), "1 km", "a distance that rounds up to a whole kilometre reads as kilometres");
-  assert.equal(app.formatDistance(999.4), "999 m");
+  assert.equal(app.formatDistance(850), "850m");
+  assert.equal(app.formatDistance(1500), "1.5km");
+  assert.equal(app.formatDistance(5000), "5km");
+  assert.equal(app.formatDistance(9940), "9.9km");
+  assert.equal(app.formatDistance(12300), "12km");
+  assert.equal(app.formatDistance(999.6), "1km", "a distance that rounds up to a whole kilometre reads as kilometres");
+  assert.equal(app.formatDistance(999.4), "999m");
 });
 
 test("nearby list shows tag number for trees", () => {
@@ -9523,7 +9698,7 @@ test("a missing-from-here report is filed at the walker's accurate fix with the 
     assert.match(body.locationContext.name, /\S/);
     assert.match(body.details, /^Tree missing from the Nearby list\./);
     assert.match(body.details, /Big oak by the gate/);
-    assert.match(line.textContent, /accurate to about 8 m/);
+    assert.match(line.textContent, /accurate to about 8m/);
     assert.match(status.textContent, /review/i);
   });
 });
@@ -9532,7 +9707,7 @@ test("a missing-from-here report with no accurate fix explains itself and is not
   resetData(app);
   for (const [location, expected] of [
     [null, /Turn on location/],
-    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120 m/],
+    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120m/],
   ]) {
     app.state.userLocation = location;
     const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
@@ -9577,7 +9752,7 @@ test("a missing report opened from Search attaches the location when there is a 
     await app.submitNearbyMissingReport(wrapper);
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
-    assert.match(line.textContent, /We'll include where you are now, accurate to about 8 m\./);
+    assert.match(line.textContent, /We'll include where you are now, accurate to about 8m\./);
   });
 });
 
@@ -9598,7 +9773,7 @@ test("a Tree report opened from Search still needs an accurate fix", async () =>
 
 for (const [label, accuracy, expected] of [
   ["unknown", undefined, /^Waiting for a GPS fix…$/],
-  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+  ["poor", 80, /^GPS is only accurate to 80m\. Step into the open and wait a moment\.$/],
 ]) {
   test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
     resetData(app);
@@ -9933,7 +10108,7 @@ test("going back does not itself write a history entry", () => {
 test("going back to /nearby/filter never flags the filters already showing as a page's own ephemeral lens", () => {
   // Regression: /nearby/filter's own live ?show= (searchStringForPath) round-trips through
   // applyShowFilterFromQuery on every popstate, including a plain back-navigation retracing a
-  // history entry this same reader's own filterToggle click created. Before the fix, reapplying
+  // history entry this same reader's own Map setup click created. Before the fix, reapplying
   // that round-tripped ?show= set state.overviewFiltersEphemeral regardless of whether anything
   // had actually changed -- which, combined with no location, handed the ordinary 1-3 filter
   // default state the no-location full-list/fit treatment meant only for an actual
@@ -10620,6 +10795,18 @@ test("local dev server flags sw.js with self.__DEV__ without touching the produc
     false,
     "and production must stay cache-first"
   );
+});
+
+test("service worker serves network-first on a Netlify deploy preview and stays cache-first on production hosts", () => {
+  // A preview is rebuilt on every push but the cache version only bumps on main, so a cache-first worker would keep
+  // serving the previous push's CSS and JS. Evaluate the top of the real sw.js against each hostname.
+  const original = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const head = original.slice(0, original.indexOf("importScripts("));
+  const isDev = (hostname) => vm.runInContext(`${head}\nIS_DEV`, vm.createContext({ self: { location: { hostname } } }));
+  assert.equal(isDev("deploy-preview-965--epping-forest-finds.netlify.app"), true, "a deploy preview must be network-first");
+  for (const hostname of ["eppingforestfinds.com", "www.eppingforestfinds.com", "epping-forest-finds.netlify.app", "main--epping-forest-finds.netlify.app", "deploy-preview-1.example.com", "evil-deploy-preview-1.netlify.app", "localhost"]) {
+    assert.equal(isDev(hostname), false, `${hostname} must stay cache-first`);
+  }
 });
 
 test("the local server can explicitly opt browser tests back into the service worker", () => {
@@ -11680,9 +11867,12 @@ test("headingUpAnchorFraction ramps from the flat anchor to the max-tilt anchor,
   assert.ok(Math.abs(app.headingUpAnchorFraction(false) - 0.94) < 1e-9, "max-tilt nearby anchor (HEADING_UP_ANCHOR_NEARBY_TILT)");
   assert.ok(Math.abs(app.headingUpAnchorFraction(true) - 0.88) < 1e-9, "max-tilt selected anchor (HEADING_UP_ANCHOR_SELECTED_TILT)");
 
-  app.state.tiltBetaSmoothed = 48.5; // midpoint of 12-85 -> ramp t = 0.5, same fixture beta other tilt tests use
-  assert.ok(Math.abs(app.headingUpAnchorFraction(false) - 0.72) < 1e-9, "midway nearby anchor: 0.5 + (0.94-0.5)*0.5");
-  assert.ok(Math.abs(app.headingUpAnchorFraction(true) - 0.75) < 1e-9, "midway selected anchor: 0.62 + (0.88-0.62)*0.5");
+  // Midpoint of 12-85 (pitch fraction 0.5). The tilt eases in from flat, so half the pitch range gives
+  // 3/7 of the full tilt (0.375 / 0.875), not half.
+  app.state.tiltBetaSmoothed = 48.5;
+  const midway = 3 / 7;
+  assert.ok(Math.abs(app.headingUpAnchorFraction(false) - (0.5 + 0.44 * midway)) < 1e-9, "midway nearby anchor: 0.5 + (0.94-0.5)*3/7");
+  assert.ok(Math.abs(app.headingUpAnchorFraction(true) - (0.62 + 0.26 * midway)) < 1e-9, "midway selected anchor: 0.62 + (0.88-0.62)*3/7");
 });
 
 test("navigationFocusPoint and nearbyHeadingUpFocusY still place the pivot via headingUpAnchorFraction after the shared-helper refactor", () => {
@@ -16325,7 +16515,7 @@ test("in the nearby view, tapping a street beyond the nearest area moves the nea
   assert.ok(Math.abs(app.state.nearbyAnchor.longitude - 0.07) < 1e-4);
 });
 
-test("in the nearby view, tapping a location beyond the nearest area moves the browse point instead of selecting it", async () => {
+test("in the nearby view, tapping a location pin beyond the nearest area selects it instead of moving the browse point", async () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const tree = {
@@ -16350,10 +16540,8 @@ test("in the nearby view, tapping a location beyond the nearest area moves the b
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the outside-radius location is actually drawn and tappable");
   tapMap(app, treeTap);
 
-  assert.equal(app.state.selected, null, "a location outside the ring is not highlighted, so it is not selected");
-  assert.ok(app.state.nearbyAnchor, "the tap moves the Nearby browse point to the tapped spot");
-  assert.ok(Math.abs(app.state.nearbyAnchor.latitude - tapLonLat.latitude) < 0.001, "the browse point is where the user tapped (latitude)");
-  assert.ok(Math.abs(app.state.nearbyAnchor.longitude - tapLonLat.longitude) < 0.001, "the browse point is where the user tapped (longitude)");
+  assert.equal(app.state.selected && app.state.selected.item, tree, "a pin outside the ring is still a drawn location, so it is selected");
+  assert.equal(app.state.nearbyAnchor, null, "the Nearby browse point does not move to the tap");
   app.stopViewportAnimation();
 });
 
@@ -16919,6 +17107,20 @@ test("nearbySectionsHtml puts Places close by above Nearest on a /find/ business
   assert.ok(placesIndex < nearestIndex, "Places close by comes before Nearest");
 });
 
+test("blue plaque rows in Places close by show the plaque icon", () => {
+  resetData(app);
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
+  app.state.landmarks.push({
+    id: "node/9", name: "Blue Plaque Row", findSlug: "blue-plaque-row", latitude: 51.652, longitude: 0.05,
+    folkloreTopics: ["blue_plaque"], categoryTags: ["blue_plaque", "plaque"],
+  });
+
+  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+  assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
+  const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
+  assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
+});
+
 test("nearbySectionsHtml gives a place with no /find/ page of its own the same Nearest section, so no location is a dead end", () => {
   resetData(app);
   const busStop = { findSlug: null, latitude: 51.65, longitude: 0.05, category: "bus_stop" };
@@ -16932,6 +17134,70 @@ test("detailsHtml links a Phone row as a tel: link rather than inert text", () =
   const html = app.detailsHtml([["Phone", "01234 567890"]]);
   assertHasElement(html, 'dd > a[href="tel:01234 567890"]', "the phone number is a tel: link");
   assertElementText(html, "dd > a", "01234 567890");
+});
+
+test("a place's website row is an external link with the shared style, icon and safe new-tab attributes", () => {
+  const html = app.detailsHtml([["Website", "https://www.example.com/visit"]], { labels: false });
+  assertHasElement(html, 'dd > a.ext-link[href="https://www.example.com/visit"][target="_blank"][rel="noopener noreferrer"]', "website is a shared external link");
+  assertElementText(html, "dd > a.ext-link > .ext-link-label", "example.com");
+  assertHasElement(html, 'dd > a.ext-link > svg.ext-link-icon[aria-hidden="true"]', "the arrow icon is decorative");
+  assertHasElement(html, "dd > a.ext-link .sr-only", "assistive tech is told the link opens in a new tab");
+});
+
+test("a place's sources and external links use the shared external link style", () => {
+  const html = app.folkloreNote({
+    sourceLinks: ["https://example.org/a"],
+    externalLinks: [{ title: "Epping Forest history", url: "https://example.org/b" }],
+  });
+  assertHasElement(html, 'li > a.ext-link[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
+  assertElementText(html, 'a.ext-link[href="https://example.org/b"] > .ext-link-label', "Epping Forest history");
+  assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
+});
+
+test("externalLinkHtml escapes the address and label", () => {
+  const html = app.externalLinkHtml('https://x.test/?a="1"&b=<2>', "<b>Hi</b>");
+  assert.ok(!html.includes("<b>"), "label is escaped");
+  assert.ok(html.includes("&lt;b&gt;Hi&lt;/b&gt;"), "label shows as text");
+  assert.ok(html.includes("&quot;1&quot;"), "quotes in the address are escaped");
+  assert.ok(html.includes("&amp;b=&lt;2&gt;"), "ampersand and angle brackets in the address are escaped");
+});
+
+test("externalLinkHtml adds extra classes and lets an aria-label replace the new-tab hint", () => {
+  const plain = app.externalLinkHtml("https://x.test/", "Go");
+  assertHasElement(plain, "a.ext-link .sr-only", "the new-tab hint is read out");
+  assertLacksElement(plain, "a[aria-label]", "no aria-label by default");
+  const custom = app.externalLinkHtml("https://x.test/", "Go", { className: "extra one", ariaLabel: 'Go to "X"' });
+  assertHasElement(custom, "a.ext-link.extra.one", "extra classes are added");
+  assert.ok(custom.includes('aria-label="Go to &quot;X&quot;"'), "aria-label is set and escaped");
+  assertLacksElement(custom, ".sr-only", "an aria-label replaces the hint");
+});
+
+test("the community 'View reports' link is a shared external link that keeps its community link class", () => {
+  const html = app.communityPlaceIssueStatusHtml("place:x", { total: 2, open: 1, items: [] });
+  assertHasElement(html, ".community-place-status-detail a.ext-link.community-link[target=\"_blank\"][rel=\"noopener noreferrer\"]", "View reports link");
+  assertElementText(html, "a.ext-link > .ext-link-label", "View reports");
+  assertHasElement(html, "a.ext-link > svg.ext-link-icon", "icon present");
+});
+
+test("the community 'Privacy & Terms' link is a shared external link inside the public notice paragraph", () => {
+  const html = app.communityPublicNoticeHtml();
+  assertHasElement(html, 'p.community-public-notice a.ext-link[href="/terms.html#community-reports"][target="_blank"]', "Privacy & Terms link");
+  assertElementText(html, "p.community-public-notice a.ext-link > .ext-link-label", "Privacy & Terms");
+});
+
+test("a moved tree's 'Open in Maps' link is a shared external link keeping its community classes", () => {
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    assertHasElement(html, ".community-moved-links a.ext-link.community-link.community-moved-maps[target=\"_blank\"][rel=\"noopener noreferrer\"]", "Open in Maps is a shared external link");
+    assertElementText(html, "a.community-moved-maps > .ext-link-label", "Open in Maps");
+    assertHasElement(html, "a.community-moved-maps > svg.ext-link-icon", "icon present");
+  });
+});
+
+test("a phone number stays a plain tel: link without the external link style", () => {
+  const html = app.detailsHtml([["Phone", "01234 567890"]]);
+  assertLacksElement(html, ".ext-link", "a phone call does not open a new tab");
+  assertLacksElement(html, 'a[target="_blank"]', "a phone call does not open a new tab");
 });
 
 test("detailsHtml renders Opening hours as plain text like any other detail row", () => {
@@ -18067,10 +18333,10 @@ test("a high-value tree's check card says plainly what a check earns, only while
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
-    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
+    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
     assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
@@ -18330,8 +18596,8 @@ test("a verify of a tree another person had already verified adds both points at
     const points = (key) => app.communityPendingScore({ [key]: local[key] }, 0).points;
     assert.equal(points("tree:960030"), 2, "verified once before: the confirmation point is already certain");
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
-    assert.equal(points("tree:960032"), 2, "unchecked: the verify point and the first-check star");
-    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000, first: true } }, 0).points, 2);
+    assert.equal(points("tree:960032"), 1, "unchecked: the verify point; the first-check star waits for the server, which knows who was first");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000, first: true } }, 0).points, 1, "an older record that carries the first flag no longer adds the star");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
@@ -18381,9 +18647,9 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away\nWalk within 10 m to verify", "the distance and the walking rule are separate lines");
-  assert.equal(tree(4), "Within 10 m. You can verify it now.");
-  assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
+  assert.equal(tree(240), "240m away\nWalk within 10m to verify", "the distance and the walking rule are separate lines");
+  assert.equal(tree(4), "Within 10m. You can verify it now.");
+  assert.equal(place(240), "240m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");
   assert.equal(place(null), "Turn on location to see how far it is");
   assert.doesNotMatch(place(240), /point/i);
@@ -22375,6 +22641,21 @@ test("two group markers close together each get a footprint around their own mem
   assert.equal(items.length, 6);
 });
 
+test("a group footprint covers every member's pin head, so no member pin sits on bare ground", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const dpr = app.pixelRatio();
+  const radius = 30 * dpr * app.mapEmojiScale() * 2.2 * 0.32;
+  for (const { marker, points } of footprintsFor(markers)) {
+    for (const item of marker.items) {
+      // The head of a lone pin: 2.4R wide, rising 2.3R above the point. Probe just inside each corner.
+      for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2], [0, -2.2]]) {
+        const probe = { x: item.point.x + dx * radius, y: item.point.y + dy * radius };
+        assert.ok(footprintContains(points, probe), `${item.id} pin head point (${dx}, ${dy}) is inside its footprint`);
+      }
+    }
+  }
+});
+
 test("an isolated group still draws its footprint, and individual pins draw none", () => {
   const far = footprintLayout(footprintBoxW() * 6);
   assert.equal(far.markers.length, 2);
@@ -22415,7 +22696,7 @@ test("a footprint of coincident members is a small finite shape, and a duplicate
   const [first] = footprintsFor(markers);
   assert.ok(first.points.length >= 3 && first.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
   const size = extent(first.points);
-  assert.ok(size.w > 0 && size.w < 30 * app.pixelRatio() && size.h < 30 * app.pixelRatio(), `small shape, got ${size.w}x${size.h}`);
+  assert.ok(size.w > 0 && size.w < 70 * app.pixelRatio() && size.h < 70 * app.pixelRatio(), `small shape, got ${size.w}x${size.h}`);
   const duplicate = markers[0] === first.marker ? markers[0] : markers[1];
   const doubled = { ...duplicate, items: [...duplicate.items, duplicate.items[0], duplicate.items[0]] };
   const again = app.markerFootprints([doubled, markers.find(m => m !== duplicate)], markerScreen, markerScreen)
@@ -22438,8 +22719,23 @@ test("footprints are the hull projected through the active tilt, and still conta
   const plain = footprintsFor(markers);
   assert.equal(projected.length, 2);
   for (const { marker, points } of projected) {
+    // The ground hull is tilted once (squashed here), while pin heads stay upright above their
+    // projected points, so the outline is the squashed hull widened by those heads.
     const flat = plain.find(f => f.marker === marker).points;
-    assert.deepEqual(points.map(p => [p.x, p.y]), flat.map(p => { const q = project(p); return [q.x, q.y]; }));
+    const squashed = flat.map(project);
+    const top = Math.min(...squashed.map(p => p.y));
+    assert.ok(Math.min(...points.map(p => p.y)) <= top, "the outline reaches at least as high as the tilted ground hull");
+    // Every tilted ground-hull vertex is inside or on the outline (nudged a hair toward its centre so a
+    // vertex lying exactly on the edge is not at the mercy of the ray cast).
+    const cx = points.reduce((a, p) => a + p.x, 0) / points.length;
+    const cy = points.reduce((a, p) => a + p.y, 0) / points.length;
+    for (const v of squashed) {
+      const nudged = { x: v.x + (cx - v.x) * 1e-6, y: v.y + (cy - v.y) * 1e-6 };
+      assert.ok(footprintContains(points, nudged), "a tilted ground-hull vertex is inside the outline");
+    }
+    const xs = points.map(p => p.x), sx = squashed.map(p => p.x);
+    assert.ok(Math.min(...xs) <= Math.min(...sx) + 1e-9 && Math.max(...xs) >= Math.max(...sx) - 1e-9,
+      "the outline is at least as wide as the tilted ground hull");
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
   }
 });
@@ -22928,7 +23224,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   const html = app.communityMovedFigureHtml({ target: MOVED_TARGET, tlat: 51.66, tlon: 0.04, lat: 51.66 + 100 / 110540, lon: 0.04 });
   assert.match(html, /role="img"/);
   assert.match(html, /aria-labelledby="communityMovedFig[\w-]+-t communityMovedFig[\w-]+-d"/);
-  assert.ok(visibleTextOf(html).includes("100 m to the north"), "the description gives the distance and way");
+  assert.ok(visibleTextOf(html).includes("100m to the north"), "the description gives the distance and way");
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
@@ -22938,7 +23234,7 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     const text = visibleTextOf(html).replace(/\s+/g, " ");
     assert.ok(text.includes("Questioned by the community"));
     assert.ok(text.includes("People say this tree is at a different place from where the register has it."));
-    assert.ok(text.includes("about 120 m to the north"), text);
+    assert.ok(text.includes("about 120m to the north"), text);
     assert.ok(text.includes("2 people have reported it"));
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
@@ -22966,7 +23262,7 @@ test("a walker far from the reported spot is told to walk there, with the distan
   });
   withMovedTree(() => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
-    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01] m away/, "at the listed spot, about 120 m from the reported one");
+    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01]m away/, "at the listed spot, about 120 m from the reported one");
     assert.match(html, /community-moved-verify-btn"[^>]*aria-disabled="true"/, "the action is inert until a tap would count");
   }, { at: MOVED_LISTED });
   withMovedTree(() => {
@@ -23083,7 +23379,7 @@ test("the reported-here cue and its +10 chip appear only within 10 m of the repo
     const entry = { kind: "tree", type: "tree", item: tree, metres: 30, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude } };
     assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false, "30 m away: an ordinary row");
     assert.equal(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"), false, "no prize beyond 10 m");
-    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\d m away$/, "neutral copy with the distance");
+    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\dm away$/, "neutral copy with the distance");
   }, { at: north(30) });
   withMovedTree((tree) => {
     assert.equal(app.communityReportedLabel({ reportedHere: {}, item: tree, metres: 4 }), "Reported here");
@@ -23132,9 +23428,9 @@ test("the +10 waiting for the server stops counting when a newer overlay no long
 
 test("the guidance reuses the add-a-tree wording for a coarse fix, says nothing technical for an unknown one, and ends every line with a full stop", () => {
   const guide = (state, accuracy, metres = 4) => app.communityMovedGuideText({ state, metres }, accuracy);
-  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45 m. Step into the open and wait a moment.");
+  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45m. Step into the open and wait a moment.");
   assert.equal(guide("poor", undefined), "Waiting for your location. Step into the open and wait a moment.");
-  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300 m away.");
+  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300m away.");
   for (const line of [guide("none"), guide("near", 5), guide("far", 5, 300), guide("poor", 40), guide("poor")]) assert.match(line, /\.$/);
   assert.ok(!/GPS fix/.test([guide("poor", 40), guide("poor")].join(" ")));
 });
@@ -23230,7 +23526,7 @@ test("standing on a reported spot whose stars are gone, the Nearby row says wher
   withMovedTree((tree) => {
     const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
     assert.equal(app.communityReportedLabel(entry), "At the reported spot");
-    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
+    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40m away");
   }, { entry: movedEntry({ mv: 2 }) });
 });
 
@@ -23287,6 +23583,31 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
       `${label} image matches the app art data/icons/${appArt}`
     );
   }
+});
+
+test("memoised tag and search normalisation return identical output on repeated calls", () => {
+  const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
+  const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
+  for (let pass = 0; pass < 3; pass += 1) {
+    tagInputs.forEach((input, i) => assert.equal(app.normalizeTag(input), tagExpected[i], `pass ${pass}: ${String(input)}`));
+  }
+  const searchInputs = ["St Mary's Church", "Café  Rouge", "  EF-1234  ", "St Mary’s", null, undefined, "", 1234];
+  const searchExpected = ["st marys church", "cafe rouge", "ef 1234", "st marys", "", "", "", "1234"];
+  for (let pass = 0; pass < 3; pass += 1) {
+    searchInputs.forEach((input, i) => assert.equal(app.normalizeSearchText(input), searchExpected[i], `pass ${pass}: ${String(input)}`));
+  }
+  // Non-string input must not poison the cache entry for the same-looking string.
+  assert.equal(app.normalizeTag(0), "");
+  assert.equal(app.normalizeTag("0"), "0");
+  assert.equal(app.normalizeTag(42), "42");
+  assert.equal(app.normalizeTag("42"), "42");
+  assert.equal(app.normalizeSearchText(0), "0");
+  assert.equal(app.normalizeSearchText("0"), "0");
+  // Results stay correct after more distinct inputs than the cache cap.
+  for (let n = 0; n < 5200; n += 1) assert.equal(app.normalizeTag(`Tag ${n}`), `tag_${n}`);
+  assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
+  for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
+  assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
 });
 
 runRegisteredTests().catch((error) => {

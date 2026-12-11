@@ -20,20 +20,19 @@ test.describe("progressive enhancement handoff", () => {
   // page.route() does not see requests made by the service worker, so keep it out of the way.
   test.use({ serviceWorkers: "block" });
 
-  test("a no-JS visitor never sees the consent card or the Map setup button on a generated page", async ({ browser, baseURL }) => {
+  test("a no-JS visitor never sees the consent card on a generated page", async ({ browser, baseURL }) => {
     for (const path of [FIND_PATH, "/nearby", "/nearby/pubs/"]) {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const page = await context.newPage();
       await page.goto(path);
       await expect(page.locator("#consentBanner"), path).toBeHidden();
-      await expect(page.locator("#filterToggle"), path).toBeHidden();
       await expect(page.locator("#inspectorBody"), path).toBeVisible();
       await context.close();
     }
   });
 
-  // First visit on bare /nearby: boot reveals the consent card and the Map setup button over the server-rendered list.
-  test("boot reveals the consent card and Map setup button on bare /nearby and leaves the server list alone", async ({ page }) => {
+  // First visit on bare /nearby: boot reveals the consent card over the server-rendered list.
+  test("boot reveals the consent card on bare /nearby and leaves the server list alone", async ({ page }) => {
     await mockCowApi(page);
     await page.addInitScript(() => {
       localStorage.removeItem("forest-finds-onboarding-v1");
@@ -44,7 +43,6 @@ test.describe("progressive enhancement handoff", () => {
     const before = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
     expect(before.length).toBeGreaterThan(0);
     await expect(page.locator("#consentBanner")).toBeVisible();
-    await expect(page.locator("#filterToggle")).toBeVisible();
     await page.waitForFunction(() => routerBooting === false);
     const after = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
@@ -151,11 +149,52 @@ test.describe("progressive enhancement handoff", () => {
     await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false, animations: "disabled" });
   });
 
-  test("a failed boot with no server-rendered content shows the error in the panel", async ({ page }) => {
+  test("a failed boot with no server-rendered content shows the error in the panel, and later data does not replace it", async ({ page }) => {
     await skipOnboarding(page);
+    // The walker (cow) data arrives after boot has failed; its arrival asks Nearby to render. The routed
+    // screen never opened, so that render must not overwrite the error. Wait for the response itself.
+    await mockCowApi(page);
+    const cowsServed = page.waitForResponse((r) => r.url().includes("/api/cows"));
     await failBootOnce(page);
     await page.goto("/settings");
     await bootFailureHandled(page);
     await page.waitForFunction(() => window.__bootErrorShown === true);
+    await cowsServed;
+    // The arrival handler runs after the response; let its own work finish before looking.
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+  });
+
+  test("after a failed boot a tap on the map leaves the error and shows Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBootOnce(page);
+    await page.goto("/settings");
+    await bootFailureHandled(page);
+    await page.waitForFunction(() => window.__bootErrorShown === true);
+    // A location fix (boot died before asking for one): the tap then moves the browse anchor.
+    await page.evaluate(() => {
+      const latitude = 51.6465, longitude = 0.0558;
+      state.userLocation = { latitude, longitude, accuracy: 10, point: projectLonLat(longitude, latitude) };
+    });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
+  test("after a failed boot the Nearby button still takes the reader to Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBootOnce(page);
+    await page.goto("/settings");
+    await bootFailureHandled(page);
+    await page.waitForFunction(() => window.__bootErrorShown === true);
+    await page.locator("#nearbyToggle").click();
+    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
   });
 });

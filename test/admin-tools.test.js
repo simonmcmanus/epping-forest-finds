@@ -89,8 +89,8 @@ test("durations and distances read in plain units", () => {
   assert.equal(T.formatDuration(45000), "45 s");
   assert.equal(T.formatDuration(12 * 60000), "12 min");
   assert.equal(T.formatDuration(65 * 60000), "1 h 5 min");
-  assert.equal(T.formatDistance(412.4), "412 m");
-  assert.equal(T.formatDistance(1530), "1.53 km");
+  assert.equal(T.formatDistance(412.4), "412m");
+  assert.equal(T.formatDistance(1530), "1.53km");
 });
 
 test("the time frame defaults to 30 days and unknown values fall back to it", () => {

@@ -310,6 +310,11 @@ async function recordPaintedPins(page) {
       return build.apply(this, args);
     };
   });
+  // Positive control: the map is showing pins, so a forced draw must reach the recorder. An empty
+  // trace in a test then means nothing painted, not that the hook was bypassed.
+  await page.evaluate(() => requestDraw());
+  await expect.poll(() => page.evaluate(() => window.__pins.length), "the paint recorder records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__pins.length = 0; window.__markerBuilds = 0; });
 }
 
 // Samples the shared pin opacity every animation frame, so a test can see that the pins really
@@ -434,9 +439,16 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
       const containsList = (nodes) => Array.from(nodes).some((node) => node.nodeType === 1
         && (node.matches(".nearest-list") || node.querySelector(".nearest-list")));
       const collect = (records) => {
+        // One refresh may remove the old list and insert the new one in separate records (the patched body
+        // removes the stale nodes, then inserts the fresh ones), or in a single record (a body swap). Either is
+        // one replacement: count a list leaving and a list arriving in the same synchronous batch as one.
+        let removed = 0;
+        let added = 0;
         for (const record of records) {
-          if (containsList(record.removedNodes) && containsList(record.addedNodes)) window.__listReplacements += 1;
+          if (containsList(record.removedNodes)) removed += 1;
+          if (containsList(record.addedNodes)) added += 1;
         }
+        window.__listReplacements += Math.min(removed, added);
       };
       const observer = new MutationObserver(collect);
       observer.observe(els.inspectorBody, { childList: true });

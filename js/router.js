@@ -356,11 +356,13 @@ function setHashFromSelection(value, { force = false } = {}) {
     }
     return;
   }
-  trackLastPlaceForRoute(value);
   const { pathname, hash } = urlPartsForRouteValue(value);
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (!force && currentUrl === nextUrl) return;
+  // Only a real route change touches the stored place: a re-render of the screen already showing must
+  // not clobber what another tab stored.
+  trackLastPlaceForRoute(value);
   writeHistoryEntry(
     "pushState",
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
@@ -438,7 +440,7 @@ function applyRouteFromUrl() {
   try {
     // A real route change should derive the rail level from its new path. A rail tap uses
     // replaceState only, so it never comes through here and can retain its displayed level.
-    state.nearbyRailGroupKey = undefined;
+    resetRailVisit();
     routeDefersFilterRefit = true;
     try {
       applyShowFilterFromQuery();

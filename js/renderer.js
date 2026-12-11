@@ -2569,15 +2569,29 @@ function footprintConvexHull(points) {
   return footprintHullHalf(sorted).slice(0, -1).concat(footprintHullHalf(sorted.slice().reverse()).slice(0, -1));
 }
 
-// The padded hull of one group's own members: positions in the flat ground plane (`toFlat`), padded
-// with rounded corners, then projected through the active tilt (`project`). Coincident members give
-// a small round shape, collinear ones a capsule. Null when any point crosses the near-camera clip.
-function groupFootprintPoints(items, toFlat, project, padding) {
+// A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
+// 2.3R above the point, where R is 0.32 of the drawn pin size. `scale` is the pin's drawn zoom scale.
+function pinHeadExtent(dpr, scale) {
+  const radius = MAP_PNG_ICON_SIZE * dpr * scale * MAP_ICON_SCALE_UNSELECTED * 0.32;
+  return { halfWidth: radius * 1.2, height: radius * 2.3 };
+}
+
+// The footprint of one group's own members: positions in the flat ground plane (`toFlat`), padded
+// with rounded corners, then projected through the active tilt (`project`). The members' pin heads
+// stand upright on screen above their points, so the head box of each member (`headOf(item)`, a
+// { halfWidth, height } or null) is added in screen space and the whole is hulled again; no member
+// pin then sits outside the footprint. Coincident members give a small round shape, collinear ones
+// a capsule. Null when any point crosses the near-camera clip.
+function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
   const points = [];
+  const anchors = [];
   for (const item of items) {
     if (!item.point) continue;
     const p = toFlat(item.point);
-    if (Number.isFinite(p.x) && Number.isFinite(p.y)) points.push(p);
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      points.push(p);
+      if (headOf) anchors.push({ item, anchor: project(p) });
+    }
   }
   const padded = [];
   for (const p of footprintConvexHull(points)) {
@@ -2586,22 +2600,37 @@ function groupFootprintPoints(items, toFlat, project, padding) {
       padded.push({ x: p.x + Math.cos(angle) * padding, y: p.y + Math.sin(angle) * padding });
     }
   }
-  const projected = footprintConvexHull(padded).map(project);
+  let projected = footprintConvexHull(padded).map(project);
   if (projected.length < 3 || projected.some(p => !p)) return null;
+  if (headOf) {
+    const corners = [];
+    for (const { item, anchor } of anchors) {
+      const head = headOf(item);
+      if (!head || !anchor) continue;
+      corners.push({ x: anchor.x - head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x + head.halfWidth, y: anchor.y - head.height },
+        { x: anchor.x - head.halfWidth, y: anchor.y },
+        { x: anchor.x + head.halfWidth, y: anchor.y });
+    }
+    if (corners.length) projected = footprintConvexHull(projected.concat(corners));
+  }
   return projected;
 }
 
 // Which group markers draw a footprint, and its outline: [{ marker, points }]. Every group (more
 // than one item) with a valid hull qualifies, whatever its neighbours on screen; lone pins draw
 // none. `only` optionally limits which markers get an outline, so hulls are built only for groups
-// that will paint.
-function markerFootprints(markers, toFlat, project = p => p, only = null) {
-  const padding = FOOTPRINT_PADDING_CSS_PX * pixelRatio();
+// that will paint. The outline also covers each member's pin head at the scale it would draw as a
+// lone pin (`tilted` applies the tilt's pin scale).
+function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
+  const dpr = pixelRatio();
+  const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
+  const headOf = item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const points = groupFootprintPoints(marker.items, toFlat, project, padding);
+    const points = groupFootprintPoints(marker.items, toFlat, project, padding, headOf);
     if (points) result.push({ marker, points });
   }
   return result;
@@ -3227,7 +3256,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   }
   if (only.size === 0) return;
   const { toFlat, project } = footprintProjection(toScreen, tilted);
-  const footprints = markerFootprints(markers, toFlat, project, only);
+  const footprints = markerFootprints(markers, toFlat, project, only, tilted);
   if (!footprints.length) return;
   const dpr = pixelRatio();
   ctx.save();

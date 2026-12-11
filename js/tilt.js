@@ -23,15 +23,23 @@ function tiltBetaMaxDeg() {
   return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
 }
 
-// The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap. Linear up to
-// TILT_LIMIT_EASE_START, then a cubic that meets the linear part with the same slope and
-// arrives at the cap with zero slope: the plane decelerates into its limit rather than being
-// clamped flat at it, which read as the tilt suddenly stopping.
-function tiltEaseIntoLimit(t) {
-  if (t <= TILT_LIMIT_EASE_START) return t;
-  const s = (t - TILT_LIMIT_EASE_START) / (1 - TILT_LIMIT_EASE_START);
+// The phone pitch (0-1 across the active range) mapped to a 0-1 share of the cap, as one S-curve.
+// It eases in from flat (a quadratic with zero slope at the threshold, up to TILT_EASE_IN_END),
+// runs linearly, then from TILT_LIMIT_EASE_START a cubic meets the linear part with the same
+// slope and arrives at the cap with zero slope: the plane starts gently out of 2D and decelerates
+// into its limit rather than being clamped flat at it. Continuous, 0 at 0, 1 at 1, monotonic.
+function tiltEaseIntoLimit(t, easeIn = true) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const a = easeIn ? TILT_EASE_IN_END : 0;
+  const c = TILT_LIMIT_EASE_START;
+  const k = 1 / (1 - a / 2); // normalises the curve to reach exactly 1 at t = 1
+  if (a > 0 && t <= a) return k * t * t / (2 * a);
+  if (t <= c) return k * (t - a / 2);
+  const s = (t - c) / (1 - c);
   const eased = s + s * s - s * s * s; // slope 1 at s=0, slope 0 at s=1
-  return TILT_LIMIT_EASE_START + (1 - TILT_LIMIT_EASE_START) * eased;
+  const atKnee = k * (c - a / 2);
+  return atKnee + (1 - atKnee) * eased;
 }
 
 // The bounce after the phone reaches its limit: a damped sine that starts moving on past the cap,
@@ -54,6 +62,17 @@ function tiltAdvanceLimitBounce(previousBeta, nextBeta, dt) {
   } else if (previousBeta < tiltBetaMaxDeg() && nextBeta >= tiltBetaMaxDeg()) {
     state.tiltLimitBounceSeconds = 0;
   }
+}
+
+// The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
+// ease-in out of flat that the camera angle has (but keeps the ease into the cap): the tilted fit is a
+// little wider than the level frame at the same zoom, so the zoom-in has to start building as soon as the
+// level frame is handed over or the map zooms out a touch just past the threshold before zooming in.
+function tiltFitZoomFraction() {
+  if (!tiltActive()) return 0;
+  const betaMax = tiltBetaMaxDeg();
+  const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
 }
 
 function tiltRotateXDeg() {
