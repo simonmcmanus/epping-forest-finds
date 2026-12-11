@@ -852,7 +852,10 @@ test.describe("External link snapshots", () => {
     await expect(links.nth(0)).toContainText("The Legend of the Snapshot Oak");
     await expect(links.nth(1)).toContainText("untitled.test");
     await expect(links.nth(2)).toContainText("Forest folklore archive");
+    await links.last().scrollIntoViewIfNeeded();
     await settle(page);
+    await expect(links.first()).toBeInViewport();
+    await expect(links.last()).toBeInViewport();
     await expect(page).toHaveScreenshot("place-folklore-links.png", { fullPage: false });
   });
 
