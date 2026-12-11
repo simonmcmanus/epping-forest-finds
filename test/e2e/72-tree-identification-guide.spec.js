@@ -112,7 +112,76 @@ test.describe("How to identify card", () => {
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", false);
     await expandGuide(guide);
-    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
+  });
+
+  test("opening and closing never move or resize the summary: same stack, same row, same pill width", async ({ page }) => {
+    await openTree(page, BEECH);
+    await waitForGuidePhotos(page.locator(".tree-detail .tree-guide"));
+    const guide = page.locator(".tree-detail .tree-guide");
+    const measure = () => guide.evaluate((card) => {
+      const top = card.getBoundingClientRect(); // relative to the card, so a page scroll does not count as movement
+      const r = (sel) => { const b = card.querySelector(sel).getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
+      return { summary: r(":scope > summary"), stack: r(".tree-guide-stack"), text: r(".tree-guide-summary-text"), pill: r(".tree-guide-toggle") };
+    });
+    const closed = await measure();
+    await guide.locator("> summary").click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect.poll(() => guide.locator(".tree-guide-body").evaluate((el) => el.style.height === "" && el.style.overflow === "")).toBe(true);
+    const open = await measure();
+    await guide.locator("> summary").click();
+    await expect(guide).toHaveJSProperty("open", false);
+    const closedAgain = await measure();
+    for (const [name, other] of [["open", open], ["closed again", closedAgain]]) {
+      for (const key of Object.keys(closed)) {
+        closed[key].forEach((v, i) => expect(Math.abs(v - other[key][i]), `${key} ${name} [${i}]`).toBeLessThanOrEqual(1));
+      }
+    }
+  });
+
+  test("opening animates the body through intermediate heights rather than snapping", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const heights = await guide.evaluate((card) => new Promise((resolve) => {
+      const body = card.querySelector(".tree-guide-body");
+      const seen = [];
+      const tick = () => { seen.push(body.getBoundingClientRect().height); if (seen.length < 40 && (!card.open || seen.length < 3 || body.style.overflow)) requestAnimationFrame(tick); else resolve(seen); };
+      card.querySelector("summary").click();
+      requestAnimationFrame(tick);
+    }));
+    const final = heights[heights.length - 1];
+    expect(final).toBeGreaterThan(50);
+    expect(heights.some((h) => h > 1 && h < final - 1), `heights ${heights.join(",")}`).toBe(true);
+  });
+
+  test("a rapid double click or a click mid-move settles with the card and its body in step", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const summary = guide.locator("> summary");
+    await summary.dblclick();
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(guide.getByText(BARK_TEXT)).toBeHidden();
+    await summary.click();
+    await page.waitForTimeout(80);
+    await summary.click();
+    await page.waitForTimeout(60);
+    await summary.click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.getByText(BARK_TEXT)).toBeVisible();
+    const body = guide.locator(".tree-guide-body");
+    await expect.poll(() => body.evaluate((el) => `${el.style.height}|${el.style.overflow}|${el.style.opacity}`)).toBe("||");
+    await expect(summary).toBeFocused();
+    await expect(toggleWord(guide)).toHaveText("Close");
+  });
+
+  test("with reduced motion the body is there the moment the card is tapped", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const shown = await guide.evaluate((card) => { card.querySelector("summary").click(); const b = card.querySelector(".tree-guide-body").getBoundingClientRect(); return card.open && b.height > 50; });
+    expect(shown).toBe(true);
   });
 
   test("open, each photo row puts its thumbnail left of its own description", async ({ page }) => {
@@ -384,7 +453,7 @@ test.describe("How to identify card", () => {
     await expect(stackPhoto(guide, "leaf")).toHaveCSS("animation-name", "none");
   });
 
-  test("the closed hook is held to two lines (three under 360px) and shows in full when the card is open", async ({ page }) => {
+  test("the hook is held to two lines (three under 360px), open or closed, so the summary never re-wraps", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await openTree(page, MISLABELLED_HORNBEAM);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -392,8 +461,8 @@ test.describe("How to identify card", () => {
     const closedLines = await hook.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
     expect(closedLines).toBeLessThanOrEqual(3);
     await expandGuide(guide);
-    await expect(hook).toHaveCSS("overflow", "visible");
-    expect(await hook.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "nothing cut off when open").toBe(true);
+    const openLines = await hook.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    expect(openLines).toBe(closedLines);
   });
 
   test("the closed and open card hold the longest hooks, the pill and every row inside a 320px screen", async ({ page }) => {

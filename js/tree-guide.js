@@ -262,6 +262,43 @@ function treeGuideOpenViewer(card, kind, opener) {
   if (!dialog.open && dialog.showModal) dialog.showModal();
 }
 
+// Open/close is one continuous move: the body's height and opacity animate (Web Animations) while the summary row stays put.
+// Returns false when the browser should toggle natively and instantly (reduced motion, or no Element.animate).
+const TREE_GUIDE_MOVE_MS = 240;
+function treeGuideToggleAnimated(card) {
+  if (!card || !card.matches || !card.matches(".tree-guide")) return false;
+  const body = card.querySelector(":scope > .tree-guide-body");
+  if (!body || typeof body.animate !== "function") return false;
+  if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  const running = card.treeGuideMove;
+  const opening = running ? running.closing : !card.open;
+  const style = getComputedStyle(body);
+  // Resume from wherever an interrupted move had got to.
+  const from = running ? { height: style.height, opacity: style.opacity, paddingBottom: style.paddingBottom } : null;
+  if (running) { running.settled = true; running.animation.cancel(); }
+  body.style.overflow = "hidden";
+  if (opening) card.open = true;
+  const natural = getComputedStyle(body);
+  const rest = { height: natural.height, opacity: "1", paddingBottom: natural.paddingBottom };
+  const shut = { height: "0px", opacity: "0", paddingBottom: "0px" };
+  const start = from || (opening ? shut : rest);
+  const end = opening ? rest : shut;
+  const animation = body.animate([start, end], { duration: TREE_GUIDE_MOVE_MS, easing: "ease" });
+  const move = { animation, closing: !opening, settled: false };
+  card.treeGuideMove = move;
+  const settle = () => {
+    if (move.settled) return;
+    move.settled = true;
+    if (move.closing) card.open = false;
+    animation.cancel();
+    body.style.overflow = "";
+    card.treeGuideMove = null;
+  };
+  animation.onfinish = settle;
+  animation.oncancel = () => { if (!move.settled) { move.settled = true; body.style.overflow = ""; if (card.treeGuideMove === move) card.treeGuideMove = null; } };
+  return true;
+}
+
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("error", (event) => {
     const img = event.target;
@@ -278,6 +315,8 @@ if (typeof document !== "undefined" && document.addEventListener) {
       if (card) { event.preventDefault(); treeGuideOpenViewer(card, stackPhoto.dataset.photo, null); }
       return;
     }
+    const summary = target.closest(".tree-guide-summary");
+    if (summary && treeGuideToggleAnimated(summary.parentElement)) { event.preventDefault(); return; }
     const rowButton = target.closest(".tree-guide-row-btn");
     if (rowButton) {
       const card = rowButton.closest(".tree-guide");
