@@ -1752,7 +1752,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     same glyph on a `--tile-press-bg` tint with a 1.5px `--verified-green` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
     takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the same 1.5px green inset ring. An icon is on when any of its
     subcategories is shown and the reader has narrowed (see Everything); a selected disc has a `--tile-press-bg` tint,
-    a 1.5px `--verified-green` inset ring and the count badge, and an unselected disc is a full-colour glyph with no fill or ring. A count badge (`.rail-ico-n`, at least 16px, ringed in the band's colour; it grows with the text size, so the digit never clips at 200% text)
+    a 1.5px `--verified-green` inset ring and the count badge, and an unselected disc is a full-colour glyph with no fill or ring. A count badge (`.rail-ico-n`, at least 16px, ringed in the band's colour; it grows with the text size, so the digit never clips at 200% text, and the digit clips its own line so a font with tall metrics adds no overflow)
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
