@@ -236,11 +236,14 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const start = card.dataset.start;
     delete card.dataset.start;
     if (!card.open) return;
+    // Once opened the closed card's photos have had their entrance; they do not replay each time the card is closed again.
+    card.classList.add("tree-guide-seen");
     if (start) treeGuideShowPhoto(card, start, false);
     treeGuideSyncActive(card, start);
   }, true);
   document.addEventListener("scroll", (event) => {
     const strip = event.target;
+    // Hot path: this runs for every scroll in the app, so it must stay one cheap selector test before anything else.
     if (!strip || !strip.matches || !strip.matches(".tree-guide-photos") || strip.dataset.syncing) return;
     strip.dataset.syncing = "1";
     requestAnimationFrame(() => {
@@ -259,6 +262,17 @@ function treeGuideShowPhoto(card, kind, smooth) {
   const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pad = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
   const left = strip.scrollLeft + figure.getBoundingClientRect().left - strip.getBoundingClientRect().left - pad;
+  if (smooth && !reduce) {
+    // While the animated scroll runs, scroll events would see the old photo still nearest and flip the switch back. Hold the
+    // target until the scroll has had time to finish (the timeout also frees it if the person swipes meanwhile).
+    strip.dataset.goingTo = kind;
+    clearTimeout(strip.treeGuideTimer);
+    strip.treeGuideTimer = setTimeout(() => {
+      delete strip.dataset.goingTo;
+      const card = strip.closest(".tree-guide");
+      if (card) treeGuideSyncActive(card);
+    }, 900);
+  }
   strip.scrollTo({ left, behavior: smooth && !reduce ? "smooth" : "auto" });
 }
 
@@ -266,10 +280,15 @@ function treeGuideShowPhoto(card, kind, smooth) {
 function treeGuideSyncActive(card, forceKind) {
   const strip = card.querySelector(".tree-guide-photos");
   const figures = strip ? [...strip.querySelectorAll(".tree-guide-photo-fig")].filter((figure) => !figure.hidden) : [];
-  if (!figures.length) return;
-  let kind = forceKind;
+  if (!figures.length) {
+    // No photo is left to match, so no switch button or cue should look selected.
+    for (const tab of card.querySelectorAll(".tree-guide-tab")) tab.setAttribute("aria-pressed", "false");
+    for (const cue of card.querySelectorAll(".tree-guide-cue[data-active]")) cue.removeAttribute("data-active");
+    return;
+  }
+  let kind = forceKind || strip.dataset.goingTo;
   if (!kind) {
-    const edge = strip.getBoundingClientRect().left;
+    const edge = strip.getBoundingClientRect().left + (parseFloat(getComputedStyle(strip).paddingLeft) || 0);
     const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2;
     const nearest = atEnd ? figures[figures.length - 1] : figures.reduce((best, figure) => (Math.abs(figure.getBoundingClientRect().left - edge) < Math.abs(best.getBoundingClientRect().left - edge) ? figure : best));
     kind = nearest.dataset.photo;
@@ -297,7 +316,7 @@ function treeGuideFor(commonName, latinName) {
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
   // Coppard, as the Epping Forest Heritage Trust explains it (the pollards page linked from every card).
-  if (/\bcoppard\b/.test(form)) return "Coppard: a ring of pollard-like trunks growing from one old coppice stump, which together count as a single tree.";
+  if (/\bcoppard\b/.test(form)) return "Coppard: several trunks, each cut back like a pollard, growing from one old stump. Together they count as one tree.";
   if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
   if (/\bpollard\b/.test(form)) {
     return /\bmultistem\b/.test(form)

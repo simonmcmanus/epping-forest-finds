@@ -3574,9 +3574,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* "How to identify": a real card, not a flat row like the Check button above it. Closed, a large bark | leaf photo pair leads and
    a filled green "Explore" pill closes the text row; tapping a photo opens the guide at that photo. Open, the pair gives way to the
    carousel with a Bark/Leaf switch and a highlighted cue. Motion is gated by reduced-motion and stops by itself. */
-.tree-guide { margin: 14px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
+.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
 .tree-guide-summary {
-  position: relative; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 10px var(--tree-inset) 12px;
+  display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 10px var(--tree-inset) 12px;
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-summary::-webkit-details-marker { display: none; }
@@ -3585,7 +3585,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-hero[hidden], .tree-guide-tile[hidden] { display: none; }
 .tree-guide[open] .tree-guide-hero { display: none; }
 .tree-guide-tile {
-  position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 11px;
+  position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px;
   background: var(--tree-card); box-shadow: inset 0 0 0 1px rgba(27, 65, 43, 0.14);
 }
 .tree-guide-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -3593,18 +3593,19 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   position: absolute; left: 7px; bottom: 7px; padding: 1px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.94);
   color: var(--ink); font-size: 0.74rem; font-weight: 700; line-height: 1.5; box-shadow: 0 1px 3px rgba(27, 65, 43, 0.25);
 }
-.tree-guide-summary-row { display: flex; align-items: center; gap: 12px; }
-.tree-guide-summary-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
+/* The pill sits beside the text when there is room and drops to its own line, right-aligned, on a very narrow screen, so the hook is not cut. */
+.tree-guide-summary-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tree-guide-summary-text { display: grid; flex: 1 1 200px; min-width: 0; gap: 1px; }
 .tree-guide-label { color: var(--forest-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.3; }
-.tree-guide-name { color: var(--ink); font-size: 1.02rem; line-height: 1.3; }
+.tree-guide-name { color: var(--ink); font-size: 1rem; line-height: 1.3; }
 .tree-guide-summary-hook {
   color: var(--muted); font-size: 0.82rem; line-height: 1.3;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
-.tree-guide[open] .tree-guide-summary-hook { display: block; overflow: visible; }
+.tree-guide[open] .tree-guide-summary-hook { display: block; overflow: visible; -webkit-line-clamp: none; line-clamp: none; }
 /* The filled pill is decorative (aria-hidden): the summary itself is the control. Its CSS chevron turns over when open. */
 .tree-guide-toggle {
-  display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 999px;
+  display: inline-flex; flex: none; align-items: center; gap: 7px; margin-left: auto; min-height: 36px; padding: 0 14px; border-radius: 999px;
   background: var(--forest-deep); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
 .tree-guide-toggle::after {
@@ -3620,15 +3621,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-toggle::after, .tree-guide-credits > summary::before, .tree-guide-tile { transition: transform 150ms ease; }
   /* The photos rise in one after the other, then each drifts in and out once (about 4.3s in all) and rests. Transform and
      opacity only. "backwards" fill, so the pressed-state scale below still applies once they have finished. */
-  .tree-guide-tile { animation: tree-guide-tile-in 420ms ease-out backwards; }
-  .tree-guide-tile + .tree-guide-tile { animation-delay: 90ms; }
-  .tree-guide-thumb { animation: tree-guide-drift 3.8s ease-in-out 450ms 1 backwards; }
-  .tree-guide-tile + .tree-guide-tile .tree-guide-thumb { animation-delay: 540ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-tile { animation: tree-guide-tile-in 420ms ease-out backwards; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-tile + .tree-guide-tile { animation-delay: 90ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-thumb { animation: tree-guide-drift 3.8s ease-in-out 450ms 1 backwards; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-tile + .tree-guide-tile .tree-guide-thumb { animation-delay: 540ms; }
   .tree-guide[open] > .tree-guide-body { animation: tree-guide-rise 220ms ease-out both; }
   .tree-guide[open] .tree-guide-photo-fig + .tree-guide-photo-fig { animation: tree-guide-rise 220ms ease-out 70ms both; }
 }
 .tree-guide-summary:active .tree-guide-tile { transform: scale(0.97); }
-@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { background: var(--forest); } }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
 @keyframes tree-guide-tile-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes tree-guide-drift {
   0%, 100% { transform: scale(1); }
@@ -3641,7 +3642,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-tabs { display: inline-flex; gap: 2px; margin: 0 0 10px; padding: 3px; border: 1px solid var(--tree-rule); border-radius: 999px; background: var(--tree-card); }
 .tree-guide-tabs[hidden] { display: none; }
 .tree-guide-tab {
-  min-width: 72px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--ink);
+  min-width: 72px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--ink);
   font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-tab[aria-pressed="true"] { background: var(--forest-deep); color: #fff; }

@@ -2856,8 +2856,8 @@ test("the identification guide explains pollard and coppice forms only when the 
   assert.match(note("Veteran_Pollard"), /cut back to head height/i);
   assert.match(note("Veteran Multistem Pollard"), /several stems/i);
   assert.match(note("Veteran Coppice"), /cut near ground level/i);
-  assert.match(note("Veteran_Coppard"), /ring of pollard-like trunks.*one old coppice stump/i, "coppard is explained as the Heritage Trust describes it");
-  assert.doesNotMatch(note("Veteran_Coppard"), /cut back|cut near/i, "and is not mistaken for a plain pollard or coppice");
+  assert.match(note("Veteran_Coppard"), /several trunks, each cut back like a pollard.*one old stump.*one tree/i, "coppard is explained as the Heritage Trust describes it");
+  assert.doesNotMatch(note("Veteran_Coppard"), /cut back to head height|cut near ground level/i, "and is not mistaken for a plain pollard or coppice");
   assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
   assert.doesNotMatch(note(null), /cut back|cut near/i);
 });
