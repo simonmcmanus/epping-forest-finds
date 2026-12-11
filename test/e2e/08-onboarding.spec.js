@@ -46,6 +46,8 @@ test.describe("Onboarding", () => {
         await expect(page.locator("#onboardingOverlay")).toBeHidden();
         const rail = page.locator("#inspectorBody .filter-rail");
         await expect(rail).toBeVisible();
+        // A first visit starts with the rail folded to its bar; tapping the bar opens the icons.
+        await rail.locator(".rail-fold").click();
         const icon = rail.locator(".rail-ico").first();
         await expect(icon).toBeVisible();
         await icon.click();

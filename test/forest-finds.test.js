@@ -2930,7 +2930,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each filter group should keep its own onboarding screen");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -4427,7 +4427,7 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+test("the walking-radius pill is not part of the Nearby list or its category heading (it lives in the panel header)", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
   app.location.pathname = "/nearby/pubs/";
@@ -4436,16 +4436,14 @@ test("the walking-radius chip sits beside the Nearby category heading, so the he
   app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
   assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
-  assert.ok(chip, "the chip is still a button");
-  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
-  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
-  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
+  assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
 });
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
   resetData(app);
+  app.state.railCollapsed = false;
   app.location.pathname = "/nearby";
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = ["pubs", "trees"];
@@ -4544,6 +4542,19 @@ test("with every category shown the rail reads as Everything: nothing pressed, n
   app.location.pathname = "/";
 });
 
+test("the Nearby rail starts folded on a first visit and on a device that stored the old unfolded default, and remembers an unfold", () => {
+  assert.equal(loadAppForTests().state.railCollapsed, true, "nothing stored: the slim bar");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v1": "0" } }).state.railCollapsed, true, "the old default's \"0\" is not a choice");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "0" } }).state.railCollapsed, false, "an unfold the reader made stays");
+  assert.equal(loadAppForTests({ localStorage: { "forest-finds-rail-collapsed-v2": "1" } }).state.railCollapsed, true);
+});
+
+test("the History group is drawn with the blue plaque icon, like its Plaques subcategory", () => {
+  const history = app.FILTER_GROUPS.find((group) => group.key === "history");
+  assert.equal(history.icon, "blue-plaques");
+  assert.match(app.filterRailHtml(), /data-rail-key="history"[^]*?<img[^>]*blue-plaques/);
+});
+
 test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {
   const everything = app.FILTER_SUBFILTERS.map((sub) => sub.key);
   assert.deepEqual(Array.from(app.railNextFilters([], ["cows"])), ["cows"], "from Everything a chip narrows to just that subcategory");
@@ -4579,6 +4590,25 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
   app.state.nearbyRailGroupKey = undefined;
   app.location.pathname = "/";
   app.location.search = "";
+});
+
+test("a first visit with no stored filters shows Plaques on the map and in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  assert.ok(freshApp.state.overviewFilters.includes("plaques"), "the first-visit state starts with Plaques on");
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
+  freshApp.state.landmarks.push(plaque);
+  assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
+});
+
+test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
+  const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: ["trees", "cows", "events", "pubs", "churches", "campsites"] }) } });
+  assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), ["trees", "cows", "events", "pubs", "churches", "campsites"]);
+  assert.ok(!storedApp.state.overviewFilters.includes("plaques"));
 });
 
 test("a stored empty filter set loads as every category, so an empty saved set never exists", () => {
@@ -23162,6 +23192,56 @@ test("footprints are the hull projected through the active tilt, and still conta
     assert.ok(Math.min(...xs) <= Math.min(...sx) + 1e-9 && Math.max(...xs) >= Math.max(...sx) - 1e-9,
       "the outline is at least as wide as the tilted ground hull");
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+});
+
+test("a tilted footprint is just the ground hull tilted, not stretched up by upright pin heads", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { userLocation: app.state.userLocation, tilt: app.state.tiltBetaSmoothed };
+  const project = (p) => ({ x: p.x * 0.5 + 100, y: p.y * 0.25 + 40 });
+  try {
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const ground = app.markerFootprints(markers, markerScreen, p => p, null, false);
+  const tilted = app.markerFootprints(markers, markerScreen, project, null, true);
+  const flatMap = app.markerFootprints(markers, markerScreen, project, null, false);
+  assert.equal(tilted.length, 2);
+  const topOf = points => Math.min(...points.map(p => p.y));
+  for (const { marker, points } of tilted) {
+    const tiltedGround = app.markerFootprints([marker], markerScreen, p => p, null, true)[0].points.map(project);
+    assert.ok(Math.abs(topOf(points) - topOf(tiltedGround)) < 1e-6,
+      "the tilted footprint reaches no higher than its projected ground hull");
+    const withHeads = flatMap.find(f => f.marker === marker).points;
+    assert.ok(topOf(withHeads) < topOf(points) - 5, "the flat-map footprint still rises over each pin head");
+    for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+  assert.equal(ground.length, 2);
+  } finally {
+    app.state.userLocation = saved.userLocation;
+    app.state.tiltBetaSmoothed = saved.tilt;
+  }
+});
+
+test("heading-up without a real tilt keeps the pin-head coverage in the footprint", () => {
+  const { markers } = footprintLayout(footprintBoxW() * 6);
+  const saved = { tilt: app.state.tiltBetaSmoothed };
+  try {
+  app.state.tiltBetaSmoothed = 0;
+  assert.equal(app.tiltActive(), false);
+  const headUp = app.markerFootprints(markers, markerScreen, p => p, null, true);
+  assert.equal(headUp.length, 2);
+  const radius = 30 * app.pixelRatio() * app.mapEmojiScale() * 2.2 * 0.32;
+  for (const { marker, points } of headUp) {
+    for (const item of marker.items) {
+      for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2], [0, -2.2]]) {
+        assert.ok(footprintContains(points, { x: item.point.x + dx * radius, y: item.point.y + dy * radius }),
+          `${item.id} pin head point (${dx}, ${dy}) is inside the footprint`);
+      }
+    }
+  }
+  } finally {
+    app.state.tiltBetaSmoothed = saved.tilt;
   }
 });
 
