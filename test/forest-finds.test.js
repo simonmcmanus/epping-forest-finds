@@ -4372,8 +4372,15 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
 
 test("a first visit with no stored filters shows Plaques on the map and in Nearby by default", () => {
   const freshApp = loadAppForTests({});
-  assert.ok(Array.from(freshApp.loadStoredOverviewFilters()).includes("plaques"), "Plaques is part of the default set");
   assert.ok(freshApp.state.overviewFilters.includes("plaques"), "the first-visit state starts with Plaques on");
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
+  freshApp.state.landmarks.push(plaque);
+  assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
