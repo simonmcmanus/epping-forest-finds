@@ -225,91 +225,99 @@ test.describe("beta welcome", () => {
   const DECLINED = "No problem. You can add it later from your browser’s menu.";
   const installButton = (page) => page.getByRole("button", { name: "Add to your device" });
   const welcome = (page) => page.getByRole("dialog", { name: "You’re in the beta" });
+  const hint = (page) => page.locator("#betaWelcomeInstallHint");
+  // The row is decided when the dialog opens, from the prompt the app has already captured: open the
+  // welcome once, close it, let the app capture the prompt, then open the welcome again.
+  async function openWithPrompt(page, { community = true, ...promptOptions } = {}) {
+    await seedWelcome(page, { community });
+    await open(page);
+    await expect(welcome(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    await fireInstallPrompt(page, promptOptions);
+    await expect.poll(() => page.evaluate(() => Boolean(state.installPrompt))).toBe(true);
+    await page.evaluate((c) => showBetaWelcome({ community: c }), community);
+    await expect(installButton(page)).toBeVisible();
+  }
+  const ys = async (page) => [(await page.getByRole("button", { name: "Open Community" }).boundingBox()).y, (await page.getByRole("button", { name: "Got it" }).boundingBox()).y];
+  const expectSameY = (after, before) => after.forEach((y, i) => expect(Math.abs(y - before[i])).toBeLessThan(0.5));
 
   test("install: a captured prompt shows Add to your device, which prompts once and says it is installed", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
+    await openWithPrompt(page);
     const dialog = welcome(page);
-    await expect(dialog).toBeVisible();
-    await expect(installButton(page)).toHaveCount(0);
-    await fireInstallPrompt(page);
     const install = installButton(page);
-    await expect(install).toBeVisible();
     await expect(dialog).toContainText("Install the app for a shortcut on your home screen or desktop that opens full screen.");
+    await expect(dialog).toHaveAttribute("aria-describedby", "betaWelcomeBody betaWelcomeInstallHint");
     expect((await install.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
     await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+    const order = await page.evaluate(() => [...document.querySelectorAll("#betaWelcomeOverlay button")].map((b) => b.id || b.className));
+    expect(order.at(-1)).toBe("betaWelcomeInstall");
+    const before = await ys(page);
     await install.click();
     await expect.poll(() => page.evaluate(() => window.__installPromptCalls)).toBe(1);
-    await expect(install).toHaveCount(0);
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveText(DONE);
+    await expect(install).toHaveCount(0); // hidden from the a11y tree, not just invisible
+    await expect(hint(page)).toHaveText(DONE);
+    expectSameY(await ys(page), before);
     // The browser's own appinstalled after an accept must not wipe the answer.
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveText(DONE);
+    await expect(hint(page)).toHaveText(DONE);
     await expect(dialog).toBeVisible();
   });
 
-  test("install: declining the prompt says it can be added later from the browser menu", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await fireInstallPrompt(page, { outcome: "dismissed" });
+  test("install: declining the prompt says it can be added later, and nothing moves", async ({ page }) => {
+    await openWithPrompt(page, { outcome: "dismissed" });
+    const before = await ys(page);
     await installButton(page).click();
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveText(DECLINED);
+    await expect(hint(page)).toHaveText(DECLINED);
     await expect(installButton(page)).toHaveCount(0);
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveAttribute("aria-live", "polite");
+    expectSameY(await ys(page), before);
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.getElementById("betaWelcomeOverlay").contains(document.activeElement))).toBe(true);
   });
 
   test("install: a prompt() that throws is treated as declined", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await fireInstallPrompt(page, { throws: true });
+    await openWithPrompt(page, { throws: true });
     await installButton(page).click();
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveText(DECLINED);
+    await expect(hint(page)).toHaveText(DECLINED);
   });
 
-  test("install: a late prompt does not move Open Community or Got it, and the hint joins the dialog description", async ({ page }) => {
+  test("install: a prompt that arrives after the dialog is open leaves the dialog unchanged", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
     const dialog = welcome(page);
     await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-describedby", "betaWelcomeBody");
-    const openCommunity = page.getByRole("button", { name: "Open Community" });
-    const gotIt = page.getByRole("button", { name: "Got it" });
-    const before = [(await openCommunity.boundingBox()).y, (await gotIt.boundingBox()).y];
+    const before = await ys(page);
     await fireInstallPrompt(page);
-    await expect(installButton(page)).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-describedby", "betaWelcomeBody betaWelcomeInstallHint");
-    const after = [(await openCommunity.boundingBox()).y, (await gotIt.boundingBox()).y];
-    after.forEach((y, i) => expect(Math.abs(y - before[i])).toBeLessThan(0.5));
-    // Tab order: Close, Open Community, Got it, then the install button.
-    const order = await page.evaluate(() => [...document.querySelectorAll("#betaWelcomeOverlay button")].map((b) => b.id || b.className));
-    expect(order.at(-1)).toBe("betaWelcomeInstall");
-    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(installButton(page)).toHaveCount(0);
+    await expect(dialog).not.toContainText("Install the app");
     await expect(dialog).toHaveAttribute("aria-describedby", "betaWelcomeBody");
+    expectSameY(await ys(page), before);
   });
 
-  test("install: a prompt captured before the dialog opens shows the button straight away", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
+  test("install: appinstalled hides the row, keeps focus inside, and Escape still closes", async ({ page }) => {
+    await openWithPrompt(page);
+    await installButton(page).focus();
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(installButton(page)).toHaveCount(0);
+    await expect(page.locator("#betaWelcomeOverlay")).not.toContainText("Install the app");
+    await expect(welcome(page)).toHaveAttribute("aria-describedby", "betaWelcomeBody");
+    expect(await page.evaluate(() => document.getElementById("betaWelcomeOverlay").contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape");
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-    await fireInstallPrompt(page);
-    // The app (not the dialog, which is gone) has captured it.
-    await expect.poll(() => page.evaluate(() => Boolean(state.installPrompt))).toBe(true);
-    await page.evaluate(() => showBetaWelcome({ community: true }));
-    await expect(installButton(page)).toBeVisible();
-    await expect(page.locator("#betaWelcomeOverlay")).toContainText("Install the app for a shortcut");
-    await installButton(page).click();
-    await expect.poll(() => page.evaluate(() => window.__installPromptCalls)).toBe(1);
   });
 
-  test("install: appinstalled hides the install row", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await fireInstallPrompt(page);
-    await expect(installButton(page)).toBeVisible();
-    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
-    await expect(installButton(page)).toBeHidden();
-    await expect(page.locator("#betaWelcomeOverlay")).not.toContainText("Install the app");
+  test.describe("short viewport", () => {
+    test.use({ viewport: { width: 360, height: 420 } });
+    test("install: nothing is clipped, the card scrolls to the install button", async ({ page }) => {
+      await openWithPrompt(page);
+      const install = installButton(page);
+      await install.scrollIntoViewIfNeeded();
+      const box = await install.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(420);
+      const gotIt = await page.getByRole("button", { name: "Got it" }).boundingBox();
+      expect(gotIt.y + gotIt.height).toBeLessThanOrEqual(420);
+    });
   });
 
   test("install: an ordinary desktop browser with no prompt shows no install row", async ({ page }) => {
@@ -331,11 +339,14 @@ test.describe("beta welcome", () => {
         : real(query));
     });
     await open(page);
-    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
-    await expect(dialog).toBeVisible();
+    await expect(welcome(page)).toBeVisible();
+    await page.keyboard.press("Escape");
     await fireInstallPrompt(page);
-    await expect(page.getByRole("button", { name: "Add to your device" })).toBeHidden();
-    await expect(dialog).not.toContainText("Install the app");
+    await expect.poll(() => page.evaluate(() => Boolean(state.installPrompt))).toBe(true);
+    await page.evaluate(() => showBetaWelcome({ community: true }));
+    await expect(welcome(page)).toBeVisible();
+    await expect(installButton(page)).toHaveCount(0);
+    await expect(welcome(page)).not.toContainText("Install the app");
   });
 
   test.describe("iOS Safari", () => {
@@ -359,29 +370,29 @@ test.describe("beta welcome", () => {
   });
 
   test("snapshot: beta welcome, with install button, without Community", async ({ page }) => {
-    await seedWelcome(page, { community: false });
-    await open(page);
-    await fireInstallPrompt(page);
-    await expect(installButton(page)).toBeVisible();
+    await openWithPrompt(page, { community: false });
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-install-no-community.png");
   });
 
-  test("snapshot: beta welcome, install declined", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await fireInstallPrompt(page, { outcome: "dismissed" });
+  test("snapshot: beta welcome, install accepted", async ({ page }) => {
+    await openWithPrompt(page);
     await installButton(page).click();
-    await expect(page.locator("#betaWelcomeInstallHint")).toHaveText(DECLINED);
+    await expect(hint(page)).toHaveText(DONE);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("beta-welcome-install-accepted.png");
+  });
+
+  test("snapshot: beta welcome, install declined", async ({ page }) => {
+    await openWithPrompt(page, { outcome: "dismissed" });
+    await installButton(page).click();
+    await expect(hint(page)).toHaveText(DECLINED);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-install-declined.png");
   });
 
   test("snapshot: beta welcome, with install button", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await fireInstallPrompt(page);
-    await expect(page.getByRole("button", { name: "Add to your device" })).toBeVisible();
+    await openWithPrompt(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-install.png");
   });

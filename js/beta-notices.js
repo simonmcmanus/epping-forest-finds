@@ -136,46 +136,39 @@ function showBetaWelcome({ community }) {
   } else {
     actions.append(gotIt);
   }
-  // Install step, below the actions so a late event never moves the buttons: a polite status line (the hint,
-  // then the outcome after a tap) and, on Chromium only, a secondary button.
+  // Install step, decided once when the dialog opens (a prompt that arrives later adds nothing), below the
+  // actions: a polite status line (the hint, then the outcome after a tap) and, on Chromium only, a secondary
+  // button. After a tap the button stays in layout but is hidden, so nothing above or below it moves.
   const installHint = betaNoticeEl("p", "beta-welcome-hint", { id: "betaWelcomeInstallHint", role: "status", "aria-live": "polite" });
   const installButton = betaNoticeEl("button", "beta-welcome-install-btn", { id: "betaWelcomeInstall", type: "button" });
   installButton.textContent = "Add to your device";
   const installRow = betaNoticeEl("div", "beta-welcome-install");
-  let deferredPrompt = null;
-  let installSettled = false; // an answer line is showing: later events must not rewrite or remove it
-  const currentPrompt = () => (typeof state !== "undefined" && state && state.installPrompt) || deferredPrompt;
-  const describe = (withHint) => overlay.setAttribute("aria-describedby", withHint ? "betaWelcomeBody betaWelcomeInstallHint" : "betaWelcomeBody");
-  const clearInstallRow = () => { installRow.remove(); installHint.remove(); installButton.remove(); describe(false); };
-  const refreshInstall = () => {
-    if (installSettled) return;
-    const mode = betaInstallMode(betaInstallEnvironment(Boolean(currentPrompt())));
-    if (mode === "none") { clearInstallRow(); return; }
-    const wasShown = installRow.isConnected;
-    const before = card.getBoundingClientRect().height;
-    installHint.textContent = mode === "ios" ? BETA_INSTALL_IOS_COPY : BETA_INSTALL_PROMPT_COPY;
+  let installPrompt = (typeof state !== "undefined" && state && state.installPrompt) || null;
+  let installSettled = false; // a tap has been answered: later events must not rewrite or remove the line
+  const keepFocusInside = () => {
+    if (document.activeElement === installButton || !overlay.contains(document.activeElement)) primary.focus();
+  };
+  const clearInstallRow = () => {
+    installRow.remove();
+    overlay.setAttribute("aria-describedby", "betaWelcomeBody");
+    keepFocusInside();
+  };
+  const installMode = betaInstallMode(betaInstallEnvironment(Boolean(installPrompt)));
+  if (installMode !== "none") {
+    installHint.textContent = installMode === "ios" ? BETA_INSTALL_IOS_COPY : BETA_INSTALL_PROMPT_COPY;
     installRow.append(installHint);
-    if (mode === "prompt") installRow.append(installButton); else installButton.remove();
-    if (!wasShown) card.append(installRow);
-    describe(true);
-    // The card is centred, so growing it would nudge the buttons above: cancel that for a late arrival.
-    if (overlay.isConnected) card.style.marginBottom = `${-(card.getBoundingClientRect().height - before)}px`;
-  };
-  const onBeforeInstallPrompt = (event) => {
-    event.preventDefault();
-    deferredPrompt = event;
-    refreshInstall();
-  };
+    if (installMode === "prompt") installRow.append(installButton);
+    overlay.setAttribute("aria-describedby", "betaWelcomeBody betaWelcomeInstallHint");
+  }
   const onAppInstalled = () => {
-    deferredPrompt = null;
+    installPrompt = null;
     if (typeof state !== "undefined" && state) state.installPrompt = null;
-    if (!installSettled) clearInstallRow();
+    if (!installSettled && installRow.isConnected) clearInstallRow();
   };
-  window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
   window.addEventListener("appinstalled", onAppInstalled);
   card.append(close, title, body, actions);
+  if (installMode !== "none") card.append(installRow);
   overlay.append(card);
-  refreshInstall();
 
   // Keeps keyboard focus inside while open, even if something outside took it.
   const onFocusIn = (event) => {
@@ -183,7 +176,6 @@ function showBetaWelcome({ community }) {
   };
   const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
-    window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
     window.removeEventListener("appinstalled", onAppInstalled);
     document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
@@ -211,14 +203,15 @@ function showBetaWelcome({ community }) {
   gotIt.addEventListener("click", dismiss);
   overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
   installButton.addEventListener("click", async () => {
-    const prompt = currentPrompt();
-    if (!prompt) { refreshInstall(); return; }
+    const prompt = (typeof state !== "undefined" && state && state.installPrompt) || installPrompt;
+    if (!prompt) { clearInstallRow(); return; }
     // One prompt per captured event: forget it first so a second tap can never reuse it.
-    deferredPrompt = null;
+    installPrompt = null;
     if (typeof state !== "undefined" && state) state.installPrompt = null;
     installSettled = true;
-    installButton.remove();
-    if (!overlay.contains(document.activeElement)) primary.focus();
+    installHint.style.minHeight = `${installHint.getBoundingClientRect().height}px`; // a shorter answer must not shrink the card
+    installButton.style.visibility = "hidden"; // still takes its space, out of the tab order and the a11y tree
+    keepFocusInside();
     let accepted = false;
     try {
       await prompt.prompt();
