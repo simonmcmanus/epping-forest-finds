@@ -45,11 +45,11 @@ test.describe("Appearance setting", () => {
     expect(isDark(await panelBackground(page))).toBe(false);
     await page.getByRole("radio", { name: "Dark" }).check({ force: true });
     await expect.poll(() => theme(page)).toBe("dark");
-    expect(isDark(await panelBackground(page))).toBe(true);
+    await expect.poll(async () => isDark(await panelBackground(page))).toBe(true);
     await expect(page.locator('meta[name="theme-color"]')).not.toHaveAttribute("content", "#24382f");
     await page.getByRole("radio", { name: "Light" }).check({ force: true });
     await expect.poll(() => theme(page)).toBe("light");
-    expect(isDark(await panelBackground(page))).toBe(false);
+    await expect.poll(async () => isDark(await panelBackground(page))).toBe(false);
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#24382f");
   });
 
@@ -76,11 +76,20 @@ test.describe("Appearance setting", () => {
   test("a saved Dark choice is on the page before it first paints", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("ff-theme", "dark");
-      // DOMContentLoaded is the last moment before the app's own scripts run; the theme must already be there.
-      document.addEventListener("DOMContentLoaded", () => { window.__themeAtDomReady = document.documentElement.dataset.theme; });
+      // The theme must already be on <html> when the page body starts to exist, and at the first animation frame
+      // (the earliest a paint can happen). A script that ran after the body (deferred, or at its end) would be late
+      // for both, and a dark phone would flash light first.
+      window.__themeAtFirstContent = null;
+      window.__themeAtFirstFrame = null;
+      const sample = () => document.documentElement.dataset.theme || "none";
+      new MutationObserver((records, observer) => {
+        if (document.body) { window.__themeAtFirstContent = sample(); observer.disconnect(); }
+      }).observe(document, { childList: true, subtree: true });
+      requestAnimationFrame(() => { window.__themeAtFirstFrame = sample(); });
     });
     await setup(page);
-    expect(await page.evaluate(() => window.__themeAtDomReady)).toBe("dark");
+    expect(await page.evaluate(() => window.__themeAtFirstContent)).toBe("dark");
+    expect(await page.evaluate(() => window.__themeAtFirstFrame)).toBe("dark");
   });
 
   test("Auto follows the phone's setting as it changes", async ({ page }) => {
@@ -151,6 +160,37 @@ test.describe("Map canvas appearance", () => {
     await setup(page);
     await settleMapIconsAndDraw(page);
     expect((await groundPixel(page)).luma).toBeLessThan(70);
+  });
+});
+
+// The installed app restarting with no network: theme.js is part of the cached shell, so a saved Dark choice must still apply.
+test.describe("Appearance offline", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("a warmed app restarts offline in the saved Dark choice, with no theme error", async ({ page, context }) => {
+    const themeErrors = [];
+    page.on("console", (message) => { if (message.type() === "error" && /ForestFindsTheme/.test(message.text())) themeErrors.push(message.text()); });
+    page.on("pageerror", (error) => { if (/ForestFindsTheme/.test(error.message)) themeErrors.push(error.message); });
+    await page.addInitScript(() => {
+      localStorage.setItem("forest-finds-onboarding-v1", "done");
+      localStorage.setItem("ff-cookie-consent", "granted");
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+    await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
+    await expect.poll(() => theme(page)).toBe("dark");
+    // One online restart so the shell and data are in the caches before the network goes.
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
+
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
+    await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
+    expect(await theme(page)).toBe("dark");
+    await expect.poll(async () => isDark(await panelBackground(page))).toBe(true);
+    expect(themeErrors).toEqual([]);
   });
 });
 
@@ -260,5 +300,82 @@ test.describe("Dark appearance snapshot, Nearby with a location", () => {
     await settleMapIconsAndDraw(page);
     expect(await theme(page), "the dark theme is applied").toBe("dark");
     await expect(page).toHaveScreenshot("dark-nearby.png", { fullPage: false });
+  });
+});
+
+// States whose dark look is carried by dark-only rules in css/inspector.css (points chips, week dots, badge medals,
+// the report form's notes, the update button), so each gets its own capture.
+test.describe("Dark appearance snapshots, Community, Feedback and Settings update", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+  });
+
+  async function settle(page) {
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    expect(await theme(page), "the dark theme is applied").toBe("dark");
+  }
+
+  test("snapshot: dark, Community", async ({ page }) => {
+    // Signed out, with two finds on this phone: one the server confirmed (a gold points chip) and one too far to count
+    // (a zero chip, which has its own dark rule). Seeded as in 35-community-snapshots.spec.js.
+    const now = new Date("2026-06-15T10:00:00Z");
+    await page.clock.setFixedTime(now);
+    await page.addInitScript(({ at, key }) => {
+      if (localStorage.getItem("seeded-dark-community")) return;
+      localStorage.setItem("seeded-dark-community", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [`tree:${key}`]: { id: "dark-points-tree", kind: "tree", status: "VERIFIED", ts: at - 60_000 },
+        "tree:900001": { id: "dark-points-far", kind: "tree", status: "VERIFIED", far: true, ts: at - 120_000 },
+      }));
+    }, { at: now.getTime(), key: FIXTURE_TREE.recordNumber });
+    await page.route("**/api/community/overlay", (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(url.searchParams.get("list")
+        ? json({ generatedAt: 1, reports: [{ id: "dark-points-tree", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 1, outcome: "confirmed" }] })
+        : json({ points: 1, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(page.locator(".community-log-item .community-points-chip.is-zero")).toHaveCount(1);
+    await expect(page.locator(".community-log-item .community-points-chip:not(.is-zero)")).toHaveCount(1);
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("dark-community.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, Feedback form", async ({ page }) => {
+    await setup(page, "/feedback");
+    await expect(page.locator("#reportForm")).toBeVisible();
+    await page.fill("#reportDetails", "The bench by the pond is missing");
+    await page.route("**/.netlify/functions/report-missing-data", (route) => route.fulfill(json({ ok: true })));
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("submitted successfully");
+    await settle(page);
+    await expect(page).toHaveScreenshot("dark-feedback.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, Settings update ready", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    // As in 05-settings.spec.js: a second controllerchange is a newer release taking over, so Restart is on offer.
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(new Event("controllerchange"));
+      navigator.serviceWorker.dispatchEvent(new Event("controllerchange"));
+    });
+    await expect(page.locator("#appUpdateButton")).toHaveText("Restart now");
+    await page.locator("#appUpdateStatus").scrollIntoViewIfNeeded();
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await settle(page);
+    await expect(page).toHaveScreenshot("dark-settings-update-ready.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
   });
 });

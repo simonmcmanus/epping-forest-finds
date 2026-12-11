@@ -40,6 +40,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
+  limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#1c2621", baseTo: "#141b17", baseLine: "rgba(190, 215, 200, 0.07)", loadingText: "#a9b8ae",
@@ -66,6 +67,8 @@ const MAP_PALETTE_DARK = Object.freeze({
   walkingDim: "rgba(0, 0, 0, 0.45)", coneDim: "rgba(0, 0, 0, 0.15)",
   routeHalo: "rgba(10, 16, 13, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#7fbf9c",
+  // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
+  limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
 function mapPaletteFor(resolved) { return resolved === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT; }
 let MP = mapPaletteFor(typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.resolved() : "light");
@@ -1546,10 +1549,7 @@ const WALKING_RADIUS_LIMIT_INHALE_MS = 500;
 // ~350 deg), so it reads as a deliberate light on the boundary and not as a stock error state.
 // A pale inner-edge specular gives the line a crisp lit lip, and the halo falls from a
 // mid-tone near the core to a deeper garnet so it stays visible over both light and dark terrain.
-const WALKING_RADIUS_LIMIT_CORE = "180, 40, 64";
-const WALKING_RADIUS_LIMIT_HIGHLIGHT = "255, 200, 186";
-const WALKING_RADIUS_LIMIT_HALO = "150, 30, 54";
-const WALKING_RADIUS_LIMIT_HALO_INNER = "170, 35, 60";
+// The colours themselves are the limitCore / limitHighlight / limitHalo / limitHaloInner entries of the map palette.
 // Smoothstep-style falloff (1 at the edge, 0 at the reach) so the halo has no visible band.
 const walkingRadiusLimitFalloff = t => (1 - t) * (1 - t) * (1 + 2 * t);
 const WALKING_RADIUS_LIMIT_FALLOFF = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(t => [t, walkingRadiusLimitFalloff(t)]);
@@ -1637,7 +1637,7 @@ function drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr) {
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
   else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
   ctx.lineWidth = 2.5 * dpr;
-  ctx.strokeStyle = `rgba(${WALKING_RADIUS_LIMIT_CORE}, ${opacity})`;
+  ctx.strokeStyle = `rgba(${MP.limitCore}, ${opacity})`;
   ctx.stroke();
   // One extra stroke: a thin specular on the inner lip of the core, so the line looks lit.
   const lip = 0.9 * dpr;
@@ -1645,7 +1645,7 @@ function drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr) {
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx - lip);
   else ctx.arc(center.x, center.y, radiusPx - lip, 0, Math.PI * 2);
   ctx.lineWidth = 0.8 * dpr;
-  ctx.strokeStyle = `rgba(${WALKING_RADIUS_LIMIT_HIGHLIGHT}, ${opacity * 0.5})`;
+  ctx.strokeStyle = `rgba(${MP.limitHighlight}, ${opacity * 0.5})`;
   ctx.stroke();
   ctx.restore();
 }
@@ -1659,8 +1659,8 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     const glow = ctx.createRadialGradient(center.x, center.y, radiusPx - inner, center.x, center.y, radiusPx + outer);
     const edge = inner / (inner + outer);
     const halo = (rgb, a) => `rgba(${rgb}, ${opacity * a})`;
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) glow.addColorStop(edge * (1 - t), halo(WALKING_RADIUS_LIMIT_HALO_INNER, a));
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) if (t > 0) glow.addColorStop(edge + (1 - edge) * t, halo(WALKING_RADIUS_LIMIT_HALO, a));
+    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) glow.addColorStop(edge * (1 - t), halo(MP.limitHaloInner, a));
+    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) if (t > 0) glow.addColorStop(edge + (1 - edge) * t, halo(MP.limitHalo, a));
     ctx.beginPath();
     ctx.arc(center.x, center.y, radiusPx + outer, 0, Math.PI * 2);
     ctx.fillStyle = glow;
@@ -1681,7 +1681,7 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     for (let step = shoulder.steps; step >= 1; step--) {
       const outer = step === shoulder.steps ? 0 : covered(step + 1);
       ctx.lineWidth = 2 * shoulder.reach * step / shoulder.steps;
-      ctx.strokeStyle = `rgba(${shoulder.outside ? WALKING_RADIUS_LIMIT_HALO : WALKING_RADIUS_LIMIT_HALO_INNER}, ${1 - (1 - covered(step)) / (1 - outer)})`;
+      ctx.strokeStyle = `rgba(${shoulder.outside ? MP.limitHalo : MP.limitHaloInner}, ${1 - (1 - covered(step)) / (1 - outer)})`;
       ctx.stroke();
     }
     ctx.restore();

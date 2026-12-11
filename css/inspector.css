@@ -4186,6 +4186,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .settings-form > .settings-walking { background: linear-gradient(135deg, #22302a, #1f2a25); border-color: rgba(157, 184, 211, 0.25); }
 :root[data-theme="dark"] :is(.settings-form .settings-btn:hover:not(:disabled), .settings-btn:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-preview { border-color: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .settings-segment input:checked + span { background: var(--nav); color: #0f1613; }
 :root[data-theme="dark"] .settings-switch input { border-color: #8d9aa5; background: #2b323a; }
 :root[data-theme="dark"] .settings-switch input::before { background: #a9b4bd; }
 :root[data-theme="dark"] .settings-switch input:checked { background: var(--tree-fill); border-color: #b9cde0; }
