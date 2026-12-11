@@ -140,21 +140,21 @@ textarea#css-output {
       ["--surface-tint", "Chips and tints"], ["--surface-selected", "Selected row"], ["--surface-neutral", "Neutral area"] ] },
     { title: "Edges and shadows", tokens: [
       ["--border-soft", "Soft border"], ["--border-accent", "Panel border"], ["--line", "Divider line"],
-      ["--nav-edge", "Nav bar border"], ["--shadow", "Nav bar shadow"], ["--inspector-shadow", "Panel shadow"] ] },
+      ["--shadow", "Floating card shadow"], ["--inspector-shadow", "Panel shadow"] ] },
     { title: "Text", tokens: [
       ["--ink", "Body text"], ["--muted", "Secondary text"], ["--tree", "Heading accent"] ] },
     { title: "Accent", tokens: [
       ["--accent", "Action"], ["--accent-ink", "Action text"], ["--accent-soft", "Action tint"] ] },
     { title: "Hover", tokens: [
-      ["--hover-tint", "Nav back hover"], ["--hover-surface", "Button hover"] ] },
+      ["--hover-surface", "Button hover"] ] },
     { title: "Primary button", tokens: [
       ["--cta-hi", "Button top"], ["--cta", "Button bottom"], ["--action-solid", "Solid action and links"],
       ["--cta-ink", "Button text"], ["--cta-shadow", "Button shadow"], ["--cta-shadow-hover", "Button shadow (hover)"] ] },
     { title: "Tint channels (R, G, B)", tokens: [
       ["--forest-rgb", "Forest tints"], ["--accent-rgb", "Accent tints"] ] },
     { title: "Nav active tab", tokens: [
-      ["--nav-active-hi", "Pill top"], ["--nav-active-lo", "Pill bottom"], ["--nav-active-edge", "Pill edge"],
-      ["--nav-active-shadow", "Pill shadow"], ["--nav-active-ink", "Pill text"] ] }
+      ["--nav-active-lo", "Active tab fill"], ["--nav-active-edge", "Active tab edge"],
+      ["--nav-active-ink", "Active tab text"] ] }
   ];
 
   // The app's own values, as base.css and inspector.css define them: the Graphite and sand palette.
@@ -162,16 +162,16 @@ textarea#css-output {
     "--paper": "#e7e5e1", "--panel": "#ffffff", "--surface-soft": "#f6f5f2",
     "--surface-tint": "#eeeceb", "--surface-selected": "#e3e1dd", "--surface-neutral": "#f2f1ee",
     "--border-soft": "rgba(46, 58, 70, 0.22)", "--border-accent": "rgba(46, 58, 70, 0.7)",
-    "--line": "#cdcac4", "--nav-edge": "rgba(30, 30, 30, 0.6)",
+    "--line": "#cdcac4",
     "--shadow": "0 18px 46px rgba(20, 20, 20, 0.13), 0 3px 10px rgba(20, 20, 20, 0.07)",
     "--inspector-shadow": "0 22px 52px rgba(20, 20, 20, 0.14), 0 3px 12px rgba(20, 20, 20, 0.06)",
     "--ink": "#1f2226", "--muted": "#62666d", "--tree": "#2e3a46",
     "--accent": "#2e3a46", "--accent-ink": "#1f2830", "--accent-soft": "#e9ebee",
-    "--hover-tint": "rgba(30, 30, 30, 0.06)", "--hover-surface": "#f3f2ef",
+    "--hover-surface": "#f3f2ef",
     "--cta-hi": "#e4cc85", "--cta": "#e4cc85", "--cta-ink": "#000000",
     "--cta-shadow": "rgba(20, 20, 20, 0.2)", "--cta-shadow-hover": "rgba(20, 20, 20, 0.24)",
-    "--nav-active-hi": "#e3e6ea", "--nav-active-lo": "#d6dae0", "--nav-active-edge": "rgba(46, 58, 70, 0.3)",
-    "--nav-active-shadow": "rgba(20, 20, 20, 0.12)", "--nav-active-ink": "#1f2830",
+    "--nav-active-lo": "#d6dae0", "--nav-active-edge": "rgba(46, 58, 70, 0.3)",
+    "--nav-active-ink": "#1f2830",
     "--accent-rgb": "46, 58, 70", "--forest-rgb": "46, 58, 70", "--action-solid": "#2e3a46"
   };
 
@@ -180,15 +180,15 @@ textarea#css-output {
     "--paper": "#e9f0e7", "--panel": "rgba(255, 255, 255, 0.965)", "--surface-soft": "#f7fbf7",
     "--surface-tint": "#edf6ee", "--surface-selected": "#e4f0e6", "--surface-neutral": "#f2f4f1",
     "--border-soft": "rgba(47, 121, 83, 0.14)", "--border-accent": "rgba(47, 121, 83, 0.28)",
-    "--line": "#d3dfd4", "--nav-edge": "rgba(36, 56, 47, 0.15)",
+    "--line": "#d3dfd4",
     "--shadow": "0 18px 46px rgba(28, 55, 39, 0.15), 0 3px 10px rgba(28, 55, 39, 0.08)",
     "--inspector-shadow": "0 22px 52px rgba(26, 58, 39, 0.15), 0 3px 12px rgba(26, 58, 39, 0.07)",
     "--ink": "#1b2a22", "--muted": "#617168", "--tree": "#2f7953",
     "--accent": "#2f7953", "--accent-ink": "#245d3e", "--accent-soft": "#eaf4ec",
-    "--hover-tint": "rgba(36, 56, 47, 0.06)", "--hover-surface": "#f2f6f1",
+    "--hover-surface": "#f2f6f1",
     "--cta-hi": "#39845d", "--cta": "#2f7953",
-    "--nav-active-hi": "#fff8e7", "--nav-active-lo": "#f7edd2", "--nav-active-edge": "rgba(182, 145, 49, 0.14)",
-    "--nav-active-shadow": "rgba(132, 99, 0, 0.08)", "--nav-active-ink": "#806100",
+    "--nav-active-lo": "#f7edd2", "--nav-active-edge": "rgba(182, 145, 49, 0.14)",
+    "--nav-active-ink": "#806100",
     "--accent-rgb": "47, 121, 83", "--forest-rgb": "47, 111, 78", "--action-solid": "#2f6f4e",
     "--cta-shadow": "rgba(20, 58, 38, 0.2)", "--cta-shadow-hover": "rgba(20, 58, 38, 0.23)",
     "--cta-ink": "#ffffff"
@@ -209,8 +209,8 @@ textarea#css-output {
       "--accent-rgb": rgb, "--forest-rgb": rgb, "--action-solid": accent,
       "--cta": accent, "--cta-hi": accent, "--cta-ink": relativeLuminance(accent) > 0.3 ? "#1f2226" : "#ffffff",
       "--cta-shadow": `rgba(${rgb}, 0.2)`, "--cta-shadow-hover": `rgba(${rgb}, 0.24)`,
-      "--nav-active-hi": mixWhite(accent, 0.92), "--nav-active-lo": mixWhite(accent, 0.84),
-      "--nav-active-edge": `rgba(${rgb}, 0.22)`, "--nav-active-shadow": `rgba(${rgb}, 0.12)`,
+      "--nav-active-lo": mixWhite(accent, 0.84),
+      "--nav-active-edge": `rgba(${rgb}, 0.22)`,
       "--nav-active-ink": accentInk
     };
   }
@@ -221,43 +221,43 @@ textarea#css-output {
       "--paper": "#ebe6df", "--panel": "#fffdfa", "--surface-soft": "#f6f1ea",
       "--surface-tint": "#f1ebe2", "--surface-selected": "#ece3d6", "--surface-neutral": "#f3efe9",
       "--border-soft": "rgba(138, 90, 52, 0.16)", "--border-accent": "rgba(138, 90, 52, 0.3)",
-      "--line": "#e0d8cc", "--nav-edge": "rgba(80, 60, 40, 0.16)",
+      "--line": "#e0d8cc",
       "--shadow": "0 18px 46px rgba(60, 40, 20, 0.14), 0 3px 10px rgba(60, 40, 20, 0.08)",
       "--inspector-shadow": "0 22px 52px rgba(60, 40, 20, 0.15), 0 3px 12px rgba(60, 40, 20, 0.07)",
       "--ink": "#2a2420", "--muted": "#6e645b", "--tree": "#7a4f2a",
       "--accent": "#8a5a34", "--accent-ink": "#6b4425", "--accent-soft": "#f4ebe0",
-      "--hover-tint": "rgba(80, 60, 40, 0.06)", "--hover-surface": "#f6f1ea" } },
+      "--hover-surface": "#f6f1ea" } },
     { name: "Slate harbour", derive: { accent: "#3d5a7a", accentInk: "#2c4560" }, values: {
       "--paper": "#e4e8ee", "--panel": "#fdfeff", "--surface-soft": "#f3f6fa",
       "--surface-tint": "#e9eef4", "--surface-selected": "#dde6f0", "--surface-neutral": "#f1f4f8",
       "--border-soft": "rgba(61, 90, 122, 0.16)", "--border-accent": "rgba(61, 90, 122, 0.3)",
-      "--line": "#d3dae3", "--nav-edge": "rgba(30, 50, 80, 0.16)",
+      "--line": "#d3dae3",
       "--shadow": "0 18px 46px rgba(20, 35, 55, 0.15), 0 3px 10px rgba(20, 35, 55, 0.08)",
       "--inspector-shadow": "0 22px 52px rgba(20, 35, 55, 0.16), 0 3px 12px rgba(20, 35, 55, 0.07)",
       "--ink": "#1c2530", "--muted": "#5d6876", "--tree": "#2c4560",
       "--accent": "#3d5a7a", "--accent-ink": "#2c4560", "--accent-soft": "#e6edf5",
-      "--hover-tint": "rgba(30, 50, 80, 0.06)", "--hover-surface": "#eef3f8" } },
+      "--hover-surface": "#eef3f8" } },
     { name: "Heather", derive: { accent: "#6b4a7d", accentInk: "#523862" }, values: {
       "--paper": "#ece7ee", "--panel": "#fffcfe", "--surface-soft": "#faf7fb",
       "--surface-tint": "#f1ebf3", "--surface-selected": "#e8dfeb", "--surface-neutral": "#f5f1f6",
       "--border-soft": "rgba(107, 74, 125, 0.16)", "--border-accent": "rgba(107, 74, 125, 0.3)",
-      "--line": "#ddd3e0", "--nav-edge": "rgba(60, 40, 70, 0.16)",
+      "--line": "#ddd3e0",
       "--shadow": "0 18px 46px rgba(50, 30, 60, 0.14), 0 3px 10px rgba(50, 30, 60, 0.08)",
       "--inspector-shadow": "0 22px 52px rgba(50, 30, 60, 0.15), 0 3px 12px rgba(50, 30, 60, 0.07)",
       "--ink": "#241d28", "--muted": "#6a5f70", "--tree": "#523862",
       "--accent": "#6b4a7d", "--accent-ink": "#523862", "--accent-soft": "#f1eaf4",
-      "--hover-tint": "rgba(60, 40, 70, 0.06)", "--hover-surface": "#f5f0f7" } },
+      "--hover-surface": "#f5f0f7" } },
     { name: "Previous green", values: GREEN },
     { name: "Charcoal and brass", derive: { accent: "#d6b25e", accentInk: "#e8c97a" }, values: {
       "--paper": "#2a2d32", "--panel": "#25282d", "--surface-soft": "#2d3137",
       "--surface-tint": "#33373e", "--surface-selected": "#3b4048", "--surface-neutral": "#2a2e34",
       "--border-soft": "rgba(214, 178, 94, 0.18)", "--border-accent": "rgba(214, 178, 94, 0.32)",
-      "--line": "#3d424a", "--nav-edge": "rgba(214, 178, 94, 0.22)",
+      "--line": "#3d424a",
       "--shadow": "0 18px 46px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.3)",
       "--inspector-shadow": "0 22px 52px rgba(0, 0, 0, 0.5), 0 3px 12px rgba(0, 0, 0, 0.3)",
       "--ink": "#eceae5", "--muted": "#a6a9ad", "--tree": "#d6b25e",
       "--accent": "#d6b25e", "--accent-ink": "#e8c97a", "--accent-soft": "rgba(214, 178, 94, 0.16)",
-      "--hover-tint": "rgba(255, 255, 255, 0.06)", "--hover-surface": "#33373e" } }
+      "--hover-surface": "#33373e" } }
   ];
 
   const SCREENS = [
@@ -275,7 +275,9 @@ textarea#css-output {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved && saved.values) {
-        values = { ...CURRENT, ...saved.values };
+        // Keep only tokens the lab still tunes, so a palette saved before a token was removed drops it.
+        const known = Object.fromEntries(Object.entries(saved.values).filter(([name]) => Object.hasOwn(CURRENT, name)));
+        values = { ...CURRENT, ...known };
         presetName = saved.preset || "Custom";
       }
     } catch (_) { /* storage blocked or corrupt: start from the app's own values */ }
