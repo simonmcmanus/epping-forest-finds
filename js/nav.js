@@ -1375,23 +1375,66 @@ function setupRailPressGuards() {
   });
 }
 
-// The list scrolling down on purpose closes the open card, so it does not sit over the rows being read.
-// Hysteresis: it takes a deliberate run of downward scrolling, and scroll events right after a card moved
-// (the layout settling, railScrollFreezeUntil in js/inspector.js) are ignored, so the card's own height
-// change can never be read as the reader scrolling. Focus that was inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0 };
+// The reader scrolling the list down on purpose closes the open card, so it does not sit over the rows being
+// read. Only the reader's own scrolling counts: a scroll event is read as theirs when a wheel, touch, scrollbar
+// drag or scroll key has just happened (RAIL_SCROLL_INTENT_MS). The browser scrolling a focused chip into view,
+// scroll anchoring and late layout shifts have no such input, so they never close the card. Hysteresis: it takes
+// a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
+// settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
+// inside the card goes to its icon.
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, held: 0, focusFreezeUntil: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_SCROLL_INTENT_MS = 600;
+const RAIL_FOCUS_FREEZE_MS = 400;
+const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
 
 function setupRailScrollClose() {
   const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
   if (!scroller) return;
   railScroll.lastTop = scroller.scrollTop;
+  const markIntent = () => { railScroll.intentUntil = performance.now() + RAIL_SCROLL_INTENT_MS; };
+  const hold = () => { railScroll.held += 1; markIntent(); };
+  const release = () => { railScroll.held = Math.max(0, railScroll.held - 1); markIntent(); };
+
+  scroller.addEventListener("wheel", markIntent, { passive: true });
+  scroller.addEventListener("touchstart", hold, { passive: true });
+  scroller.addEventListener("touchmove", markIntent, { passive: true });
+  scroller.addEventListener("touchend", release, { passive: true });
+  scroller.addEventListener("touchcancel", release, { passive: true });
+  // A press on the scroller itself (not on something inside it) is the scrollbar being dragged or clicked.
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.target !== scroller || event.pointerType === "touch") return;
+    hold();
+    const done = () => {
+      window.removeEventListener("pointerup", done, true);
+      window.removeEventListener("pointercancel", done, true);
+      release();
+    };
+    window.addEventListener("pointerup", done, true);
+    window.addEventListener("pointercancel", done, true);
+  }, { passive: true });
+  // Scroll keys scroll the list only when focus is not on the card or the rail, or in something being typed in.
+  document.addEventListener("keydown", (event) => {
+    if (!RAIL_SCROLL_KEYS.has(event.key)) return;
+    const target = event.target;
+    if (target?.closest?.(".filter-rail, .rail-peek, input, textarea, select, [contenteditable]")) return;
+    markIntent();
+  }, { passive: true });
+  // Focus moving inside the rail makes the browser scroll the chip into view: that is not the reader scrolling.
+  els.inspectorBody.addEventListener("focusin", (event) => {
+    if (!event.target.closest?.(".filter-rail, .rail-peek")) return;
+    railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
+    railScroll.intentUntil = 0;
+  }, { passive: true });
+
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
-    if (performance.now() < railScrollFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+    const now = performance.now();
+    const readerIsScrolling = railScroll.held > 0 || now < railScroll.intentUntil;
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
       railScroll.run = 0;
       return;
     }

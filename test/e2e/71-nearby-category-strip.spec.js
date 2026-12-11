@@ -831,6 +831,63 @@ test.describe("Nearby category strip", () => {
     });
   }
 
+  /** Gives the list room to scroll, whatever the data returns. */
+  const addScrollRoom = (page) => page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.id = "scrollSpacer";
+    spacer.style.height = "2000px";
+    document.getElementById("inspectorBody").appendChild(spacer);
+  });
+  /** Scrolls the list the way a reader does: the wheel over the sheet. */
+  async function readerScrollsDown(page, amount) {
+    const box = await page.locator(".inspector-scroll").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, amount);
+  }
+
+  test("moving keyboard focus to a chip below the sheet's fold scrolls it into view and leaves the card open", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    // Start the list part way down, as a reader who has scrolled, then park the card's chips below the fold.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+    await page.waitForTimeout(600);
+    const scrolled = await page.evaluate(async () => {
+      const scroller = document.querySelector(".inspector-scroll");
+      scroller.style.scrollBehavior = "auto";
+      const chips = document.querySelectorAll("#inspectorBody .rail-chip");
+      const last = chips[chips.length - 1];
+      // A chip that is not fully on the sheet: the browser must scroll to show it once it takes focus.
+      const filler = document.createElement("div");
+      filler.style.height = scroller.clientHeight + "px";
+      last.before(filler);
+      const before = scroller.scrollTop;
+      last.focus();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return scroller.scrollTop - before;
+    });
+    expect(scrolled, "focus moved the list, as the browser does").toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+  });
+
+  test("a scroll the reader did not make (a row scrolled into view by the page) leaves the card open", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    await page.waitForTimeout(600);
+    await page.evaluate(async () => {
+      const scroller = document.querySelector(".inspector-scroll");
+      document.getElementById("scrollSpacer").scrollIntoView({ block: "end", behavior: "instant" });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (scroller.scrollTop <= 0) throw new Error("the list did not scroll");
+    });
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+  });
+
   test("scrolling the list down closes the card and a focused chip hands focus to its icon", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
     await icon(page, "nature").click();
@@ -843,13 +900,11 @@ test.describe("Nearby category strip", () => {
       spacer.style.height = "2000px";
       document.getElementById("inspectorBody").appendChild(spacer);
     });
-    // Scrolls made while the sheet is still settling are ignored on purpose, so keep scrolling down until the
-    // reader's deliberate scroll is the one that counts.
+    // Scrolls made while the sheet is still settling are ignored on purpose, so keep scrolling down, as a reader
+    // does with the wheel, until the deliberate scroll is the one that counts.
     await expect.poll(async () => {
-      await page.evaluate(() => {
-        const scroller = document.querySelector(".inspector-scroll");
-        scroller.scrollTop = scroller.scrollTop >= 120 ? 0 : 120;
-      });
+      await readerScrollsDown(page, 150);
+      await page.waitForTimeout(100);
       return card(page).count();
     }).toBe(0);
     await expect(card(page)).toHaveCount(0);
