@@ -204,7 +204,7 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 375]) {
-    test(`the closed card is compact at ${width}px: well under the old 140px, nothing reserved for the pill`, async ({ page }) => {
+    test(`the closed card is compact at ${width}px: under 138px tall, nothing reserved for the pill`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await openTree(page, BEECH);
       const box = await page.locator(".tree-detail .tree-guide").boundingBox();
@@ -1136,6 +1136,114 @@ test.describe("How to identify card", () => {
     expect(open.words, "both words stay in the same place").toEqual(closed.words);
   });
 
+  for (const direction of ["open", "close"]) {
+    test(`the Explore and Close words never show over each other while the card ${direction}s: one has gone before the other appears`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide);
+      if (direction === "close") await expandGuide(guide);
+      await noAnimations(guide);
+      // Tap, then freeze the pill's crossfade at a series of common instants (the same time on both words) and read how visible each word is.
+      const frames = await guide.evaluate((card) => {
+        const pill = card.querySelector(".tree-guide-toggle");
+        card.querySelector("summary").click();
+        const fades = document.getAnimations().filter((a) => { const t = a.effect?.target; return t && pill.contains(t) && t !== pill && a.effect.pseudoElement == null; });
+        fades.forEach((a) => a.pause());
+        const longest = Math.max(...fades.map((a) => { const t = a.effect.getComputedTiming(); return (t.delay || 0) + (t.duration || 0); }));
+        const words = [...pill.querySelectorAll(":scope > span")];
+        const out = [];
+        for (let i = 0; i <= 12; i += 1) {
+          fades.forEach((a) => { a.currentTime = (longest * i) / 12; });
+          out.push(words.map((w) => { const cs = getComputedStyle(w); return cs.visibility === "hidden" ? 0 : Number(cs.opacity); }));
+        }
+        return { out, count: fades.length };
+      });
+      expect(frames.count, "the two words are fading").toBeGreaterThanOrEqual(2);
+      for (const [i, [a, b]] of frames.out.entries()) expect(Math.min(a, b), `frame ${i} of the crossfade: ${a.toFixed(2)} / ${b.toFixed(2)}`).toBeLessThan(0.05);
+      const seen = frames.out.map(([a, b]) => (a > 0.05 ? "a" : b > 0.05 ? "b" : "-")).join("");
+      expect(seen, "one word shows first and then the other").toMatch(/a+-*b+|b+-*a+/);
+      await page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
+      await expect(guide).toHaveJSProperty("open", direction === "open");
+      await expect(toggleWord(guide)).toHaveText(direction === "open" ? "Close" : "Explore");
+    });
+  }
+
+  test("the keyboard focus ring stays one stable shape across a keyboard open and close of the card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await noAnimations(guide);
+    await page.keyboard.press("Shift"); // a key press first, so the programmatic focus below counts as keyboard focus
+    await guide.locator("> summary").focus();
+    await expect(guide.locator("> summary")).toBeFocused();
+    expect(await guide.locator("> summary").evaluate((el) => el.matches(":focus-visible")), "keyboard focus shows the ring").toBe(true);
+    // Every frame: which element draws the ring, and where it is relative to the card.
+    await page.evaluate(() => {
+      window.__ring = []; window.__ringStop = false;
+      const tick = () => {
+        const card = document.querySelector(".tree-detail .tree-guide"); const top = card.getBoundingClientRect();
+        const owner = [card.querySelector(":scope > summary"), card.querySelector(".tree-guide-summary-head")].find((el) => getComputedStyle(el).outlineStyle !== "none");
+        const b = owner ? owner.getBoundingClientRect() : null;
+        window.__ring.push({ owner: owner ? owner.className : null, rect: b ? [b.x - top.x, b.y - top.y, b.width, b.height] : null, moving: card.classList.contains("tree-guide-moving") });
+        if (!window.__ringStop) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.keyboard.press("Enter");
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    await page.keyboard.press("Enter");
+    await expect(guide).toHaveJSProperty("open", false);
+    await noAnimations(guide);
+    const ring = await page.evaluate(() => { window.__ringStop = true; return window.__ring; });
+    expect(ring.filter((f) => f.moving).length, "frames inside both moves were recorded").toBeGreaterThan(10);
+    for (const [i, frame] of ring.entries()) {
+      expect(frame.owner, `frame ${i} has a ring`).not.toBeNull();
+      expect(frame.owner, `frame ${i}: the same element draws it`).toBe(ring[0].owner);
+      frame.rect.forEach((v, c) => expect(Math.abs(v - ring[0].rect[c]), `frame ${i} ring rect[${c}]`).toBeLessThanOrEqual(0.5));
+    }
+  });
+
+  test("the card's height is the same on the first frame of a move as it was at rest, and settles on the other rest height, in both directions", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await noAnimations(guide);
+    const height = () => guide.evaluate((card) => card.getBoundingClientRect().height);
+    // Taps, freezes every animation of the move at time 0 and reads the card's height there.
+    const firstFrame = () => guide.evaluate((card) => {
+      card.querySelector("summary").click();
+      const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
+      moves.forEach((a) => { a.pause(); a.currentTime = 0; });
+      return card.getBoundingClientRect().height;
+    });
+    const resume = () => page.evaluate(() => document.getAnimations().forEach((a) => a.play()));
+    const closedRest = await height();
+    const openFirst = await firstFrame();
+    expect(Math.abs(openFirst - closedRest), `first frame of open (${openFirst}) is the closed rest height (${closedRest})`).toBeLessThanOrEqual(1);
+    await resume();
+    await expect(guide).toHaveJSProperty("open", true);
+    await noAnimations(guide);
+    const openRest = await height();
+    expect(openRest - closedRest, "open is clearly taller than closed").toBeGreaterThan(100);
+    const closeFirst = await firstFrame();
+    expect(Math.abs(closeFirst - openRest), `first frame of close (${closeFirst}) is the open rest height (${openRest})`).toBeLessThanOrEqual(1);
+    await resume();
+    await expect(guide).toHaveJSProperty("open", false);
+    await noAnimations(guide);
+    expect(Math.abs((await height()) - closedRest), "closed again settles on the closed rest height").toBeLessThanOrEqual(1);
+  });
+
+  test("the Buds & fruit thumbnail has already loaded while the card is closed, so it is ready before its fade", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect.poll(() => guide.locator('.tree-guide-row-photo[data-photo="fruit"]').evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0), "the closed card's fruit thumbnail is loaded").toBe(true);
+  });
+
   test("closing reverses the unstack: the photos fly back and the stack is shown again with the card closed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
@@ -1632,7 +1740,7 @@ test.describe("How to identify card", () => {
       await expandGuide(guide);
       const list = guide.locator(".tree-guide-links");
       await list.scrollIntoViewIfNeeded();
-      await expect(guide.locator(".tree-guide-link")).toHaveCount(3); // Find other, the Woodland Trust page and (this tree is a pollard) the pollards page
+      await expect(guide.locator(".tree-guide-link")).toHaveCount(2); // Find other and the Woodland Trust page (the pollards page is a text link in the form note, not a row)
       const container = await list.boundingBox();
       let previousBottom = -Infinity;
       for (const link of await guide.locator(".tree-guide-link").all()) {
@@ -1707,6 +1815,111 @@ test.describe("How to identify card", () => {
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
     await expect(viewerOf(page).getByRole("button", { name: "See bark" })).toBeHidden();
     await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
+  });
+
+  test("when only the Buds & fruit photo fails, its row button, its credit entry and the viewer's See button go, and the stack is unchanged", async ({ page }) => {
+    await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await expect(guide.locator("> summary .tree-guide-stack")).not.toHaveClass(/tree-guide-stack-single/);
+    await expandGuide(guide);
+    await expect(rowButton(guide, "fruit")).toBeHidden();
+    await expect(rowButton(guide, "bark")).toBeVisible();
+    await expect(rowButton(guide, "leaf")).toBeVisible();
+    await expect(rowOf(guide, "fruit")).toContainText(FRUIT_TEXT);
+    await expect(rowOf(guide, "fruit")).toBeVisible();
+    const credits = guide.locator("details.tree-guide-credits");
+    await expect(credits.locator("> summary")).toHaveText("Photo credits");
+    await credits.scrollIntoViewIfNeeded();
+    await credits.locator("> summary").click();
+    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeHidden();
+    await expect(credits.locator("li:visible")).toHaveCount(2);
+    await rowButton(guide, "bark").scrollIntoViewIfNeeded();
+    await rowButton(guide, "bark").click();
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    await expect(viewer.getByRole("button", { name: "See leaf" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "See buds & fruit" })).toBeHidden();
+    await expect(viewer.getByRole("button", { name: /^See/ })).toHaveCount(1);
+  });
+
+  test("when the Buds & fruit photo fails while its viewer is open, the viewer says Photo unavailable. and a screen reader is told", async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/beech-fruit.webp", async (route) => { await gate; await route.abort("failed"); });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
+    await rowButton(guide, "fruit").click();
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
+    await expect(viewer.locator(".tree-guide-viewer-live")).toHaveText("");
+    release();
+    await expect(viewer.getByText("Photo unavailable.", { exact: true })).toBeVisible();
+    await expect(viewer.getByRole("img")).toBeHidden();
+    await expect(viewer.locator(".tree-guide-viewer-live")).toHaveText("Common Beech buds & fruit. Photo unavailable.");
+    await expect(viewer).toContainText(FRUIT_TEXT);
+    await expect(viewer.getByRole("button", { name: "See leaf" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "See bark" })).toBeVisible();
+  });
+
+  test("when bark and leaf both fail but Buds & fruit loads, the stack goes, the photo credits stay, and the fruit row keeps its button and viewer", async ({ page }) => {
+    await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
+    await expect(guide.locator("> summary img:visible")).toHaveCount(0);
+    await expandGuide(guide);
+    await expect(rowButton(guide, "bark")).toBeHidden();
+    await expect(rowButton(guide, "leaf")).toBeHidden();
+    await expect(rowButton(guide, "fruit")).toBeVisible();
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    const credits = guide.locator("details.tree-guide-credits");
+    await expect(credits.locator("> summary"), "a photo is left, so it is still the photo credits").toHaveText("Photo credits");
+    await credits.scrollIntoViewIfNeeded();
+    await credits.locator("> summary").click();
+    await expect(credits.locator("li:visible")).toHaveCount(1);
+    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeVisible();
+    await expect(credits).toContainText("Each photo stays under its own licence");
+    await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
+    await rowButton(guide, "fruit").click();
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
+    await expect(viewer.getByRole("img", { name: "Common Beech buds & fruit" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: /^See/ })).toHaveCount(0);
+  });
+
+  test("the viewer prints no Photo credit line for a CC0 photo, and still prints it for a CC BY-SA photo", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
+    await rowButton(guide, "fruit").click();
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
+    await expect(viewer.getByRole("img", { name: "Common Beech buds & fruit" })).toBeVisible();
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toBeHidden();
+    await expect(viewer).not.toContainText("Photo credit");
+    await viewer.getByRole("button", { name: "See bark" }).click();
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toBeVisible();
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("Photo credit");
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("CC BY-SA 4.0");
+  });
+
+  test("a hornbeam's CC0 bark photo shows no Photo credit line in the viewer, and its CC BY leaf photo does", async ({ page }) => {
+    await openTree(page, MISLABELLED_HORNBEAM);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await tapStackPhoto(guide, "bark");
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Hornbeam bark", "ridges");
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toBeHidden();
+    await viewer.getByRole("button", { name: "See leaf" }).click();
+    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("CC BY 4.0");
   });
 
   test("when both photos fail there is no stack, the rows are text only, and the card still opens", async ({ page }) => {
@@ -1909,18 +2122,41 @@ test.describe("How to identify card", () => {
     await expect(guide).toContainText("several stems", { ignoreCase: true });
   });
 
-  test("a pollard form note and the Heritage Trust pollards link sit together in the open card", async ({ page }) => {
+  test("the pollards link ends the form note as a plain text link in the note's own size, not a bordered row", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     const note = guide.locator(".tree-guide-form-note");
-    const link = guide.getByRole("link", { name: /pollards and coppards/ });
+    const link = note.getByRole("link", { name: /pollards and coppards/ });
     await expect(note).toContainText("Pollard: cut back to head height");
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", POLLARDS_HREF);
-    const [n, l] = await Promise.all([note.boundingBox(), link.boundingBox()]);
-    expect((l?.y ?? 0) - ((n?.y ?? 0) + (n?.height ?? 0)), "the link is directly under the note").toBeLessThanOrEqual(12);
-    expect(l?.height ?? 0).toBeGreaterThanOrEqual(48);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAccessibleName(/pollards and coppards \(opens in a new tab\)$/);
+    const look = await link.evaluate((a) => { const n = a.closest(".tree-guide-form-note"); const s = getComputedStyle(a); const ns = getComputedStyle(n); const r = a.getBoundingClientRect(); const nr = n.getBoundingClientRect(); return { size: [s.fontSize, ns.fontSize], border: s.borderTopWidth, background: s.backgroundColor, display: s.display, underline: s.textDecorationLine, linkBottom: r.bottom, noteBottom: nr.bottom, noteLeft: nr.left, linkLeft: r.left, width: r.width, noteWidth: nr.width }; });
+    expect(look.size[0], "the same size as the note").toBe(look.size[1]);
+    expect(look.border, "no border").toBe("0px");
+    expect(look.background, "no fill").toBe("rgba(0, 0, 0, 0)");
+    expect(look.underline, "underlined so it reads as a link").toContain("underline");
+    expect(look.display, "inline in the note's text").toBe("inline");
+    // about 44px to touch (padding), without making the note taller than its own lines
+    const box = await link.boundingBox();
+    expect(box?.height ?? 0, "a touch target of about 44px").toBeGreaterThanOrEqual(40);
+    const noteBox = await note.boundingBox();
+    expect(noteBox?.height ?? 999, "the note is a few lines of small text, not a row").toBeLessThanOrEqual(100);
+  });
+
+  test("the Latin name caption is the same size as the form note and set well apart from it, so it does not read as the note's heading", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const m = await guide.evaluate((card) => {
+      const species = card.querySelector(".tree-guide-species"); const note = card.querySelector(".tree-guide-form-note"); const cues = card.querySelector(".tree-guide-cues");
+      return { speciesSize: getComputedStyle(species).fontSize, noteSize: getComputedStyle(note).fontSize, gapAbove: species.getBoundingClientRect().top - cues.getBoundingClientRect().bottom, gapBelow: note.getBoundingClientRect().top - species.getBoundingClientRect().bottom };
+    });
+    expect(m.speciesSize, "one caption size, no near-miss").toBe(m.noteSize);
+    expect(m.gapBelow, "clear space between the Latin name and the note").toBeGreaterThanOrEqual(12);
+    expect(m.gapBelow, "the Latin name sits with the rows above it, not with the note").toBeGreaterThan(m.gapAbove);
   });
 
   for (const [label, key, expected] of [["a pollard", BEECH, true], ["a coppice", COPPICE_BEECH, true], ["a coppard", COPPARD_BEECH, true], ["a maiden oak", NO_FORM_NOTE_OAK, false], ["a remnant beech", NO_FORM_NOTE_BEECH, false]]) {
@@ -2089,6 +2325,9 @@ test.describe("How to identify card", () => {
     await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
     await waitForGuidePhotos(viewerOf(page));
     await expect(viewerOf(page).locator(".tree-guide-viewer-detail")).toBeVisible();
+    await expect(viewerOf(page).locator(".tree-guide-viewer-credit"), "a CC0 photo has no credit line").toBeHidden();
+    await expect(viewerOf(page).getByRole("button", { name: "See bark" })).toBeVisible();
+    await expect(viewerOf(page).getByRole("button", { name: "See leaf" })).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-viewer-fruit.png", { fullPage: false });
@@ -2262,6 +2501,7 @@ test.describe("How to identify card", () => {
     await credits.scrollIntoViewIfNeeded();
     await expect(credits.getByText("Each photo stays under its own licence")).toBeInViewport();
     await expect(credits.getByRole("link", { name: /Old tree bark patterns/ })).toBeInViewport();
+    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits.png", { fullPage: false });
@@ -2323,5 +2563,84 @@ test.describe("How to identify card", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-photos-unavailable.png", { fullPage: false });
+  });
+
+  for (const state of ["closed", "open"]) {
+    test(`snapshot: tree detail, how to identify card, large text (${state})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openTree(page, BEECH);
+      await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; window.dispatchEvent(new Event("resize")); });
+      await expect(page.locator("html")).toHaveClass(/tree-guide-large-text/);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide.locator("> summary"));
+      if (state === "open") {
+        await expandGuide(guide);
+        await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+      }
+      await guide.locator("> summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await expect(guide.locator("> summary .tree-guide-toggle")).toBeInViewport();
+      if (state === "closed") await expect(guide.locator("> summary .tree-guide-summary-hook")).toBeInViewport();
+      else await expect(rowButton(guide, "bark")).toBeInViewport();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`tree-detail-how-to-identify-large-text-${state}.png`, { fullPage: false });
+    });
+  }
+
+  test("snapshot: tree detail, how to identify card, only the Buds & fruit photo unavailable (open)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await expandGuide(guide);
+    await expect(rowButton(guide, "fruit")).toBeHidden();
+    await expect(rowButton(guide, "leaf")).toBeVisible();
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await rowOf(guide, "fruit").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(rowOf(guide, "fruit")).toBeInViewport();
+    await expect(rowOf(guide, "fruit")).toContainText(FRUIT_TEXT);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-fruit-photo-unavailable.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, photos unavailable, Credits disclosure (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/*.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
+    await expandGuide(guide);
+    await expect(rowButton(guide, "fruit")).toBeHidden();
+    const credits = guide.locator("details.tree-guide-credits");
+    await expect(credits.locator("> summary")).toHaveText("Credits");
+    await credits.locator("> summary").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(credits.locator("> summary")).toBeInViewport();
+    await expect(credits).toHaveJSProperty("open", false);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits-only.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, photos unavailable, Credits disclosure open with only the Forest notes line", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/*.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
+    await expandGuide(guide);
+    const credits = guide.locator("details.tree-guide-credits");
+    await expect(credits.locator("> summary")).toHaveText("Credits");
+    await credits.locator("> summary").click();
+    await expect(credits).toHaveJSProperty("open", true);
+    await expect(credits.locator(".tree-guide-photo-credits")).toBeHidden();
+    await expect(credits.locator("li:visible")).toHaveCount(0);
+    await credits.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(credits.locator("> summary")).toBeInViewport();
+    await expect(credits.getByText(/Forest notes adapted from the/)).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits-only-open.png", { fullPage: false });
   });
 });

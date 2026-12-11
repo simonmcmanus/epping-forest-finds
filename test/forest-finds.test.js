@@ -2823,11 +2823,13 @@ test("every identification guide has a bark, leaf and buds-and-fruit photo on di
   assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
 });
 
-test("a buds-and-fruit photo that needs no attribution (CC0 or public domain) says so, and a CC BY or CC BY-SA photo never does", () => {
+test("a photo that needs no attribution (CC0 or public domain) says so, and a CC BY or CC BY-SA photo never does", () => {
   for (const guide of app.TREE_GUIDES) {
-    const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-fruit`];
-    const free = /^(CC0|Public domain)$/.test(credit.license);
-    assert.equal(credit.attribution === false, free, `${guide.key} fruit: ${credit.license} ${free ? "needs no attribution" : "must keep its attribution line"}`);
+    for (const kind of ["bark", "leaf", "fruit"]) {
+      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
+      const free = /^(CC0|Public domain)$/.test(credit.license);
+      assert.equal(credit.attribution === false, free, `${guide.key} ${kind}: ${credit.license} ${free ? "needs no attribution" : "must keep its attribution line"}`);
+    }
   }
 });
 

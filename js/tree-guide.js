@@ -17,7 +17,8 @@ const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollard
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
-// Photo credits, keyed "<guide.key>-<bark|leaf|fruit>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240.
+// Photo credits, keyed "<guide.key>-<bark|leaf|fruit>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240. Every licence was
+// checked against Commons' own file metadata (LicenseShortName, Copyrighted) on 2026-12-11.
 // CC BY and CC BY-SA need the title, author, licence (linked) and a note of changes; the credit disclosure prints them. A CC0 or public
 // domain photo carries `attribution: false`: it still has its entry in the credits disclosure, but the photo viewer shows no credit line under it.
 const TREE_GUIDE_PHOTO_CREDITS = {
@@ -27,14 +28,14 @@ const TREE_GUIDE_PHOTO_CREDITS = {
   "oak-bark": { title: "Oak tree Quercus robur bark at High Beach, Essex, England", author: "Acabashi", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Oak_tree_Quercus_robur_bark_at_High_Beach,_Essex,_England.jpg" },
   "oak-leaf": { title: "Quercus robur acorns and leaves", author: "Mannivu", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Quercus_robur_acorns_and_leaves.jpg" },
   "oak-fruit": { title: "Chêne glands", author: "Jebulon", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Ch%C3%AAne_glands.jpg" },
-  "hornbeam-bark": { title: "Carpinus betulus bark Křivoklátsko", author: "Nefronus", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_bark_K%C5%99ivokl%C3%A1tsko.jpg" },
+  "hornbeam-bark": { title: "Carpinus betulus bark Křivoklátsko", author: "Nefronus", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_bark_K%C5%99ivokl%C3%A1tsko.jpg" },
   "hornbeam-leaf": { title: "Carpinus betulus Aberystwyth 2024", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_Aberystwyth_2024.jpg" },
   "hornbeam-fruit": { title: "20160831Carpinus betulus4", author: "AnRo0002", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:20160831Carpinus_betulus4.jpg" },
   "holly-bark": { title: "Ilex aquifolium bark Hochrüti", author: "Hubi47", license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", url: "https://commons.wikimedia.org/wiki/File:Ilex_aquifolium_bark_Hochr%C3%BCti.jpg" },
   "holly-leaf": { title: "Holly berries and leaves", author: "Balise42", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Holly_berries_and_leaves.jpg" },
   "holly-fruit": { title: "Holly berries, Nienburg", author: "Gerda Arendt", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Holly_berries,_Nienburg.jpg" },
   "wild-service-bark": { title: "Sorbus torminalis bark", author: "E Wusk", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_bark.jpg" },
-  "wild-service-leaf": { title: "Sorbus torminalis leaves kz", author: "Kenraiz", license: "Public domain", licenseUrl: null, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_leaves_kz.jpg" },
+  "wild-service-leaf": { title: "Sorbus torminalis leaves kz", author: "Kenraiz", license: "Public domain", licenseUrl: null, attribution: false, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_leaves_kz.jpg" },
   "wild-service-fruit": { title: "Sorbus torminalis fruits-001", author: "Amada44", license: "Public domain", licenseUrl: null, attribution: false, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_fruits-001.jpg" },
   "field-maple-bark": { title: "Acer campestre bark 1", author: "Spiritia", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_bark_1.jpg" },
   "field-maple-leaf": { title: "Acer campestre leaves 01 by Line1", author: "Liné1", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_leaves_01_by_Line1.jpg" },
@@ -143,7 +144,7 @@ const TREE_GUIDES = [
     latinNames: ["acer campestre"],
     commonNames: ["field maple"],
     hook: "Small, rounded-lobed leaves and corky bark.",
-    forest: "A native tree of the Forest, though not one of its dominant three.",
+    forest: "One of the wide range of native trees growing among the Forest's dominant oak, hornbeam and beech.",
     details: { bark: "Field maple bark is greyish-brown with fine fissures and often looks ridged or corky, and young twigs can have corky ridges too. It is often a small tree, found in hedges and at the edge of woodland.",
       leaf: "Field maple leaves are small, with three to five rounded lobes, and grow in opposite pairs along the twig. Wild service leaves have pointed lobes and sit alternately. Field maple turns a clear golden yellow in autumn.",
       fruit: "Field maple fruits are pairs of winged seeds, called keys, held out flat in a straight line, often tinged pink or red before they ripen to brown. Sycamore keys form a narrow V instead. The buds are small and brown, in opposite pairs along the twig." },
@@ -161,7 +162,7 @@ const TREE_GUIDES = [
     latinNames: ["fraxinus excelsior"],
     commonNames: ["ash", "common ash"],
     hook: "Feathery leaves made of many leaflets, and black buds.",
-    forest: "A native tree of the Forest, though not one of its dominant three.",
+    forest: "One of the wide range of native trees growing among the Forest's dominant oak, hornbeam and beech.",
     details: { bark: "Young ash bark is smooth and pale grey-green. With age it becomes pale grey with a network of shallow, diamond-patterned fissures.",
       leaf: "Ash leaves are made of 7 to 13 leaflets in opposite pairs, with a single leaflet at the tip. Ash is late into leaf in spring and its leaves usually fall while still green. Its black buds sit in opposite pairs along the twig.",
       fruit: "Ash keys are single-winged seeds that hang in bunches from late summer and often stay on the tree into winter. The buds are black and pointed, in opposite pairs along the twig with a larger one at the tip, which makes ash easy to spot when bare." },
@@ -747,7 +748,9 @@ function treeGuideHtml(tree) {
     const kind = TREE_GUIDE_KINDS.find((k) => TREE_GUIDE_KIND_PARTS[k] === cue.part) || "";
     const text = `<span class="tree-guide-cue-text"><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></span>`;
     if (!kind) return `<li class="tree-guide-cue">${text}</li>`;
-    const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">${treeGuideEnlargeIcon}</button>`;
+    // Eager: a lazy image inside the closed <details> would not start loading until the card opens, so the Buds & fruit thumbnail (which has no stack photo to share
+    // a cache entry with) would pop in after its row had faded in on a cold cache.
+    const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="eager" decoding="async">${treeGuideEnlargeIcon}</button>`;
     return `<li class="tree-guide-cue tree-guide-cue-photo" data-part="${kind}">${button}${text}</li>`;
   };
   // The "In the Forest" note is one more row in the same list, with no photo.
@@ -755,8 +758,9 @@ function treeGuideHtml(tree) {
   const form = treeGuideFormNote(tree.treeForm);
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
   const outbound = (link, extra = "") => `<a class="tree-guide-link${extra}" href="${escapeHtml(link.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a>`;
-  // The pollards page is relevant only where the register records a pollard, coppard or coppice, so its link sits with the form note.
-  const formHtml = form ? `<div class="tree-guide-form"><p class="tree-guide-form-note">${escapeHtml(form)}</p>${outbound(TREE_GUIDE_POLLARDS_LINK, " tree-guide-form-link")}</div>` : "";
+  // The pollards page is relevant only where the register records a pollard, coppard or coppice, so its link ends the form note as a plain text link.
+  const pollardsLink = `<a class="tree-guide-form-link" href="${escapeHtml(TREE_GUIDE_POLLARDS_LINK.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(TREE_GUIDE_POLLARDS_LINK.label)} (opens in a new tab)">${escapeHtml(TREE_GUIDE_POLLARDS_LINK.label)}</a>`;
+  const formHtml = form ? `<div class="tree-guide-form"><p class="tree-guide-form-note">${escapeHtml(form)} ${pollardsLink}</p></div>` : "";
   const plural = guide.name.toLowerCase().replace(/^(common|english) /, "").replace(/ tree$/, "");
   const chevron = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>`;
   const findOthers = `<li><a class="tree-guide-link tree-guide-link-find" href="/nearby/search?species=${encodeURIComponent(guide.key)}"><span>Find other ${escapeHtml(plural)} trees</span>${chevron}</a></li>`;
