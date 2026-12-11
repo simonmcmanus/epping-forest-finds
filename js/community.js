@@ -4129,7 +4129,10 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
       : `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns ${communityPointsPhrase(0)}.`;
     final = true;
   } else if (superseded && kind === "tree") {
-    none = `A later check of this tree from your account counts instead, so this one adds no ${POINTS_CURRENCY.plural} of its own.`;
+    // A register reward is paid per device and report, so it can still reach this older report (outcome "validated").
+    none = outcome === "validated"
+      ? `A later report on this tree from your account counts instead, so this check itself adds no ${POINTS_CURRENCY.plural}.`
+      : `A later report on this tree from your account counts instead, so this one adds no ${POINTS_CURRENCY.plural} of its own.`;
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
@@ -4172,7 +4175,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   // The first-check star belongs to the person's first verify of a tree, and stays with them if they later changed their
   // mind, so it can sit on a row whose latest report is a problem report (or a far one); it is already there on a verify row.
   if (firstPaid && kind === "tree" && !unknown.length && !earned.includes(firstLine)) earned.push(firstLine);
-  if (kind === "tree" && !entry.far && !superseded && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
+  if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
     if (outcome === "validated") { earned.push(["The City of London register agrees", P.register]); atLeast = maybe.length > 0; }
     else later.push(["The City of London register agrees", P.register, true]);
   }

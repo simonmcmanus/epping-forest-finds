@@ -1190,6 +1190,25 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-flipped-first-check.png");
   });
 
+  test("snapshot: community screen, Your Finds far row expanded with an earlier first-check star", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-far", kind: "tree", status: "VERIFIED", far: true } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("earned nothing itself");
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("First to check this tree");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-far-first-check.png");
+  });
+
+  test("snapshot: community screen, Your Finds superseded row expanded", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-superseded", kind: "tree", status: "VERIFIED" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { superseded: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("counts instead");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-superseded.png");
+  });
+
   test("snapshot: community screen, Your Finds row expanded for a restored find with no known outcome", async ({ page }) => {
     await openRestoredFind(page);
     const row = page.locator(".community-log-item");

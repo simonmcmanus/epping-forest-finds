@@ -99,8 +99,9 @@ function mixedLedger() {
   ];
 }
 
-async function rebuilt(reports, links = {}) {
+async function rebuilt(reports, links = {}, validations = []) {
   const store = memoryStore();
+  if (validations.length) await store.put("validations", { items: validations });
   for (const [device, account] of Object.entries(links)) await store.put(`devicelink/${device}`, { account });
   for (const [i, r] of reports.entries()) await store.put(`reports/${i}`, r);
   const devices = [...new Set(reports.map((r) => r.deviceId))];
@@ -226,8 +227,8 @@ test("the running total on this device does not add the first-check star, even f
 
 // --- one account on two devices is one voice: rows still add up per device ---
 
-async function expectRowsMatchScores(reports, links) {
-  const { store, devices } = await rebuilt(reports, links);
+async function expectRowsMatchScores(reports, links, validations = []) {
+  const { store, devices } = await rebuilt(reports, links, validations);
   const rows = {};
   for (const device of devices) {
     rows[device] = await rowTotals(device, reports);
@@ -246,7 +247,7 @@ test("two devices on one account, the older one's check still adds up: rows equa
   ];
   const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-x", [dev(2)]: "acct-x" });
   assert.equal(rows[dev(1)]["tree:20"].total, POINTS.firstCheck, "the older device keeps only the first-check star");
-  assert.match(rows[dev(1)]["tree:20"].none, /later check of this tree from your account counts instead/);
+  assert.match(rows[dev(1)]["tree:20"].none, /later report on this tree from your account counts instead/);
   assert.equal(rows[dev(2)]["tree:20"].total, POINTS.verify + POINTS.verifyConfirmed);
 });
 
@@ -274,4 +275,17 @@ test("a far newest report that carries the first-check star says it earned nothi
   const plain = context.communityFindPoints({ id: "far-newest-02", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
   assert.equal(plain.total, 0);
   assert.match(plain.none, /so it earns 0 stars\./);
+});
+
+test("a superseded older report still shows the register reward the server paid it, and its row adds up", async () => {
+  // dev(1) says the tree is not here, dev(2) (same account) then verifies it, and the register later drops the tree.
+  const reports = [
+    report({ id: "reg-sup-nothere1", deviceId: dev(1), target: "tree:30", status: "NOT_HERE", ts: 7001 }),
+    report({ id: "reg-sup-verify01", deviceId: dev(2), target: "tree:30", ts: 7002 }),
+  ];
+  const validations = [{ kind: "register", deviceId: dev(1), target: "tree:30", status: "NOT_HERE", reason: "gone", at: 7500 }];
+  const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-z", [dev(2)]: "acct-z" }, validations);
+  assert.equal(rows[dev(1)]["tree:30"].total, POINTS.register);
+  assert.ok(rows[dev(1)]["tree:30"].earned.some(([text]) => /City of London register agrees/.test(text)));
+  assert.equal(rows[dev(1)]["tree:30"].none, "A later report on this tree from your account counts instead, so this check itself adds no stars.");
 });
