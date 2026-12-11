@@ -1899,12 +1899,18 @@ The full routing model — the URL for each screen, history entries, back/forwar
     returns focus to the group's icon. Closing for any reason while focus is inside the card moves it to the icon,
     never to the page.
   - **Scroll closes the card.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
-    top) closes the open card. Only the reader's own scrolling counts: a scroll event is read as theirs when a
-    wheel, touch, scrollbar drag or scroll key (PageDown, Space, arrows, End, Home, with focus outside the rail and
-    card and not in a field) happened within the last 600ms (js/nav.js `setupRailScrollClose`). The browser
-    scrolling a focused chip into view (a keyboard user tabbing to a chip below the sheet's fold), scroll anchoring
-    and late layout shifts carry no such input and never close the card; focus moving inside the rail also ignores
-    scrolls for a moment. Hysteresis: scroll events within a short window after the card moved or after the
+    top) closes the open card. Only the reader's own scrolling counts: a scroll event is read as theirs when reader
+    input happened within the last 600ms (js/nav.js `setupRailScrollClose`). Reader input is a wheel, a touch, a
+    press on the scrollbar (a pointerdown on the scroller itself) or a scroll key (PageDown, PageUp, Space, ArrowDown,
+    ArrowUp, End, Home). A touch or scrollbar press holds intent for the whole press, then the 600ms tail; a hold
+    never outlasts 3 seconds without a fresh touchmove, so an end event lost to a redraw cannot leave it stuck, and
+    focus moving inside the rail also clears it. Touch state is read from the event's `touches`, on the document.
+    Scroll keys with focus inside the rail, the card or a field never count. The browser scrolling a focused chip
+    into view (a keyboard user tabbing to a chip below the sheet's fold), scroll anchoring and late layout shifts
+    carry no such input and never close the card; focus moving inside the rail also ignores scrolls for 400ms.
+    Accepted limitations: a very long fling that runs past the 600ms tail stops counting, keyboard scrolling with
+    focus inside the rail does not close the card, and assistive-technology scroll actions keep the card open, by
+    design. Hysteresis: scroll events within a short window after the card moved or after the
     body was patched are the layout settling, not the reader, and are ignored (`railScrollFreezeUntil`). The reader's scroll is the only thing that closes it: a location refresh keeps the card open and the list's scroll position, and a list scrolled past the threshold has already closed the card (the shorter sheet may clamp the scroll), which a refresh does not reopen.
   - **In place.** A filter save sets `railPatchPending`; `selectOverview()` then calls `patchOverviewBody()`
     (js/inspector.js) instead of `transitionInspectorBody()`, so the panel does not slide. The rail node is

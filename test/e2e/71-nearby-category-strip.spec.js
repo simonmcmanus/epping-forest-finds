@@ -845,21 +845,14 @@ test.describe("Nearby category strip", () => {
     await page.mouse.wheel(0, amount);
   }
 
-  test("moving keyboard focus to a chip below the sheet's fold scrolls it into view and leaves the card open", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-    await waitForUiToSettle(page);
-    await openCardSettled(page, "nature");
-    await addScrollRoom(page);
-    // Start the list part way down, as a reader who has scrolled, then park the card's chips below the fold.
+  /** Parks a chip below the sheet's fold, focuses it so the browser scrolls it into view, and returns how far the list moved. */
+  async function focusChipBelowTheFold(page) {
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
-    await page.waitForTimeout(600);
-    const scrolled = await page.evaluate(async () => {
+    return page.evaluate(async () => {
       const scroller = document.querySelector(".inspector-scroll");
       scroller.style.scrollBehavior = "auto";
       const chips = document.querySelectorAll("#inspectorBody .rail-chip");
       const last = chips[chips.length - 1];
-      // A chip that is not fully on the sheet: the browser must scroll to show it once it takes focus.
       const filler = document.createElement("div");
       filler.style.height = scroller.clientHeight + "px";
       last.before(filler);
@@ -868,16 +861,85 @@ test.describe("Nearby category strip", () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return scroller.scrollTop - before;
     });
-    expect(scrolled, "focus moved the list, as the browser does").toBeGreaterThan(0);
+  }
+
+  test("moving keyboard focus to a chip below the sheet's fold scrolls it into view and leaves the card open", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    expect(await focusChipBelowTheFold(page), "focus moved the list, as the browser does").toBeGreaterThan(0);
     await waitForUiToSettle(page);
     await expectCardOpen(page, "nature");
+  });
+
+  test("a touch whose end never reaches the list does not leave later focus scrolls closing the card", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    // A finger goes down on a row, the row is replaced by a redraw, and its touchend goes to the detached node.
+    await page.evaluate(() => {
+      const row = document.getElementById("scrollSpacer");
+      const point = (target) => new Touch({ identifier: 7, target, clientX: 20, clientY: 300 });
+      row.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [point(row)], targetTouches: [point(row)], changedTouches: [point(row)] }));
+      row.remove();
+      row.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [point(row)] }));
+      document.getElementById("inspectorBody").appendChild(Object.assign(document.createElement("div"), { id: "scrollSpacer", style: "height:2000px" }));
+    });
+    expect(await focusChipBelowTheFold(page), "focus moved the list, as the browser does").toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+    // Later scrolls the reader did not make (a layout shift, a row scrolled into view) still leave it open.
+    await page.evaluate(async () => {
+      const spacer = document.getElementById("scrollSpacer");
+      for (let frame = 0; frame < 90; frame += 1) {
+        if (frame % 6 === 0) spacer.scrollIntoView({ block: frame % 12 === 0 ? "start" : "end", behavior: "instant" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "nature");
+  });
+
+  test("a reader's touch drag down the list closes the card", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a touch drag is the phone's way of scrolling");
+    await page.setViewportSize({ width: 390, height: 600 });
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    await waitForUiToSettle(page);
+    const box = await page.locator(".inspector-scroll").boundingBox();
+    const x = box.x + box.width / 2;
+    const startY = box.y + box.height - 20;
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    await send("touchStart", startY);
+    for (let step = 1; step <= 12; step += 1) await send("touchMove", startY - step * 20);
+    await send("touchEnd", 0);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("PageDown with focus on a list row, outside the rail, closes the card", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await openCardSettled(page, "nature");
+    await addScrollRoom(page);
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .nearest-item").first().focus();
+    await waitForUiToSettle(page);
+    await expect(card(page)).toHaveCount(1);
+    await expect.poll(async () => {
+      await page.keyboard.press("PageDown");
+      return card(page).count();
+    }).toBe(0);
   });
 
   test("a scroll the reader did not make (a row scrolled into view by the page) leaves the card open", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
     await openCardSettled(page, "nature");
     await addScrollRoom(page);
-    await page.waitForTimeout(600);
+    await waitForUiToSettle(page);
     await page.evaluate(async () => {
       const scroller = document.querySelector(".inspector-scroll");
       document.getElementById("scrollSpacer").scrollIntoView({ block: "end", behavior: "instant" });
@@ -904,7 +966,6 @@ test.describe("Nearby category strip", () => {
     // does with the wheel, until the deliberate scroll is the one that counts.
     await expect.poll(async () => {
       await readerScrollsDown(page, 150);
-      await page.waitForTimeout(100);
       return card(page).count();
     }).toBe(0);
     await expect(card(page)).toHaveCount(0);

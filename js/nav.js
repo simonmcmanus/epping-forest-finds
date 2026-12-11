@@ -1382,10 +1382,13 @@ function setupRailPressGuards() {
 // a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
 // settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
 // inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0, intentUntil: 0, held: 0, focusFreezeUntil: 0 };
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
 const RAIL_SCROLL_INTENT_MS = 600;
+// A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
+// event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
+const RAIL_SCROLL_HOLD_MAX_MS = 3000;
 const RAIL_FOCUS_FREEZE_MS = 400;
 const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
 
@@ -1394,14 +1397,20 @@ function setupRailScrollClose() {
   if (!scroller) return;
   railScroll.lastTop = scroller.scrollTop;
   const markIntent = () => { railScroll.intentUntil = performance.now() + RAIL_SCROLL_INTENT_MS; };
-  const hold = () => { railScroll.held += 1; markIntent(); };
-  const release = () => { railScroll.held = Math.max(0, railScroll.held - 1); markIntent(); };
+  const hold = () => { railScroll.holdUntil = performance.now() + RAIL_SCROLL_HOLD_MAX_MS; markIntent(); };
+  const release = () => { railScroll.holdUntil = 0; markIntent(); };
+  const onScroller = (event) => event.target instanceof Node && scroller.contains(event.target);
 
   scroller.addEventListener("wheel", markIntent, { passive: true });
-  scroller.addEventListener("touchstart", hold, { passive: true });
-  scroller.addEventListener("touchmove", markIntent, { passive: true });
-  scroller.addEventListener("touchend", release, { passive: true });
-  scroller.addEventListener("touchcancel", release, { passive: true });
+  // Touch state follows the fingers still down, read from the event itself rather than counted, and is heard on
+  // the document so an end that bubbles from a node since replaced still lands when it does arrive.
+  const touch = (event) => {
+    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : railScroll.holdUntil > 0) hold(); }
+    else if (railScroll.holdUntil > 0) release();
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    document.addEventListener(type, touch, { passive: true, capture: true });
+  }
   // A press on the scroller itself (not on something inside it) is the scrollbar being dragged or clicked.
   scroller.addEventListener("pointerdown", (event) => {
     if (event.target !== scroller || event.pointerType === "touch") return;
@@ -1426,6 +1435,7 @@ function setupRailScrollClose() {
     if (!event.target.closest?.(".filter-rail, .rail-peek")) return;
     railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
     railScroll.intentUntil = 0;
+    railScroll.holdUntil = 0;
   }, { passive: true });
 
   scroller.addEventListener("scroll", () => {
@@ -1433,7 +1443,7 @@ function setupRailScrollClose() {
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
-    const readerIsScrolling = railScroll.held > 0 || now < railScroll.intentUntil;
+    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
       railScroll.run = 0;
       return;
