@@ -687,6 +687,25 @@ test.describe("Check card while walking up to a tree", () => {
     expect(log.scroll.every((top) => top === 0)).toBe(true);
   });
 
+  test("the slide ghost cannot take keyboard focus while it slides out", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 100);
+    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
+    const log = await page.evaluate(() => {
+      document.getElementById("inspectorBack").click();
+      const ghost = document.querySelector(".inspector-screen-ghost");
+      const controls = ghost ? [...ghost.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")] : [];
+      const focusedInGhost = controls.filter((el) => {
+        el.focus();
+        return ghost.contains(document.activeElement);
+      }).length;
+      return { ghostSeen: Boolean(ghost), controls: controls.length, focusedInGhost };
+    });
+    expect(log.ghostSeen).toBe(true);
+    expect(log.controls).toBeGreaterThan(0);
+    expect(log.focusedInGhost).toBe(0);
+  });
+
   test("a tier change that lands during the screen slide waits for it, then ends right with scrollTop 0 throughout", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 400);
