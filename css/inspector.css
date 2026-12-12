@@ -4059,22 +4059,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 .tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 .tree-history-icon { flex: none; width: 48px; height: 48px; object-fit: contain; }
-/* Keep the two measurement cards together, then give the history fact the full card width below them. */
-.tree-measurement-story {
-  margin: 0 0 12px;
-}
-.tree-measurement-story .tree-measurements {
-  margin: 0 0 8px;
-}
 .tree-measurements dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tree-measurement-story .tree-history {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: var(--tree-inset);
-  gap: 12px;
-}
-.tree-measurement-story .tree-history p { font-size: 0.85rem; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
 .tree-measurements .row, .tree-comments .row {
@@ -4314,8 +4299,22 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .related-cards { gap: 6px; }
 .tree-detail .nearest-item { border-radius: 10px; box-shadow: none; }
 .tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
+/* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait in the
+   bottom-right corner of the same card. Without a history line it is just the two columns. */
+.tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
+.tree-measurement-story .tree-measurements { margin: 0; }
+.tree-measurement-story .tree-measurements dl { gap: 0; }
+.tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
+.tree-measurement-story .tree-history {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px;
+  margin: var(--tree-inset) 0 0; padding: var(--tree-inset) 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
+}
+.tree-measurement-story .tree-history p { align-self: start; }
+.tree-measurement-story .tree-history-icon { width: 88px; height: 88px; }
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
+  .tree-measurement-story .tree-history-icon { width: 72px; height: 72px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
 }

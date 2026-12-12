@@ -202,37 +202,42 @@ async function expectHistoryIconLoaded(page, name) {
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
+// One card holds age and girth side by side, then the history sentence, with the portrait in the card's bottom-right corner.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
   const rows = story.locator(".tree-measurements .row");
   const history = story.locator(".tree-history");
+  const text = history.locator("p");
+  const icon = history.locator("img");
   await expect(rows).toHaveCount(2);
-  const [storyBox, ageBox, girthBox, historyBox] = await Promise.all([
-    story.boundingBox(),
-    rows.nth(0).boundingBox(),
-    rows.nth(1).boundingBox(),
-    history.boundingBox(),
+  const [storyBox, ageBox, girthBox, historyBox, textBox, iconBox] = await Promise.all([
+    story.boundingBox(), rows.nth(0).boundingBox(), rows.nth(1).boundingBox(), history.boundingBox(), text.boundingBox(), icon.boundingBox(),
   ]);
-  expect(storyBox).not.toBeNull();
-  expect(ageBox).not.toBeNull();
-  expect(girthBox).not.toBeNull();
-  expect(historyBox).not.toBeNull();
+  for (const box of [storyBox, ageBox, girthBox, historyBox, textBox, iconBox]) expect(box).not.toBeNull();
+  const bottom = (box) => box.y + box.height;
+  const right = (box) => box.x + box.width;
+  // Age and girth are two columns on one row, both inside the one card.
   expect(Math.abs(ageBox.y - girthBox.y)).toBeLessThanOrEqual(1);
-  expect(historyBox.y).toBeGreaterThanOrEqual(Math.max(ageBox.y + ageBox.height, girthBox.y + girthBox.height) - 1);
-  expect(Math.abs(historyBox.x - storyBox.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(historyBox.width - storyBox.width)).toBeLessThanOrEqual(1);
+  expect(girthBox.x).toBeGreaterThanOrEqual(right(ageBox) - 1);
+  expect(historyBox.y).toBeGreaterThanOrEqual(Math.max(bottom(ageBox), bottom(girthBox)) - 1);
+  expect(historyBox.x).toBeGreaterThanOrEqual(storyBox.x);
+  expect(right(historyBox)).toBeLessThanOrEqual(right(storyBox) + 1);
+  expect(bottom(historyBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
+  // The portrait sits at the card's bottom-right, beside the sentence rather than over it.
+  expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
+  expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
+  expect(bottom(storyBox) - bottom(iconBox)).toBeLessThanOrEqual(24);
+  expect(right(storyBox) - right(iconBox)).toBeLessThanOrEqual(24);
 }
 
 async function expectHistoryIcon(page, name) {
-  const card = page.locator("#inspectorBody .tree-history");
-  const icon = card.locator("img");
+  const icon = page.locator("#inspectorBody .tree-history img");
   await expectHistoryIconLoaded(page, name);
   await expect(icon).toHaveAttribute("alt", "");
-  const [textBox, iconBox, cardBox] = await Promise.all([card.locator("p").boundingBox(), icon.boundingBox(), card.boundingBox()]);
-  expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
-  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
-  expect(iconBox.width).toBeCloseTo(48, 0);
-  expect(iconBox.height).toBeCloseTo(48, 0);
+  const iconBox = await icon.boundingBox();
+  expect(iconBox.width).toBeGreaterThanOrEqual(72);
+  expect(iconBox.width).toBeLessThanOrEqual(96);
+  expect(iconBox.height).toBeCloseTo(iconBox.width, 0);
   await expectHistoryStoryLayout(page);
 }
 

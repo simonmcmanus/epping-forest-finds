@@ -564,7 +564,7 @@ Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a 
 
 ### Tree history card icons
 
-The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one small illustration on its right, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning, and the card is a fixed 48px square so nothing shifts as it loads. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup (`TREE_HISTORY_REIGNS`), so the two cannot disagree. By estimated first year:
+The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one illustration in its bottom-right corner, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning, and the picture has a fixed 88px square box (72px on screens up to 340px wide) so nothing shifts as it loads. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup (`TREE_HISTORY_REIGNS`), so the two cannot disagree. By estimated first year:
 
 | Reign | Icon |
 | --- | --- |
@@ -579,4 +579,4 @@ A reign without a portrait falls back to the era icon above, so every line has a
 
 ### Monarch portrait assets
 
-The tree history card uses named portrait assets when the reigning monarch is part of the portrait set. The registry keys are `monarch-william-i`, `monarch-henry-viii`, `monarch-elizabeth-i`, `monarch-charles-i`, `monarch-oliver-cromwell`, `monarch-charles-ii`, `monarch-george-iii`, `monarch-queen-victoria`, `monarch-edward-vii`, `monarch-george-v`, `monarch-elizabeth-ii`, and `monarch-charles-iii`. The 48px served files live in `data/icons/monarchs/`; the 1024px transparent source masters live in `data/icons/src/monarchs/`. Both sets use the same filename slug and the approved left-facing illustrated style.
+The tree history card uses named portrait assets when the reigning monarch is part of the portrait set. The registry keys are `monarch-william-i`, `monarch-henry-viii`, `monarch-elizabeth-i`, `monarch-charles-i`, `monarch-oliver-cromwell`, `monarch-charles-ii`, `monarch-george-iii`, `monarch-queen-victoria`, `monarch-edward-vii`, `monarch-george-v`, `monarch-elizabeth-ii`, and `monarch-charles-iii`. The 192px served files live in `data/icons/monarchs/` (the masters cropped to their artwork, fitted into a transparent square at 94%, for the card's 88px box at up to 2x; `npm run gen:icons` skips them); the 1024px transparent source masters live in `data/icons/src/monarchs/`. Both sets use the same filename slug and the approved left-facing illustrated style.
