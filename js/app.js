@@ -3496,8 +3496,6 @@ function categoryLandingSurvey() {
     && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
     && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
   const result = computeCategoryLandingSurvey();
-  // The hand-moved flag belongs to one survey: once it ends, or another landing replaces it, the next visit starts fresh.
-  if (!result || state.surveyCameraMovedFor !== filters.join(",")) state.surveyCameraMovedFor = null;
   _surveyMemo = {
     filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
     expanded: state.clusterExpanded, pathname: window.location.pathname, search: window.location.search, result,
@@ -3557,7 +3555,7 @@ function categorySurveyFitPoints() {
 // free-pan state): late data must not pull the camera back. Keyed on the filter set, like
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
-  if (categoryLandingSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+  if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
 }
 
 function surveyCameraMovedByReader() {
@@ -3570,7 +3568,7 @@ function surveyCameraMovedByReader() {
 // reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
 let _surveyFramedCount = -1;
 function refitCategorySurveyAfterData() {
-  if (!categoryLandingSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
   const count = categorySurveyFitPoints().length;
   if (count === _surveyFramedCount) return;
   _surveyFramedCount = count;
@@ -3578,6 +3576,18 @@ function refitCategorySurveyAfterData() {
   if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
     ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
   }
+}
+
+// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
+// every point of the active filters plus the forest extent, draw no ring and never follow a GPS fix. The pill's
+// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+function radiusOffSurvey() {
+  const filters = state.overviewFilters;
+  const on = categoryLandingSurvey()
+    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
+  if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
+  return on;
 }
 
 // No walking radius applies: the reader's own "All" choice, or the category survey above.
@@ -5319,7 +5329,7 @@ function headingUpActive() {
 // another, before a heading ever arrived.
 function nearbyNavigationAnchorActive() {
   // The category survey frames every matching place as a plain bounding box, not around the High Beach stand-in.
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !categoryLandingSurvey());
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -6532,7 +6542,7 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
-  if (categoryLandingSurvey()) {
+  if (radiusOffSurvey()) {
     const surveyPoints = categorySurveyFitPoints();
     if (surveyPoints.length) {
       _surveyFramedCount = surveyPoints.length;
@@ -8069,9 +8079,9 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category and the whole forest with the default breathing room and no
       // scale floor, so it is never tighter than the boot view of the forest.
-      minScale: categoryLandingSurvey() ? undefined
+      minScale: radiusOffSurvey() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: categoryLandingSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and

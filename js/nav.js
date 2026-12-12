@@ -2868,7 +2868,7 @@ function endNearbyRadiusGesture() {
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && !categoryLandingSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------

@@ -341,6 +341,12 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
   selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view, ring and pill; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
+- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or the plain Nearby
+  overview with the radius pill set to All (no selection, no expanded cluster, not another screen). Either way the camera
+  frames every located point of the active filters plus the forest extent (same cached fit points), draws no ring, and
+  never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
+  panned or zoomed. Tapping the pill back to a radius restores the ring framing with the usual animated refit. Unlike a
+  landing, the All state keeps its pill so it can be toggled back.
 - **A category landing URL remains the URL while Nearby refreshes.** Location, radius and
   other live updates may re-render the filtered list, but must not replace `/nearby/<slug>/`
   with the generic `/nearby?radius=30` URL unless the reader explicitly navigates to ordinary

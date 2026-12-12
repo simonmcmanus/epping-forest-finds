@@ -253,7 +253,7 @@ function overviewFollowsUser() {
   if (els.inspector.classList.contains("minimized")) return false;
   if (nearbyNavigationAnchorActive()) return false;
   // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
-  if (categoryLandingSurvey()) return false;
+  if (radiusOffSurvey()) return false;
   if (communityFramesOwnMarksOnly()) return false;
   return true;
 }

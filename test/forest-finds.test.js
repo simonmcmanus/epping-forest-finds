@@ -515,6 +515,7 @@ globalThis.__forestFindsTest = {
   overviewNearestHtml,
   overviewRadiusChipHtml,
   walkingRadiusOff,
+  radiusOffSurvey,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -4543,6 +4544,31 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
   assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
+});
+
+test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = false;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.radiusOffSurvey(), true, "the All pill surveys the active filters");
+  app.state.clusterExpanded = { members: [] };
+  assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
+  app.state.clusterExpanded = null;
+  app.state.selected = { type: "landmark", item: {} };
+  assert.equal(app.radiusOffSurvey(), false, "a selection frames itself");
+  app.state.selected = null;
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "the pill back on a radius restores the ring framing");
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the pill stays on the plain Nearby screen");
 });
 
 test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {

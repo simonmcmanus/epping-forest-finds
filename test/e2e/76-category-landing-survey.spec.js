@@ -152,7 +152,7 @@ test.describe("Category landing without a real location", () => {
     await openLanding(page, "/nearby/pubs/");
     await page.evaluate(() => { markSurveyCameraMoved(); });
     expect(await page.evaluate(() => surveyCameraMovedByReader())).toBe(true);
-    await page.evaluate(() => { state.overviewFiltersEphemeral = false; categoryLandingSurvey(); });
+    await page.evaluate(() => { state.overviewFiltersEphemeral = false; radiusOffSurvey(); });
     expect(await page.evaluate(() => state.surveyCameraMovedFor)).toBeNull();
   });
 
@@ -234,5 +234,40 @@ test.describe("Category landing with a real location", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-monuments-landing-real-location-survey.png", { fullPage: false });
+  });
+});
+
+// The plain Nearby screen's "All" pill is the same radius-off behaviour as a category landing: the camera
+// frames every pin of the active filters and the forest, shows no ring, and a GPS fix never moves it.
+test.describe("Plain Nearby with the radius pill on All", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("All frames every pin and the forest with no ring, ignores a GPS fix, and a radius brings the ring framing back", async ({ page }) => {
+    await openLanding(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
+    const ringScale = await page.evaluate(() => state.viewport.scale);
+
+    await page.locator('[data-action="toggle-radius"]').click();
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    await waitForUiToSettle(page);
+    expect((await pinsOutsideView(page)).total).toBeGreaterThan(50);
+    await expectAsWideAsForest(page);
+    await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
+    expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(ringScale);
+
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    await page.evaluate(() => {
+      const user = state.userLocation;
+      keepOverviewCenteredOnUser({ x: user.point.x - 0.01, y: user.point.y });
+      panViewportWithUser({ x: user.point.x - 0.01, y: user.point.y }, user.point);
+    });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
+
+    await page.locator('[data-action="toggle-radius"]').click();
+    await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 20000 }).toBeGreaterThan(ringScale * 0.9);
+    await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
   });
 });
