@@ -389,6 +389,16 @@ test.describe("Dark appearance snapshot, Nearby with a location", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     expect(await theme(page), "the dark theme is applied").toBe("dark");
+    // The shot is of the map with pins on it: some midnight navy pin heads (#2b3a55) are painted on the canvas.
+    const navyPixels = await page.evaluate(() => {
+      const canvas = document.getElementById("mapCanvas");
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 43 && data[i + 1] === 58 && data[i + 2] === 85) n += 1;
+      return n;
+    });
+    test.info().annotations.push({ type: "navy-pixels", description: String(navyPixels) });
+    expect(navyPixels, "pins with navy heads are on the dark map").toBeGreaterThan(200);
     await expect(page).toHaveScreenshot("dark-nearby.png", { fullPage: false });
   });
 });

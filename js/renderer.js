@@ -38,7 +38,9 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
-  pinFill: "white", pinStroke: "rgba(0,0,0,0.25)", pinStrokeFactor: 0.04, pinStrokeMin: 1, pinDot: "#76702f",
+  // The pointer every pin sits in. Rim width is max(strokeMin, size * strokeFactor); `dot` is the plain dot of a place with no
+  // data, `ink` the emoji glyph, `stationBacking` an extra disc under a lone station's red glyph (null: the white head is it).
+  pinHead: { fill: "white", stroke: "rgba(0, 0, 0, 0.25)", strokeFactor: 0.04, strokeMin: 1, dot: "#76702f", ink: "#111", stationBacking: null },
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
@@ -72,8 +74,9 @@ const MAP_PALETTE_DARK = Object.freeze({
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  // Midnight navy head with a thin light rim; the generic-place dot is lifted so it stays readable on the navy.
-  pinFill: "#2b3a55", pinStroke: "rgba(235,244,255,0.45)", pinStrokeFactor: 0.025, pinStrokeMin: 0.8, pinDot: "#d6cf7a",
+  // Midnight navy head with a thin light rim. The dot and glyph ink are lifted to stay readable on the navy, and the
+  // red station glyphs (about 2:1 on navy) get a white disc, as the cluster chips already do.
+  pinHead: { fill: "#2b3a55", stroke: "rgba(235, 244, 255, 0.45)", strokeFactor: 0.025, strokeMin: 0.8, dot: "#d6cf7a", ink: "#eef3f8", stationBacking: "white" },
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
@@ -323,10 +326,11 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
     ctx.stroke();
     ctx.lineJoin = join;
   } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
-  ctx.fillStyle = MP.pinFill;
+  const head = MP.pinHead;
+  ctx.fillStyle = head.fill;
   ctx.fill();
-  ctx.strokeStyle = MP.pinStroke;
-  ctx.lineWidth = Math.max(MP.pinStrokeMin, size * MP.pinStrokeFactor);
+  ctx.strokeStyle = head.stroke;
+  ctx.lineWidth = Math.max(head.strokeMin, size * head.strokeFactor);
   ctx.stroke();
 
   return { cx, cy, R };
@@ -380,7 +384,7 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   if (glyph === "📍") {
     ctx.beginPath();
     ctx.arc(cx, cy, R * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = MP.pinDot;
+    ctx.fillStyle = MP.pinHead.dot;
     ctx.fill();
     ctx.restore();
     return true;
@@ -389,7 +393,7 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   ctx.font = `${R * 1.2}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#111";
+  ctx.fillStyle = MP.pinHead.ink;
   try {
     ctx.fillText(glyph, cx, cy);
   } catch (e) {
@@ -3482,9 +3486,9 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
 }
 
 // Draws just the operator's glyph, centred at (cx, cy) and sized sizePx wide/tall -- the shared
-// pointer these sit inside (see below) already supplies the circular backing every
-// other map icon has, so National Rail's own white disc (this used to draw one) would only be a
-// redundant second background on top of the pin's own head.
+// pointer these sit inside (see below) supplies the backing every other map icon has: in light the white
+// head, in dark the palette's `pinHead.stationBacking` disc (drawStationMapIcon), since the red glyph is
+// only about 2:1 on the navy head. The glyph itself draws no disc of its own.
 function drawUndergroundGlyph(ctx, cx, cy, sizePx) {
   const scale = sizePx / 24;
   ctx.save();
@@ -3523,6 +3527,13 @@ function drawStationMapIcon(ctx, x, y, size, slug, drawGlyph, motion) {
   ctx.save();
   const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
   const iconSize = R * 1.85;
+  const backing = MP.pinHead.stationBacking;
+  if (backing) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.95, 0, Math.PI * 2);
+    ctx.fillStyle = backing;
+    ctx.fill();
+  }
   if (motion) {
     if (!_stationMotionArt.has(slug)) {
       const artwork = document.createElement("canvas");

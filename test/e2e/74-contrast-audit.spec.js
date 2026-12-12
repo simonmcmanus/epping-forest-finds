@@ -367,3 +367,109 @@ test.describe("Map canvas palette contrast", () => {
     });
   }
 });
+
+// The pin every marker sits in, judged on rendered pixels (what a person sees) at the real unselected pin size
+// (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED = 66 CSS px, drawn at 66 * dpr canvas px).
+test.describe("Map pin contrast", () => {
+  /** Paints a pin on a canvas filled with `ground`; returns the sampled colours and their contrast ratios. */
+  const measurePin = (page, { dpr, ground, kind }) => page.evaluate(({ dpr, ground, kind }) => {
+    const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const size = 66 * dpr, W = Math.ceil(size * 2), H = Math.ceil(size * 2);
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = ground; ctx.fillRect(0, 0, W, H);
+    const x = W / 2, y = H * 0.75;
+    const R = size * 0.32, cy = y - R - R * 0.3;
+    const px = (ix, iy) => Array.from(ctx.getImageData(Math.round(ix), Math.round(iy), 1, 1).data).slice(0, 3);
+    const out = { size };
+    if (kind === "shape") {
+      drawMapPinShape(ctx, x, y, size);
+      out.head = px(x, cy);
+      out.ground = px(2, 2);
+      // The brightest pixel across the head's left edge is the rim as seen.
+      let rim = null;
+      for (let ix = x - R * 1.2 - 4 * dpr; ix <= x - R * 1.2 + 4 * dpr; ix += 1) {
+        const c = px(ix, cy);
+        if (!rim || lum(c) > lum(rim)) rim = c;
+      }
+      out.rim = rim;
+      out.rimVsHead = ratio(rim, out.head);
+      out.rimVsGround = ratio(rim, out.ground);
+    } else if (kind === "dot") {
+      drawEmojiMapPin(ctx, "\u{1F4CD}", x, y, size);
+      out.head = px(x - R * 0.9, cy);
+      out.mark = px(x, cy);
+      out.ratio = ratio(out.mark, out.head);
+    } else if (kind === "ink") {
+      // The glyph ink is judged as the colour the canvas would fill text with, against the head.
+      drawMapPinShape(ctx, x, y, size);
+      out.head = px(x, cy);
+      const probe = document.createElement("canvas").getContext("2d");
+      const rec = [];
+      const fake = document.createElement("canvas").getContext("2d");
+      fake.fillText = () => rec.push(fake.fillStyle);
+      drawEmojiMapPin(fake, "A", x, y, size);
+      probe.fillStyle = rec[0]; probe.fillRect(0, 0, 1, 1);
+      out.mark = Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
+      out.ratio = ratio(out.mark, out.head);
+    } else if (kind === "station") {
+      drawUndergroundRoundel(ctx, x, y, size);
+      out.head = px(x, cy);
+      // The backing is read between the roundel's ring and the disc's edge; the glyph is its reddest pixel on the bar's row.
+      const glyphR = R * 1.85 / 2;
+      out.backing = px(x, cy - R * 0.86);
+      let red = null;
+      for (let ix = x - glyphR; ix <= x; ix += 0.5) { const c = px(ix, cy); if (c[0] > 150 && c[1] < 80 && (!red || c[0] > red[0])) red = c; }
+      out.mark = red || [0, 0, 0];
+      out.backingVsGlyph = ratio(out.mark, out.backing);
+    }
+    return out;
+  }, { dpr, ground, kind });
+
+  const grounds = (page) => page.evaluate(() => [MAP_PALETTE_DARK.baseFrom, MAP_PALETTE_DARK.baseTo]);
+
+  for (const dpr of [1, 3]) {
+    test(`dark: the pin rim reads against the head and both ground stops (3:1) at the real pin size, dpr ${dpr}`, async ({ page }) => {
+      await prepare(page, "dark");
+      await setup(page);
+      for (const ground of await grounds(page)) {
+        const m = await measurePin(page, { dpr, ground, kind: "shape" });
+        test.info().annotations.push({ type: "rim", description: `dpr ${dpr} ground ${ground} size ${m.size}: rim ${m.rim} vs head ${m.rimVsHead.toFixed(2)}, vs ground ${m.rimVsGround.toFixed(2)}` });
+        expect(m.rimVsHead, `rim vs head on ${ground}`).toBeGreaterThanOrEqual(3);
+        expect(m.rimVsGround, `rim vs ground ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
+
+  test("dark: the generic-place dot and the emoji glyph ink read on the navy head (4.5:1)", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    const [ground] = await grounds(page);
+    const dot = await measurePin(page, { dpr: 1, ground, kind: "dot" });
+    const ink = await measurePin(page, { dpr: 1, ground, kind: "ink" });
+    test.info().annotations.push({ type: "ink", description: `dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
+    expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(4.5);
+    expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("dark: a lone station pin's red glyph sits on a white disc (3:1); light draws no extra disc", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    const [ground] = await grounds(page);
+    const dark = await measurePin(page, { dpr: 3, ground, kind: "station" });
+    test.info().annotations.push({ type: "station", description: `dark glyph vs backing ${dark.backingVsGlyph.toFixed(2)}, backing ${dark.backing}` });
+    expect(dark.backing, "the disc under the glyph is white").toEqual([255, 255, 255]);
+    expect(dark.backingVsGlyph, "red glyph vs its backing").toBeGreaterThanOrEqual(3);
+    await page.evaluate(() => window.ForestFindsTheme.set("light"));
+    // In light the head is white and is the backing: the same pixels, with nothing painted over the head but the glyph.
+    const light = await page.evaluate(() => {
+      const draw = (fn) => { const c = document.createElement("canvas"); c.width = c.height = 400; const g = c.getContext("2d"); let arcs = 0; const arc = g.arc.bind(g); g.arc = (...a) => { arcs += 1; return arc(...a); }; fn(g); return arcs; };
+      return { station: draw((g) => drawUndergroundRoundel(g, 200, 300, 198)), headOnly: draw((g) => drawMapPinShape(g, 200, 300, 198)) };
+    });
+    expect(light.station, "light paints no circle beyond the pin head").toBe(light.headOnly);
+    const darkArcs = await page.evaluate(() => { window.ForestFindsTheme.set("dark"); const c = document.createElement("canvas"); const g = c.getContext("2d"); let n = 0; const arc = g.arc.bind(g); g.arc = (...a) => { n += 1; return arc(...a); }; drawUndergroundRoundel(g, 200, 300, 198); return n; });
+    expect(darkArcs, "dark adds the backing disc").toBe(light.station + 1);
+  });
+});
