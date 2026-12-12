@@ -63,7 +63,7 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
     expect(transform.animations).toBe(0);
   });
 
-  test("holding a tab does not offer iOS's link preview: no callout, no selection, no context menu, still a real link", async ({ page }) => {
+  test("holding a tab does not offer iOS's link preview: no callout, no selection, no touch context menu, still a real link", async ({ page }) => {
     await setup(page, "/nearby");
     for (const id of ["#nearbyToggle", "#searchToggle", "#reportToggle", "#settingsToggle", "#inspectorBack"]) {
       const style = await page.locator(id).evaluate((el) => {
@@ -74,12 +74,15 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
       // Chromium does not expose -webkit-touch-callout; where it does, it is none.
       if (style.callout) expect(style.callout, `${id} touch callout`).toBe("none");
     }
-    const prevented = await page.locator("#searchToggle").evaluate((el) => {
+    const contextMenuPrevented = (pointerType) => page.locator("#searchToggle").evaluate((el, type) => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: type, button: type === "mouse" ? 2 : 0 }));
       const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
       el.dispatchEvent(event);
       return event.defaultPrevented;
-    });
-    expect(prevented).toBe(true);
+    }, pointerType);
+    expect(await contextMenuPrevented("touch"), "touch long press").toBe(true);
+    await page.locator("#searchToggle").evaluate((el) => el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
+    expect(await contextMenuPrevented("mouse"), "mouse right-click").toBe(false);
     await expect(page.locator("#searchToggle")).toHaveAttribute("href", /\/nearby\/search/);
   });
 });

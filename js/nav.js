@@ -1098,14 +1098,25 @@ function setupNavHighlightPressFeedback() {
   if (!nav) return;
   const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
-    tab.addEventListener("pointerdown", () => {
-      navPulseTab(tab);
+    tab.addEventListener("pointerdown", (event) => {
+      tab._navPointerType = event.pointerType;
+      // Only the primary button pulses (touch and pen report 0); a right-click does not.
+      if (event.button === 0) { tab._navPulseAt = Date.now(); navPulseTab(tab); }
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
     });
     // A keyboard or assistive-technology activation has no pointerdown; the pulse still plays once.
-    tab.addEventListener("click", () => { if (!tab._navPulseTimer) navPulseTab(tab); });
+    // A long press that outlasts the first pulse must not pulse again when its click fires.
+    tab.addEventListener("click", () => {
+      if (tab._navPulseTimer || Date.now() - (tab._navPulseAt || 0) < 600) return;
+      navPulseTab(tab);
+    });
     // The tabs are real links, but a long press must not open the browser's link preview or context menu.
-    tab.addEventListener("contextmenu", (event) => event.preventDefault());
+    // Only a touch or pen long press is cancelled; a mouse right-click and the keyboard menu keep
+    // "Open in new tab" and "Copy link".
+    tab.addEventListener("contextmenu", (event) => {
+      if (tab._navPointerType === "touch" || tab._navPointerType === "pen") event.preventDefault();
+    });
+    tab.addEventListener("pointerup", () => { setTimeout(() => { tab._navPointerType = ""; }, 0); });
     tab.addEventListener("pointercancel", () => {
       tab.classList.remove("nav-pressing");
       nav._navHighlightPreviewTarget = null;

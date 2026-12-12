@@ -786,8 +786,8 @@ button.settings-toggle.has-update::after {
   transform-origin: center;
 }
 
-/* A tap springs the tapped tab's icon up and back (js/app.js adds .nav-pulse for 420ms on every tap, on its own
-   timer, so a quick tap or the screen switch never cuts it short). The icon springs up, holds while pulsed, and
+/* A tap springs the tapped tab's icon up and back (js/nav.js adds .nav-pulse on every tap and releases it 40ms after the
+   lift's transitionend, with a 3s fallback timer, so a quick tap or the screen switch never cuts it short). The icon springs up, holds while pulsed, and
    springs back with an overshoot; the active icon is also heavier. */
 .inspector-actions > a .nav-icon {
   transition: transform 380ms cubic-bezier(0.34, 1.5, 0.5, 1), stroke-width 200ms;
