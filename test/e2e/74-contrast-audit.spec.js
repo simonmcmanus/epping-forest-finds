@@ -5,7 +5,7 @@
 // text (selected vs unselected nav tab and Appearance segment, focus ring vs fill) at 3:1, and the map canvas palette
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
-const { setup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
 const { auditPageContrast, contrastOver } = require("./contrast-audit");
 
 /**
@@ -67,8 +67,7 @@ const SCREENS = {
   },
   "Filters (map setup)": async (page) => {
     await setup(page);
-    await page.locator("#settingsToggle").click();
-    await page.getByRole("button", { name: "Map setup" }).click();
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await waitForUiToSettle(page);
   },
@@ -118,8 +117,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         await waitForUiToSettle(page);
         const consent = await auditPageContrast(page, { theme });
         await page.locator("#consentBannerAccept").click();
-        await page.locator("#settingsToggle").click();
-    await page.getByRole("button", { name: "Map setup" }).click();
+        await openMapSetup(page);
         await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });
         assertSkipsBounded(mergeSkips(consent.skipped, dialog.skipped));
@@ -161,6 +159,30 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
 
     });
   }
+
+  test("dark: a turned-on Nearby category chip's tick is legible on its disc (3:1) and the rail count badge reads (4.5:1)", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page, "/nearby");
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+    // Tapping a chip from the default view narrows to it; an already-narrowed chip is on, so tap only an off one.
+    const trees = page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+    if ((await trees.getAttribute("aria-pressed")) !== "true") await trees.click();
+    await expect(trees).toHaveAttribute("aria-pressed", "true");
+    await waitForUiToSettle(page);
+    const look = await page.evaluate(() => {
+      const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+      const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
+      return {
+        tick: getComputedStyle(chip.querySelector(".rail-chip-tick")).stroke,
+        disc: getComputedStyle(chip.querySelector(".rail-chip-ring")).fill,
+        badgeInk: badge && getComputedStyle(badge).color,
+        badgeFill: badge && getComputedStyle(badge).backgroundColor,
+      };
+    });
+    expect(contrastOver(look.tick, look.disc), `chip tick ${look.tick} on disc ${look.disc}`).toBeGreaterThanOrEqual(3);
+    expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
+    expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
+  });
 
   test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
     await prepare(page, "dark");
@@ -422,7 +444,7 @@ const FAINT_BY_DESIGN = {
 };
 const FAINT_REASON = {
   dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
-  light: "the light palette is the long-standing look and must stay pixel-identical; its roads are pale casings and its water and rail lines are soft",
+  light: "the light palette is a soft cool-mist map; its roads are pale casings and its water and rail lines are soft",
 };
 const LABELS = ["labelInk", "labelGreen", "labelWater", "movedLabelInk", "loadingText"];
 const LINES = ["pathBridleway", "pathByway", "pathPermissive", "pathTrail", "pathDefault", "roadMotorway", "roadTrunk", "roadPrimary", "roadSecondary", "roadTertiary", "roadResidential", "roadService", "roadAlley", "roadDefault", "waterAreaStroke", "waterLine", "pastureStroke", "railStroke", "movedLine", "routeLine", "anchor", "footprint"];
@@ -448,7 +470,7 @@ test.describe("Map canvas palette contrast", () => {
       }
       expect(failures, `${theme} map palette (faint by design: ${FAINT_REASON[theme]})`).toEqual([]);
       // The walking-radius circle's edge line is deliberately calm in dark (the owner asked for half its earlier opacity, 0.31):
-      // about 2.4:1 against the ground, below the 3:1 of information lines, so it is pinned to a floor rather than to 3:1.
+      // about 2.3:1 against the ground, below the 3:1 of information lines, so it is pinned to a floor rather than to 3:1.
       // The ring is also told apart by the deeper wash outside it. It must not fade further than this.
       if (theme === "dark") for (const ground of grounds) expect(contrastOver(palette.ringEdge, ground), `ringEdge on ${ground}`).toBeGreaterThanOrEqual(2.2);
       // The walking-radius limit light (core, halo) is information too: 3:1 against the ground.
