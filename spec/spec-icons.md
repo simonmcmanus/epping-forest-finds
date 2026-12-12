@@ -545,8 +545,10 @@ top-left to #e2a13c bottom-right) and writes:
   `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
   Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
   (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
-  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone; the
-  native launch screen is unchanged.
+  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone. The
+  native launch screen is the same tile (rounded, about 30% of the short side)
+  centred on #24382f, written to `native/resources/splash*.png` and every iOS and
+  Android splash image at its existing size.
 
 Re-run the script whenever the oak art changes, so the home screen icon never
 drifts from the homepage mark.

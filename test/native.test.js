@@ -611,3 +611,31 @@ test("the old tree-mark icon sources are gone", () => {
   assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon.svg")), false);
   assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon-foreground.svg")), false);
 });
+
+test("every native launch screen is the oak icon tile centred on the app's green, at its own size", () => {
+  const glob = (dir, match) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? glob(path.join(dir, e.name), match) : match(e.name) ? [path.join(dir, e.name)] : []);
+  const files = [
+    "native/resources/splash.png",
+    "native/resources/splash-dark.png",
+    ...glob("native/ios/App/App/Assets.xcassets/Splash.imageset", (n) => n.endsWith(".png")),
+    ...glob("native/android/app/src/main/res", (n) => n === "splash.png"),
+  ];
+  assert.ok(files.length >= 30, "iOS and every Android density are covered");
+  const GREEN = [36, 56, 47];
+  for (const file of files) {
+    const img = readPng(file);
+    const sized = file.match(/splash-(\d+)x(\d+)/);
+    if (sized) assert.deepEqual([img.width, img.height], [Number(sized[1]), Number(sized[2])]);
+    for (const [x, y] of [[0, 0], [img.width - 1, 0], [0, img.height - 1], [img.width - 1, img.height - 1]]) {
+      assert.ok(near(img.at(x, y), GREEN), `${file} corner is the app green`);
+    }
+    const side = Math.min(img.width, img.height);
+    const left = Math.floor((img.width - side * 0.30) / 2) + Math.ceil(side * 0.03);
+    const top = Math.floor((img.height - side * 0.30) / 2) + Math.ceil(side * 0.03);
+    const probe = img.at(left, top + Math.floor(side * 0.12));
+    assert.ok(probe.r > 200 && probe.g > 140 && probe.b < 150, `${file} shows the gold tile beside the oak`);
+    const centre = img.at(Math.floor(img.width / 2), Math.floor(img.height / 2));
+    assert.ok(!near(centre, GREEN), `${file} centre is not green`);
+  }
+});

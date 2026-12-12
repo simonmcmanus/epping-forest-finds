@@ -11,6 +11,7 @@ onboarding welcome step.
 
 from PIL import Image, ImageDraw
 import os
+import glob
 import shutil
 
 OUT = os.path.join(os.path.dirname(__file__), "../data/icons")
@@ -25,6 +26,9 @@ ANDROID_DENSITIES = {
     "mdpi": (48, 108), "hdpi": (72, 162), "xhdpi": (96, 216),
     "xxhdpi": (144, 324), "xxxhdpi": (192, 432),
 }
+SPLASH_GREEN = (36, 56, 47)     # #24382f -- the app's green, also the WebView background
+SPLASH_TILE = 0.30              # the icon tile's share of the splash's short side
+IOS_SPLASH = os.path.join(NATIVE, "ios/App/App/Assets.xcassets/Splash.imageset")
 # ldpi is left as capacitor generated it: no device that small is supported.
 
 LEAF        = "trees/oak.png"   # the English oak leaf, drawn at 256 px
@@ -119,6 +123,28 @@ def save(image, path):
     print(f"  wrote {path}")
 
 
+def splash_image(width, height):
+    """The launch screen: the PWA icon tile centred on the app's green."""
+    canvas = Image.new("RGB", (width, height), SPLASH_GREEN)
+    side = round(min(width, height) * SPLASH_TILE)
+    tile = place_leaf(round_corners(gold_tile(side), max(4, int(side * 0.19))),
+                      LEAF_HEIGHT)
+    canvas.paste(tile, ((width - side) // 2, (height - side) // 2), tile)
+    return canvas
+
+
+def make_native_splash():
+    """Write the 2732px sources and refresh every splash image at its own size."""
+    for name in ("splash.png", "splash-dark.png"):
+        save(splash_image(2732, 2732), os.path.join(RESOURCES, name))
+    existing = glob.glob(os.path.join(IOS_SPLASH, "*.png")) + glob.glob(
+        os.path.join(ANDROID_RES, "drawable*", "splash.png"))
+    for path in sorted(existing):
+        with Image.open(path) as old:
+            width, height = old.size
+        save(splash_image(width, height), path)
+
+
 def make_native_icons():
     """The installed iOS and Android icons: the same oak on the same gold.
 
@@ -175,5 +201,6 @@ if __name__ == "__main__":
                     os.path.join(HOME, "apple-touch-icon.png"))
 
     make_native_icons()
+    make_native_splash()
 
     print("Done.")
