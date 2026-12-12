@@ -2,6 +2,9 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
 
+// Snapshot exemption: dev/fake-tree.js is a local-only dev tool injected by server.js and not reachable
+// by players, so it has no "snapshot: ..." tests (docs/agents/testing.md, "Screen-state snapshot coverage").
+
 // Bedford's Oak, the fake tree's default (dev/fake-tree.js).
 const TREE_HASH = "r23941";
 

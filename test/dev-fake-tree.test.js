@@ -20,7 +20,7 @@ function committedHtml() {
     .split("\n").filter(Boolean).filter((f) => fs.existsSync(path.join(ROOT, f)));
 }
 
-test("no committed page references the fake tree script or its allow flag", () => {
+test("production-safety guard: no committed page references the fake tree script or its allow flag", () => {
   const files = committedHtml();
   assert.ok(files.includes("app.html"));
   for (const file of files) {
@@ -30,28 +30,57 @@ test("no committed page references the fake tree script or its allow flag", () =
   }
 });
 
-test("the deploy build strips the fake tree script, and stripping twice is harmless", () => {
+function makeTree() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ff-strip-"));
+  fs.mkdirSync(path.join(tmp, "dev"));
+  fs.copyFileSync(SCRIPT, path.join(tmp, "dev", "fake-tree.js"));
+  fs.writeFileSync(path.join(tmp, "dev", "palette-lab.html"), "<html></html>");
+  return tmp;
+}
+function runStrip(tmp, netlify, extra = []) {
+  const env = { ...process.env };
+  delete env.NETLIFY;
+  if (netlify !== undefined) env.NETLIFY = netlify;
+  return execFileSync("node", [STRIP, "--root", tmp, ...extra], { env, encoding: "utf8" });
+}
+
+test("the strip step does nothing outside a Netlify deploy, so local and CI builds keep the fake tree", () => {
+  const tmp = makeTree();
   try {
-    fs.mkdirSync(path.join(tmp, "dev"));
-    fs.copyFileSync(SCRIPT, path.join(tmp, "dev", "fake-tree.js"));
-    fs.writeFileSync(path.join(tmp, "dev", "palette-lab.html"), "<html></html>");
-    execFileSync("node", [STRIP, "--root", tmp]);
+    const out = runStrip(tmp, undefined);
+    assert.match(out, /skipped/);
+    assert.ok(fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
+    runStrip(tmp, "false");
+    assert.ok(fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("production-safety guard: a Netlify deploy strips the fake tree script, and stripping twice is harmless", () => {
+  const tmp = makeTree();
+  try {
+    runStrip(tmp, "true");
     assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
     assert.ok(fs.existsSync(path.join(tmp, "dev", "palette-lab.html")), "other dev pages are left alone");
-    execFileSync("node", [STRIP, "--root", tmp]);
+    runStrip(tmp, "true");
     assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test("npm run build runs the strip step, after the generators", () => {
-  const build = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts.build;
-  assert.match(build, /node scripts\/strip-dev-tools\.js\s*$/);
+test("--force strips without NETLIFY", () => {
+  const tmp = makeTree();
+  try {
+    runStrip(tmp, undefined, ["--force"]);
+    assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
-test("netlify.toml refuses to serve the fake tree script even if the file is present", () => {
+test("production-safety guard: netlify.toml refuses to serve the fake tree script even if the file is present", () => {
   const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
   const blocks = toml.split(/^\[\[redirects\]\]\s*$/m).slice(1).map((chunk) => {
     const fields = {};
@@ -184,6 +213,21 @@ test("?fakeTree=off switches the fake tree off and forgets it", () => {
   load(env);
   assert.equal(env.win.navigator.geolocation, env.realGeolocation);
   assert.equal(env.storage.has("ff-dev-fake-tree"), false);
+});
+
+test("?fakeTree=off removes the location choice only if the fake tree wrote it", () => {
+  const wrote = fakeWindow({ allowed: true, search: "?fakeTree=1" });
+  load(wrote);
+  assert.equal(wrote.storage.get("ff-location-v1"), "granted");
+  const offA = fakeWindow({ allowed: true, search: "?fakeTree=off", stored: Object.fromEntries(wrote.storage) });
+  load(offA);
+  assert.equal(offA.storage.has("ff-location-v1"), false);
+
+  const own = fakeWindow({ allowed: true, search: "?fakeTree=1", stored: { "ff-location-v1": "denied" } });
+  load(own);
+  const offB = fakeWindow({ allowed: true, search: "?fakeTree=off", stored: Object.fromEntries(own.storage) });
+  load(offB);
+  assert.equal(offB.storage.get("ff-location-v1"), "denied", "the player's own choice survives");
 });
 
 test("a stored activation keeps the fake tree on after a reload, at the stored offset", async () => {

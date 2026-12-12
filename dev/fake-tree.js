@@ -14,13 +14,22 @@
   if (!win) return;
   var store = null;
   try { store = win.localStorage; } catch (e) { store = null; }
+  var LOC_KEY = "ff-location-v1";
   function clear() { try { if (store) store.removeItem(KEY); } catch (e) {} }
 
   if (win.__FF_DEV_TOOLS_ALLOWED__ !== true) { clear(); return; }
 
   var param = null;
   try { param = new URLSearchParams(win.location.search).get("fakeTree"); } catch (e) {}
-  if (param === "off") { clear(); return; }
+  if (param === "off") {
+    // Remove the stored location choice only if this script wrote it (recorded alongside the activation).
+    try {
+      var prev = store && JSON.parse(store.getItem(KEY) || "null");
+      if (prev && prev.wroteLocation && store) store.removeItem(LOC_KEY);
+    } catch (e) {}
+    clear();
+    return;
+  }
 
   var saved = null;
   try { saved = store && JSON.parse(store.getItem(KEY) || "null"); } catch (e) { saved = null; }
@@ -29,6 +38,7 @@
   // Bedford's Oak (record 23941), so the first fix is right without waiting for tree data to load.
   var DEFAULT_TREE = { recordNumber: "23941", tag: "0", name: "English Oak", lat: 51.6422064, lon: 0.0279402 };
   var cfg = {
+    wroteLocation: !!(saved && saved.wroteLocation),
     tree: (saved && saved.tree) || DEFAULT_TREE,
     north: (saved && saved.north) || 0,
     east: (saved && saved.east) || 0,
@@ -86,7 +96,9 @@
     else Object.defineProperty(win.navigator, "permissions", { configurable: true, value: { query: patched } });
   } catch (e) {}
   // Boot asks for the stored location choice before the browser permission; answer it too.
-  try { if (store && !store.getItem("ff-location-v1")) store.setItem("ff-location-v1", "granted"); } catch (e) {}
+  try {
+    if (store && !store.getItem(LOC_KEY)) { store.setItem(LOC_KEY, "granted"); cfg.wroteLocation = true; persist(); }
+  } catch (e) {}
 
   // ---- tree lookup ----------------------------------------------------------------------------
   var allTrees = null;
