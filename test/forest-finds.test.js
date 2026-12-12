@@ -871,6 +871,7 @@ globalThis.__forestFindsTest = {
   zoomAlongTween,
   viewportAlongTween,
   zoomAwareDurationMs,
+  zoomJourneyDurationMs,
   rotateScreenPoint,
   navigationMapRotationDegrees,
   drawLandmarkIcon,
@@ -2556,6 +2557,18 @@ test("a big zoom is given more time than a small one, up to a cap", () => {
   assert.ok(sixX > 700 && sixX < 1000, `a 6.7x zoom should take noticeably longer, got ${sixX}`);
   assert.ok(app.zoomAwareDurationMs(500, 12) > sixX, "and a bigger zoom takes longer still");
   assert.equal(app.zoomAwareDurationMs(500, 100000), 1200, "capped so a huge zoom does not drag");
+});
+
+test("a journey across a large zoom range takes longer the further it zooms, on a log scale, and small zooms are untouched", () => {
+  assert.equal(app.zoomJourneyDurationMs(1.2), 0, "a small zoom has no journey duration");
+  assert.equal(app.zoomJourneyDurationMs(3), 0, "nor does one at the minimum ratio");
+  const ten = app.zoomJourneyDurationMs(10);
+  const forty = app.zoomJourneyDurationMs(40);
+  assert.ok(ten >= 550 && ten < forty, `10x ${ten} should be shorter than 40x ${forty}`);
+  assert.ok(forty < app.zoomJourneyDurationMs(80) + 1, "80x is the longest");
+  assert.equal(app.zoomJourneyDurationMs(80), 1900, "a forest-wide to street-level zoom takes the full 1.9s");
+  assert.equal(app.zoomJourneyDurationMs(100000), 1900, "capped so a huge zoom does not drag");
+  assert.ok(app.zoomJourneyDurationMs(80) - app.zoomJourneyDurationMs(40) < app.zoomJourneyDurationMs(40) - app.zoomJourneyDurationMs(20) + 400, "growth is logarithmic, not linear");
 });
 
 test("a zoom with a pan still lands exactly on both ends", () => {
@@ -24339,7 +24352,7 @@ function runPivotArc(options) {
     app.state.nearbyOriginTransition = null;
     app.state.viewport = { ...from };
     assert.equal(app.moveCamera(target, 900, undefined, { deliberate: true, focusPoint: focus, ...options(pivot) }), "started");
-    for (let ms = 0; ms <= 1200; ms += 20) {
+    for (let ms = 0; ms <= 2200; ms += 20) {
       stepCamera(ms);
       ys.push(app.state.viewport.ty + pivot.y * app.state.viewport.scale);
       if (!app.state.viewportAnimationTo) break;

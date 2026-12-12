@@ -1938,6 +1938,18 @@ function deliberateMoveIsLarge(from, target, focusPoint) {
   return shorterSide > 0 && travelPx >= shorterSide * DELIBERATE_ARC_MIN_TRAVEL_SHARE;
 }
 
+// A move across a large zoom range (forest-wide to a street, a survey into a place) is a journey and has to
+// read as one: past ZOOM_DURATION_MIN_RATIO its length grows with the log of the zoom ratio, from
+// ZOOM_JOURNEY_MIN_MS up to ZOOM_JOURNEY_MAX_MS at ZOOM_JOURNEY_FULL_RATIO (and beyond). Smaller zooms are untouched.
+const ZOOM_JOURNEY_MIN_MS = 550;
+const ZOOM_JOURNEY_MAX_MS = 1900;
+const ZOOM_JOURNEY_FULL_RATIO = 80;
+function zoomJourneyDurationMs(zoomRatio) {
+  if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return 0;
+  const share = clamp(Math.log(zoomRatio / ZOOM_DURATION_MIN_RATIO) / Math.log(ZOOM_JOURNEY_FULL_RATIO / ZOOM_DURATION_MIN_RATIO), 0, 1);
+  return Math.round(ZOOM_JOURNEY_MIN_MS + (ZOOM_JOURNEY_MAX_MS - ZOOM_JOURNEY_MIN_MS) * share);
+}
+
 function zoomAwareDurationMs(baseMs, zoomRatio) {
   if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return baseMs;
   const extraDoublings = Math.log2(zoomRatio) - Math.log2(ZOOM_DURATION_MIN_RATIO);
@@ -2039,14 +2051,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
     && !prefersReducedMotion()
     && deliberateMoveIsLarge(from, targetViewport, focusPoint);
   const arc = cinematic || deliberateArc;
+  let journeyMs = 0;
   // Not while a browse-origin slide is running: its callers pass a duration chosen so the tween and the
   // slide land on the same frame (see nearbyRevealInProgress), and stretching one would pull them apart.
   if (!cinematic && !options.fixedDuration && !state.nearbyOriginTransition
     && from.scale > 0 && targetViewport.scale > 0) {
     const zoomRatio = Math.max(from.scale / targetViewport.scale, targetViewport.scale / from.scale);
     safeDuration = zoomAwareDurationMs(safeDuration, zoomRatio);
+    journeyMs = zoomJourneyDurationMs(zoomRatio);
+    safeDuration = Math.max(safeDuration, journeyMs);
   }
-  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, DELIBERATE_ARC_MAX_MS);
+  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, Math.max(DELIBERATE_ARC_MAX_MS, journeyMs));
 
   // A normal viewport tween interpolates the transform components directly. That is right for
   // small refits, but it makes a High Beach -> GPS handoff feel like a hard yank when both the
@@ -3520,13 +3535,6 @@ function computeCategoryLandingSurvey() {
 // fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
 // (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
 // camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
-function forestExtentCorners(bounds) {
-  return [
-    { x: bounds.minX, y: bounds.minY }, { x: bounds.maxX, y: bounds.minY },
-    { x: bounds.minX, y: bounds.maxY }, { x: bounds.maxX, y: bounds.maxY },
-  ];
-}
-
 let _surveyFitCache = null;
 function categorySurveyFitPoints() {
   const filters = state.overviewFilters;
@@ -3554,17 +3562,70 @@ function categorySurveyFitPoints() {
   return points;
 }
 
-// categorySurveyFitPoints plus the forest's four corners, cached with it so the ~25k-point concatenation is
-// not rebuilt on every fit request.
-function categorySurveyFitPointsWithForest() {
+// The extent of the forest as it is drawn: the Epping Forest land outline (the boundary polygon; the buffer
+// land lies inside it), never state.bounds, which also holds every outlying place (stations and shops well beyond
+// the forest). Null until that outline has loaded. Cached per layer set.
+let _forestExtentCache = null;
+function drawnForestExtent() {
+  const layers = state.layers;
+  const cache = _forestExtentCache;
+  if (cache && cache.layers === layers && cache.length === layers.length) return cache.extent;
+  let extent = null;
+  for (const layer of layers) {
+    if (layer.key !== "forest") continue;
+    forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => {
+      const point = projectLonLat(longitude, latitude);
+      extent = extent
+        ? { minX: Math.min(extent.minX, point.x), maxX: Math.max(extent.maxX, point.x), minY: Math.min(extent.minY, point.y), maxY: Math.max(extent.maxY, point.y) }
+        : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+    });
+  }
+  _forestExtentCache = { layers, length: layers.length, extent };
+  return extent;
+}
+
+// A survey never zooms out past the whole forest (its drawn extent plus this share on each side, so the
+// map round the data is still there), and never zooms in past this many metres across.
+const SURVEY_FOREST_MARGIN_SHARE = 0.03;
+const SURVEY_MIN_SPAN_METRES = 1500;
+
+// The box the survey camera frames: the bounding box of the category's own points, held inside the forest
+// extent (a stray outlying place cannot pull the view out to it), and never narrower than
+// SURVEY_MIN_SPAN_METRES (a few clustered monuments still show the ground round them). Returned as its four
+// corners, cached with the points so the ~25k-point scan is not rerun on every fit request.
+let _surveyFrameCache = null;
+function categorySurveyFramePoints() {
   const points = categorySurveyFitPoints();
-  const bounds = state.bounds;
-  if (!bounds) return points;
-  const cache = _surveyFitCache;
-  if (cache.withForest && cache.bounds === bounds) return cache.withForest;
-  cache.bounds = bounds;
-  cache.withForest = points.concat(forestExtentCorners(bounds));
-  return cache.withForest;
+  const forest = drawnForestExtent();
+  const cache = _surveyFrameCache;
+  if (cache && cache.points === points && cache.forest === forest) return cache.corners;
+  let box = null;
+  for (const point of points) {
+    box = box
+      ? { minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x), minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y) }
+      : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+  }
+  if (!box) return [];
+  if (forest) {
+    const marginX = (forest.maxX - forest.minX) * SURVEY_FOREST_MARGIN_SHARE;
+    const marginY = (forest.maxY - forest.minY) * SURVEY_FOREST_MARGIN_SHARE;
+    const limit = { minX: forest.minX - marginX, maxX: forest.maxX + marginX, minY: forest.minY - marginY, maxY: forest.maxY + marginY };
+    const clipped = {
+      minX: Math.max(box.minX, limit.minX), maxX: Math.min(box.maxX, limit.maxX),
+      minY: Math.max(box.minY, limit.minY), maxY: Math.min(box.maxY, limit.maxY),
+    };
+    box = clipped.minX <= clipped.maxX && clipped.minY <= clipped.maxY ? clipped : limit;
+  }
+  const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const minSpan = metresToWorldUnits(SURVEY_MIN_SPAN_METRES, unprojectPoint(centre).latitude);
+  const halfX = Math.max((box.maxX - box.minX) / 2, minSpan / 2);
+  const halfY = Math.max((box.maxY - box.minY) / 2, minSpan / 2);
+  const corners = [
+    { x: centre.x - halfX, y: centre.y - halfY }, { x: centre.x + halfX, y: centre.y - halfY },
+    { x: centre.x - halfX, y: centre.y + halfY }, { x: centre.x + halfX, y: centre.y + halfY },
+  ];
+  _surveyFrameCache = { points, forest, corners };
+  return corners;
 }
 
 // The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
@@ -3582,12 +3643,16 @@ function surveyCameraMovedByReader() {
 // a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
 // whatever was there. When more points are in play than the camera last framed, refit once, unless the
 // reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
+// The forest outline arriving counts too: it is what the framing is held inside (categorySurveyFramePoints).
 let _surveyFramedCount = -1;
+let _surveyFramedForest = null;
 function refitCategorySurveyAfterData() {
-  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; _surveyFramedForest = null; state.surveyCameraMovedFor = null; return; }
   const count = categorySurveyFitPoints().length;
-  if (count === _surveyFramedCount) return;
+  const forest = drawnForestExtent();
+  if (count === _surveyFramedCount && forest === _surveyFramedForest) return;
   _surveyFramedCount = count;
+  _surveyFramedForest = forest;
   if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
   if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
     ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
@@ -3595,7 +3660,7 @@ function refitCategorySurveyAfterData() {
 }
 
 // The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
-// every point of the active filters plus the forest extent, draw no ring and never follow a GPS fix. The pill's
+// every point of the active filters (held to the forest, see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
 // All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
@@ -6563,8 +6628,9 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
     const surveyPoints = categorySurveyFitPoints();
     if (surveyPoints.length) {
       _surveyFramedCount = surveyPoints.length;
-      // A few clustered places must still show the forest round them: frame the whole forest extent too.
-      return categorySurveyFitPointsWithForest();
+      _surveyFramedForest = drawnForestExtent();
+      // The category's own box, never wider than the forest and never absurdly tight (categorySurveyFramePoints).
+      return categorySurveyFramePoints();
     }
   }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
@@ -8094,8 +8160,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      // A survey frames the category and the whole forest with the default breathing room and no
-      // scale floor, so it is never tighter than the boot view of the forest.
+      // A survey frames the category's own box (never wider than the forest, see categorySurveyFramePoints)
+      // with the default breathing room and no scale floor.
       minScale: radiusOffSurvey() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
