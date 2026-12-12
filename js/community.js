@@ -2829,6 +2829,8 @@ function communityApplyOverlay(data) {
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshStatusSlots();
+  // The Community hero's "since you were last here" line reads the overlay (an unchanged paint writes nothing).
+  if (document.getElementById("communityContributions") && state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
   if (typeof requestDraw === "function") requestDraw();
 }
 
