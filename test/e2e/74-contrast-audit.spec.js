@@ -466,11 +466,11 @@ test.describe("Nearby loading skeleton in dark", () => {
 // The canvas is not DOM text, so its palette is audited directly: each palette's labels against both stops of its ground
 // gradient, and the lines that carry information (paths, water, route, "moved" lines, anchor) at 3:1.
 // Faint by design (listed, not skipped silently): minor roads recede on purpose so the paths read first.
-// Each exempt key is pinned to a floor (its measured minimum over both ground stops, less a 0.02 tolerance, re-measured when the palette changes), so a palette edit
+// Each exempt key is pinned to a floor just under its measured minimum over both ground stops (light: measured less 0.02, re-measured; dark: the older, looser tolerance, not yet re-measured), so a palette edit
 // cannot degrade a faint-by-design entry silently: exempt from the 3:1 target, never from "no worse than today".
 const FAINT_BY_DESIGN = {
   dark: { roadPrimary: 2.67, roadSecondary: 2.05, roadTertiary: 1.59, roadResidential: 1.33, roadService: 1.19, roadAlley: 1.11, roadDefault: 1.33 },
-  light: { waterAreaStroke: 2.05, roadMotorway: 2.06, roadTrunk: 1.65, roadPrimary: 1.09, roadSecondary: 0.99, roadTertiary: 1.06, roadResidential: 1.06, roadService: 1.05, roadAlley: 1.04, roadDefault: 1.05, waterLine: 2.37, pastureStroke: 1.51 },
+  light: { waterAreaStroke: 2.06, roadMotorway: 2.06, roadTrunk: 1.65, roadPrimary: 1.09, roadSecondary: 0.99, roadTertiary: 1.06, roadResidential: 1.06, roadService: 1.05, roadAlley: 1.04, roadDefault: 1.05, waterLine: 2.37, pastureStroke: 1.51 },
 };
 const FAINT_REASON = {
   dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
