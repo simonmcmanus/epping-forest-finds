@@ -374,6 +374,31 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-github-link.png");
   });
 
+  test("snapshot: community screen, Your Finds with an earlier register-paid report beside the newest on the same tree", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    const target = `tree:${FIXTURE_TREE.recordNumber}`;
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-older-paid")) return;
+      localStorage.setItem("seeded-older-paid", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [treeKey]: { id: "snap-newest-0001", kind: "tree", status: "VERIFIED", ts: now - 60_000 } }));
+    }, { now, treeKey: target });
+    await mockCommunity(page, {
+      me: { signedIn: false },
+      score: { ...SCORE, points: 12 },
+      reports: [
+        { id: "snap-newest-0001", kind: "tree", target, status: "VERIFIED", ts: now - 60_000, outcome: "pending", adventurePaid: false, firstPaid: true, confirmPaid: false, superseded: false },
+        { id: "snap-older-00001", kind: "tree", target, status: "NOT_HERE", ts: now - 86_400_000 * 3, outcome: "validated", adventurePaid: false, firstPaid: false, confirmPaid: false, superseded: false },
+      ],
+    });
+    await openYourFindsLog(page, 2);
+    const older = page.locator(".community-log-item", { hasText: "No tree found here" });
+    await older.locator(".community-find-toggle").click();
+    await expect(older).toContainText("The City of London register agrees");
+    await expect(page.locator(".community-log-item", { hasText: "Verified here" }).locator(".community-find-toggle")).toContainText("+2");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-older-register-paid.png");
+  });
+
   test("snapshot: community screen, Your Finds filter with nothing to show", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);

@@ -1384,7 +1384,18 @@ async function runRegisteredTests() {
   }
 
   let passed = 0;
+  // A test that awaits a promise which never settles leaves nothing on the
+  // event loop, so node would exit 0 having silently skipped every later test.
+  // beforeExit fires in exactly that case: fail loudly, naming the hung test.
+  let running = null;
+  let finished = false;
+  process.on("beforeExit", () => {
+    if (finished || process.exitCode) return;
+    console.error(`\nnot ok - ${running}: the test never finished (a promise it awaited never settled)`);
+    process.exitCode = 1;
+  });
   for (const { name, fn } of selected) {
+    running = name;
     try {
       // Always await, even for a synchronous fn() (awaiting a non-promise
       // is a harmless no-op). Previously test() called fn() without
@@ -1411,6 +1422,7 @@ async function runRegisteredTests() {
     }
   }
 
+  finished = true;
   if (!TEST_VERBOSE) process.stdout.write("\n");
   const skipped = registeredTests.length - selected.length;
   console.log(`# ${passed} passed${skipped ? `, ${skipped} filtered out` : ""}`);
@@ -20595,6 +20607,10 @@ async function withPointsHud(options, body) {
   app.state.userLocation = { latitude: HUD_TREE.lat, longitude: HUD_TREE.lon };
   app.state.rawUserLocation = null;
   app.state.locationGlide = false;
+  // A camera move an earlier test left on the real clock would look unfinished forever against this fixture's
+  // clock and keep the map's frame loop running, so the celebration could never settle.
+  app.stopViewportAnimation();
+  app.state.cameraOriginTransition = null;
   fx.setScore = (points, generatedAt = 0) => storage.setItem("ff-community-score-v1", JSON.stringify({ points, verified: 0, confirmed: 0, generatedAt }));
   fx.submit = (request) => app.communitySubmitReport({ kind: "tree", targetLat: HUD_TREE.lat, targetLon: HUD_TREE.lon, sourceEl: fx.button, ...request });
   try {
@@ -22222,7 +22238,7 @@ test("haptics: in the native shell a tick with no native mapping falls through t
   }
 });
 
-test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {
+test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
     const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
@@ -22240,14 +22256,21 @@ test("a check made between the account answer and the end of the link celebrates
     await net.meAsked;
     net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
     await net.linkAsked; // B is signed in, B's device is already known, and the link is still in flight
-    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(entry.status, "VERIFIED", "the check is saved as always");
+    // The tap waits for the device to be decided (spec-community.md: reports during an undecided account switch),
+    // so the check is not filed under A's device and nothing flies into a nav that is mid-switch.
+    let saved = null;
+    const submitting = fx.submit({ target: "tree:1", status: "VERIFIED" }).then((entry) => { saved = entry; return entry; });
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); // let every already-resolved promise run
+    assert.equal(saved, null, "the check waits while the link is in flight");
     assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
     net.finishLink();
     await refreshing;
+    const entry = await submitting;
+    assert.equal(entry.status, "VERIFIED", "the check is saved as always, once the device is decided");
+    fx.settle();
+    assert.ok(fx.chips().length + fx.animations.length > 0, "the deferred check is celebrated once the link has ended");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
-    assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
   });
 });
 
@@ -22601,17 +22624,23 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests({ noIndexedDB = false } = {}) {
-  const clock = { now: 1800000000000 };
+// `device` is the storage that outlives a reload (IndexedDB rows, localStorage and the clock); pass the same one to load the module again as a reload would.
+function loadOutboxForTests({ noIndexedDB = false, device = {} } = {}) {
+  const clock = device.clock || (device.clock = { now: 1800000000000 });
   const timers = [];
   let lastTimerId = 0;
   const listeners = new Map();
   const events = [];
   const fetchCalls = [];
-  const storage = new Map();
-  const idbStores = new Map();
+  const storage = device.storage || (device.storage = new Map());
+  const idbStores = device.idbStores || (device.idbStores = new Map());
   const navigatorStub = { onLine: true };
-  const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const reply = (status, body = {}, headers = {}) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    headers: { get: (name) => (Object.prototype.hasOwnProperty.call(headers, name) ? headers[name] : null) },
+  });
   let responder = () => reply(200, {});
   const faults = { failReadwrite: false, noIndexedDB };
 
@@ -22777,6 +22806,72 @@ test("Outbox gives up on a queued item once it has been refused for three days",
   assert.equal(outbox.callsTo("/api/report"), 3);
   assert.deepEqual(await outbox.queuedIds(), [], "three days after its first refusal it is dropped");
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-2", ok: false, response: {} }]);
+});
+
+test("Outbox waits for a 429's Retry-After instead of the backoff, and the refusal does not count as an attempt", async () => {
+  const outbox = loadOutboxForTests();
+  let capped = true;
+  outbox.answerWith(() => (capped ? outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": "7200" }) : outbox.reply(200, { ok: true })));
+  await outbox.queue("report-ra", "/api/report");
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  const [held] = await outbox.queued();
+  assert.equal(held.attempts || 0, 0, "a capped day is not a failed attempt");
+  assert.equal(held.nextAttemptAt - outbox.clock.now, 7200 * 1000, "next attempt is exactly when the server said");
+
+  await outbox.advance(OUTBOX_TEST_HOUR_MS + 30 * 60 * 1000);
+  await outbox.fireOnline(); // coming back online early must not hammer the server either
+  assert.equal(outbox.callsTo("/api/report"), 1, "nothing is sent before the Retry-After time, not even by the backoff timers");
+
+  capped = false;
+  await outbox.advance(31 * 60 * 1000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "sent once the wait is over, with no further trigger");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox does not use up its attempts on repeated Retry-After refusals, but still gives up after 72 hours", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": String(6 * 3600) }));
+  await outbox.queue("report-ra2", "/api/report");
+  await outbox.advance(71 * OUTBOX_TEST_HOUR_MS);
+  assert.ok(outbox.callsTo("/api/report") > 10, "more refusals than the attempt ceiling were waited out");
+  assert.deepEqual(await outbox.queuedIds(), ["report-ra2"], "still within its three days");
+  await outbox.advance(3 * OUTBOX_TEST_HOUR_MS);
+  assert.deepEqual(await outbox.queuedIds(), [], "dropped once three days have passed since the first refusal");
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra2", ok: false, response: { error: "Too many reports today" } }]);
+});
+
+test("Outbox keeps a Retry-After wait across an app reload", async () => {
+  const device = {};
+  const before = loadOutboxForTests({ device });
+  before.answerWith(() => before.reply(429, {}, { "Retry-After": "3600" }));
+  await before.queue("report-ra3", "/api/report");
+  const [held] = await before.queued();
+  assert.ok(held.nextAttemptAt > before.clock.now, "the wait is stored with the item");
+  // The app is closed and opened again 10 minutes later: a new module boots over the same stored data and flushes.
+  before.clock.now += 10 * 60 * 1000;
+  const after = loadOutboxForTests({ device });
+  after.answerWith(() => after.reply(200, { ok: true }));
+  await after.settle();
+  assert.equal(after.callsTo("/api/report"), 0, "the boot flush does not send before the wait is over");
+  assert.deepEqual(await after.queuedIds(), ["report-ra3"], "the report is still waiting");
+  await after.fireOnline();
+  assert.equal(after.callsTo("/api/report"), 0, "coming back online does not skip the wait either");
+  await after.advance(51 * 60 * 1000);
+  assert.equal(after.callsTo("/api/report"), 1, "it is sent once the wait is over");
+  assert.deepEqual(await after.queuedIds(), []);
+});
+
+test("Outbox falls back to its backoff and counts the attempt when a 429 has no usable Retry-After", async () => {
+  for (const header of [undefined, "", "0", "-5", "soon", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
+    const outbox = loadOutboxForTests();
+    outbox.answerWith(() => outbox.reply(429, {}, header === undefined ? {} : { "Retry-After": header }));
+    await outbox.queue("report-fb", "/api/report");
+    const [held] = await outbox.queued();
+    assert.equal(held.attempts, 1, `counted for header ${JSON.stringify(header)}`);
+    await outbox.advance(6000);
+    assert.equal(outbox.callsTo("/api/report"), 2, `retried after the 5 second backoff for header ${JSON.stringify(header)}`);
+  }
 });
 
 test("Outbox keeps retrying a queued item while the device is offline", async () => {
@@ -23857,14 +23952,20 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
 //  - the focus-ring line tagged `computed-style-literal: focus-ring`, once each in
 //    33-community-verification.spec.js and 02-overview.spec.js (the 2px ring is the documented design value);
 //  - a literal assigned to an element's `.style.*` / `.style.cssText`, or passed to `addStyleTag(` (inputs
-//    handed to the page, never compared with computed output);
+//    handed to the page, never compared with computed output), or to a `style:` property of an object literal
+//    that builds an element (the same kind of input);
 //  - the first argument of `test(`, `test.describe(`, `test.step(` (a title) and of `matchMedia(` (a query);
 //  - comment-only lines; a hex colour must contain an a-f digit, so ids such as "Tree #900004" are not colours.
-// The contrast allowlist is empty.
+//  - the contrast audit, 74-contrast-audit.spec.js, which computes WCAG ratios from page colours (its
+//    literals parse or compare colours to derive a ratio; they pin no style value);
+//  - a literal compared with the `content` attribute of `meta[name="theme-color"]` (the browser-chrome colour
+//    the app sets, an HTML attribute output, not computed CSS).
 test("E2E specs pin no literal computed colour or length outside the focus-ring and contrast allowlist (issue #788)", () => {
   const dir = path.join(__dirname, "e2e");
   const stringRe = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
   const cssValueRe = /\b(?:rgba?|hsla?)\(|-?\d*\.?\d+px\b|#(?=[0-9a-f]*[a-f])(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b/i;
+  const contrastSpecs = new Set(["74-contrast-audit.spec.js"]);
+  const themeColorMetaRe = /meta\[name=["']theme-color["']\].*toHaveAttribute\(\s*["']content["']/;
   const focusRing = { "33-community-verification.spec.js": 1, "02-overview.spec.js": 1 };
   const callArgRange = (line, name) => {
     const ranges = [];
@@ -23885,8 +23986,10 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
   const offenders = [];
   const focusSeen = {};
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+    if (contrastSpecs.has(file)) continue;
     fs.readFileSync(path.join(dir, file), "utf8").split("\n").forEach((line, i) => {
       if (/^\s*(?:\/\/|\/\*|\*)/.test(line)) return;
+      if (themeColorMetaRe.test(line)) return;
       const inputArgs = [...callArgRange(line, "setProperty("), ...callArgRange(line, "addStyleTag("), ...callArgRange(line, "matchMedia(")];
       const fill = /fillStyle\s*=|\.style(?:\.\w+|\[[^\]]+\])\s*=/.exec(line);
       let flagged = false;
@@ -23896,6 +23999,7 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
         if (/(?:\btest|\bdescribe|\bstep)(?:\.\w+)*\(\s*$/.test(line.slice(0, at))) continue;
         if (inputArgs.some(([s0, e0]) => at >= s0 && at < e0)) continue;
         if (fill && at > fill.index) continue;
+        if (/\bstyle\s*:\s*$/.test(line.slice(0, at)) && /Object\.assign\(|createElement/.test(line.slice(0, at))) continue;
         flagged = true;
       }
       if (!flagged) return;

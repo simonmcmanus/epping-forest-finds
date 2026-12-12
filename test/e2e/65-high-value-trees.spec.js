@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -741,7 +741,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
     expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
     expect(row.chip.height).toBeGreaterThanOrEqual(26);
-    expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em (about 238px at default size)").toBeLessThanOrEqual(1);
+    expect(row.word.width, "the word 'stars' is clipped on a copy column under 14.9em").toBeLessThanOrEqual(1);
     // The chip is centred on the title block whether the title wraps to one line or two (a two-line title is about one line taller, so allow half a line and a little).
     expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(row.title.height / 2 + 2);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
@@ -884,7 +884,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.mouse.down();
     release();
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
-    await waitForFrames(page, 20);
+    // The positive signal that the refresh was tried and held back: the app's deferred-refresh retry timer fires
+    // (a new handle replaces the first) and re-arms because the card is still pressed. No frame counting.
+    await page.waitForFunction(() => {
+      if (communityRefreshRetry == null) return false;
+      window.__heldRetryFirst = window.__heldRetryFirst ?? communityRefreshRetry;
+      return communityRefreshRetry !== window.__heldRetryFirst;
+    }, null, { polling: 100 });
     await expect(card, "held back while the press is down").not.toHaveClass(/community-check-high-value/);
     await page.mouse.move(1, 1);
     await page.mouse.up();
