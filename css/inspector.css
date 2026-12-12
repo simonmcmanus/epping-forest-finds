@@ -348,7 +348,7 @@
   --nav-bar-bg: rgba(255, 255, 255, 0.86);
   --nav-bar-edge: rgba(31, 40, 48, 0.1);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 32px rgba(20, 28, 24, 0.16), 0 2px 6px rgba(20, 28, 24, 0.08);
-  --nav-ink: #5b626b;
+  --nav-ink: #545b63;
   display: grid;
   /* Back (.nav-back) is the first cell. While it is disabled its column is 0 wide, so the four tabs
      fill the bar; when it is enabled the column eases open to 44px and the tabs ease aside. */
@@ -873,6 +873,10 @@ button.settings-toggle.has-update::after {
     height: 18px;
   }
 
+}
+
+/* Up to 340px the bold active label (Community) does not fit the roughly 60px tab at 0.6875rem, so the labels tighten. */
+@media (max-width: 340px) {
   .inspector-actions .nav-label {
     font-size: 0.625rem;
     letter-spacing: -0.6px;
@@ -4979,7 +4983,7 @@ body.nearby-missing-open { overflow: hidden; }
   --nav-bar-bg: rgba(28, 32, 37, 0.84);
   --nav-bar-edge: rgba(255, 255, 255, 0.09);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.4);
-  --nav-ink: #9aa5b0;
+  --nav-ink: #b4c0cc;
 }
 :root[data-theme="dark"] { --nav-active-fill: #323a43; --nav-active-ring: rgba(255, 255, 255, 0.1); --nav-active-ink: #f3f6f9; --nav-active-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }
 :root[data-theme="dark"] .inspector-actions > :is(button, a) { background: transparent; color: var(--nav-ink); }

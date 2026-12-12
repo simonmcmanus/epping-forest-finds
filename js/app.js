@@ -2607,6 +2607,23 @@ function squashNavHighlight(highlight) {
 // measurement is already final.
 const NAV_REFLOW_MS = 380;
 const NAV_REFLOW_GUARD_MS = 700;
+const NAV_REFLOW_HARD_CAP_MS = 4000;
+
+function navColumnsEasing(nav) {
+  return typeof nav.getAnimations !== "function"
+    || nav.getAnimations().some((animation) => animation.transitionProperty === "grid-template-columns");
+}
+
+// The tab the highlight belongs on right now: the one being pressed, else the active one, else where it last sat.
+function navReflowTarget(nav) {
+  return nav._navHighlightPreviewTarget || nav.querySelector(":scope > .screen-active") || nav._navHighlightTarget;
+}
+
+function navTabBox(nav, tab) {
+  const navRect = nav.getBoundingClientRect();
+  const rect = tab.getBoundingClientRect();
+  return { x: rect.left - navRect.left - nav.clientLeft, y: rect.top - navRect.top - nav.clientTop, width: rect.width, height: rect.height };
+}
 
 function watchNavReflow(nav) {
   if (nav._navReflowWatched || typeof MutationObserver !== "function") return;
@@ -2619,55 +2636,87 @@ function watchNavReflow(nav) {
     nav._navReflowFrame = 0;
     nav._navReflowRun = null;
     nav.classList.remove("nav-reflowing");
-    const active = nav.querySelector(":scope > .screen-active") || nav._navHighlightTarget;
+    const active = navReflowTarget(nav);
     if (active) navHighlightPosition(active);
   };
   const run = () => {
     const highlight = nav.querySelector(".nav-highlight");
-    const target = nav._navHighlightTarget;
+    const target = navReflowTarget(nav);
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!highlight || !target || reduced || typeof requestAnimationFrame !== "function") {
       if (target) navHighlightPosition(target);
       return;
     }
+    // A second toggle during a run keeps the same loop but restarts its guard clock.
+    if (nav._navReflowRun) {
+      nav._navReflowRun.start = performance.now();
+      return;
+    }
+    // Only loop while the columns really are easing; a bar that is not rendered, or whose columns did not change,
+    // is measured once.
+    void getComputedStyle(nav).gridTemplateColumns;
+    if (nav.getClientRects().length === 0 || !navColumnsEasing(nav)) {
+      navHighlightPosition(target);
+      return;
+    }
     const navRect = nav.getBoundingClientRect();
     const shown = highlight.getBoundingClientRect();
     const from = { x: shown.left - navRect.left - nav.clientLeft, y: shown.top - navRect.top - nav.clientTop, width: shown.width, height: shown.height };
-    const active = nav.querySelector(":scope > .screen-active") || target;
-    const activeRect = active.getBoundingClientRect();
-    const travelled = Math.abs(from.x - (activeRect.left - navRect.left - nav.clientLeft)) > 2;
-    const previous = nav._navReflowRun;
-    nav._navReflowRun = previous && previous.travelled === travelled && !travelled
-      ? previous
-      : { start: performance.now(), from, travelled };
+    const now = performance.now();
+    const travelled = Math.abs(from.x - navTabBox(nav, target).x) > 2;
+    nav._navReflowRun = { start: now, drawn: from, lastTarget: target, drawnMs: 0, lastNow: now, segment: travelled ? { t0: null, from } : null };
     nav.classList.add("nav-reflowing");
+    // Turning the transition off cancels one that is running, which would snap the chip to its end value for a frame;
+    // put it back where it was drawn in the same task so nothing paints in between.
+    nav.style.setProperty("--nav-highlight-x", `${from.x}px`);
+    nav.style.setProperty("--nav-highlight-y", `${from.y}px`);
+    nav.style.setProperty("--nav-highlight-width", `${from.width}px`);
+    nav.style.setProperty("--nav-highlight-height", `${from.height}px`);
+    nav._navHighlightPosition = from;
     if (nav._navReflowFrame) return;
     const step = () => {
       const state = nav._navReflowRun;
       if (!state) return;
-      const elapsed = performance.now() - state.start;
-      const tab = nav.querySelector(":scope > .screen-active") || nav._navHighlightTarget;
+      const now = performance.now();
+      // The cap counts frames actually drawn (a long stall is one frame), so it cannot end a run mid-transition.
+      state.drawnMs += Math.min(now - state.lastNow, 50);
+      state.lastNow = now;
+      const tab = navReflowTarget(nav);
       if (tab && !tab.hidden) {
-        const live = nav.getBoundingClientRect();
-        const rect = tab.getBoundingClientRect();
-        const to = { x: rect.left - live.left - nav.clientLeft, y: rect.top - live.top - nav.clientTop, width: rect.width, height: rect.height };
-        const travelled = state.travelled;
-        const progress = travelled ? 1 - Math.pow(1 - Math.min(1, elapsed / NAV_REFLOW_MS), 3) : 1;
-        const place = (key) => state.from[key] + (to[key] - state.from[key]) * progress;
-        const next = travelled ? { x: place("x"), y: place("y"), width: place("width"), height: place("height") } : to;
+        const to = navTabBox(nav, tab);
+        // Whenever the target changes mid-run (another tab pressed or became active), ease from the box drawn now.
+        if (tab !== state.lastTarget) {
+          state.segment = { t0: null, from: state.drawn };
+          state.lastTarget = tab;
+        }
+        let segment = state.segment;
+        // The eased travel is timed from the first frame it is drawn in, so a stalled main thread does not skip it.
+        if (segment && segment.t0 === null) segment.t0 = now;
+        if (segment && now - segment.t0 >= NAV_REFLOW_MS) segment = state.segment = null;
+        let next = to;
+        if (segment) {
+          const progress = 1 - Math.pow(1 - (now - segment.t0) / NAV_REFLOW_MS, 3);
+          const place = (key) => segment.from[key] + (to[key] - segment.from[key]) * progress;
+          next = { x: place("x"), y: place("y"), width: place("width"), height: place("height") };
+        }
+        state.drawn = next;
         nav.style.setProperty("--nav-highlight-x", `${next.x}px`);
         nav.style.setProperty("--nav-highlight-y", `${next.y}px`);
         nav.style.setProperty("--nav-highlight-width", `${next.width}px`);
         nav.style.setProperty("--nav-highlight-height", `${next.height}px`);
         nav._navHighlightPosition = next;
       }
-      if (elapsed > NAV_REFLOW_GUARD_MS) { stop(); return; }
+      // The run lasts while the column is really easing (a stalled main thread can delay that by a second), with the
+      // plain time guard only where the Web Animations API is missing, and a hard cap against anything stuck.
+      const finished = typeof nav.getAnimations === "function" ? !navColumnsEasing(nav) : now - state.start > NAV_REFLOW_GUARD_MS;
+      if ((finished && !state.segment) || state.drawnMs > NAV_REFLOW_HARD_CAP_MS) { stop(); return; }
       nav._navReflowFrame = requestAnimationFrame(step);
     };
     nav._navReflowFrame = requestAnimationFrame(step);
   };
   nav.addEventListener("transitionend", (event) => {
-    if (event.target === nav && event.propertyName === "grid-template-columns" && nav._navReflowRun) stop();
+    const state = nav._navReflowRun;
+    if (event.target === nav && event.propertyName === "grid-template-columns" && state && !state.segment) stop();
   });
   new MutationObserver(() => {
     if (back.disabled === lastDisabled) return;
@@ -2696,7 +2745,8 @@ function navHighlightPosition(current) {
   if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
-  if (!positionIsUnchanged) {
+  // While Back's column is easing, the reflow loop owns the highlight's placement (it eases to the new tab itself).
+  if (!positionIsUnchanged && !nav._navReflowRun) {
     nav.style.setProperty("--nav-highlight-x", `${nextPosition.x}px`);
     nav.style.setProperty("--nav-highlight-y", `${nextPosition.y}px`);
     nav.style.setProperty("--nav-highlight-width", `${nextPosition.width}px`);
