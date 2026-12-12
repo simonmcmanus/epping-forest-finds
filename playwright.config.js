@@ -142,6 +142,7 @@ module.exports = defineConfig({
         "**/31-location-page-snapshots.spec.js",
         "**/35-community-snapshots.spec.js",
         "**/38-screen-snapshots.spec.js",
+        "**/76-plaques-landing-survey.spec.js",
         "**/40-nearby-filter-rail.spec.js",
         "**/63-boot-deep-link-nearby.spec.js",
         "**/45-camera-origin-ease.spec.js",

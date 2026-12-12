@@ -3114,7 +3114,7 @@ function overviewItemsForActiveFilter() {
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
   }
 
-  if (state.showAllOutsideRadius) {
+  if (walkingRadiusOff()) {
     state.overviewOutsideRadiusFallback = false;
     // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
     // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
@@ -3368,7 +3368,7 @@ function overviewHeadingText() {
   // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
   // says at a glance how many the radius holds. With the radius off there is no radius to count in.
   if (singleFilterTitle) {
-    return state.showAllOutsideRadius
+    return walkingRadiusOff()
       ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
       : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
@@ -3479,6 +3479,22 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
+// The Plaques landing (/nearby/plaques) read from the High Beach stand-in rather than a real fix:
+// an SEO survey of every plaque round the forest, so it frames them all and applies no radius
+// (no ring, no pill, the Nearby list is the "All" nearest-first list). A real fix, or any other
+// page or filter set, gets the ordinary radius view.
+function plaquesLandingSurvey() {
+  if (typeof hasRealLocation === "function" && hasRealLocation()) return false;
+  if (state.clusterExpanded || state.overviewFilters.length !== 1 || state.overviewFilters[0] !== "plaques") return false;
+  const landing = filterKeysFromFindPath(window.location.pathname);
+  return landing.length === 1 && landing[0] === "plaques";
+}
+
+// No walking radius applies: the reader's own "All" choice, or the plaques survey above.
+function walkingRadiusOff() {
+  return state.showAllOutsideRadius || plaquesLandingSurvey();
+}
+
 function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
@@ -3875,6 +3891,7 @@ let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
+  if (plaquesLandingSurvey()) return "";
   const radiusActive = !state.showAllOutsideRadius;
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const chipTitle = radiusActive
@@ -5211,7 +5228,8 @@ function headingUpActive() {
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
 function nearbyNavigationAnchorActive() {
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
+  // The plaques survey frames every plaque as a plain bounding box, not around the High Beach stand-in.
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !plaquesLandingSurvey());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -6424,6 +6442,12 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
+  if (plaquesLandingSurvey()) {
+    const surveyPoints = allEntriesForFilterKey("plaques")
+      .filter((entry) => Number.isFinite(entry.item.latitude) && Number.isFinite(entry.item.longitude))
+      .map((entry) => projectLonLat(entry.item.longitude, entry.item.latitude));
+    if (surveyPoints.length) return surveyPoints;
+  }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
   // out-of-radius fallback matches here: selecting a category can name a distant nearest item

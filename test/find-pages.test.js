@@ -400,3 +400,11 @@ test("plain /nearby folds its static rail from a head script keyed like the app'
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /rail-start-folded/);
 });
+
+test("the generated /nearby/plaques/ page headlines the same radius-free \"Nearest Plaques around High Beach\" the live survey shows", () => {
+  const rules = loadAppRules();
+  const pages = collectPages(rules, { groups: [{ key: "history", label: "History", subfilters: [{ key: "plaques", label: "Plaques", count: 68 }] }] });
+  const plaques = pages.find((p) => p.key === "plaques");
+  const html = renderPage(plaques, APP_HTML, { rules });
+  assert.match(html, /<p id="inspectorType" class="type">Nearest Plaques around High Beach<\/p>/, "no walking-radius count in the heading");
+});

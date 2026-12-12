@@ -1741,7 +1741,7 @@ function applyWalkingRadiusChange(minutes, options = {}) {
 // precisely when it had to reach past the radius to find anything at all.
 function nearbyRadiusIsEmpty() {
   // "Show all distances" deliberately ignores the radius, so there is no empty ring to fix.
-  if (state.showAllOutsideRadius) return false;
+  if (walkingRadiusOff()) return false;
   const entries = overviewItemsForActiveFilter();
   return state.overviewOutsideRadiusFallback || entries.length === 0;
 }

@@ -513,6 +513,8 @@ globalThis.__forestFindsTest = {
   toPathFeature,
   extractWaterFeatures,
   overviewNearestHtml,
+  overviewRadiusChipHtml,
+  walkingRadiusOff,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -4524,6 +4526,28 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
   assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
+});
+
+test("the Plaques landing without a real location applies no walking radius and offers no radius pill; a real fix or another page restores both", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.state.overviewFilters = ["plaques"];
+  app.location.pathname = "/nearby/plaques/";
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.userLocation.isDefault = true;
+  assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
+  assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
+
+  app.state.userLocation.isDefault = false;
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "a real fix brings the pill back");
+  assert.equal(app.walkingRadiusOff(), false);
+
+  app.state.userLocation.isDefault = true;
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "another landing keeps its radius pill");
+  app.location.pathname = "/";
+  app.state.userLocation = null;
 });
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {

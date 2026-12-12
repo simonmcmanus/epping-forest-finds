@@ -593,7 +593,7 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRingHiddenOnScreen() || state.showAllOutsideRadius ? null : walkingRadiusScreenGeometry(true);
+  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -1829,7 +1829,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = state.showAllOutsideRadius ? 0 : 1;
+  const target = walkingRadiusOff() ? 0 : 1;
   const fade = _ringAllFade;
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
@@ -3601,7 +3601,7 @@ function panReachKey() {
 // radius filter off (the ring's set is already everything), nor over an expanded group or a
 // secondary screen.
 function panReachActive() {
-  return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
+  return Boolean(state.freePan && state.panReach && !walkingRadiusOff()
     && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
 }
 
@@ -3619,7 +3619,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
@@ -3844,7 +3844,7 @@ function buildNearbyIconLookup() {
 function addNearestSelectedFilterReach(lookup) {
   // With the radius filter toggled off there is no ring to reach past: the in-radius pass has
   // already drawn the unlimited set, so every nearest match is on the map already.
-  if (state.showAllOutsideRadius) return;
+  if (walkingRadiusOff()) return;
   const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   for (const entry of nearestSelectedFilterEntries()) {
     if (!(entry.metres > radiusMetres)) continue;
@@ -3903,7 +3903,7 @@ function buildFullNearbyIconLookup() {
     }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);
-      if (!state.showAllOutsideRadius) continue;
+      if (!walkingRadiusOff()) continue;
     }
     if (entry.type === "tree") treeCandidates.push(entry.item);
     else if (entry.type === "landmark") landmark.add(entry.item);

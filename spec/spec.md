@@ -320,6 +320,14 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   enough near here to be worth a visit". An explicit `?radius=` always wins, the same as it does
   everywhere else. Applied the same way on every arrival at the path, boot or popstate alike,
   matching the filters' own "arrival sets the view" treatment just below.
+- **The `/nearby/plaques` landing is a survey of every plaque while the reader has no real
+  location.** `plaquesLandingSurvey()` (`js/app.js`) is true on that path, with Plaques the only
+  filter, for as long as the position is only the High Beach stand-in (`hasRealLocation()` false).
+  Then no walking radius applies (`walkingRadiusOff()`): the camera frames the bounding box of every
+  plaque round the forest rather than the 30-minute ring, no ring is drawn, the radius pill is not
+  shown, and the Nearby list is the "All" list (every plaque, nearest first). Once the reader shares
+  a real location the ordinary radius view, ring and pill return; every other `/nearby/<slug>` page
+  and the plain Nearby screen keep their 30-minute (or 5-minute) radius.
 - **A category landing URL remains the URL while Nearby refreshes.** Location, radius and
   other live updates may re-render the filtered list, but must not replace `/nearby/<slug>/`
   with the generic `/nearby?radius=30` URL unless the reader explicitly navigates to ordinary
