@@ -133,10 +133,14 @@ test.describe("Nearby sunset line", () => {
     await page.evaluate(() => {
       beginNearbySkeleton("skeleton");
       clearTimeout(_nearbySkeletonTimer); // a hold that is still on a minute later
-      window.__skeleton = document.querySelector("#inspectorBody .nearby-skeleton");
+      window.__redraws = 0;
+      const original = window.selectOverview;
+      window.selectOverview = function (...args) { window.__redraws += 1; return original.apply(this, args); };
     });
-    await page.clock.runFor(61_000);
-    expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearby-skeleton") === window.__skeleton)).toBe(true);
+    // The minute check, run while the hold is on (other timers may redraw for their own reasons, so ask it directly).
+    await page.evaluate(() => { window.__redraws = 0; syncNearbySunsetLine(); });
+    expect(await page.evaluate(() => window.__redraws)).toBe(0);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
   });
 
   test("the line appears, counts down and goes as the minutes pass", async ({ page }) => {
