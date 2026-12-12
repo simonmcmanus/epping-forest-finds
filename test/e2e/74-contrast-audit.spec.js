@@ -6,7 +6,7 @@
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
 const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
-const { auditPageContrast, contrastOver, contrastOfTriplet } = require("./contrast-audit");
+const { auditPageContrast, contrastOver, contrastOfTriplet, parseColour } = require("./contrast-audit");
 
 /**
  * Failures that exist today in rules this change did not touch. Each is a real finding kept visible here, with its reason,
@@ -58,6 +58,13 @@ const SCREENS = {
     await waitForUiToSettle(page);
   },
   "Search": async (page) => { await setup(page, "/nearby/search"); await waitForUiToSettle(page); },
+  // The species list a tree card's "Find other beech trees" opens: its heading carries the "Search everything" text button.
+  "Search, a species list (Search everything button)": async (page) => {
+    await setup(page, "/nearby/search?species=beech");
+    await expect(page.locator("#mapSearchResults .search-species-heading")).toContainText("Beech trees near you");
+    await expect(page.getByRole("button", { name: "Search everything" })).toBeVisible();
+    await waitForUiToSettle(page);
+  },
   "Filters (map setup)": async (page) => {
     await setup(page);
     await openMapSetup(page);
@@ -314,6 +321,127 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();
     await checkRing(".nav-back");
   });
+  });
+});
+
+// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Photo credits open)
+// and the photo viewer. The page audit above judges the tree inspector only closed, so the open card's rows, links and credits and the
+// viewer (a modal dialog with its own surfaces) are audited here, plus the parts that carry meaning without text: the pill, the photo
+// frames, the viewer buttons and the keyboard focus ring.
+test.describe("Dark: the How to identify card and its photo viewer", () => {
+  const BEECH = "r20647"; // Common Beech, Veteran Pollard: has the form note and its Heritage Trust link
+  async function openBeech(page) {
+    await prepare(page, "dark");
+    await setup(page, `/nearby#tree=${BEECH}`);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect.poll(() => guide.locator("> summary img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await waitForUiToSettle(page);
+    return guide;
+  }
+  const expectClean = async (page, scopeSelector, label, minJudged) => {
+    const { failures, judged, skipped } = await auditPageContrast(page, { theme: "dark", scopeSelector });
+    assertSkipsBounded(skipped);
+    expect(judged, `${label}: the audit judged real text`).toBeGreaterThanOrEqual(minJudged);
+    expect(failures, `dark / ${label}: text below its minimum contrast`).toEqual([]);
+  };
+  /** The colour the element really sits on: its nearest opaque background (the page behind it is the dark panel). */
+  const surfaceBehind = (locator) => locator.evaluate((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\)|transparent/.test(c)) return c; } return "rgb(28, 32, 37)"; });
+
+  test("dark: the closed card, its pill and its photo frames are legible and not white", async ({ page }) => {
+    const guide = await openBeech(page);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
+    const look = await guide.evaluate((card) => {
+      const pill = card.querySelector(".tree-guide-toggle");
+      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="bark"]');
+      return { card: getComputedStyle(card).backgroundColor, pill: getComputedStyle(pill).backgroundColor, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
+    });
+    expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
+    expect(contrastOver(look.pill, look.card), `the Explore pill ${look.pill} stands out from the card ${look.card} (3:1)`).toBeGreaterThanOrEqual(3);
+    expect(contrastOver("rgb(255, 255, 255)", look.pill), "the pill's white word on its fill (4.5:1)").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} is not the white print frame of light`).toBeGreaterThanOrEqual(3);
+    expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
+  });
+
+  test("dark: the open card with its pollard note and link, rows, links and Photo credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+    const guide = await openBeech(page);
+    await guide.locator("> summary .tree-guide-toggle").click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.locator(".tree-guide-form-note")).toContainText("Pollard: cut back to head height");
+    const link = guide.getByRole("link", { name: /pollards and coppards/ });
+    await expect(link).toBeVisible();
+    await guide.locator("details.tree-guide-credits > summary").click();
+    await expect(guide.locator("details.tree-guide-credits")).toHaveJSProperty("open", true);
+    await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
+    await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await waitForUiToSettle(page);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Photo credits", 24);
+    // The pollards link specifically (the text that was 2:1): its ink on the card.
+    const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
+    expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
+    // The enlarge glyph on each row thumbnail is a non-text graphic (3:1): its colour against its translucent backing, composited over the card.
+    const enlarge = guide.locator(".tree-guide-row-btn .tree-guide-enlarge:visible");
+    expect(await enlarge.count(), "the open card shows an enlarge glyph on its photo thumbnails").toBeGreaterThan(0);
+    for (const glyph of await enlarge.all()) {
+      const { ink, backing } = await glyph.evaluate((el) => ({ ink: getComputedStyle(el).color, backing: getComputedStyle(el).backgroundColor }));
+      const card = await surfaceBehind(guide);
+      const [br, bg, bb, ba] = parseColour(backing), [cr, cg, cb] = parseColour(card);
+      const disc = `rgb(${br * ba + cr * (1 - ba)}, ${bg * ba + cg * (1 - ba)}, ${bb * ba + cb * (1 - ba)})`;
+      expect(contrastOver(ink, disc), `the enlarge glyph ${ink} on its backing ${backing} over the card ${card} (3:1)`).toBeGreaterThanOrEqual(3);
+    }
+    // Every control a keyboard can reach on the open card shows a ring of at least 3:1 on what it sits on.
+    const targets = {
+      "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
+      "a photo thumbnail": [rowBtn(guide, "bark"), null],
+      "the pollards link": [link, null],
+      "the Photo credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
+      "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
+      "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
+    };
+    for (const [name, [target, ringSelector, surface]] of Object.entries(targets)) {
+      await target.focus();
+      await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
+      const ringEl = ringSelector ? target.locator(ringSelector) : target;
+      const ring = await ringEl.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor }; });
+      expect(ring.style, `${name}: a focus outline is drawn`).not.toBe("none");
+      expect(ring.width, `${name}: the ring is at least 2px`).toBeGreaterThanOrEqual(2);
+      expect(contrastOver(ring.colour, await surfaceBehind(surface || ringEl)), `${name}: focus ring ${ring.colour} on its surface`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  const rowBtn = (guide, kind) => guide.locator(`.tree-guide-row-btn[data-photo="${kind}"]`);
+
+  test("dark: the photo viewer, with its header, Close and See leaf buttons, meets contrast and has no white band", async ({ page }) => {
+    const guide = await openBeech(page);
+    await guide.locator("> summary .tree-guide-toggle").click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await rowBtn(guide, "bark").click();
+    const viewer = page.locator(".tree-guide-viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
+    await expect.poll(() => viewer.locator("img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await waitForUiToSettle(page);
+    await expectClean(page, ".tree-guide-viewer", "photo viewer", 8);
+    const look = await viewer.evaluate((dialog) => {
+      const css = (sel, prop) => getComputedStyle(dialog.querySelector(sel))[prop];
+      const other = [...dialog.querySelectorAll(".tree-guide-viewer-other")].find((b) => !b.hidden);
+      return { dialog: getComputedStyle(dialog).backgroundColor, head: css(".tree-guide-viewer-head", "backgroundColor"), closeFill: css(".tree-guide-viewer-close", "backgroundColor"), closeInk: css(".tree-guide-viewer-close", "color"), otherEdge: getComputedStyle(other).borderTopColor, otherFill: getComputedStyle(other).backgroundColor, title: css(".tree-guide-viewer-title", "color") };
+    });
+    expect(look.head, "the header band is the viewer's own surface, not a white strip").toBe(look.dialog);
+    expect(contrastOver(look.dialog, "rgb(255, 255, 255)"), `the viewer ${look.dialog} is a dark surface`).toBeGreaterThanOrEqual(10);
+    expect(contrastOver(look.title, look.head), "the title on the header").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.closeFill, look.dialog), "Close stands out from the viewer (3:1)").toBeGreaterThanOrEqual(3);
+    expect(contrastOver(look.closeInk, look.closeFill), "Close's label on its fill").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.otherEdge, look.otherFill), "See leaf's outline against the viewer (3:1)").toBeGreaterThanOrEqual(3);
+    // Keyboard focus on Close and on See leaf is visible against the viewer.
+    for (const target of [viewer.getByRole("button", { name: "Close" }), viewer.getByRole("button", { name: "See leaf" })]) {
+      await target.focus();
+      await page.keyboard.press("Shift");
+      const ring = await target.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, colour: s.outlineColor }; });
+      expect(ring.style).not.toBe("none");
+      expect(contrastOver(ring.colour, look.dialog), `viewer focus ring ${ring.colour}`).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
