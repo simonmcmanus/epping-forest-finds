@@ -34,14 +34,20 @@ def good_service_line(line_id, name):
     }
 
 
+def soon():
+    """A validity period a few days from now, so fixtures stay in the window."""
+    from datetime import timedelta
+    day = date.today() + timedelta(days=5)
+    return [{"fromDate": f"{day.isoformat()}T00:30:00Z", "toDate": f"{day.isoformat()}T04:30:00Z"}]
+
+
 def disrupted_line(line_id, name, severity, severity_description, **disruption_fields):
     status = {
         "statusSeverity": severity,
         "statusSeverityDescription": severity_description,
         "reason": disruption_fields.pop("reason", None),
     }
-    if "validityPeriods" in disruption_fields:
-        status["validityPeriods"] = disruption_fields.pop("validityPeriods")
+    status["validityPeriods"] = disruption_fields.pop("validityPeriods", None) or soon()
     if disruption_fields:
         status["disruption"] = disruption_fields
     return {"id": line_id, "name": name, "lineStatuses": [status]}
@@ -144,10 +150,25 @@ class LineStatusFindingsTests(unittest.TestCase):
         self.assertNotIn("tomorrow", body)
         self.assertIn("1 mar 2027", body)
 
+    def test_status_without_an_upcoming_dated_window_is_not_reported(self):
+        today = date(2026, 12, 12)
+        for periods in (
+            [{"fromDate": "2026-01-01T00:00:00Z", "toDate": "2026-01-02T00:00:00Z"}],  # over
+            [{"fromDate": "2027-01-09T00:30:00Z"}],  # open-ended
+            [{"fromDate": "2027-06-01T00:00:00Z", "toDate": "2027-06-02T00:00:00Z"}],  # beyond horizon
+            [{"fromDate": "not a date", "toDate": "also not"}],  # unparseable
+        ):
+            line = disrupted_line("central", "Central", 4, "Planned Closure", description="Works.")
+            line["lineStatuses"][0]["validityPeriods"] = periods
+            self.assertEqual(line_status_findings([line], TEST_LINES, today=today), [], periods)
+        line = disrupted_line("central", "Central", 4, "Planned Closure", description="Works.")
+        del line["lineStatuses"][0]["validityPeriods"]
+        self.assertEqual(line_status_findings([line], TEST_LINES, today=today), [])
+
     def test_falls_back_to_reason_when_no_disruption_description(self):
         lines_json = [disrupted_line("weaver", "Weaver", 6, "Part Closure", reason="Planned engineering works.")]
         findings = line_status_findings(lines_json, TEST_LINES)
-        self.assertEqual(findings[0]["body"], "Planned engineering works.")
+        self.assertTrue(findings[0]["body"].startswith("Planned engineering works. Dates: "))
 
     def test_unlisted_line_falls_back_to_its_own_name(self):
         lines_json = [disrupted_line("central", "Central", 5, "Part Closure", reason="Signal failure.")]
@@ -159,8 +180,8 @@ class LineStatusFindingsTests(unittest.TestCase):
             "id": "central",
             "name": "Central",
             "lineStatuses": [
-                {"statusSeverity": 4, "statusSeverityDescription": "Planned Closure", "reason": "Early closure."},
-                {"statusSeverity": 6, "statusSeverityDescription": "Part Closure", "reason": "Planned closure."},
+                {"statusSeverity": 4, "statusSeverityDescription": "Planned Closure", "reason": "Early closure.", "validityPeriods": soon()},
+                {"statusSeverity": 6, "statusSeverityDescription": "Part Closure", "reason": "Planned closure.", "validityPeriods": soon()},
             ],
         }]
         findings = line_status_findings(lines_json, TEST_LINES)
@@ -340,7 +361,7 @@ def http_403(url):
 
 DISRUPTED_CENTRAL = [{
     "id": "central", "name": "Central",
-    "lineStatuses": [{"statusSeverity": 5, "statusSeverityDescription": "Part Closure", "reason": "Planned engineering works."}],
+    "lineStatuses": [{"statusSeverity": 5, "statusSeverityDescription": "Part Closure", "reason": "Planned engineering works.", "validityPeriods": soon()}],
 }]
 STOP_LOOKUP = {"stopPoints": [{"id": "490000001"}]}
 STOP_DISRUPTION = [{"description": "Stop closed.", "affectedStops": [{"commonName": "Loughton Station"}]}]

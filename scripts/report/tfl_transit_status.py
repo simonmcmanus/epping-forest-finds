@@ -126,7 +126,7 @@ def fetch_line_statuses(lines=LINES, today=None):
     """Status for the next LOOKAHEAD_DAYS days, not the live board: TfL's
     date-range endpoint lists planned works and strikes with validity dates."""
     ids = ",".join(line["id"] for line in lines)
-    start = today or date.today()
+    start = today or london_today()
     end = start + timedelta(days=LOOKAHEAD_DAYS)
     return _expect(
         _get_json(f"{BASE_URL}/Line/{ids}/Status/{start.isoformat()}/to/{end.isoformat()}?detail=true"),
@@ -279,12 +279,16 @@ def _fmt(day):
 MAX_LISTED_PERIODS = 6
 
 
+def london_today():
+    return datetime.now(LONDON).date()
+
+
 def validity_periods(status, today=None):
     """Sorted, merged (start, end) London dates from the status's
     validityPeriods, inside the look-ahead window. A period with no end date is
     dropped (an open-ended reading is not a planned date), as is one already
     over."""
-    today = today or date.today()
+    today = today or london_today()
     periods = []
     for period in status.get("validityPeriods") or []:
         if not isinstance(period, dict):
@@ -339,6 +343,10 @@ def line_status_findings(lines_json, lines=LINES, today=None):
             if not body or DAY_RELATIVE.search(body):
                 body = f"{label}: {'strike action' if kind == 'strike' else 'planned engineering works'}."
             periods = validity_periods(status, today)
+            if not periods:
+                # No upcoming dated window (undated, open-ended, already over
+                # or beyond the look-ahead): nothing a reader can plan around.
+                continue
             dates = describe_dates(periods)
             if dates:
                 body = f"{body.rstrip()} {dates}"

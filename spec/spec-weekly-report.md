@@ -391,7 +391,9 @@ works and strikes, each with its dates ("Dates: 9 Jan 2027 to 10 Jan 2027;
 16 Jan 2027."; adjacent days merge, long lists end "and N more"). Strikes carry
 the status label "Strike" (only "strike action", "industrial action" or a
 walk-out counts, so a bird strike is not one). Dates are London calendar days;
-a period with no end date, or already over, is left out. Live delays, signal
+a period with no end date, already over, or beyond the 60 days is left out,
+and a status left with no dated period is not reported at all (an undated entry
+is not something a reader can plan around). Live delays, signal
 failures and suspensions are left out unless TfL's text says planned works or
 strike action, and TfL wording relative to the day it was written ("from
 tomorrow") is replaced by the dates.
