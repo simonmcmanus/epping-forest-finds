@@ -254,6 +254,28 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-ringed.png");
   });
 
+  test("snapshot: community screen, three finds, check-trees row hidden", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-finds-three")) return;
+      localStorage.setItem("seeded-finds-three", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-three-a", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        "tree:2": { id: "snap-three-b", kind: "tree", status: "VERIFIED", ts: now - 120_000 },
+        "tree:3": { id: "snap-three-c", kind: "tree", status: "VERIFIED", ts: now - 180_000 },
+      }));
+    }, { now });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    await expect(page.locator(".community-action-row")).toBeHidden();
+    await expect(page.locator(".community-action-row")).toHaveAttribute("hidden", "");
+    await expect(page.locator("a.community-intro")).toBeVisible();
+    await settle(page);
+    await expect(page.locator(".community-actions")).toHaveScreenshot("community-check-trees-hidden.png");
+  });
+
   test("snapshot: community screen, Your Finds row pressed", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
