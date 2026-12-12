@@ -892,49 +892,11 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
   const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
   pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
-  const count = big ? POINTS_HUD_BIG_STARS : POINTS_HUD_STARS;
-  const stars = pointsHudStars(layer, { count, from, to });
-  pointsHudFollowPill(animation, stars, { from, to, count });
-}
-
-// The pill rides on the nav's fifth column, which shifts while Back's column eases open or shut (a press can
-// disable Back a moment after the chip takes off). So the flight does not trust where the pill was at take-off:
-// each frame it re-aims the chip and its stars at the pill where it is now, and lands on it wherever it settles.
-function pointsHudFollowPill(chipAnimation, stars, { from, to, count }) {
-  if (typeof requestAnimationFrame !== "function") return;
-  const live = { x: to.x, y: to.y };
-  const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
-  // Safety net: the flight plus the last star's stagger, with a little slack, then the loop ends whatever the state.
-  const limit = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS + count * POINTS_HUD_STAR_STAGGER_MS + 250;
-  const frame = () => {
-    const playState = chipAnimation.playState;
-    // Paused counts as in flight: a held chip still lands on the pill, and the time bound below ends the loop.
-    if (playState !== "running" && playState !== "pending" && playState !== "paused") return;
-    if (typeof performance !== "undefined" && performance.now() - startedAt > limit) return;
-    const current = pointsHudParts();
-    const rect = current && current.body.getBoundingClientRect();
-    if (rect && rect.width > 0) {
-      const x = rect.left + rect.width / 2;
-      const y = rect.top + rect.height / 2;
-      if (Math.abs(x - live.x) > 0.05 || Math.abs(y - live.y) > 0.05) {
-        live.x = x;
-        live.y = y;
-        const aim = { x, y };
-        try {
-          chipAnimation.effect.setKeyframes(pointsHudFlightKeyframes(from, aim).keyframes);
-          const plan = pointsHudStarPlan(count, from, aim);
-          stars.forEach((star, i) => { if (plan[i] && star.effect) star.effect.setKeyframes(plan[i].keyframes); });
-        } catch { return; }
-      }
-    }
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
+  pointsHudStars(layer, { count: big ? POINTS_HUD_BIG_STARS : POINTS_HUD_STARS, from, to });
 }
 
 // Stars travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
 function pointsHudStars(layer, { count, from, to }) {
-  const animations = [];
   for (const star of pointsHudStarPlan(count, from, to)) {
     const node = document.createElement("span");
     node.className = "points-hud-star";
@@ -943,9 +905,7 @@ function pointsHudStars(layer, { count, from, to }) {
     layer.appendChild(node);
     const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });
-    animations.push(animation);
   }
-  return animations;
 }
 
 // The score text swells and glows for a moment. It is called when the chip lands and again when the count-up

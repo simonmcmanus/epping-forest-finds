@@ -1,126 +1,86 @@
 // @ts-check
-// The bottom nav bar: the highlight chip stays on the tab it belongs to while Back's column opens and closes (with
-// another tab pressed or activated mid-slide), its labels stay inside their tabs on the narrowest phones, and the
-// inactive tab ink stays legible over whatever map sits behind the translucent bar.
+// The bottom nav bar: the highlight chip follows the active tab, a tap springs the tapped icon up and back, a long
+// press offers no iOS link preview, the labels stay inside their tabs on the narrowest phones, and the inactive tab
+// ink stays legible over whatever map sits behind the translucent bar.
 const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
 
-/** Drives the bar in the page and samples the highlight against the tab it should sit on, once per frame. */
-async function driveAndSample(page) {
-  return page.evaluate(async () => {
-    const nav = document.querySelector(".inspector-actions");
-    const highlight = nav.querySelector(".nav-highlight");
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const press = async (id, holdMs = 50) => {
-      const tab = document.getElementById(id);
-      tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-      await wait(holdMs);
-      tab.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-      tab.click();
-    };
-    const settle = async (backDisabled) => {
-      for (let waited = 0; waited < 5000; waited += 25) {
-        const back = document.getElementById("inspectorBack");
-        if (!nav.classList.contains("nav-reflowing") && (backDisabled === undefined || back.disabled === backDisabled)) return;
-        await wait(25);
-      }
-    };
-    const centre = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width });
-    const samples = [];
-    let running = true;
-    let lastTarget = null;
-    let lastFrame = 0;
-    let sinceChange = 0;
-    let lastK = null;
-    const frame = () => {
-      // The page's own clock at the moment of sampling, the same clock the highlight's eased travel runs on.
-      const t = performance.now();
-      const target = nav.querySelector(":scope > .nav-pressing") || nav.querySelector(":scope > .screen-active");
-      // Time since the target changed counts rendered frames only (a stalled main thread must not use up the allowance).
-      sinceChange = target !== lastTarget ? 0 : sinceChange + Math.min(t - lastFrame, 50);
-      lastTarget = target;
-      lastFrame = t;
-      const h = centre(highlight.getBoundingClientRect());
-      const k = centre(target.getBoundingClientRect());
-      // The app places the chip in its own frame callback, which may run before or after this one in the same frame (it
-      // depends on which registered first), and what paints is always the app's. So a chip that sits where its tab was
-      // one frame ago is the app's callback still to come, not a lag the person sees: measure against either position.
-      const distance = (a, b) => Math.max(Math.abs(h.x - a.x), Math.abs(h.y - a.y));
-      const err = lastK && sinceChange > 0 ? Math.min(distance(k), distance(lastK)) : distance(k);
-      lastK = k;
-      samples.push({ t, hx: h.x, hy: h.y, err, sinceChange });
-      if (running) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-    await press("settingsToggle");          // (a) opens a screen: Back's column starts to open
-    await wait(150);
-    await press("searchToggle");            // (b) another tab while Back is still sliding
-    await settle(false);
-    for (let i = 0; i < 3 && !document.getElementById("inspectorBack").disabled; i += 1) { // (c) Back until it disables
-      document.getElementById("inspectorBack").click();
-      for (let waited = 0; waited < 2500 && !document.getElementById("inspectorBack").disabled; waited += 50) await wait(50);
-    }
-    await settle(true);
-    running = false;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    const active = nav.querySelector(":scope > .screen-active").getBoundingClientRect();
-    const shown = highlight.getBoundingClientRect();
-    return {
-      samples,
-      backDisabled: document.getElementById("inspectorBack").disabled,
-      reflowing: nav.classList.contains("nav-reflowing"),
-      endError: Math.max(Math.abs(shown.left - active.left), Math.abs(shown.top - active.top), Math.abs(shown.width - active.width)),
-    };
-  });
-}
-
-test.describe("Bottom nav bar highlight while Back opens and closes", () => {
-  test("the chip rides with its tab: no jump, no lag, ends exactly on the active tab", async ({ page }) => {
+test.describe("Bottom nav bar highlight and icon pulse", () => {
+  test("the chip follows the tab that becomes active and ends exactly on it", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await setup(page, "/nearby");
-    const result = await driveAndSample(page);
-    expect(result.samples.length).toBeGreaterThan(25);
-    let worstSettled = 0;
-    let worstJump = 0;
-    let worstRegression = 0;
-    for (let i = 1; i < result.samples.length; i += 1) {
-      const s = result.samples[i];
-      const p = result.samples[i - 1];
-      const dt = s.t - p.t;
-      // The step that moved the chip between p and s ran in p's frame, timed from the frame before it.
-      const clean = dt <= 60 && (i < 2 || p.t - result.samples[i - 2].t <= 60);
-      // A declared eased travel (a new target within the last 900ms: the 380ms or 460ms spring, its overshoot and a slow frame or two) may trail its tab; every other frame may not.
-      if (s.sinceChange > 900 && clean) worstSettled = Math.max(worstSettled, s.err);
-      const jump = Math.max(Math.abs(s.hx - p.hx), Math.abs(s.hy - p.hy));
-      // Speed, not distance: an eased 250px travel peaks near 2px/ms (a late frame can double it); a snap across tabs in one frame is 5 to 11. A frame
-      // after a stall (no frames drawn) cannot show a jump, so pairs next to a stall are skipped.
-      // Once a travel has begun the chip only closes in on its tab: a frame where it moves AWAY from the tab (a snap
-      // to the pressed tab then back to the active one, say) is a glitch. A frame that changes the target is skipped.
-      if (s.sinceChange > 0 && clean) worstRegression = Math.max(worstRegression, s.err - p.err);
-      if (clean) worstJump = Math.max(worstJump, jump / Math.max(dt, 16));
-    }
-    expect(worstSettled, "highlight distance from its tab outside an eased travel").toBeLessThanOrEqual(3);
-    expect(worstRegression, "frames where the highlight moved away from its tab (px)").toBeLessThanOrEqual(7);
-    expect(worstJump, "fastest the highlight moved between frames (px per ms; a snap to another tab is far faster than the eased travel)").toBeLessThanOrEqual(4);
-    expect(result.backDisabled).toBe(true);
-    expect(result.endError).toBeLessThanOrEqual(1);
-    expect(result.reflowing).toBe(false);
-  });
-
-  test("with reduced motion the highlight is on the active tab on the first frame after Back opens", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await setup(page, "/nearby");
-    const error = await page.evaluate(async () => {
-      document.getElementById("settingsToggle").click();
-      const back = document.getElementById("inspectorBack");
-      while (back.disabled) await new Promise((resolve) => requestAnimationFrame(resolve));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+    await expect.poll(() => page.evaluate(() => {
       const nav = document.querySelector(".inspector-actions");
       const active = nav.querySelector(":scope > .screen-active").getBoundingClientRect();
       const shown = nav.querySelector(".nav-highlight").getBoundingClientRect();
-      return Math.max(Math.abs(shown.left - active.left), Math.abs(shown.width - active.width), Math.abs(shown.top - active.top));
+      return Math.max(Math.abs(shown.left - active.left), Math.abs(shown.top - active.top), Math.abs(shown.width - active.width));
+    })).toBeLessThanOrEqual(1);
+  });
+
+  test("a quick tap springs the tapped icon up and all the way back, even as the screen switches", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await setup(page, "/nearby");
+    const tap = page.locator("#searchToggle");
+    const box = await tap.boundingBox();
+    // From the press: the icon's transform transition (its lift) is recorded, and whether it ran to its end or was cut short.
+    await page.evaluate(() => {
+      const tab = document.getElementById("searchToggle");
+      const icon = tab.querySelector(".nav-icon");
+      window.__pulse = { lifts: [], finished: 0, cancelled: 0 };
+      tab.addEventListener("pointerdown", () => {
+        for (const animation of icon.getAnimations().filter((a) => a.transitionProperty === "transform")) {
+          const frames = animation.effect.getKeyframes();
+          window.__pulse.lifts.push(frames[frames.length - 1].transform);
+          animation.finished.then(() => { window.__pulse.finished += 1; }, () => { window.__pulse.cancelled += 1; });
+        }
+      });
     });
-    expect(error).toBeLessThanOrEqual(1);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up(); // released at once: a quick tap, and the screen switches
+    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+    await expect(tap).not.toHaveClass(/nav-pulse/);
+    await expect.poll(() => page.locator("#searchToggle .nav-icon").evaluate((icon) => icon.getAnimations().filter((a) => a.transitionProperty === "transform").length)).toBe(0);
+    const result = await page.evaluate(() => ({ ...window.__pulse, end: getComputedStyle(document.querySelector("#searchToggle .nav-icon")).transform }));
+    expect(result.lifts, "the icon's transform is animated on the tap").toHaveLength(1);
+    // The lift's end state: up 2px and 6% bigger (the spring then overshoots it on the way).
+    const lift = await page.evaluate((transform) => { const m = new DOMMatrix(transform); return { y: m.f, scale: m.a }; }, result.lifts[0]);
+    expect(lift.y).toBeCloseTo(-2, 1);
+    expect(lift.scale).toBeCloseTo(1.06, 2);
+    expect(result.cancelled, "the lift is not cut short by the release or the screen switch").toBe(0);
+    expect(result.finished, "the lift ran to its end").toBe(1);
+    expect(result.end === "none" || result.end === "matrix(1, 0, 0, 1, 0, 0)", `ends at identity (${result.end})`).toBe(true);
+  });
+
+  test("with reduced motion the icon does not move on a tap", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(page, "/nearby");
+    await page.click("#searchToggle");
+    const transform = await page.locator("#searchToggle .nav-icon").evaluate((icon) => ({ transform: getComputedStyle(icon).transform, animations: icon.getAnimations().length }));
+    expect(transform.transform === "none" || transform.transform === "matrix(1, 0, 0, 1, 0, 0)").toBe(true);
+    expect(transform.animations).toBe(0);
+  });
+
+  test("holding a tab does not offer iOS's link preview: no callout, no selection, no context menu, still a real link", async ({ page }) => {
+    await setup(page, "/nearby");
+    for (const id of ["#nearbyToggle", "#searchToggle", "#reportToggle", "#settingsToggle", "#inspectorBack"]) {
+      const style = await page.locator(id).evaluate((el) => {
+        const css = getComputedStyle(el);
+        return { callout: css.getPropertyValue("-webkit-touch-callout"), userSelect: css.userSelect, tap: css.getPropertyValue("-webkit-tap-highlight-color") };
+      });
+      expect(style.userSelect, `${id} user-select`).toBe("none");
+      // Chromium does not expose -webkit-touch-callout; where it does, it is none.
+      if (style.callout) expect(style.callout, `${id} touch callout`).toBe("none");
+    }
+    const prevented = await page.locator("#searchToggle").evaluate((el) => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
+    await expect(page.locator("#searchToggle")).toHaveAttribute("href", /\/nearby\/search/);
   });
 });
 

@@ -380,34 +380,31 @@ test.describe("Overview / Nearby screen", () => {
     expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
   });
 
-  test("Back takes no room while disabled, and opens a 44px cell with the highlight on the active tab once enabled", async ({ page }) => {
+  test("the four tabs stay put when Back is enabled or disabled, and the highlight stays on the active tab", async ({ page }) => {
     const geometry = () => page.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
       const nav = document.querySelector(".inspector-actions");
-      const active = nav.querySelector(".screen-active");
-      return { nav: box(nav), back: box(document.getElementById("inspectorBack")), tabs: [...nav.querySelectorAll(":scope > a")].map(box), active: box(active), highlight: box(nav.querySelector(".nav-highlight")) };
+      return { back: box(document.getElementById("inspectorBack")), tabs: [...nav.querySelectorAll(":scope > a")].map(box), active: box(nav.querySelector(".screen-active")), highlight: box(nav.querySelector(".nav-highlight")) };
     });
-    const settle = () => page.locator(".inspector-actions").evaluate((nav) => nav.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
     await expect(page.locator("#inspectorBack")).toBeDisabled();
-    await settle();
     const first = await geometry();
-    // Nothing is held back for Back: the Nearby tab starts at the bar's content edge (1px border + 7px padding), and the four tabs span the bar evenly.
-    expect(first.back.width).toBeLessThan(1);
-    expect(first.tabs[0].left - first.nav.left).toBeLessThan(9);
-    expect(first.nav.right - first.tabs[3].right).toBeLessThan(9);
-    const widths = first.tabs.map((tab) => tab.width);
-    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+    // Back's cell is reserved even while it is disabled, so the tabs start after it.
+    expect(first.back.width).toBeGreaterThanOrEqual(26);
+    expect(first.tabs[0].left).toBeGreaterThanOrEqual(first.back.right - 1);
 
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeEnabled();
-    await expect.poll(async () => (await geometry()).back.width, { timeout: 3000 }).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => {
+      const g = await geometry();
+      return Math.max(...g.tabs.flatMap((tab, i) => [Math.abs(tab.left - first.tabs[i].left), Math.abs(tab.right - first.tabs[i].right)]));
+    }).toBeLessThan(0.5);
+    const withBack = await geometry();
+    expect(withBack.back.width).toBeCloseTo(first.back.width, 0);
+    expect(withBack.back.height).toBeGreaterThanOrEqual(44);
     await expect.poll(async () => {
       const g = await geometry();
       return Math.max(Math.abs(g.highlight.left - g.active.left), Math.abs(g.highlight.right - g.active.right), Math.abs(g.highlight.top - g.active.top));
     }, { timeout: 3000 }).toBeLessThan(1);
-    const withBack = await geometry();
-    expect(withBack.back.height).toBeGreaterThanOrEqual(44);
-    expect(withBack.tabs[0].left).toBeGreaterThan(first.tabs[0].left + 30);
   });
 
   test("inactive nav tabs have no fill in dark mode", async ({ page }) => {
