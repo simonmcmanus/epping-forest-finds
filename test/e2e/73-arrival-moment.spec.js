@@ -204,22 +204,24 @@ async function expectHistoryIconLoaded(page, name) {
 
 
 async function expectHistoryStoryLayout(page) {
-  const viewport = page.viewportSize();
-  if (!viewport || viewport.width < 520) return;
   const story = page.locator("#inspectorBody .tree-measurement-story");
   const rows = story.locator(".tree-measurements .row");
   const history = story.locator(".tree-history");
   await expect(rows).toHaveCount(2);
-  const [ageBox, girthBox, historyBox] = await Promise.all([
+  const [storyBox, ageBox, girthBox, historyBox] = await Promise.all([
+    story.boundingBox(),
     rows.nth(0).boundingBox(),
     rows.nth(1).boundingBox(),
     history.boundingBox(),
   ]);
+  expect(storyBox).not.toBeNull();
   expect(ageBox).not.toBeNull();
   expect(girthBox).not.toBeNull();
   expect(historyBox).not.toBeNull();
   expect(Math.abs(ageBox.y - girthBox.y)).toBeLessThanOrEqual(1);
-  expect(historyBox.x).toBeGreaterThanOrEqual(girthBox.x + girthBox.width - 1);
+  expect(historyBox.y).toBeGreaterThanOrEqual(Math.max(ageBox.bottom, girthBox.bottom) - 1);
+  expect(Math.abs(historyBox.x - storyBox.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(historyBox.width - storyBox.width)).toBeLessThanOrEqual(1);
 }
 
 async function expectHistoryIcon(page, name) {
