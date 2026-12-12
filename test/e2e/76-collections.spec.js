@@ -83,6 +83,8 @@ async function readyToVerify(page) {
 /** Once the report is saved on the device, the page looks for a card right now (as 75-badge-moment does) instead of waiting out a timer. */
 async function noCardAfterLook(page) {
   await expect.poll(() => page.evaluate(() => Boolean(communityReadLocal()["tree:17338"]))).toBe(true);
+  // The points celebration finishes first (a card waits for it), so the look is made once the HUD is idle.
+  await expect.poll(() => page.evaluate(() => !(pointsHudState.holds.size || pointsHudState.owed > 0))).toBe(true);
   await page.evaluate(() => badgeMomentCheck());
 }
 
