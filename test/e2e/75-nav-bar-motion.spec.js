@@ -15,8 +15,15 @@ async function driveAndSample(page) {
       const tab = document.getElementById(id);
       tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
       await wait(holdMs);
-      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+      tab.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
       tab.click();
+    };
+    const settle = async (backDisabled) => {
+      for (let waited = 0; waited < 5000; waited += 25) {
+        const back = document.getElementById("inspectorBack");
+        if (!nav.classList.contains("nav-reflowing") && (backDisabled === undefined || back.disabled === backDisabled)) return;
+        await wait(25);
+      }
     };
     const centre = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width });
     const samples = [];
@@ -41,12 +48,12 @@ async function driveAndSample(page) {
     await press("settingsToggle");          // (a) opens a screen: Back's column starts to open
     await wait(150);
     await press("searchToggle");            // (b) another tab while Back is still sliding
-    await wait(1000);
+    await settle(false);
     for (let i = 0; i < 3 && !document.getElementById("inspectorBack").disabled; i += 1) { // (c) Back until it disables
       document.getElementById("inspectorBack").click();
       for (let waited = 0; waited < 2500 && !document.getElementById("inspectorBack").disabled; waited += 50) await wait(50);
     }
-    await wait(1100);
+    await settle(true);
     running = false;
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const active = nav.querySelector(":scope > .screen-active").getBoundingClientRect();
@@ -86,8 +93,8 @@ test.describe("Bottom nav bar highlight while Back opens and closes", () => {
       if (clean) worstJump = Math.max(worstJump, jump / Math.max(dt, 16));
     }
     expect(worstSettled, "highlight distance from its tab outside an eased travel").toBeLessThanOrEqual(3);
-    expect(worstRegression, "frames where the highlight moved away from its tab (px)").toBeLessThanOrEqual(20);
-    expect(worstJump, "fastest the highlight moved between frames (px per ms; a snap to another tab is far faster than the eased travel)").toBeLessThanOrEqual(6);
+    expect(worstRegression, "frames where the highlight moved away from its tab (px)").toBeLessThanOrEqual(7);
+    expect(worstJump, "fastest the highlight moved between frames (px per ms; a snap to another tab is far faster than the eased travel)").toBeLessThanOrEqual(4);
     expect(result.backDisabled).toBe(true);
     expect(result.endError).toBeLessThanOrEqual(1);
     expect(result.reflowing).toBe(false);
@@ -111,7 +118,7 @@ test.describe("Bottom nav bar highlight while Back opens and closes", () => {
 });
 
 test.describe("Bottom nav bar labels on the narrowest phones", () => {
-  for (const width of [321, 330, 340]) {
+  for (const width of [321, 330, 340, 341, 350, 360]) {
     test(`${width}px wide: with Back open and Community active, each label sits inside its tab`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       await setup(page, "/community");
