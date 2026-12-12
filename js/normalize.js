@@ -438,6 +438,8 @@ function normalizeFolkloreLocations(data) {
         area: item.area || item.location_description || null,
         confidence: item.confidence || null,
         address: item.address || null,
+        // A plaque in the dataset: what the plaque collections are built from (js/collections.js).
+        ...(item.plaque ? { folklorePlaque: true } : {}),
         latitude: coords.latitude,
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),

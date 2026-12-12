@@ -109,6 +109,12 @@ The directional indicator around the user dot. Points in the direction the devic
 **Cluster**
 Nearby pins of any category whose collision boxes overlap, grouped into one compact pin anchored at the densest member's own point. Shows a count chip when more than one item. Tapping expands to exactly that group's members.
 
+**Plaque collection**
+A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
+
+**Patch cleared**
+The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
+
 **Cluster badge**
 The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.
 
