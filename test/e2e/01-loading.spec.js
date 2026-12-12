@@ -140,7 +140,7 @@ test.describe("Loading experience", () => {
     await expect(page.locator("[data-step-count='cows']")).toContainText("2");
   });
 
-  test("installs as Epping Forest Finds with the homepage's oak as its logo", async ({ page, request }) => {
+  test("installs as Forest Finds with the homepage's oak as its logo", async ({ page, request }) => {
     await page.goto("/nearby");
     await expect(page.locator(".loading-logo")).toBeVisible();
 
@@ -148,9 +148,9 @@ test.describe("Loading experience", () => {
     // Android, the apple-mobile-web-app-title meta on iOS.
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
     const manifest = await (await request.get(new URL(manifestHref, page.url()).href)).json();
-    expect(manifest.name).toBe("Epping Forest Finds");
-    expect(manifest.short_name).toBe("Epping Forest Finds");
-    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Epping Forest Finds");
+    expect(manifest.name).toBe("Forest Finds");
+    expect(manifest.short_name).toBe("Forest Finds");
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Forest Finds");
 
     // Every home screen icon loads at the size it declares.
     for (const icon of manifest.icons) {
