@@ -4314,6 +4314,14 @@ function setupVisibilityRecovery() {
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
   // with no error and no visibilitychange at all, and a sensor that has not come back by
   // the first post-resume check would otherwise never get a second one.
+  // The Nearby sunset line (js/sunset.js) follows the clock: once a minute, a Nearby list on screen is redrawn
+  // only if its line would now read differently (it appears, counts down or goes), so no frame pays for it.
+  window.setInterval(() => {
+    if (document.visibilityState === "hidden" || !els.inspector.classList.contains("nearby-overview") || !isOverviewScreenActive()) return;
+    const shown = els.inspectorBody.querySelector(".nearby-sunset");
+    if ((shown ? shown.textContent : "") !== sunsetLineText(new Date())) selectOverview();
+  }, 60 * 1000);
+
   window.setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     restartStaleGpsWatch();

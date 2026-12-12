@@ -2854,6 +2854,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   color: var(--ink);
 }
 
+.nearby-sunset { margin: 16px 0 0; text-align: center; }
+
 /* The Nearby footer control is a primary touch target at the foot of a long list. */
 .nearby-missing-footer {
   margin-top: 20px;

@@ -607,6 +607,9 @@ function ledgerMentionHtml(place) {
   return `<p class="source-note ledger-mention"><a href="${escapeHtml(href)}">Featured in the Epping Forest Ledger</a></p>`;
 }
 
+// The one warm line a cow's card opens with (above its facts).
+const COW_WARM_LINE = "The Forest's longhorns are grazing here.";
+
 function showCowDetails(cow, distance) {
   setInspectorSelectionChrome({ emoji: appIconHtml("cow", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -622,10 +625,11 @@ function showCowDetails(cow, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, `Cow ${cow.serialNo}`);
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
+  const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, "forward");
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {
@@ -1081,9 +1085,11 @@ function selectOverview(animate = false) {
   }
   const listHtml = overviewNearestListHtml();
   nearbyCueSettle();
-  const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
+  // After the list (never above it): the line must not push the first results down a small screen.
+  const sunsetHtml = nearbySunsetLineHtml();
+  const nearestSummary = `${listHtml}${sunsetHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
-  const listKey = overviewListKeyOf(listHtml);
+  const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
@@ -1111,6 +1117,12 @@ function selectOverview(animate = false) {
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
+}
+
+// One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
+function nearbySunsetLineHtml(now = new Date()) {
+  const text = sunsetLineText(now);
+  return text ? `<p class="source-note nearby-sunset" role="status">${escapeHtml(text)}</p>` : "";
 }
 
 // The list's identity for "did anything change".

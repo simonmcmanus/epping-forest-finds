@@ -976,6 +976,8 @@ globalThis.__forestFindsTest = {
   communityAdventureCueHtml,
   estimateTreeAgeFromGirth,
   arrivalStep,
+  sunsetTime,
+  sunsetLineText,
   arrivalLineText,
   arrivalRadiusMetres,
   syncArrival,
@@ -1134,7 +1136,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -25108,6 +25110,34 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
   for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
+});
+
+// --- The Nearby sunset line (js/sunset.js) ---
+
+test("sunset at the Forest's centre matches the published times to within a few minutes", () => {
+  const known = [
+    ["2026-12-21T12:00:00Z", "2026-12-21T15:52:00Z"],
+    ["2026-06-21T12:00:00Z", "2026-06-21T20:21:00Z"],
+    ["2026-03-20T12:00:00Z", "2026-03-20T18:11:00Z"],
+    ["2026-11-01T12:00:00Z", "2026-11-01T16:35:00Z"],
+  ];
+  for (const [day, expected] of known) {
+    const gapMinutes = Math.abs(app.sunsetTime(new Date(day)).getTime() - Date.parse(expected)) / 60000;
+    assert.ok(gapMinutes <= 4, `${day} was ${gapMinutes} minutes off`);
+  }
+});
+
+test("the sunset line appears in the last two hours of light, counts down in fives, and is gone before and after", () => {
+  const sunset = app.sunsetTime(new Date("2026-12-21T12:00:00Z")).getTime();
+  const at = (minutesBefore) => app.sunsetLineText(new Date(sunset - minutesBefore * 60000));
+  assert.match(at(80), /^Sunset is at \d{1,2}:\d{2}(am|pm)\. About 1 hour 20 minutes of light left\.$/);
+  assert.match(at(41), /\. About 40 minutes of light left\.$/);
+  assert.match(at(60), /\. About 1 hour of light left\.$/);
+  assert.match(at(118), /\. About 2 hours of light left\.$/);
+  assert.match(at(1), /\. About 5 minutes of light left\.$/);
+  assert.equal(at(121), "", "more than two hours before sunset");
+  assert.equal(at(-1), "", "after sunset");
+  assert.equal(app.sunsetLineText(new Date("2026-12-21T09:00:00Z")), "", "morning");
 });
 
 runRegisteredTests().catch((error) => {
