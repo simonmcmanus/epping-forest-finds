@@ -128,6 +128,25 @@ function injectLocalServiceWorkerOptIn(source) {
   return `window.__ENABLE_LOCAL_SERVICE_WORKER__ = true;\n${source}`;
 }
 
+// Dev-only fake tree (dev/fake-tree.js, spec/spec-community.md "Dev fake tree"). Only this local server adds it, to
+// the app's own pages, just before js/native.js so the fake geolocation is in place before the app reads it. The
+// flag script is what the dev script requires to do anything; no committed page carries either tag, and the
+// Netlify build deletes the file (scripts/strip-dev-tools.js). A page without the native.js tag is left as it is.
+const NATIVE_SCRIPT_TAG = '<script src="js/native.js"></script>';
+function injectDevTools(html) {
+  if (!html.includes(NATIVE_SCRIPT_TAG)) return html;
+  return html.replace(NATIVE_SCRIPT_TAG, () =>
+    `<script>window.__FF_DEV_TOOLS_ALLOWED__=true</script>\n  <script src="/dev/fake-tree.js"></script>\n  ${NATIVE_SCRIPT_TAG}`);
+}
+
+// Serves one of the app's HTML shells (app.html, or the generated Nearby index) with the dev tools injected.
+function sendAppHtml(res, file) {
+  fs.readFile(file, "utf8", (err, html) => {
+    if (err) { send(res, 404, "App not found"); return; }
+    send(res, 200, injectDevTools(html), MIME[".html"]);
+  });
+}
+
 function handleStatic(req, res, url) {
   let requested;
   try {
@@ -160,6 +179,11 @@ function handleStatic(req, res, url) {
       }
       send(res, 200, `globalThis.__DEV__ = true;\n${source}`, MIME[".js"]);
     });
+    return;
+  }
+
+  if (requested === "/app.html" || requested === "/nearby-index.html") {
+    sendAppHtml(res, resolved);
     return;
   }
 
@@ -269,16 +293,14 @@ function handleRequest(req, res) {
     const indexFile = path.join(ROOT, "nearby-index.html");
     const file = fs.existsSync(indexFile) ? indexFile : path.join(ROOT, "app.html");
     if (!fs.existsSync(file)) { send(res, 404, "App not found"); return; }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    fs.createReadStream(file).pipe(res);
+    sendAppHtml(res, file);
     return;
   }
 
   if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    fs.createReadStream(appFile).pipe(res);
+    sendAppHtml(res, appFile);
     return;
   }
 
@@ -399,4 +421,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { _private: { injectDevFlag, injectLocalServiceWorkerOptIn }, server };
+module.exports = { _private: { injectDevTools, injectDevFlag, injectLocalServiceWorkerOptIn }, server };
