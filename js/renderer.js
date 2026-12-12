@@ -41,7 +41,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   ringFog: "rgba(243, 245, 243, 0.3)", coneFog: "rgba(243, 245, 243, 0.1)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
-  ringEdge: "rgba(255, 255, 255, 0.9)", ringEdgeBand: null, userLabelInk: "#14211d",
+  ringGlow: "255, 255, 255", ringGlowAlpha: 0.45, ringShade: "40, 70, 55", ringShadeAlpha: 0.12, userLabelInk: "#14211d",
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
@@ -74,7 +74,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   ringFog: "rgba(36, 43, 50, 0.3)", coneFog: "rgba(36, 43, 50, 0.1)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
-  ringEdge: "rgba(196, 226, 255, 0.5)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
+  ringGlow: "196, 226, 255", ringGlowAlpha: 0.22, ringShade: null, ringShadeAlpha: 0, userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -1543,8 +1543,16 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 
 // Blur strength in CSS pixels at the ring's outside; the downscale depth below is derived from it
 // and the at-rest pixel ratio (dpr; the motion-resolution scale is deliberately ignored), so it looks the same on every device.
-const RING_BLUR_CSS_PX = 2.4;
-const RING_BLUR_MAX_LEVELS = 4;
+const RING_BLUR_CSS_PX = 4;
+const RING_BLUR_MAX_LEVELS = 5;
+// The blur and fog fade in across this soft band just outside the boundary (no hard step), in a few
+// narrow clipped rings: each paints the already-built blurred level at a rising share, and the band
+// is a small part of the canvas, so the feather costs no extra full-canvas pass.
+const RING_FEATHER_CSS_PX = 14;
+const RING_FEATHER_BANDS = 6;
+// The glow on the boundary: a luminous falloff reaching this far out and (shorter) in.
+const RING_GLOW_OUTER_CSS_PX = 12;
+const RING_GLOW_INNER_CSS_PX = 4;
 // A bilinear down-then-up pass is a triangle filter of half-width k bitmap px (sigma ~ 0.41 k), so
 // k = sigma / 0.41 gives the requested blur. Each level halves the size, which keeps every
 // downscale step an exact 2x box average (no aliasing, and Safari ignores imageSmoothingQuality).
@@ -1604,14 +1612,25 @@ function ringBlurredSnapshot(ctx) {
   return from;
 }
 
-// Inside the radius stays completely untouched ("clear"). Flat and tilted maps share one
-// implementation: the outside is the whole canvas rect minus the radius shape and cone (evenodd,
-// using the same ground-projected polygon path under tilt that the rest of this file uses for the
-// same reason -- a plain radial gradient can't represent that foreshortened ellipse). That region
-// is painted from the blurred snapshot of the map drawn so far, then fogged. Everything drawn after
-// drawWalkingRadius (pins, markers, labels) stays sharp. The caller's globalAlpha is the ring's
-// fade, so the blur and fog fade together. Cost per frame while the ring shows: one canvas-to-canvas
-// downscale chain (the first level, half the canvas, dominates) and two region fills, with no allocation.
+// Traces the ring's boundary at a given flat radius as its own closed subpath: a ground-projected
+// polygon under tilt, a plain arc on a flat map.
+function traceRingPath(ctx, center, radiusPx, tilted) {
+  if (tilted) { traceGroundCirclePath(ctx, center, radiusPx); return; }
+  // No moveTo: after closePath the join back to the next arc is a zero-area line, harmless to fills and clips.
+  ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+  ctx.closePath();
+}
+
+// Inside the radius stays untouched ("clear"). Flat and tilted maps share one implementation: the
+// outside is the whole canvas rect minus the radius shape and cone (evenodd, using the same
+// ground-projected polygon path under tilt that the rest of this file uses for the same reason -- a
+// plain radial gradient can't represent that foreshortened ellipse). That region is painted from the
+// blurred snapshot of the map drawn so far, then fogged, fading in over RING_FEATHER_CSS_PX outside
+// the boundary so there is no hard edge. Everything drawn after drawWalkingRadius (pins, markers,
+// labels) stays sharp. The caller's globalAlpha is the ring's fade, so the blur and fog fade
+// together. Cost per frame while the ring shows: one canvas-to-canvas downscale chain (the first
+// level, half the canvas, dominates) and one upscale and fog fill over the outside, split into the
+// feather rings and the rest, with no allocation.
 function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   ctx.save();
 
@@ -1625,25 +1644,47 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
     ctx.fill();
   }
 
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
   ctx.beginPath();
-  ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-  else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-  ctx.closePath();
+  ctx.rect(0, 0, width, height);
+  traceRingPath(ctx, center, radiusPx, tilted);
   if (cone) traceNearbyUserConePath(ctx, cone);
-  // The cone is excluded from the clip, so the snapshot's copy of its tint is never shown; and the
-  // path above outlives save/restore, so the clip and the fog share it.
-  const blurred = typeof ctx.clip === "function" ? ringBlurredSnapshot(ctx) : null;
-  if (blurred) {
+  ctx.fillStyle = MP.ringFog;
+  if (typeof ctx.clip !== "function") {
+    ctx.fill("evenodd");
+    ctx.restore();
+    return;
+  }
+  // The cone is excluded from the clip, so the snapshot's copy of its tint is never shown. Every
+  // ring below is clipped again inside this clip, so the cone stays out of all of them.
+  const blurred = ringBlurredSnapshot(ctx);
+  ctx.clip("evenodd");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  const base = ctx.globalAlpha;
+  const paint = (share) => {
+    ctx.globalAlpha = base * share;
+    if (blurred) ctx.drawImage(blurred, 0, 0, blurred.width, blurred.height, 0, 0, width, height);
+    ctx.fillRect(0, 0, width, height);
+  };
+  const feather = RING_FEATHER_CSS_PX * pixelRatio();
+  for (let band = 0; band < RING_FEATHER_BANDS; band += 1) {
     ctx.save();
+    ctx.beginPath();
+    traceRingPath(ctx, center, radiusPx + feather * (band + 1) / RING_FEATHER_BANDS, tilted);
+    traceRingPath(ctx, center, radiusPx + feather * band / RING_FEATHER_BANDS, tilted);
     ctx.clip("evenodd");
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(blurred, 0, 0, blurred.width, blurred.height, 0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+    paint((band + 0.5) / RING_FEATHER_BANDS);
     ctx.restore();
   }
-  ctx.fillStyle = MP.ringFog;
-  ctx.fill("evenodd");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  traceRingPath(ctx, center, radiusPx + feather, tilted);
+  ctx.clip("evenodd");
+  paint(1);
+  ctx.restore();
   ctx.restore();
 }
 
@@ -1777,44 +1818,43 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     ctx.fill();
     return;
   }
-  for (const shoulder of [{ outside: true, reach: outer, steps: 20 }, { outside: false, reach: inner, steps: 12 }]) {
-    ctx.save();
-    ctx.beginPath();
-    if (shoulder.outside) ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-    traceGroundCirclePath(ctx, center, radiusPx);
-    ctx.clip(shoulder.outside ? "evenodd" : "nonzero");
-    ctx.beginPath();
-    traceGroundCirclePath(ctx, center, radiusPx);
-    // Stacked strokes, widest first. Stroke k alone is sized so the composited coverage at
-    // its band equals the flat gradient's smoothstep falloff at the same distance.
-    const covered = k => opacity * walkingRadiusLimitFalloff((k - 1) / shoulder.steps);
-    for (let step = shoulder.steps; step >= 1; step--) {
-      const outer = step === shoulder.steps ? 0 : covered(step + 1);
-      ctx.lineWidth = 2 * shoulder.reach * step / shoulder.steps;
-      ctx.strokeStyle = `rgba(${shoulder.outside ? MP.limitHalo : MP.limitHaloInner}, ${1 - (1 - covered(step)) / (1 - outer)})`;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  paintFalloffShoulder(ctx, center, radiusPx, true, true, outer, 20, MP.limitHalo, opacity);
+  paintFalloffShoulder(ctx, center, radiusPx, true, false, inner, 12, MP.limitHaloInner, opacity);
 }
 
-// The one thin line on the circle's boundary (about 1.5 CSS px): white in light, a cool pale blue in
-// dark. It sits on the radius shape itself so the limit feedback light (drawn on the overlay canvas)
-// lands on the same boundary. Stroked only, so the circle's interior stays untouched.
-function drawWalkingRadiusEdge(ctx, center, radiusPx, tilted, dpr) {
+// A soft luminous glow on the circle's boundary, falling off smoothly on both sides (a short way
+// inside, further outside) with no crisp line: white in light, a cool pale blue in dark. Stacked
+// strokes under a clip, the same technique as the limit halo's tilted case, so a flat and a tilted
+// ring share it and no gradient is allocated per frame. The circle well inside stays untouched.
+function drawWalkingRadiusGlow(ctx, center, radiusPx, tilted, dpr) {
+  if (typeof ctx.clip !== "function") return;
+  const outer = Math.min(RING_GLOW_OUTER_CSS_PX * dpr, radiusPx * 0.45);
+  const inner = Math.min(RING_GLOW_INNER_CSS_PX * dpr, radiusPx * 0.3);
+  // Light only: a faint ground-tinted shade just outside the glow, since a white glow on pale ground barely shows.
+  if (MP.ringShade) paintFalloffShoulder(ctx, center, radiusPx, tilted, true, outer * 1.6, 14, MP.ringShade, MP.ringShadeAlpha);
+  paintFalloffShoulder(ctx, center, radiusPx, tilted, true, outer, 14, MP.ringGlow, MP.ringGlowAlpha);
+  paintFalloffShoulder(ctx, center, radiusPx, tilted, false, inner, 6, MP.ringGlow, MP.ringGlowAlpha);
+}
+
+// One side of a smooth falloff hugging the boundary: stacked strokes, widest first, clipped to the
+// outside or the inside of the circle. Stroke k alone is sized so the composited coverage at its
+// band equals the smoothstep falloff at that distance, so the band edges don't show. Also the
+// limit halo's tilted shoulders.
+function paintFalloffShoulder(ctx, center, radiusPx, tilted, outside, reach, steps, rgb, opacity) {
   ctx.save();
   ctx.beginPath();
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-  else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-  if (MP.ringEdgeBand) {
-    // Dark only: a soft dark band under the line, so paths crossing the boundary don't merge with it.
-    ctx.lineWidth = 4 * dpr;
-    ctx.strokeStyle = MP.ringEdgeBand;
+  if (outside) ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+  traceRingPath(ctx, center, radiusPx, tilted);
+  ctx.clip(outside ? "evenodd" : "nonzero");
+  ctx.beginPath();
+  traceRingPath(ctx, center, radiusPx, tilted);
+  const covered = k => opacity * walkingRadiusLimitFalloff((k - 1) / steps);
+  for (let step = steps; step >= 1; step--) {
+    const beyond = step === steps ? 0 : covered(step + 1);
+    ctx.lineWidth = 2 * reach * step / steps;
+    ctx.strokeStyle = `rgba(${rgb}, ${1 - (1 - covered(step)) / (1 - beyond)})`;
     ctx.stroke();
   }
-  ctx.lineWidth = 1.5 * dpr;
-  ctx.strokeStyle = MP.ringEdge;
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -1895,7 +1935,7 @@ function drawWalkingRadius(ctx) {
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
   drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
-  drawWalkingRadiusEdge(ctx, center, radiusPx, tilted, dpr);
+  drawWalkingRadiusGlow(ctx, center, radiusPx, tilted, dpr);
   ctx.globalAlpha = alpha;
 }
 

@@ -488,13 +488,13 @@ test.describe("3D tilt view", () => {
     }
   });
 
-  test("the walking radius edge line lies on the ground plane and foreshortens with it", async ({ page }) => {
-    // The frosted ring is blur and fog outside plus one thin edge line on the boundary (the blur
+  test("the walking radius glow lies on the ground plane and foreshortens with it", async ({ page }) => {
+    // The frosted ring is feathered blur and fog outside plus a soft glow on the boundary (the blur
     // and fog barely differ from the plain ground on a flat fixture, so they are no use for
-    // finding the edge). ctx.arc() takes one scalar radius, so if the ring were drawn as a plain
+    // finding the edge; the glow, brightest on the boundary, is). ctx.arc() takes one scalar radius, so if the ring were drawn as a plain
     // screen-space circle the edge would look identical at every tilt angle instead of
     // foreshortening with the ground. Measured by walking straight up the screen from the shape's
-    // own centre to where the before/after delta of the edge line first rises above a small fixed
+    // own centre to where the before/after delta of the glow first rises above a small fixed
     // noise floor: the ahead edge. A fixed threshold avoids needing a reference sampled at a canvas
     // corner, where something else redraws slightly differently between the two draw() calls.
     // tiltToSettled, and a forced converge loop below: what this measures is the shape the
@@ -513,11 +513,15 @@ test.describe("3D tilt view", () => {
         // the first draw after a tilt change, which would swamp the diff.
         for (let i = 0; i < 4; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
 
-        const real = window.drawWalkingRadiusEdge;
-        window.drawWalkingRadiusEdge = () => {};
+        // Dark's cool glow stands out from the ground enough to find by pixel difference; light's white glow on
+        // pale ground does not (its own contrast is pinned in 74-contrast-audit), so measure with the dark palette.
+        MP = MAP_PALETTE_DARK;
+        draw();
+        const real = window.drawWalkingRadiusGlow;
+        window.drawWalkingRadiusGlow = () => {};
         draw();
         const without = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        window.drawWalkingRadiusEdge = real;
+        window.drawWalkingRadiusGlow = real;
         draw();
         const withEdge = context.getImageData(0, 0, canvas.width, canvas.height).data;
 

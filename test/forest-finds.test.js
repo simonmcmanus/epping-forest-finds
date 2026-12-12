@@ -5460,8 +5460,8 @@ test("walking radius marker still draws when nearest results use fallback", () =
 
   app.drawWalkingRadius(ctx);
 
-  // One arc for the frosted outside's cutout, one for the edge line stroked on the boundary.
-  assert.equal(arcCount, 2);
+  // One arc for the frosted outside's cutout (a bare context has no clip, so no feather rings or glow).
+  assert.equal(arcCount, 1);
 });
 
 test("the radius edge breathes while held at either zoom limit and fades on backing off", () => {
@@ -5602,13 +5602,13 @@ test("walking radius stays at the camera focus during the cinematic location han
     createLinearGradient() { return { addColorStop() {} }; },
   });
 
-  assert.equal(arcs.length, 2);
+  assert.equal(arcs.length, 1);
   assert.equal(arcs[0].x, 500, "the frosted cutout stays centred on the camera focus");
   assert.equal(arcs[0].y, 400, "the frosted cutout stays centred on the camera focus");
   assert.ok(arcs[0].radius < 100, "the handoff should not inflate the radius while moving its centre");
 });
 
-test("walking radius dimming keeps a crisp edge without a canvas blur filter", () => {
+test("walking radius frosting is drawn without a canvas blur filter", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   const drawn = { arcs: 0, fills: 0 };
@@ -6132,8 +6132,8 @@ test("walking radius marker draws on the report (feedback) screen", () => {
     createLinearGradient() { return { addColorStop() {} }; },
   });
 
-  // One arc for the frosted outside's cutout, one for the edge line stroked on the boundary.
-  assert.equal(arcCount, 2);
+  // One arc for the frosted outside's cutout (a bare context has no clip, so no feather rings or glow).
+  assert.equal(arcCount, 1);
 });
 
 test("nothing draws a route line until a destination is actually selected", () => {

@@ -1,6 +1,7 @@
 // @ts-check
 // The walking-radius ring is frosted glass: the circle stays sharp and untouched, the map outside is softly blurred and
-// fogged toward the ground colour (no black wash), and the cone/edge keep their own tiers. Measured on real canvas pixels.
+// fogged toward the ground colour (no black wash), the blur and fog fade in across a soft band instead of starting at a hard edge, and a soft glow (no crisp line) sits on the
+// boundary. Measured on real canvas pixels.
 const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
 
@@ -45,20 +46,35 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
         window.drawWalkingRadius = () => {};
         const plain = snap();
         window.drawWalkingRadius = realRing;
+        // The glow is measured on its own below; leaving it out here isolates the blur and fog.
+        const realGlow = window.drawWalkingRadiusGlow;
+        window.drawWalkingRadiusGlow = () => {};
         const ringed = snap();
+        window.drawWalkingRadiusGlow = realGlow;
         window.drawPaths = realPaths;
         const at = (image, x, y) => {
           const i = (Math.round(y) * canvas.width + Math.round(x)) * 4;
           return [image.data[i], image.data[i + 1], image.data[i + 2]];
         };
         const delta = (x, y) => at(plain, x, y).reduce((sum, v, k) => sum + Math.abs(v - at(ringed, x, y)[k]), 0);
-        // Everything well inside the circle (clear of the edge line).
+        // Everything well inside the circle (clear of the glow's short inner falloff).
         let insideMax = 0;
         for (let a = 0; a < 360; a += 15) for (const f of [0, 0.4, 0.85]) {
           const r = radiusPx * f, t = a * Math.PI / 180;
           insideMax = Math.max(insideMax, delta(center.x + r * Math.cos(t), center.y + r * Math.sin(t)));
         }
+        // The fog ramp: average change at points just outside the boundary, partway across the feather band and
+        // beyond it, over every angle where all three are on screen and off the test line.
+        let ramp = { near: 0, mid: 0, far: 0, n: 0 };
+        for (let a = 0; a < 360; a += 10) {
+          const t = a * Math.PI / 180;
+          const pts = [2, 9, 60].map((d) => [center.x + (radiusPx + d * dpr) * Math.cos(t), center.y + (radiusPx + d * dpr) * Math.sin(t)]);
+          if (!pts.every(([x, y]) => x >= 0 && y >= 0 && x < canvas.width && y < canvas.height)) continue;
+          if (pts.some(([x, y]) => Math.abs((vertical ? x : y) - across) < lineHalf + 12 * dpr)) continue;
+          ramp = { near: ramp.near + delta(...pts[0]), mid: ramp.mid + delta(...pts[1]), far: ramp.far + delta(...pts[2]), n: ramp.n + 1 };
+        }
         return {
+          ramp,
           insideMax,
           lineCentre: delta(...pointAt(across)),
           lineNeighbour: delta(...pointAt(across - side * (lineHalf + 2 * dpr))),
@@ -66,28 +82,43 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
           groundFar: delta(...pointAt(across - side * 20 * dpr)),
         };
       });
+      expect(result.ramp.n, "enough angles on screen to measure the fade-in").toBeGreaterThanOrEqual(2);
+      const { near, mid, far } = result.ramp;
+      expect(far, "well outside, the ground is visibly fogged").toBeGreaterThan(result.ramp.n * 8);
+      expect(near, "just outside the boundary the blur and fog have barely started (no hard step)").toBeLessThan(far * 0.6);
+      expect(mid, "and they build up across the band").toBeGreaterThan(near);
+      expect(mid, "and they build up across the band").toBeLessThan(far);
       expect(result.insideMax, "inside the circle every pixel is exactly as drawn without the ring").toBe(0);
       expect(result.lineCentre, "a dark line outside is lifted by blur and fog").toBeGreaterThan(40);
       expect(result.lineNeighbour, "the dark line bleeds softly into the ground next to it (blurred)").toBeGreaterThan(25);
       expect(result.groundFar, "plain ground outside is fogged toward the ground colour, never dimmed to black").toBeLessThan(70);
     });
 
-    test(`${theme}: the edge line ${theme === "dark" ? "sits over a soft dark band" : "has no separation band"}`, async ({ page }) => {
+    test(`${theme}: a soft glow sits on the boundary, brightest there and fading both ways with no crisp line`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
       await setup(page);
       const alphas = await page.evaluate(() => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 160;
         const ctx = canvas.getContext("2d");
-        drawWalkingRadiusEdge(ctx, { x: 80, y: 80 }, 60, false, 1);
-        const alphaAt = (x) => ctx.getImageData(x, 80, 1, 1).data[3];
-        // x 140 is the boundary; 141 is 1.5px past it, beyond the 1.5px line but inside a 4px band.
-        return { line: alphaAt(140), beside: alphaAt(141), far: alphaAt(146) };
+        drawWalkingRadiusGlow(ctx, { x: 80, y: 80 }, 60, false, 1);
+        const row = ctx.getImageData(0, 80, 160, 1).data;
+        // The right-hand half: the boundary at x=140 (the left one mirrors it).
+        return Array.from({ length: 160 }, (_, x) => (x < 80 ? 0 : row[x * 4 + 3]));
       });
-      expect(alphas.line, "the edge line is drawn on the boundary").toBeGreaterThan(100);
-      expect(alphas.far, "nothing is drawn well away from the boundary").toBe(0);
-      if (theme === "dark") expect(alphas.beside, "dark: a faint separation band flanks the line").toBeGreaterThan(0);
-      else expect(alphas.beside, "light: no band beside the line").toBe(0);
+      // x 140 is the boundary (the circle runs from 20 to 140 on this row).
+      const peak = Math.max(...alphas);
+      const peakAt = alphas.indexOf(peak);
+      expect(peak, "the glow is visible").toBeGreaterThan(25);
+      expect(Math.abs(peakAt - 140), "brightest on the boundary").toBeLessThanOrEqual(1);
+      expect(alphas[80], "the middle of the circle is untouched").toBe(0);
+      expect(alphas[100], "so is the circle well inside the boundary").toBe(0);
+      for (let x = peakAt; x < 159; x += 1) expect(alphas[x + 1], `fading outward at x=${x}`).toBeLessThanOrEqual(alphas[x] + 1);
+      for (let x = peakAt; x > 120; x -= 1) expect(alphas[x - 1], `fading inward at x=${x}`).toBeLessThanOrEqual(alphas[x] + 1);
+      const steps = alphas.slice(1).map((a, i) => Math.abs(a - alphas[i]));
+      expect(Math.max(...steps), "no pixel-to-pixel jump: a feathered glow, not a line").toBeLessThan(peak * 0.5);
+      expect(alphas[136], "it reaches a little inside the boundary").toBeGreaterThan(0);
+      expect(alphas[150], "and further outside it").toBeGreaterThan(0);
     });
   });
 }
