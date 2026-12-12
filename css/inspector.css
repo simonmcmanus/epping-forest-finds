@@ -4869,12 +4869,9 @@ body.nearby-missing-open { overflow: hidden; }
 .search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .search-species-count { margin: 0 0 6px; color: var(--muted); font-size: 0.78rem; }
 
-/* Dark counterparts for the newer light-only rules: the tree guide card and viewer, the category rail chip outline and the
+/* Dark counterparts for the newer light-only rules: the tree guide thumbnail glyph (the rest of the guide is themed in the block above), the category rail chip outline and the
    Nearby skeleton chevron. --forest-deep is a text green in light; in dark it is a light green, so its filled uses take a dark fill. */
 :root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; }
-:root[data-theme="dark"] .tree-guide { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35); }
-:root[data-theme="dark"] .tree-guide-stack-photo { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-:root[data-theme="dark"] .tree-guide-summary .tree-guide-toggle, :root[data-theme="dark"] .tree-guide-viewer-close { background: var(--tree-fill); border-color: var(--tree-fill); color: #fff; }
 :root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
