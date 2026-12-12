@@ -4066,6 +4066,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements {
   margin: 0 0 8px;
 }
+.tree-measurements dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
 .tree-measurement-story .tree-history {
   width: 100%;
   min-width: 0;
