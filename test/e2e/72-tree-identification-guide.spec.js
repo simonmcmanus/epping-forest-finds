@@ -113,6 +113,7 @@ async function openAtScrollEnd(page, { summaryAtTop = false } = {}) {
 async function expectScrollerReleased(page) {
   await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
   expect(await page.evaluate(() => window.__scroller.style.overflowAnchor), "inline overflow-anchor is back to what it was").toBe("auto");
+  expect(await page.evaluate(() => window.__scroller.isConnected && !!document.querySelector(".tree-detail")), "the detail is still open under the scroller").toBe(true);
   const moved = await page.evaluate(async () => {
     const el = window.__scroller; el.scrollTop = 0; await new Promise((r) => requestAnimationFrame(r));
     el.scrollTop = 40; await new Promise((r) => requestAnimationFrame(r));
@@ -1001,7 +1002,14 @@ test.describe("How to identify card", () => {
       probe.style.cssText = `position:fixed;left:${x - 10 - box.x}px;top:${y - 10 - box.y}px;width:20px;height:20px;z-index:99`;
       window.__scroller.appendChild(probe);
       const hit = document.elementFromPoint(x, y);
-      return { x, y, onProbe: hit === probe, outside: { x, y: Math.max(2, r.y / 2), clear: r.y > 8 } };
+      // The second finger rests on its own inert square above the scroller: a bare touch on the page there is a tap that can close the
+      // detail sheet, and the scroller this test measures with it.
+      const outside = { x, y: Math.max(2, r.y / 2), clear: r.y > 8 };
+      const outsideProbe = document.createElement("div");
+      outsideProbe.id = "secondFingerProbe";
+      outsideProbe.style.cssText = `position:fixed;left:${outside.x - 10}px;top:${outside.y - 10}px;width:20px;height:20px;z-index:99999`;
+      document.body.appendChild(outsideProbe);
+      return { x, y, onProbe: hit === probe, outside: { ...outside, clear: outside.clear && document.elementFromPoint(outside.x, outside.y) === outsideProbe } };
     });
     const frames = (page, n) => page.evaluate((count) => new Promise((resolve) => { let left = count; const tick = () => { if (--left <= 0) resolve(window.__scroller.scrollTop); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }), n);
     const spacerCount = (page) => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length);
