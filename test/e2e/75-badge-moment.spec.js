@@ -202,8 +202,8 @@ test.describe("New badge moment", () => {
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
-  test("at a small screen and 200% text both buttons stay reachable and work", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 480 });
+  test("at a short screen and 200% text both buttons stay reachable and work", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 360 });
     await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -211,7 +211,6 @@ test.describe("New badge moment", () => {
     const keep = page.getByRole("button", { name: "Keep exploring" });
     const share = page.locator("#badgeMomentShare");
     for (const button of [share, keep]) {
-      await button.scrollIntoViewIfNeeded();
       const inside = await button.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const card = el.closest(".badge-moment-card").getBoundingClientRect();
