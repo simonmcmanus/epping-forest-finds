@@ -222,7 +222,7 @@ test.describe("Beta sign-in page", () => {
   test("signed out, the invite explains what the beta adds and links to the privacy details", async ({ page }) => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
-    await expect(page.getByText("Help us map the forest: check the trees and places you find, add what’s missing and earn stars.")).toBeVisible();
+    await expect(page.getByText("Sign in to check trees and earn stars.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
@@ -232,7 +232,7 @@ test.describe("Beta sign-in page", () => {
     trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toContainText("withdrawn");
-    await expect(page.getByText("Help us map the forest")).toBeHidden();
+    await expect(page.getByText("Sign in to check trees and earn stars.", { exact: true })).toBeHidden();
   });
 
   test("the 'You're invited' line is hidden on every error state", async ({ page }) => {
