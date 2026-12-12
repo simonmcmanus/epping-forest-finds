@@ -1080,6 +1080,39 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
   });
 
+  // Dark twins of the two map scenes above: the same framed trees and overlay, on the dark map with its navy pin heads. The
+  // gold gain is a light-ground measure, so the scene is judged by what is framed and by the pins being drawn.
+  test.describe("dark", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    });
+    const expectFramed = async (page, picks) => {
+      expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+      expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    };
+
+    test("snapshot: dark, map, high-value and confirmed tree pins", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      // The overlay has reached the map: the second pin is verified once and the third is community-confirmed.
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("dark-map-high-value-glow.png", { fullPage: false });
+    });
+
+    test("snapshot: dark, map, high-value cluster glow", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("dark-map-high-value-cluster-glow.png", { fullPage: false });
+    });
+  });
+
   const verifyEdge = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
     const style = getComputedStyle(el);
     return { color: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, height: Math.round(el.getBoundingClientRect().height) };

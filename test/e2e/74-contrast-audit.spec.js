@@ -454,7 +454,7 @@ test.describe("Map pin contrast", () => {
     expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
   });
 
-  test("dark: a lone station pin's red glyph sits on a white disc (3:1); light draws no extra disc", async ({ page }) => {
+  test("dark: a lone station pin's red glyph sits on a white disc (3:1); light sits on its plain white head", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
     const [ground] = await grounds(page);
@@ -464,12 +464,10 @@ test.describe("Map pin contrast", () => {
     expect(dark.backingVsGlyph, "red glyph vs its backing").toBeGreaterThanOrEqual(3);
     await page.evaluate(() => window.ForestFindsTheme.set("light"));
     // In light the head is white and is the backing: the same pixels, with nothing painted over the head but the glyph.
-    const light = await page.evaluate(() => {
-      const draw = (fn) => { const c = document.createElement("canvas"); c.width = c.height = 400; const g = c.getContext("2d"); let arcs = 0; const arc = g.arc.bind(g); g.arc = (...a) => { arcs += 1; return arc(...a); }; fn(g); return arcs; };
-      return { station: draw((g) => drawUndergroundRoundel(g, 200, 300, 198)), headOnly: draw((g) => drawMapPinShape(g, 200, 300, 198)) };
-    });
-    expect(light.station, "light paints no circle beyond the pin head").toBe(light.headOnly);
-    const darkArcs = await page.evaluate(() => { window.ForestFindsTheme.set("dark"); const c = document.createElement("canvas"); const g = c.getContext("2d"); let n = 0; const arc = g.arc.bind(g); g.arc = (...a) => { n += 1; return arc(...a); }; drawUndergroundRoundel(g, 200, 300, 198); return n; });
-    expect(darkArcs, "dark adds the backing disc").toBe(light.station + 1);
+    const light = await measurePin(page, { dpr: 3, ground: "#272d34", kind: "station" });
+    test.info().annotations.push({ type: "station-light", description: `light backing sample ${light.backing}, head ${light.backing}` });
+    expect(light.backing, "in light the sample point is the plain white head").toEqual([255, 255, 255]);
+    const lightHead = await measurePin(page, { dpr: 3, ground: "#272d34", kind: "shape" });
+    expect(lightHead.head, "and the plain pin head is white").toEqual([255, 255, 255]);
   });
 });

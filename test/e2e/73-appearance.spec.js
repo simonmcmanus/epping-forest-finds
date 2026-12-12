@@ -284,6 +284,28 @@ test.describe("Appearance offline", () => {
   });
 });
 
+// Midnight navy (#2b3a55) pin heads painted on the map canvases: the pixels of the head the artwork leaves uncovered, so a
+// scene that claims to show pins can prove at least one is drawn. The floor is far below the measured counts.
+const NAVY_HEAD_PIXEL_FLOOR = 300;
+async function navyPinHeadPixels(page) {
+  return page.evaluate(() => {
+    // The pins are on the map canvas; the selected one is on the overlay canvas above it.
+    let n = 0;
+    for (const id of ["mapCanvas", "overlayCanvas"]) {
+      const canvas = document.getElementById(id);
+      if (!canvas.width || !canvas.height) continue;
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 43 && data[i + 1] === 58 && data[i + 2] === 85) n += 1;
+    }
+    return n;
+  });
+}
+async function expectNavyPinHeads(page, message) {
+  const count = await navyPinHeadPixels(page);
+  test.info().annotations.push({ type: "navy-pixels", description: `${test.info().title}: ${count}` });
+  expect(count, message).toBeGreaterThan(NAVY_HEAD_PIXEL_FLOOR);
+}
+
 // Dark variants of the screens a person lands on. The dark choice is stored before the page loads, as it would be
 // on a return visit, so each capture is the app as it opens.
 test.describe("Dark appearance snapshots", () => {
@@ -303,6 +325,9 @@ test.describe("Dark appearance snapshots", () => {
     await mockCowApi(page);
     await setup(page);
     await settle(page);
+    // This is the zoomed-out overview with no location: no pins are drawn (measured: 0 navy head pixels on mobile and desktop).
+    // Dark pins are covered by "dark, Nearby list" and "dark, place inspector" here, and by the dark scenes in
+    // 38-screen-snapshots, 65-high-value-trees and 35-community-snapshots.
     await expect(page).toHaveScreenshot("dark-map-ready.png", { fullPage: false });
   });
 
@@ -311,6 +336,7 @@ test.describe("Dark appearance snapshots", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
     await settle(page);
+    await expectNavyPinHeads(page, "the selected tree's pin is drawn on the dark map");
     await expect(page).toHaveScreenshot("dark-tree-detail.png", { fullPage: false });
   });
 
@@ -389,16 +415,7 @@ test.describe("Dark appearance snapshot, Nearby with a location", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     expect(await theme(page), "the dark theme is applied").toBe("dark");
-    // The shot is of the map with pins on it: some midnight navy pin heads (#2b3a55) are painted on the canvas.
-    const navyPixels = await page.evaluate(() => {
-      const canvas = document.getElementById("mapCanvas");
-      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-      let n = 0;
-      for (let i = 0; i < data.length; i += 4) if (data[i] === 43 && data[i + 1] === 58 && data[i + 2] === 85) n += 1;
-      return n;
-    });
-    test.info().annotations.push({ type: "navy-pixels", description: String(navyPixels) });
-    expect(navyPixels, "pins with navy heads are on the dark map").toBeGreaterThan(200);
+    await expectNavyPinHeads(page, "pins with navy heads are on the dark map");
     await expect(page).toHaveScreenshot("dark-nearby.png", { fullPage: false });
   });
 });

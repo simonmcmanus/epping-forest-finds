@@ -529,6 +529,16 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-marks-grouped.png", { fullPage: false });
   });
 
+  test("snapshot: dark, community screen, marks grouped", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openMarks(page, { singles: false });
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    await expect(page.locator(".community-legend")).toContainText("Added by you");
+    await settle(page);
+    await expect(page).toHaveScreenshot("dark-community-marks-grouped.png", { fullPage: false });
+  });
+
   test("snapshot: community screen, zoomed in on a tapped group", async ({ page }) => {
     await openMarks(page, { singles: false });
     await expect.poll(() => markerSizes(page)).toEqual([6]);

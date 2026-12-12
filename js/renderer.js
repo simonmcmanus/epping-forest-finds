@@ -40,7 +40,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   anchor: "#c9660c",
   // The pointer every pin sits in. Rim width is max(strokeMin, size * strokeFactor); `dot` is the plain dot of a place with no
   // data, `ink` the emoji glyph, `stationBacking` an extra disc under a lone station's red glyph (null: the white head is it).
-  pinHead: { fill: "white", stroke: "rgba(0, 0, 0, 0.25)", strokeFactor: 0.04, strokeMin: 1, dot: "#76702f", ink: "#111", stationBacking: null },
+  pinHead: Object.freeze({ fill: "white", stroke: "rgba(0, 0, 0, 0.25)", strokeFactor: 0.04, strokeMin: 1, dot: "#76702f", ink: "#111", stationBacking: null }),
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
@@ -76,7 +76,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   anchor: "#f0944a",
   // Midnight navy head with a thin light rim. The dot and glyph ink are lifted to stay readable on the navy, and the
   // red station glyphs (about 2:1 on navy) get a white disc, as the cluster chips already do.
-  pinHead: { fill: "#2b3a55", stroke: "rgba(235, 244, 255, 0.45)", strokeFactor: 0.025, strokeMin: 0.8, dot: "#d6cf7a", ink: "#eef3f8", stationBacking: "white" },
+  pinHead: Object.freeze({ fill: "#2b3a55", stroke: "rgba(235, 244, 255, 0.45)", strokeFactor: 0.025, strokeMin: 0.8, dot: "#d6cf7a", ink: "#eef3f8", stationBacking: "white" }),
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",

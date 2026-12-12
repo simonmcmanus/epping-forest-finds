@@ -931,3 +931,45 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
     await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
   });
 }
+
+// Underground and National Rail stations draw their own glyph on the pin head (a white disc under the red glyph in dark,
+// see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
+// walking radius shown, so every station stands alone and the scene does not depend on what else is nearby.
+test.describe("Station pin snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  const STATIONS = [["Buckhurst Hill", "underground"], ["Highams Park", "national_rail"]];
+
+  async function openStationScene(page) {
+    await setup(page, "/nearby");
+    const lone = await page.evaluate((stations) => {
+      state.showAllOutsideRadius = true;
+      setOverviewFilters(["underground", "national_rail"], { persist: false });
+      selectOverview();
+      stopViewportAnimation();
+      const places = stations.map(([name, type]) => state.landmarks.find((p) => p.name === name && isTransportCategory(p) && getTransportType(p) === type));
+      fitToPoints(places.map((p) => p.point), false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      const markers = buildActiveMapMarkers(worldToScreen);
+      return stations.map(([name]) => markers.some((m) => m.items.length === 1 && m.items[0].name === name));
+    }, STATIONS);
+    expect(lone, "the Underground and the National Rail station are each a single-item marker").toEqual([true, true]);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
+    await settleMapIconsAndDraw(page);
+  }
+
+  test("snapshot: map, lone station pins", async ({ page }) => {
+    await openStationScene(page);
+    await expect(page).toHaveScreenshot("map-station-pins.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, map, lone station pins", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openStationScene(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
+  });
+});
+
