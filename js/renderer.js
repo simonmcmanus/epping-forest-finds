@@ -1546,9 +1546,9 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 const RING_BLUR_CSS_PX = 4;
 const RING_BLUR_MAX_LEVELS = 5;
 // The blur and fog fade in across this soft band just outside the boundary (no hard step), as
-// nested clipped draws: each covers everything from its ring outward and mixes a share of the blurred,
-// fogged copy, the shares compounding to a linear ramp. Nested single mixes leave no seam stripes.
-// Outlines are cached (see ringOutlines).
+// nested clipped draws: each is an annulus from its ring out to the feather's far edge plus
+// RING_FEATHER_OVERLAP_CSS_PX, and mixes a share of the blurred, fogged copy, the shares compounding
+// to a linear ramp. Nested single mixes leave no seam stripes. Outlines are cached (see ringOutlines).
 const RING_FEATHER_CSS_PX = 14;
 const RING_FEATHER_BANDS = 10;
 // Draw k covers everything from ring k outward to just past the feather's far edge, and mixes a share
@@ -1564,6 +1564,19 @@ const RING_FEATHER_SHARES = Array.from({ length: RING_FEATHER_BANDS }, (_, k) =>
 // How far past the feather's far edge the nested draws run, so the final full draw's antialiased
 // edge lands on pixels that are already nearly there (CSS px).
 const RING_FEATHER_OVERLAP_CSS_PX = 2;
+// The same ramp when there is no blurred copy (the blur canvases could not be made) and each draw
+// fills the fog colour at alpha f instead of mixing an opaque image: a draw at share g adds f * g of
+// fog, so the shares are solved to reach f * (k + 0.5) / BANDS after nest k, and the last, at index
+// BANDS, to reach f. Here every draw runs out to the canvas edge (see ringOutlines' `open`), because
+// fog on fog compounds, so a strip drawn twice would show as a band. Fill cost is not a concern on
+// this rare path.
+let _fogShares = { fog: NaN, shares: [] };
+function ringFeatherFogShares(fog) {
+  if (_fogShares.fog === fog) return _fogShares.shares;
+  const reached = (j) => (j < 0 ? 0 : j >= RING_FEATHER_BANDS ? fog : fog * (j + 0.5) / RING_FEATHER_BANDS);
+  _fogShares = { fog, shares: Array.from({ length: RING_FEATHER_BANDS + 1 }, (_, k) => (1 - (1 - reached(k)) / (1 - reached(k - 1))) / fog) };
+  return _fogShares.shares;
+}
 // The glow on the boundary: a luminous falloff reaching this far out and (shorter) in.
 const RING_GLOW_OUTER_CSS_PX = 12;
 const RING_GLOW_INNER_CSS_PX = 4;
@@ -1642,12 +1655,13 @@ function traceRingPath(ctx, center, radiusPx, tilted) {
 }
 
 // The ring's outlines as Path2D objects, built once and reused until something that shapes them
-// changes (centre, radius, dpr, canvas size, or the tilt camera): the feather rings and the glow all
+// changes (centre, radius, dpr, canvas size, or the tilt camera): the feather draws and the glow all
 // share them, so a steady frame traces nothing. `rings[i]` is the boundary pushed out by i/N of the
-// feather band, `bands[i]` the annulus between rings i and i+1, `outside` the canvas minus the ring
+// feather band (rings 0..N, plus ring N+1 at the far edge plus the overlap), `nests[i]` the annulus
+// from ring i out to ring N+1, `outside` the canvas minus the ring
 // and `beyond` the canvas minus the feather's outer edge. Heading-only changes reuse them: a circle
 // projected about the pivot does not depend on the map's rotation.
-const _ringOutlines = { cx: NaN, cy: NaN, radius: NaN, dpr: NaN, width: 0, height: 0, camera: null, rings: [], nests: [], outside: null, beyond: null };
+const _ringOutlines = { cx: NaN, cy: NaN, radius: NaN, dpr: NaN, width: 0, height: 0, camera: null, rings: [], nests: [], open: null, outside: null, beyond: null };
 const _ringPoint = [0, 0];
 
 function ringOutlinePath(cam, center, radiusPx) {
@@ -1690,6 +1704,7 @@ function ringOutlines(center, radiusPx, tilted, dpr) {
     c.nests.push(nest);
   }
   const rect = (ring) => { const path = new Path2D(); path.rect(0, 0, width, height); path.addPath(ring); return path; };
+  c.open = null;
   c.outside = rect(c.rings[0]);
   c.beyond = rect(c.rings[RING_FEATHER_BANDS]);
   return c;
@@ -1704,8 +1719,9 @@ function ringOutlines(center, radiusPx, tilted, dpr) {
 // labels) stays sharp. The caller's globalAlpha is the ring's fade, so the blur and fog fade
 // together. Cost per frame while the ring shows: one canvas-to-canvas downscale chain (the first
 // level, half the canvas, dominates; the smallest level is tinted with the fog once), then one clipped
-// upscale per nested feather draw and one for the rest (about one canvas of fill in all). The outlines are cached, so a steady frame traces
-// nothing and allocates nothing except, while browsing a spot, the clip that also leaves the cone out.
+// upscale per nested feather draw and one for the rest: the far region is filled once, and the ten
+// nests add about 0.3 canvas of feather blends, roughly 1.2 canvases of fill in all. The outlines are
+// cached, so a steady frame traces nothing and allocates nothing except, while browsing a spot, the clip that also leaves the cone out.
 function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   ctx.save();
 
@@ -1749,6 +1765,24 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
     if (blurred) ctx.drawImage(blurred, 0, 0, blurred.width, blurred.height, 0, 0, width, height);
     else ctx.fillRect(0, 0, width, height);
   };
+  const fog = blurred ? NaN : parseFloat(/([\d.]+)\)\s*$/.exec(MP.ringFog)?.[1]);
+  if (!blurred && fog > 0 && fog < 1) {
+    // No blurred copy: open-ended fog fills with solved shares (see ringFeatherFogShares).
+    if (!outlines.open) {
+      const rect = new Path2D();
+      rect.rect(0, 0, width, height);
+      outlines.open = outlines.rings.slice(0, RING_FEATHER_BANDS + 1).map((ring) => { const path = new Path2D(rect); path.addPath(ring); return path; });
+    }
+    const shares = ringFeatherFogShares(fog);
+    for (let band = 0; band <= RING_FEATHER_BANDS; band += 1) {
+      ctx.save();
+      ctx.clip(outlines.open[band], "evenodd");
+      paint(shares[band]);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
   for (let band = 0; band < RING_FEATHER_BANDS; band += 1) {
     ctx.save();
     ctx.clip(outlines.nests[band], "evenodd");

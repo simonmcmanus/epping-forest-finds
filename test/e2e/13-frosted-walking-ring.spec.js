@@ -245,48 +245,69 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
       }
     });
 
-    test(`${theme}: the feather is a smooth ramp, with no stripe at the seams between its rings`, async ({ page }) => {
-      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
-      await setup(page);
-      await installFrostProbe(page);
-      const profile = await page.evaluate(() => {
-        const canvas = els.canvas;
-        const context = canvas.getContext("2d");
-        const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
-        const restoreMap = window.__frost.bare("#000");
-        const realGlow = window.drawWalkingRadiusGlow;
-        window.drawWalkingRadiusGlow = () => {};
-        draw();
-        const image = context.getImageData(0, 0, canvas.width, canvas.height);
-        window.drawWalkingRadiusGlow = realGlow;
-        restoreMap();
-        // A ray from just inside the boundary to well past the 14 CSS px feather, along a direction that stays on screen.
-        const from = radiusPx - 3 * dpr;
-        const to = radiusPx + 24 * dpr;
-        for (let a = 0; a < 360; a += 15) {
-          const t = a * Math.PI / 180;
-          const end = [center.x + to * Math.cos(t), center.y + to * Math.sin(t)];
-          if (end[0] < 1 || end[1] < 1 || end[0] >= canvas.width - 1 || end[1] >= canvas.height - 1) continue;
-          const values = [];
-          for (let d = from; d <= to; d += 0.5) {
-            const x = Math.round(center.x + d * Math.cos(t)), y = Math.round(center.y + d * Math.sin(t));
-            const i = (y * canvas.width + x) * 4;
-            values.push(image.data[i] + image.data[i + 1] + image.data[i + 2]);
+    for (const blur of [true, false]) {
+      test(`${theme}: the feather is a smooth ramp${blur ? "" : " even without the blur canvases"}, with no stripe at the seams between its rings`, async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+        await setup(page);
+        await installFrostProbe(page);
+        const profile = await page.evaluate((withBlur) => {
+          const canvas = els.canvas;
+          const context = canvas.getContext("2d");
+          const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
+          const restoreMap = window.__frost.bare("#000");
+          const realGlow = window.drawWalkingRadiusGlow;
+          window.drawWalkingRadiusGlow = () => {};
+          Object.assign(_ringFade, { from: 1, to: 1, startedAt: 0, duration: 0 });
+          const realGetContext = HTMLCanvasElement.prototype.getContext;
+          if (!withBlur) {
+            // Canvases that are not on the page (the blur chain) cannot make a context, so the flat fog is used.
+            HTMLCanvasElement.prototype.getContext = function (...args) { return this.isConnected ? realGetContext.apply(this, args) : null; };
+            _ringBlur.width = -1;
           }
-          return values;
+          draw();
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          HTMLCanvasElement.prototype.getContext = realGetContext;
+          window.drawWalkingRadiusGlow = realGlow;
+          restoreMap();
+          // A ray from just inside the boundary to well past the 14 CSS px feather, along a direction that stays on screen.
+          const from = radiusPx - 3 * dpr;
+          const to = radiusPx + 24 * dpr;
+          for (let a = 0; a < 360; a += 15) {
+            const t = a * Math.PI / 180;
+            const end = [center.x + to * Math.cos(t), center.y + to * Math.sin(t)];
+            if (end[0] < 1 || end[1] < 1 || end[0] >= canvas.width - 1 || end[1] >= canvas.height - 1) continue;
+            const values = [];
+            for (let d = from; d <= to; d += 0.5) {
+              const x = Math.round(center.x + d * Math.cos(t)), y = Math.round(center.y + d * Math.sin(t));
+              const i = (y * canvas.width + x) * 4;
+              values.push(image.data[i] + image.data[i + 1] + image.data[i + 2]);
+            }
+            return values;
+          }
+          return null;
+        }, blur);
+        expect(profile, "a direction across the feather is on screen").not.toBeNull();
+        const rise = profile[profile.length - 1] - profile[0];
+        // Without the blur copy each of the eleven fills adds under one 8-bit level of the dark fog, so it comes out weaker.
+        expect(rise, "the fog builds up across the feather").toBeGreaterThan(blur ? 25 : 12);
+        let worstDip = 0, worstStep = 0, worstBelowRamp = 0, overshoot = 0;
+        // The ramp is a straight line between where the fog starts and where it ends.
+        const first = profile.findIndex((v) => v > profile[0] + rise * 0.05);
+        const last = profile.length - 1 - [...profile].reverse().findIndex((v) => v < profile[profile.length - 1] - rise * 0.05);
+        for (let k = 1; k < profile.length; k += 1) {
+          worstDip = Math.max(worstDip, profile[k - 1] - profile[k]);
+          worstStep = Math.max(worstStep, profile[k] - profile[k - 1]);
+          overshoot = Math.max(overshoot, profile[k] - profile[profile.length - 1]);
+          if (k > first && k < last) {
+            const line = profile[first] + (profile[last] - profile[first]) * (k - first) / (last - first);
+            worstBelowRamp = Math.max(worstBelowRamp, Math.abs(profile[k] - line));
+          }
         }
-        return null;
+        expect(worstDip, "never darker further out: no stripe where one ring meets the next").toBeLessThanOrEqual(4);
+        expect(overshoot, "the ramp ends at the fog's strength and does not step back down").toBeLessThanOrEqual(4);
+        expect(worstStep, "no single jump: a ramp, not a step").toBeLessThan(Math.max(rise * 0.25, 7));
+        expect(worstBelowRamp, "the ramp stays near a straight line").toBeLessThan(Math.max(rise * 0.2, 6));
       });
-      expect(profile, "a direction across the feather is on screen").not.toBeNull();
-      const rise = profile[profile.length - 1] - profile[0];
-      expect(rise, "the fog builds up across the feather").toBeGreaterThan(25);
-      let worstDip = 0, worstStep = 0;
-      for (let k = 1; k < profile.length; k += 1) {
-        worstDip = Math.max(worstDip, profile[k - 1] - profile[k]);
-        worstStep = Math.max(worstStep, profile[k] - profile[k - 1]);
-      }
-      expect(worstDip, "never darker further out: no stripe where one ring meets the next").toBeLessThanOrEqual(4);
-      expect(worstStep, "no single jump: a ramp, not a step").toBeLessThan(rise * 0.25);
-    });
+    }
   });
 }

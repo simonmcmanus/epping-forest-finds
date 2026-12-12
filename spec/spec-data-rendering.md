@@ -130,7 +130,7 @@ Draw order (back to front):
    to a linear ramp, and then one full draw beyond it. Nested (rather than partitioned) draws with a
    single mix each keep the ramp seamless: separate rings left a faint stripe at every ring boundary,
    which read as a pixelated blur, because two antialiased edges that each cover part of a pixel never
-   add up to a whole one. About one canvas of fill in all, plus a few draw calls per frame. Nothing is done while the ring is at (near) zero opacity or hidden on the Community
+   add up to a whole one. Each nest is an annulus from its ring out to the feather's far edge plus 2 CSS px. The far region is filled once and the ten nests add about 0.3 canvas of feather blends, roughly 1.2 canvases of fill in all, plus a few draw calls per frame. If the blur canvases cannot be made, eleven nested fills of the flat fog colour, each out to the canvas edge with shares solved for its alpha, give the same ramp ending at the fog's strength without a step (a little weaker in dark, where each fill adds under one 8-bit level). Nothing is done while the ring is at (near) zero opacity or hidden on the Community
    screen, and the whole look fades with the ring (`globalAlpha`). Under tilt this uses the
    same ground-projected polygon path (`traceGroundCirclePath`) used elsewhere in this file,
    since a plain radial gradient can't represent that foreshortened ellipse; on a flat map
