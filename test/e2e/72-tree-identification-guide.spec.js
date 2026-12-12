@@ -2477,10 +2477,13 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    // the pollards link sits in the form note above the links list, so frame the last link at the bottom of the screen
-    await guide.getByRole("link", { name: "Find other beech trees" }).evaluate((el) => el.scrollIntoView({ block: "end" }));
+    // the pollards link sits in the form note above the links list, and the Find link is its first row, so scroll the last
+    // row (the outbound Woodland Trust link) to the bottom of the screen to frame the whole ~195px span on every viewport
+    const lastLink = guide.locator(".tree-guide-links a").last();
+    await lastLink.evaluate((el) => el.scrollIntoView({ block: "end" }));
     await expect(guide.getByRole("link", { name: /pollards and coppards/ })).toBeInViewport();
     await expect(guide.getByRole("link", { name: "Find other beech trees" })).toBeInViewport();
+    await expect(lastLink).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-links.png", { fullPage: false });
