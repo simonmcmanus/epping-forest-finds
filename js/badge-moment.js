@@ -23,14 +23,25 @@ const BADGE_MOMENT_BURST_POINTS = 10; // asks the points HUD's burst plan for it
 // celebrated, so a total that falls and climbs again celebrates nothing twice. `scoreKnown` says whether a server score
 // has been stored yet. A record seeded while none was (`noScore`: a report was made before any score loaded, as on a
 // restored or newly signed-in account) takes the first score that arrives silently, once, because that score holds
-// history the device could not see; badges and ranks celebrated before it are kept.
-function badgeMomentStep(record, earnedIds, rank, scoreKnown = true) {
+// history the device could not see; badges and ranks celebrated before it are kept. That silent step absorbs only what
+// the server's score alone implies (`serverSide`: { earned, rank } computed without this device's own unsent or
+// not-yet-counted reports), so a badge or rank the walker's own report earned just before the score landed is still
+// celebrated by the ordinary rule. Without `serverSide` it absorbs everything earned.
+function badgeMomentStep(record, earnedIds, rank, scoreKnown = true, serverSide = null) {
   const earned = [...new Set((Array.isArray(earnedIds) ? earnedIds : []).filter((id) => typeof id === "string" && id))];
   const rankNow = Math.max(0, Math.floor(Number(rank) || 0));
   if (!record || typeof record !== "object") return { record: scoreKnown ? { badges: earned, rank: rankNow } : { badges: earned, rank: rankNow, noScore: true }, newBadges: [], rankUp: null, seeded: true };
   const known = new Set((Array.isArray(record.badges) ? record.badges : []).filter((id) => typeof id === "string"));
   const celebratedRank = Math.max(0, Math.floor(Number(record.rank) || 0));
-  if (record.noScore && scoreKnown) return { record: { badges: [...new Set([...known, ...earned])], rank: Math.max(celebratedRank, rankNow) }, newBadges: [], rankUp: null, seeded: true };
+  if (record.noScore && scoreKnown) {
+    const side = serverSide && typeof serverSide === "object";
+    const absorbed = side ? (Array.isArray(serverSide.earned) ? serverSide.earned : []).filter((id) => typeof id === "string" && earned.includes(id)) : earned;
+    const absorbedRank = side ? Math.min(rankNow, Math.max(0, Math.floor(Number(serverSide.rank) || 0))) : rankNow;
+    const base = { badges: [...new Set([...known, ...absorbed])], rank: Math.max(celebratedRank, absorbedRank) };
+    const newOwn = earned.filter((id) => !base.badges.includes(id));
+    if (!newOwn.length && rankNow <= base.rank) return { record: base, newBadges: [], rankUp: null, seeded: true };
+    return { record: { ...base, badges: [...base.badges] }, newBadges: newOwn, rankUp: rankNow > base.rank ? rankNow : null, seeded: false };
+  }
   const newBadges = earned.filter((id) => !known.has(id));
   return {
     record: { badges: [...known, ...newBadges], rank: Math.max(celebratedRank, rankNow), ...(record.noScore ? { noScore: true } : {}) },
@@ -109,7 +120,21 @@ function badgeMomentCurrent() {
     earned: communityBadges(score, local).earned.map((b) => b.id),
     rank: badgeMomentRankIndex(score.points),
     points: score.points,
+    serverSide: badgeMomentServerSide(local),
   };
+}
+
+// What the stored server score alone implies: no optimistic points and no report this device made after that score was
+// computed or that is still waiting to be counted. Null when no score is stored.
+function badgeMomentServerSide(local) {
+  const stored = communityReadScore();
+  if (!stored) return null;
+  const waiting = typeof pointsHudState !== "undefined" && pointsHudState.waiting ? pointsHudState.waiting : new Set();
+  const counted = {};
+  for (const [key, entry] of Object.entries(local || {})) {
+    if (entry && Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) <= (stored.generatedAt || 0) && !waiting.has(entry.id)) counted[key] = entry;
+  }
+  return { earned: communityBadges(stored, counted).earned.map((b) => b.id), rank: badgeMomentRankIndex(stored.points) };
 }
 
 // Nothing is drawn, recorded or seeded for someone whose Community is off or whose account is not settled.
@@ -142,7 +167,8 @@ function badgeMomentMark(moment) {
   badgeMomentState.shown.add(badgeMomentKeyOf(moment));
 }
 
-const badgeMomentKeyOf = (moment) => (moment.kind === "rank" ? `rank:${moment.index}` : `badge:${moment.id}`);
+// Per account: the same moment for another account of this page load is a different one.
+const badgeMomentKeyOf = (moment) => `${communityScoped(BADGE_MOMENT_KEY)}|${moment.kind === "rank" ? `rank:${moment.index}` : `badge:${moment.id}`}`;
 
 // True when the stored record (re-read now, so another tab's celebration counts) already holds this moment.
 function badgeMomentRecorded(moment) {
@@ -182,7 +208,7 @@ function badgeMomentCheck() {
     // earlier, in badgeMomentSeed).
     if (!known && communityReadScore() === null) return;
     const now = badgeMomentCurrent();
-    const step = badgeMomentStep(known, now.earned, now.rank, communityReadScore() !== null);
+    const step = badgeMomentStep(known, now.earned, now.rank, communityReadScore() !== null, now.serverSide);
     const moments = badgeMomentList(step).filter((m) => !state.shown.has(badgeMomentKeyOf(m)));
     if (!moments.length) {
       if (!known || JSON.stringify(step.record) !== JSON.stringify(known)) badgeMomentWrite(step.record);
@@ -304,11 +330,29 @@ function badgeMomentOpenNext(opener) {
   card.append(close, scroll, actions);
   overlay.append(card);
   const stopBurst = badgeMomentBurst(overlay);
+  // Where the words overflow, the scroller is a tab stop (Safari does not make a scroller focusable on its own), so a
+  // keyboard can scroll it; where they fit it is not.
+  const fitScroll = () => {
+    const overflowing = scroll.scrollHeight > scroll.clientHeight + 1;
+    if (overflowing === scroll.hasAttribute("tabindex")) return;
+    if (overflowing) { scroll.setAttribute("tabindex", "0"); scroll.setAttribute("role", "group"); scroll.setAttribute("aria-labelledby", "badgeMomentTitle"); }
+    else { scroll.removeAttribute("tabindex"); scroll.removeAttribute("role"); scroll.removeAttribute("aria-labelledby"); }
+  };
+  let resizeObserver = null;
+  try {
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(fitScroll);
+      resizeObserver.observe(scroll);
+      for (const child of scroll.children) resizeObserver.observe(child);
+    }
+  } catch { resizeObserver = null; }
 
   const onFocusIn = (event) => { if (!overlay.contains(event.target)) primary.focus(); };
   const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
+    window.removeEventListener("resize", fitScroll);
+    if (resizeObserver) resizeObserver.disconnect();
     stopBurst();
     overlay.remove();
     state.open = null;
@@ -347,6 +391,8 @@ function badgeMomentOpenNext(opener) {
   state.open = overlay;
   document.body.append(overlay);
   document.addEventListener("focusin", onFocusIn);
+  window.addEventListener("resize", fitScroll);
+  fitScroll();
   primary.focus();
   // A light tap where the device has haptics (js/haptics.js loads before this file everywhere).
   try { appHaptic("reward"); } catch {}

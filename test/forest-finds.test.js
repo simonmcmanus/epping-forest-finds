@@ -21822,6 +21822,19 @@ test("a record seeded before any score had loaded takes the first score silently
   assert.deepEqual(plain(app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0, true).newBadges), ["first-check"]);
 });
 
+test("the first score on a score-less device is taken silently only for what the server holds, not for the walker's own report", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false).record;
+  // The server holds twelve checks (Sapling); the walker's own just-made report adds the "fifty-checks"-style extra badge and rank.
+  const server = { earned: ["first-check", "ten-checks"], rank: 1 };
+  const quiet = app.badgeMomentStep(seeded, ["first-check", "ten-checks"], 1, true, server);
+  assert.deepEqual(plain(app.badgeMomentList(quiet)), [], "history alone: nothing");
+  assert.deepEqual(plain(quiet.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  const own = app.badgeMomentStep(seeded, ["first-check", "ten-checks", "fifty-checks"], 2, true, server);
+  assert.deepEqual(plain(own.newBadges), ["fifty-checks"], "the report's own badge still shows");
+  assert.equal(own.rankUp, 2, "and its rank-up");
+  assert.deepEqual(plain(own.record), { badges: ["first-check", "ten-checks"], rank: 1 }, "history absorbed, own moments left to be marked");
+});
+
 test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
   const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
   assert.equal(sapling.title, "You're now a Sapling");

@@ -24,6 +24,7 @@ async function mockServer(page, { points = 0, community = true } = {}) {
     const url = new URL(route.request().url());
     if (!url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, entries: {} }));
     if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: [] }));
+    if (points === null) return route.fulfill(json({ error: "no score yet" }, 503)); // a device whose first score has not arrived
     return route.fulfill(json(scoreOf(points)));
   });
   await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
@@ -43,8 +44,10 @@ async function openApp(page, { path = "/nearby", points = 0, community = true, r
     if (localStorage.getItem("seeded-badge-moment")) return;
     localStorage.setItem("seeded-badge-moment", "1");
     localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
-    localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0 }));
-    localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
+    if (points !== null) {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
+    }
     if (record) localStorage.setItem(key, JSON.stringify(record));
     if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
     if (theme) localStorage.setItem("ff-theme", theme);
@@ -206,8 +209,28 @@ test.describe("New badge moment", () => {
     await page.setViewportSize({ width: 360, height: 360 });
     await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+    const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // The words overflow, so the scroller is a named tab stop and the keyboard can scroll it (Safari needs this).
+    await expect(scroller).toHaveAttribute("tabindex", "0");
+    await expect(scroller).toHaveAttribute("role", "group");
+    await expect(page.getByRole("group", { name: "You're now a Sapling" })).toBeVisible();
+    await expect(page.locator("#badgeMomentShare")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(scroller).toBeFocused();
+    await page.keyboard.press("End");
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    // The close button never covers the words scrolled beneath it: the scroller starts below it.
+    expect(await page.evaluate(() => document.querySelector("#badgeMomentOverlay .onboarding-close").getBoundingClientRect().bottom <= document.querySelector("#badgeMomentOverlay .badge-moment-scroll").getBoundingClientRect().top + 1)).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
     const keep = page.getByRole("button", { name: "Keep exploring" });
     const share = page.locator("#badgeMomentShare");
     for (const button of [share, keep]) {
@@ -222,6 +245,55 @@ test.describe("New badge moment", () => {
     await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
     await keep.click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("at a normal size the words fit and the card's scroller is not a tab stop", async ({ page }) => {
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await expect(page.locator(`${DIALOG} .badge-moment-scroll`)).not.toHaveAttribute("tabindex", /.*/);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement.classList.contains("badge-moment-scroll"))).toBe(false);
+  });
+
+  test("a first report on a device with no score yet still shows its card when the score lands before the first look", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: null });
+    const verify = await readyToVerify(page);
+    // Hold the scheduled look, as if the first score arrives before it.
+    await page.evaluate(() => { window.__realCheck = badgeMomentCheck; window.badgeMomentCheck = () => {}; });
+    await verify.click();
+    await expect.poll(() => storedRecord(page).then((r) => r && r.noScore)).toBe(true);
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 }));
+      window.badgeMomentCheck = window.__realCheck;
+      badgeMomentCheck();
+    });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
+
+  test("a restored account's first score, with its history and rank, shows no card", async ({ page }) => {
+    await openApp(page, { points: null, record: { badges: [], rank: 0, noScore: true } });
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 12, reports: 0, verified: 12, confirmed: 0, validated: 0, fixed: 0 }));
+      badgeMomentCheck();
+    });
+    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 1 });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("a card shown to one account does not hide the same moment for another account in the same page load", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE });
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await page.evaluate(() => {
+      communityAccountMemory = { signedIn: true, account: "bob@example.com" };
+      communityAccountDevicesMemory["bob@example.com"] = "device-bob";
+      localStorage.setItem("ff-community-celebrated-v1:device-bob", JSON.stringify({ badges: [], rank: 0 }));
+      localStorage.setItem("ff-community-score-v1:device-bob", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      badgeMomentCheck();
+    });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
   });
 
   test("where storage refuses the write, a card still shows only once", async ({ page }) => {
@@ -414,6 +486,18 @@ test.describe("New badge moment snapshots", () => {
     await expect(page.locator("#badgeMomentShare")).toHaveText("Copied!");
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("badge-moment-share-copied.png");
+  });
+
+  test("snapshot: badge moment, card scrolling on a short screen", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 400 });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("Sapling");
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+    await expect(card).toHaveScreenshot("badge-moment-card-scrolling.png");
   });
 
   test("snapshot: badge moment, card with no Share button", async ({ page }) => {
