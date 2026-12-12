@@ -566,6 +566,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
+  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
   communityRefreshStatusSlots();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
@@ -3602,6 +3603,8 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   const slug = section.dataset.slug || "";
   local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(slug ? { slug } : {}) };
   communityWriteLocal(local);
+  // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
+  if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   // Confirming a place scores nothing and is not actionable, so it never leaves the device: it only
   // hides the check card for that place. Only a report that something is wrong is filed (as an issue,
   // for a person to review) and can score, once it is confirmed.
@@ -3995,6 +3998,7 @@ function communityContributionsHtml() {
           <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
+        <div class="community-collections" data-hero="collections" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
           <p class="community-badge-detail" role="status" hidden></p>
@@ -4073,6 +4077,8 @@ function communityResetHosts(note = "") {
     if (volatile) volatile.innerHTML = "";
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) badgesEl.hidden = true;
+    const collectionsHost = communityHeroEl("collections");
+    if (collectionsHost) { collectionsHost.innerHTML = ""; collectionsHost.hidden = true; }
   }
   const log = document.getElementById("communityLog");
   if (log) {
@@ -4393,8 +4399,9 @@ function communityPaintContributions(waitingIds) {
   const medalHtml = communityMedalHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
+  const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, volatileNote, entries.length, attention, host.id]);
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4409,6 +4416,8 @@ function communityPaintContributions(waitingIds) {
   setHero("rank", rank.name);
   const weeksEl = communityHeroEl("weeks");
   if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
+  const collectionsEl = communityHeroEl("collections");
+  if (collectionsEl) { collectionsEl.innerHTML = collectionsHtml; collectionsEl.hidden = !collectionsHtml; }
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
     chipsEl.innerHTML = chipsHtml;

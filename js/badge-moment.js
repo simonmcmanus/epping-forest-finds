@@ -63,7 +63,7 @@ const badgeMomentArticle = (word) => (/^[aeiou]/i.test(word) ? "an" : "a");
 // What the card says and shares for one moment, or null when it names something this app does not know.
 function badgeMomentContent(moment, points) {
   if (moment && moment.kind === "badge") {
-    const badge = COMMUNITY_BADGES.find((b) => b.id === moment.id);
+    const badge = COMMUNITY_BADGES.find((b) => b.id === moment.id) || (typeof collectionBadge === "function" ? collectionBadge(moment.id) : null);
     if (!badge) return null;
     return {
       kind: "badge",
@@ -72,6 +72,18 @@ function badgeMomentContent(moment, points) {
       body: badge.how,
       shareText: `I earned the "${badge.name}" badge on Epping Forest Finds`,
       visualHtml: `<span class="badge-moment-badge">${communityIcon(badge.icon, "community-icon badge-moment-icon")}</span>`,
+    };
+  }
+  if (moment && moment.kind === "patch") {
+    // A smaller moment than a badge: no share, no confetti, a gentle tap (js/collections.js).
+    return {
+      kind: "patch",
+      eyebrow: "Patch cleared",
+      title: "Patch cleared",
+      body: "You've checked every tree around you.",
+      shareText: "",
+      quiet: true,
+      visualHtml: `<span class="badge-moment-badge">${communityIcon("check", "community-icon badge-moment-icon")}</span>`,
     };
   }
   if (moment && moment.kind === "rank") {
@@ -117,7 +129,7 @@ function badgeMomentCurrent() {
   const waiting = typeof pointsHudState !== "undefined" && pointsHudState.waiting ? pointsHudState.waiting : new Set();
   const score = communityDisplayScore(communityReadScore(), local, waiting);
   return {
-    earned: communityBadges(score, local).earned.map((b) => b.id),
+    earned: [...communityBadges(score, local).earned.map((b) => b.id), ...(typeof collectionsEarned === "function" ? collectionsEarned() : [])],
     rank: badgeMomentRankIndex(score.points),
     points: score.points,
     serverSide: badgeMomentServerSide(local),
@@ -151,7 +163,9 @@ function badgeMomentAllowed() {
 // badge is a new thing and not history.
 function badgeMomentSeed() {
   try {
-    if (!badgeMomentAllowed() || badgeMomentRead()) return;
+    if (!badgeMomentAllowed()) return;
+    if (typeof collectionsSeed === "function") collectionsSeed();
+    if (badgeMomentRead()) return;
     const now = badgeMomentCurrent();
     badgeMomentWrite(badgeMomentStep(null, now.earned, now.rank, communityReadScore() !== null).record);
   } catch {}
@@ -163,16 +177,19 @@ function badgeMomentMark(moment) {
   const record = badgeMomentRead() || { badges: [], rank: 0 };
   if (moment.kind === "badge" && !record.badges.includes(moment.id)) record.badges.push(moment.id);
   if (moment.kind === "rank") record.rank = Math.max(Number(record.rank) || 0, moment.index);
-  badgeMomentWrite(record);
-  // Also held in memory: where storage refuses the write, a card still shows only once per page load.
+  if (moment.kind === "patch") collectionsPatchCelebrated(moment);
+  else badgeMomentWrite(record);
+  // Guard 2: where storage refuses the write, a card still shows only once per page load.
   badgeMomentState.shown.add(badgeMomentKeyOf(moment));
 }
 
 // Per account: the same moment for another account of this page load is a different one.
-const badgeMomentKeyOf = (moment) => `${communityScoped(BADGE_MOMENT_KEY)}|${moment.kind === "rank" ? `rank:${moment.index}` : `badge:${moment.id}`}`;
+const badgeMomentKeyOf = (moment) => `${communityScoped(BADGE_MOMENT_KEY)}|${moment.kind === "rank" ? `rank:${moment.index}` : moment.kind === "patch" ? `patch:${moment.tree}` : `badge:${moment.id}`}`;
 
 // True when the stored record (re-read now, so another tab's celebration counts) already holds this moment.
 function badgeMomentRecorded(moment) {
+  // Guard 4: the stored patch records, re-read at show time.
+  if (moment.kind === "patch") return collectionPatchesRead().includes(String(moment.tree));
   const record = badgeMomentRead();
   if (!record) return false;
   if (moment.kind === "rank") return (Number(record.rank) || 0) >= moment.index;
@@ -204,13 +221,16 @@ function badgeMomentCheck() {
   let retrying = false;
   try {
     if (state.open || !badgeMomentAllowed()) return;
+    if (typeof collectionsSeed === "function") collectionsSeed();
     const known = badgeMomentRead();
     // Until a score has arrived, "earned already" cannot be told from "earned just now": wait (a first check seeds
     // earlier, in badgeMomentSeed).
     if (!known && communityReadScore() === null) return;
     const now = badgeMomentCurrent();
     const step = badgeMomentStep(known, now.earned, now.rank, communityReadScore() !== null, now.serverSide);
-    const moments = badgeMomentList(step).filter((m) => !state.shown.has(badgeMomentKeyOf(m)));
+    // A cleared patch waits behind any badge or rank card.
+    const patches = typeof collectionsPendingPatches === "function" ? collectionsPendingPatches() : [];
+    const moments = [...badgeMomentList(step), ...patches].filter((m) => !state.shown.has(badgeMomentKeyOf(m)));
     if (!moments.length) {
       if (!known || JSON.stringify(step.record) !== JSON.stringify(known)) badgeMomentWrite(step.record);
       return;
@@ -295,7 +315,7 @@ function badgeMomentOpenNext(opener) {
   const content = badgeMomentContent(moment, moment.points);
   if (!content || badgeMomentRecorded(moment)) { badgeMomentOpenNext(opener); return; }
   badgeMomentMark(moment);
-  const canShare = typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
+  const canShare = !content.quiet && typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
   const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
     id: BADGE_MOMENT_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeMomentTitle", "aria-describedby": "badgeMomentBody",
   });
@@ -330,7 +350,7 @@ function badgeMomentOpenNext(opener) {
   scroll.append(eyebrow, visual, title, body, status);
   card.append(close, scroll, actions);
   overlay.append(card);
-  const stopBurst = badgeMomentBurst(overlay);
+  const stopBurst = content.quiet ? () => {} : badgeMomentBurst(overlay);
   // Where the words overflow, the scroller is a tab stop (Safari does not make a scroller focusable on its own), so a
   // keyboard can scroll it; where they fit it is not.
   const fitScroll = () => {
