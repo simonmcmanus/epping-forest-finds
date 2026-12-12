@@ -202,6 +202,26 @@ async function expectHistoryIconLoaded(page, name) {
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
+
+async function expectHistoryStoryLayout(page) {
+  const viewport = page.viewportSize();
+  if (!viewport || viewport.width < 520) return;
+  const story = page.locator("#inspectorBody .tree-measurement-story");
+  const rows = story.locator(".tree-measurements .row");
+  const history = story.locator(".tree-history");
+  await expect(rows).toHaveCount(2);
+  const [ageBox, girthBox, historyBox] = await Promise.all([
+    rows.nth(0).boundingBox(),
+    rows.nth(1).boundingBox(),
+    history.boundingBox(),
+  ]);
+  expect(ageBox).not.toBeNull();
+  expect(girthBox).not.toBeNull();
+  expect(historyBox).not.toBeNull();
+  expect(Math.abs(ageBox.y - girthBox.y)).toBeLessThanOrEqual(1);
+  expect(historyBox.x).toBeGreaterThanOrEqual(girthBox.x + girthBox.width - 1);
+}
+
 async function expectHistoryIcon(page, name) {
   const card = page.locator("#inspectorBody .tree-history");
   const icon = card.locator("img");
@@ -212,6 +232,7 @@ async function expectHistoryIcon(page, name) {
   expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
   expect(iconBox.width).toBeCloseTo(48, 0);
   expect(iconBox.height).toBeCloseTo(48, 0);
+  await expectHistoryStoryLayout(page);
 }
 
 async function settleHistorySnapshot(page, icon) {
