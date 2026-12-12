@@ -173,4 +173,13 @@ function contrastOver(front, back) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-module.exports = { auditPageContrast, contrastOver, parseColour };
+/**
+ * Contrast of a palette entry stored as an "r, g, b" triplet with its own alpha (the map palette's glow and shade entries)
+ * painted over the opaque `back`.
+ */
+function contrastOfTriplet(triplet, alpha, back) {
+  // parseColour reads the numbers in order, so "r, g, b, alpha" is a translucent colour.
+  return contrastOver(`${triplet}, ${alpha}`, back);
+}
+
+module.exports = { auditPageContrast, contrastOver, contrastOfTriplet, parseColour };

@@ -6,7 +6,7 @@
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
 const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
-const { auditPageContrast, contrastOver } = require("./contrast-audit");
+const { auditPageContrast, contrastOver, contrastOfTriplet } = require("./contrast-audit");
 
 /**
  * Failures that exist today in rules this change did not touch. Each is a real finding kept visible here, with its reason,
@@ -357,11 +357,11 @@ test.describe("Map canvas palette contrast", () => {
       // stay visible against the ground (it must not fade further than this): dark's cool glow at about 1.8:1, light's white
       // glow at about 1.05:1 (calm on the pale ground; the faint ground-tinted shade just outside it, `ringShade`, helps it read).
       const glowFloor = theme === "dark" ? 1.6 : 1.03;
-      for (const ground of grounds) expect(contrastOver(`rgba(${palette.ringGlow}, ${palette.ringGlowAlpha})`, ground), `ringGlow peak on ${ground}`).toBeGreaterThanOrEqual(glowFloor);
+      for (const ground of grounds) expect(contrastOfTriplet(palette.ringGlow, palette.ringGlowAlpha, ground), `ringGlow peak on ${ground}`).toBeGreaterThanOrEqual(glowFloor);
       // Light's white glow alone is faint on pale ground, so its ground-tinted shade just outside (`ringShade`) must hold its own:
       // about 1.2:1 over each ground. Dark has no shade.
       if (palette.ringShade) {
-        for (const ground of grounds) expect(contrastOver(`rgba(${palette.ringShade}, ${palette.ringShadeAlpha})`, ground), `ringShade on ${ground}`).toBeGreaterThanOrEqual(1.15);
+        for (const ground of grounds) expect(contrastOfTriplet(palette.ringShade, palette.ringShadeAlpha, ground), `ringShade on ${ground}`).toBeGreaterThanOrEqual(1.15);
       } else expect(theme, "only dark has no shade").toBe("dark");
       // The walking-radius limit light (core, halo) is information too: 3:1 against the ground.
       for (const key of ["limitCore", "limitHalo", "limitHaloInner"]) {
