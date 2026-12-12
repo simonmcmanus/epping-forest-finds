@@ -63,7 +63,7 @@ test.describe("Overview / Nearby screen", () => {
           const label = button.querySelector(".nav-label").getBoundingClientRect();
           const icon = button.querySelector(".nav-icon").getBoundingClientRect();
           return { target: box.width >= 44 && box.height >= 44,
-            artwork: icon.width === 24 && icon.height === 24,
+            artwork: icon.width === 22 && icon.height === 22,
             fits: box.left >= navBox.left && box.right <= navBox.right && label.left >= box.left && label.right <= box.right,
             separate: (!i || buttons[i - 1].getBoundingClientRect().right <= box.left)
               && (navBox.bottom <= panel.top || navBox.top >= panel.bottom) };
@@ -378,6 +378,41 @@ test.describe("Overview / Nearby screen", () => {
   test("nav buttons read left to right: back, nearby, search, settings, community", async ({ page }) => {
     const ids = await page.locator(".inspector-actions > a, .inspector-actions > button").evaluateAll((els) => els.map((el) => el.id));
     expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
+  });
+
+  test("the four tabs stay put when Back is enabled or disabled, and the highlight stays on the active tab", async ({ page }) => {
+    const geometry = () => page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
+      const nav = document.querySelector(".inspector-actions");
+      return { back: box(document.getElementById("inspectorBack")), tabs: [...nav.querySelectorAll(":scope > a")].map(box), active: box(nav.querySelector(".screen-active")), highlight: box(nav.querySelector(".nav-highlight")) };
+    });
+    await expect(page.locator("#inspectorBack")).toBeDisabled();
+    const first = await geometry();
+    // Back's cell is reserved even while it is disabled, so the tabs start after it.
+    expect(first.back.width).toBeGreaterThanOrEqual(26);
+    expect(first.tabs[0].left).toBeGreaterThanOrEqual(first.back.right - 1);
+
+    await page.click("#settingsToggle");
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect.poll(async () => {
+      const g = await geometry();
+      return Math.max(...g.tabs.flatMap((tab, i) => [Math.abs(tab.left - first.tabs[i].left), Math.abs(tab.right - first.tabs[i].right)]));
+    }).toBeLessThan(0.5);
+    const withBack = await geometry();
+    expect(withBack.back.width).toBeCloseTo(first.back.width, 0);
+    expect(withBack.back.height).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => {
+      const g = await geometry();
+      return Math.max(Math.abs(g.highlight.left - g.active.left), Math.abs(g.highlight.right - g.active.right), Math.abs(g.highlight.top - g.active.top));
+    }, { timeout: 3000 }).toBeLessThan(1);
+  });
+
+  test("inactive nav tabs have no fill in dark mode", async ({ page }) => {
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    const fills = await page.locator(".inspector-actions > a:not(.screen-active)").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).backgroundColor));
+    expect(fills).toHaveLength(3);
+    const none = await transparent(page);
+    for (const fill of fills) expect(fill).toBe(none);
   });
 
   test("snapshot: overview state", async ({ page }) => {

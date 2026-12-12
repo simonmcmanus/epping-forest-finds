@@ -2588,6 +2588,17 @@ function filterMeta(filterKey) {
   return FILTER_SUBFILTERS_BY_KEY.get(filterKey) || null;
 }
 
+// A brief squash as the highlight travels to another tab (css/inspector.css .nav-squash).
+function squashNavHighlight(highlight) {
+  highlight.classList.remove("nav-squash");
+  void highlight.offsetWidth;
+  highlight.classList.add("nav-squash");
+  if (!highlight._navSquashEnd) {
+    highlight._navSquashEnd = () => highlight.classList.remove("nav-squash");
+    highlight.addEventListener("animationend", highlight._navSquashEnd);
+  }
+}
+
 function navHighlightPosition(current) {
   const nav = current?.closest(".inspector-actions");
   const highlight = nav?.querySelector(".nav-highlight");
@@ -2596,12 +2607,15 @@ function navHighlightPosition(current) {
   const navRect = nav.getBoundingClientRect();
   const currentRect = current.getBoundingClientRect();
   const nextPosition = {
-    x: currentRect.left - navRect.left,
-    y: currentRect.top - navRect.top,
+    // The highlight is absolutely positioned inside the nav's padding box, so the border is not part of its origin.
+    x: currentRect.left - navRect.left - nav.clientLeft,
+    y: currentRect.top - navRect.top - nav.clientTop,
     width: currentRect.width,
     height: currentRect.height,
   };
   const previousPosition = nav._navHighlightPosition;
+  const movedToAnotherTab = Boolean(nav._navHighlightTarget && nav._navHighlightTarget !== current);
+  if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
   if (!positionIsUnchanged) {

@@ -93,7 +93,8 @@ test.describe("New badge moment", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("New badge");
     await expect(dialog).toContainText("Verify a tree from within 10m.");
-    await expect(dialog.getByRole("button", { name: "Share" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Keep exploring" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Share" })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
     expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("nav.inspector-actions, #inspectorBody")))).toBe(true);
@@ -160,54 +161,57 @@ test.describe("New badge moment", () => {
     }
   });
 
-  test("Share offers the badge and the production address to the share sheet", async ({ page }) => {
+  test("the card offers no Share button, even where sharing is possible", async ({ page }) => {
     await openApp(page, { ...FIRST_BADGE, share: "native" });
-    await page.getByRole("button", { name: "Share" }).click();
-    await expect.poll(() => page.evaluate(() => window.__shared)).toEqual([
-      { title: "Epping Forest Finds", text: 'I earned the "First check" badge on Epping Forest Finds', url: "https://www.eppingforestfinds.uk/" },
-    ]);
     await expect(page.locator(DIALOG)).toBeVisible();
-  });
-
-  test("where only copying is possible, Share copies the address and says Copied!", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
-    const share = page.locator("#badgeMomentShare");
-    await share.click();
-    await expect(share).toHaveText("Copied!");
-    expect(await page.evaluate(() => window.__shared)).toEqual([{ copied: "https://www.eppingforestfinds.uk/" }]);
-  });
-
-  test("saying Copied! is also announced from inside the card, not from the button", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
-    const status = page.locator(`${DIALOG} [role="status"]`);
-    await expect(status).toHaveText("");
-    await page.locator("#badgeMomentShare").click();
-    await expect(status).toHaveText("Copied to clipboard");
-    await expect(page.locator("#badgeMomentShare")).not.toHaveAttribute("aria-live", /.*/);
-  });
-
-  test("the Copied! label goes back to Share after a moment", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
-    await expect(page.locator(DIALOG)).toBeVisible();
-    await page.clock.install({ time: FROZEN_NOW });
-    await page.locator("#badgeMomentShare").click();
-    await expect(page.locator("#badgeMomentShare")).toHaveText("Copied!");
-    await page.clock.runFor(1700);
-    await expect(page.locator("#badgeMomentShare")).toHaveText("Share");
-  });
-
-  test("with no way to share, the card has no Share button and still closes", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "none" });
-    await expect(page.locator(DIALOG)).toBeVisible();
-    await expect(page.locator("#badgeMomentShare")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
+  test("confetti bursts behind the card and clears itself", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The burst lasts about two seconds, so record it as it is drawn rather than catching it mid-flight.
+    await page.addInitScript(() => {
+      window.__confetti = { pieces: 0, behindCard: null };
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.classList && this.classList.contains("nav-points-piece") && this.parentElement && this.parentElement.classList.contains("badge-moment-confetti")) {
+          window.__confetti.pieces += 1;
+          const layer = this.parentElement;
+          // Once the burst has put its layer in the overlay: is it drawn before the card, so behind it?
+          queueMicrotask(() => { window.__confetti.behindCard = Boolean(layer.parentElement) && layer.nextElementSibling === layer.parentElement.querySelector(".badge-moment-card"); });
+        }
+        return animate.apply(this, args);
+      };
+    });
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__confetti.pieces)).toBeGreaterThan(20);
+    expect(await page.evaluate(() => window.__confetti.behindCard)).toBe(true);
+    await expect(page.locator(`${DIALOG} .badge-moment-confetti`)).toHaveCount(0);
+    await expect(page.locator(DIALOG)).toBeVisible();
+  });
+
+  test("the card enters with a spring animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    expect(await page.locator(`${DIALOG} .badge-moment-card`).evaluate((el) => getComputedStyle(el).animationName)).toBe("badge-moment-card-in");
+  });
+
+  test("under reduced motion the card appears with no animation and no confetti", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    expect(await page.locator(`${DIALOG} .badge-moment-card`).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    await expect(page.locator(".badge-moment-confetti")).toHaveCount(0);
+  });
+
   test("at a short screen and 200% text both buttons stay reachable and work", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 360 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }});
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
     const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -216,8 +220,6 @@ test.describe("New badge moment", () => {
     await expect(scroller).toHaveAttribute("tabindex", "0");
     await expect(scroller).toHaveAttribute("role", "group");
     await expect(page.getByRole("group", { name: "You're now a Sapling" })).toBeVisible();
-    await expect(page.locator("#badgeMomentShare")).toBeFocused();
-    await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
@@ -232,17 +234,14 @@ test.describe("New badge moment", () => {
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
     const keep = page.getByRole("button", { name: "Keep exploring" });
-    const share = page.locator("#badgeMomentShare");
-    for (const button of [share, keep]) {
-      const inside = await button.evaluate((el) => {
+    {
+      const inside = await keep.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const card = el.closest(".badge-moment-card").getBoundingClientRect();
         return box.top >= card.top - 1 && box.bottom <= card.bottom + 1 && box.bottom <= innerHeight + 1;
       });
       expect(inside).toBe(true);
     }
-    await share.click();
-    await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
     await keep.click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
@@ -476,21 +475,9 @@ test.describe("New badge moment snapshots", () => {
     await expect(card).toHaveScreenshot("badge-moment-rank-up-dark.png");
   });
 
-  test("snapshot: badge moment, Share button after copying", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
-    const card = page.locator(`${DIALOG} .badge-moment-card`);
-    await expect(card).toContainText("First check");
-    // The label goes back after 1.6 s of the page's clock: hold that clock still so the shot is the copied state.
-    await page.clock.install({ time: FROZEN_NOW });
-    await page.locator("#badgeMomentShare").click();
-    await expect(page.locator("#badgeMomentShare")).toHaveText("Copied!");
-    await waitForUiToSettle(page);
-    await expect(card).toHaveScreenshot("badge-moment-share-copied.png");
-  });
-
   test("snapshot: badge moment, card scrolling on a short screen", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 400 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 } });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("Sapling");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -498,15 +485,6 @@ test.describe("New badge moment snapshots", () => {
     const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
     await expect.poll(() => scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
     await expect(card).toHaveScreenshot("badge-moment-card-scrolling.png");
-  });
-
-  test("snapshot: badge moment, card with no Share button", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, share: "none" });
-    const card = page.locator(`${DIALOG} .badge-moment-card`);
-    await expect(card).toContainText("First check");
-    await expect(card.locator("#badgeMomentShare")).toHaveCount(0);
-    await waitForUiToSettle(page);
-    await expect(card).toHaveScreenshot("badge-moment-no-share.png");
   });
 
   test("snapshot: community screen, weeks walked line", async ({ page }) => {
