@@ -1040,6 +1040,7 @@ globalThis.__forestFindsTest = {
   badgeMomentStep,
   badgeMomentList,
   badgeMomentContent,
+  badgeMomentConfettiPlan,
   collectionAreaOf,
   collectionSets,
   collectionProgress,
@@ -22043,14 +22044,29 @@ test("the rank-up card names the rank and says how far the next one is, or that 
   assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
   const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
   assert.equal(warden.body, "This is the top rank.");
-  assert.equal(warden.shareText, "I'm now a Warden on Epping Forest Finds");
+  assert.equal("shareText" in warden, false);
 });
 
-test("the badge card names the badge, says how it is earned and shares it by name", () => {
+test("the achievement confetti plan is the same every time, bounded and kept inside the screen", () => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+    const plan = app.badgeMomentConfettiPlan(viewport);
+    assert.deepEqual(plan, app.badgeMomentConfettiPlan({ ...viewport }), "no randomness");
+    assert.equal(plan.length, 36);
+    assert.ok(plan.length <= app.POINTS_HUD_MAX_PIECES);
+    for (const piece of plan) {
+      const x = viewport.width / 2 + piece.dx;
+      const y = viewport.height / 2 + piece.dy;
+      assert.ok(x > 0 && x < viewport.width && y > 0 && y < viewport.height, `piece ${piece.index} ends on screen`);
+      assert.ok(piece.delay >= 140 && piece.duration > 0);
+    }
+  }
+});
+
+test("the badge card names the badge, says how it is earned and offers no share", () => {
   const card = app.badgeMomentContent({ kind: "badge", id: "first-check" }, 1);
   assert.equal(card.title, "First check");
   assert.equal(card.body, "Verify a tree from within 10m.");
-  assert.equal(card.shareText, 'I earned the "First check" badge on Epping Forest Finds');
+  assert.equal("shareText" in card, false);
   assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
 });
 

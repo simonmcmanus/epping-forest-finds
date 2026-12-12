@@ -11,8 +11,8 @@ const BADGE_MOMENT_ID = "badgeMomentOverlay";
 const BADGE_MOMENT_DELAY_MS = 700;
 const BADGE_MOMENT_RETRY_MS = 400;
 const BADGE_MOMENT_MAX_RETRIES = 25;
-const BADGE_MOMENT_COPIED_MS = 1600;
-const BADGE_MOMENT_BURST_POINTS = 10; // asks the points HUD's burst plan for its bigger burst
+const BADGE_MOMENT_PIECES = 36; // confetti pieces in the burst (the points HUD's piece cap still applies)
+const BADGE_MOMENT_CONFETTI_DELAY_MS = 140; // lets the card land first
 
 // --- Pure helpers (no DOM, no storage) ---
 
@@ -70,7 +70,6 @@ function badgeMomentContent(moment, points) {
       eyebrow: "New badge",
       title: badge.name,
       body: badge.how,
-      shareText: `I earned the "${badge.name}" badge on Epping Forest Finds`,
       visualHtml: `<span class="badge-moment-badge">${communityIcon(badge.icon, "community-icon badge-moment-icon")}</span>`,
     };
   }
@@ -81,7 +80,6 @@ function badgeMomentContent(moment, points) {
       eyebrow: "Patch cleared",
       title: "Patch cleared",
       body: "You've checked every tree around you.",
-      shareText: "",
       quiet: true,
       visualHtml: `<span class="badge-moment-badge">${communityIcon("check", "community-icon badge-moment-icon")}</span>`,
     };
@@ -96,7 +94,6 @@ function badgeMomentContent(moment, points) {
       eyebrow: "New rank",
       title: `You're now ${badgeMomentArticle(rank.name)} ${rank.name}`,
       body: next ? `${n} more ${pointsCurrencyWord(n)} to reach ${next.name}.` : "This is the top rank.",
-      shareText: `I'm now ${badgeMomentArticle(rank.name)} ${rank.name} on Epping Forest Finds`,
       visualHtml: communityMedalHtml(rank),
     };
   }
@@ -265,14 +262,52 @@ function badgeMomentReducedMotion() {
   try { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
 }
 
-// The confetti behind the card: the points HUD's own burst plan and piece cap, one Web Animation per piece and no
-// per-frame loop. Reduced motion draws none.
+// A fountain of confetti from the middle of the card, fully determined by its index (no randomness, so a snapshot is
+// stable). Pieces travel past the card's edges so they show around it, held inside the screen; they reuse the points
+// HUD's piece look and keyframes.
+function badgeMomentConfettiPlan(viewport, count = BADGE_MOMENT_PIECES) {
+  const width = Math.max(1, Number(viewport && viewport.width) || 1);
+  const height = Math.max(1, Number(viewport && viewport.height) || 1);
+  const ax = width / 2;
+  const ay = height / 2;
+  const pieces = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = pointsHudFrac(i * 0.6180339887498949 + 0.15);
+    const b = pointsHudFrac(i * 0.7548776662466927 + 0.35);
+    const c = pointsHudFrac(i * 0.5698402909980532 + 0.65);
+    const angle = a * Math.PI * 2;
+    const arc = Math.round(30 + a * 30);
+    const room = Math.max(40, pointsHudRoomAlong(angle, ax, ay, width, height, arc));
+    const distance = Math.min(250 + b * 260, room);
+    const lift = Math.max(0, Math.min(arc, Math.floor(ay + 0.8 * Math.sin(angle) * distance - POINTS_HUD_EDGE_MARGIN)));
+    const shape = i % 3 === 2 ? "dot" : "rect";
+    const size = 6 + c * 6;
+    pieces.push({
+      index: i,
+      shape,
+      tone: POINTS_HUD_TONES[i % POINTS_HUD_TONES.length],
+      width: pointsHudRound(size),
+      height: pointsHudRound(shape === "dot" ? size * 0.8 : size * 0.5),
+      dx: pointsHudRound(Math.cos(angle) * distance),
+      dy: pointsHudRound(Math.sin(angle) * distance),
+      spin: Math.round((c - 0.5) * 1440),
+      lift,
+      fall: Math.round(40 + b * 60),
+      delay: BADGE_MOMENT_CONFETTI_DELAY_MS + Math.round(pointsHudFrac(i * 0.41) * 200),
+      duration: Math.round(1300 + c * 500),
+    });
+  }
+  return pieces;
+}
+
+// The confetti behind the card: one Web Animation per piece and no per-frame loop, within the points HUD's piece cap.
+// Reduced motion draws none.
 function badgeMomentBurst(overlay) {
-  if (badgeMomentReducedMotion() || typeof pointsHudBurstPlan !== "function" || typeof pointsHudPieceKeyframes !== "function") return () => {};
+  if (badgeMomentReducedMotion() || typeof pointsHudPieceKeyframes !== "function" || typeof pointsHudFrac !== "function") return () => {};
   const hud = pointsHudState;
   const viewport = pointsHudViewport();
   const anchor = { x: viewport.width / 2, y: viewport.height / 2 };
-  const plan = pointsHudBurstPlan({ points: BADGE_MOMENT_BURST_POINTS, anchor, viewport }).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - hud.pieces));
+  const plan = badgeMomentConfettiPlan(viewport).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - hud.pieces));
   if (!plan.length) return () => {};
   const layer = badgeMomentEl("div", "badge-moment-confetti", { "aria-hidden": "true" });
   layer.style.left = `${anchor.x}px`;
@@ -315,7 +350,6 @@ function badgeMomentOpenNext(opener) {
   const content = badgeMomentContent(moment, moment.points);
   if (!content || badgeMomentRecorded(moment)) { badgeMomentOpenNext(opener); return; }
   badgeMomentMark(moment);
-  const canShare = !content.quiet && typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
   const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
     id: BADGE_MOMENT_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeMomentTitle", "aria-describedby": "badgeMomentBody",
   });
@@ -331,23 +365,13 @@ function badgeMomentOpenNext(opener) {
   title.textContent = content.title;
   const body = badgeMomentEl("p", "badge-moment-body", { id: "badgeMomentBody" });
   body.textContent = content.body;
-  // The copied outcome is spoken from here: present from the start, written to when sharing copies the address.
-  const status = badgeMomentEl("p", "community-sr", { role: "status" });
   const actions = badgeMomentEl("div", "badge-moment-actions");
-  const keep = badgeMomentEl("button", canShare ? "onboarding-skip-btn" : "button", { id: "badgeMomentKeep", type: "button" });
+  const keep = badgeMomentEl("button", "button", { id: "badgeMomentKeep", type: "button" });
   keep.textContent = "Keep exploring";
-  let share = null;
-  if (canShare) {
-    share = badgeMomentEl("button", "button", { id: "badgeMomentShare", type: "button" });
-    share.textContent = "Share";
-    actions.append(share, keep);
-  } else {
-    actions.append(keep);
-  }
-  const primary = share || keep;
+  actions.append(keep);
   // The words scroll inside the card; the close button and the actions stay put, so neither is ever clipped.
   const scroll = badgeMomentEl("div", "badge-moment-scroll");
-  scroll.append(eyebrow, visual, title, body, status);
+  scroll.append(eyebrow, visual, title, body);
   card.append(close, scroll, actions);
   overlay.append(card);
   const stopBurst = content.quiet ? () => {} : badgeMomentBurst(overlay);
@@ -368,7 +392,7 @@ function badgeMomentOpenNext(opener) {
     }
   } catch { resizeObserver = null; }
 
-  const onFocusIn = (event) => { if (!overlay.contains(event.target)) primary.focus(); };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) keep.focus(); };
   const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
@@ -399,22 +423,12 @@ function badgeMomentOpenNext(opener) {
   close.addEventListener("click", dismiss);
   keep.addEventListener("click", dismiss);
   overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
-  if (share) {
-    share.addEventListener("click", async () => {
-      const outcome = await Native.share({ title: "Epping Forest Finds", text: content.shareText, url: `${Native.productionOrigin}/` });
-      if (outcome !== "copied" || !share.isConnected) return;
-      const original = share.textContent;
-      share.textContent = "Copied!";
-      status.textContent = "Copied to clipboard";
-      setTimeout(() => { if (share.isConnected) share.textContent = original; }, BADGE_MOMENT_COPIED_MS);
-    });
-  }
   state.open = overlay;
   document.body.append(overlay);
   document.addEventListener("focusin", onFocusIn);
   window.addEventListener("resize", fitScroll);
   fitScroll();
-  primary.focus();
+  keep.focus();
   // A light tap where the device has haptics (js/haptics.js loads before this file everywhere).
   try { appHaptic("reward"); } catch {}
 }
