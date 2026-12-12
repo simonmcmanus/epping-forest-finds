@@ -344,21 +344,26 @@
   right: 14px;
   /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
   width: min(max(390px, 24.375rem), calc(100vw - 28px));
-  --nav-slide-duration: 280ms;
+  --nav-slide-duration: 380ms;
+  --nav-bar-bg: rgba(255, 255, 255, 0.86);
+  --nav-bar-edge: rgba(31, 40, 48, 0.1);
+  --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 32px rgba(20, 28, 24, 0.16), 0 2px 6px rgba(20, 28, 24, 0.08);
+  --nav-ink: #545b63;
   display: grid;
-  /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
-     never move when it becomes available. */
-  grid-template-columns: minmax(0, 0.5fr) repeat(4, minmax(0, 1fr));
-  /* Radii nest: outer 18px less the 1px border less the 7px padding leaves 10px for the tabs and the
+  /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the four tabs
+     never move when Back appears or goes. */
+  grid-template-columns: 44px repeat(4, minmax(0, 1fr));
+  /* Radii nest: outer 24px less the 1px border less the 7px padding leaves 16px for the tabs and the
      shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
-  --nav-tab-radius: 10px;
-  gap: 4px;
+  --nav-tab-radius: 16px;
+  gap: 0;
   padding: 7px;
-  background: var(--panel);
-  border: 1px solid var(--border-accent);
-  border-radius: 18px;
-  box-shadow: var(--inspector-shadow);
-  backdrop-filter: blur(12px);
+  background: var(--nav-bar-bg);
+  border: 1px solid var(--nav-bar-edge);
+  border-radius: 24px;
+  box-shadow: var(--nav-bar-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
   z-index: 4;
 }
 
@@ -373,16 +378,25 @@
   width: var(--nav-highlight-width, 0px);
   height: var(--nav-highlight-height, 0px);
   border-radius: var(--nav-tab-radius);
-  /* A quiet, flat tint with a hairline edge: the active label and icon carry the contrast. */
+  /* A raised chip: a surface, a hairline edge and a small shadow; the active label and icon carry the contrast. */
   background: var(--nav-active-fill);
-  box-shadow: inset 0 0 0 1px var(--nav-active-ring);
+  box-shadow: var(--nav-active-shadow), inset 0 0 0 1px var(--nav-active-ring);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--nav-highlight-x, 0px), var(--nav-highlight-y, 0px), 0);
-  transition: transform 280ms cubic-bezier(0.22, 0.8, 0.24, 1),
-    width 240ms cubic-bezier(0.22, 0.8, 0.24, 1),
+  transition: transform 380ms cubic-bezier(0.32, 1.18, 0.5, 1),
+    width 380ms cubic-bezier(0.32, 1.18, 0.5, 1),
     height 180ms ease, opacity 120ms ease;
   will-change: transform, width;
+}
+
+/* A brief squash as the chip travels to another tab. */
+.nav-highlight.nav-squash {
+  animation: nav-squash var(--nav-slide-duration) cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+@keyframes nav-squash {
+  35% { scale: 1.06 0.94; }
 }
 
 .inspector-actions.nav-has-highlight .nav-highlight {
@@ -393,19 +407,30 @@
   .nav-highlight {
     transition: none;
   }
+
+  .nav-highlight.nav-squash {
+    animation: none;
+  }
 }
 
 /* Keep the compact bar's resting design identical to desktop, but give the shorter mobile
    interaction a little more travel time so the shared highlight's movement is easy to read. */
 @media (max-width: 760px) {
   .inspector-actions {
-    --nav-slide-duration: 420ms;
+    --nav-slide-duration: 460ms;
   }
 
   .inspector-actions .nav-highlight {
-    transition: transform 420ms cubic-bezier(0.2, 0.75, 0.25, 1),
-      width 360ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    transition: transform 460ms cubic-bezier(0.32, 1.18, 0.5, 1),
+      width 460ms cubic-bezier(0.32, 1.18, 0.5, 1),
       height 220ms ease, opacity 120ms ease;
+  }
+
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .inspector-actions .nav-highlight {
+    transition: none;
   }
 }
 
@@ -527,19 +552,21 @@
   }
 }
 
-/* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
-   dimming it never moves the title or the tabs. Disabled (invisible, inert) when there is no earlier
-   screen to return to. */
+/* Back, the first cell of the main nav bar (.inspector-actions). Its cell is always reserved (44px), so the tabs
+   never move. Disabled (no earlier screen to return to) it is not drawn and inert; otherwise it slides and fades
+   in from the left within its own cell. */
 .inspector-actions > .nav-back {
-  /* Half the width of a tab: the shared nav button rule's 44px minimum would otherwise force the
-     cell back to full width and wrap the tabs onto a new line. */
+  /* The cell is a grid track of its own: the shared nav button rule's 44px minimum would otherwise widen the 26px column. */
   min-width: 0;
   min-height: 0;
   height: calc(60px * var(--icon-scale));
   padding: 0;
+  overflow: hidden;
   background: transparent;
-  color: var(--ink);
-  transition: opacity 120ms ease, background 120ms ease;
+  color: var(--nav-ink);
+  opacity: 1;
+  transform: none;
+  transition: opacity 220ms ease, transform 380ms cubic-bezier(0.3, 0.9, 0.3, 1), background 120ms ease;
 }
 
 .inspector-actions > .nav-back:hover:not(:disabled) {
@@ -547,9 +574,19 @@
 }
 
 .inspector-actions > .nav-back:disabled {
-  /* No earlier screen: not drawn and not reachable, but the cell is kept so the tabs do not shift. */
+  /* No earlier screen: not drawn and not reachable; its cell stays reserved so the tabs do not move. */
   visibility: hidden;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition: opacity 220ms ease, transform 380ms cubic-bezier(0.3, 0.9, 0.3, 1), visibility 0s linear 380ms;
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector-actions > .nav-back,
+  .inspector-actions > .nav-back:disabled {
+    transition: none;
+  }
 }
 
 .inspector-title-emoji {
@@ -691,6 +728,11 @@ button.settings-toggle.has-update::after {
 }
 
 .inspector-actions > :is(button, a) {
+  /* Holding a tab must not open iOS's link preview or text selection: the tabs are real links, but a long press is not a gesture here. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   box-sizing: border-box;
   text-decoration: none;
   width: 100%;
@@ -707,9 +749,9 @@ button.settings-toggle.has-update::after {
   border: 0;
   border-radius: var(--nav-tab-radius);
   background: transparent;
-  color: #263345;
+  color: var(--nav-ink);
   box-shadow: none;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 220ms ease;
   z-index: 1;
 }
 
@@ -744,8 +786,29 @@ button.settings-toggle.has-update::after {
   transform-origin: center;
 }
 
-.inspector-actions.nav-has-highlight > :is(button, a).nav-pressing > :is(.nav-content, .nav-icon, .nav-label) {
-  animation: nav-press-bump var(--nav-slide-duration) cubic-bezier(0.2, 0.75, 0.25, 1) both;
+/* A tap springs the tapped tab's icon up and back (js/nav.js adds .nav-pulse on every tap and releases it 40ms after the
+   lift's transitionend, with a 3s fallback timer, so a quick tap or the screen switch never cuts it short). The icon springs up, holds while pulsed, and
+   springs back with an overshoot; the active icon is also heavier. */
+.inspector-actions > a .nav-icon {
+  transition: transform 380ms cubic-bezier(0.34, 1.5, 0.5, 1), stroke-width 200ms;
+}
+
+.inspector-actions > a.nav-pulse .nav-icon {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.inspector-actions > a.screen-active .nav-icon {
+  stroke-width: 2.2;
+}
+
+/* The active tab's icon carries a faint fill, and its label is heavier, so it is not told by colour alone. */
+.inspector-actions > :is(button, a).screen-active .nav-fill {
+  fill: currentColor;
+  fill-opacity: 0.16;
+}
+
+.inspector-actions > :is(button, a).screen-active .nav-label {
+  font-weight: 700;
 }
 
 /* Re-tapping Nearby while already on it: a small side-to-side shake, the sheet stays in place. */
@@ -765,32 +828,26 @@ button.settings-toggle.has-update::after {
   .inspector.sheet-shake { animation: none; }
 }
 
-@keyframes nav-press-bump {
-  0%, 100% { transform: scale(1); }
-  20% { transform: scale(1.045); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing > :is(.nav-content, .nav-icon, .nav-label) {
-    animation: none;
+  .inspector-actions > a .nav-icon,
+  .inspector-actions > a.nav-pulse .nav-icon {
     transform: none;
     transition: none;
   }
 }
 
 .inspector-actions .nav-label {
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.1px;
+  letter-spacing: -0.05px;
   white-space: nowrap;
 }
 
-/* On the narrowest phones, keep a compact Back cell even while it is disabled. Its width must not
-   change when a detail screen enables Back, or the four tab tracks and shared highlight jump. */
+/* On the narrowest phones the Back column is narrower (26px) so the four tabs keep their room. */
 @media (max-width: 320px) {
   .inspector-actions {
-    grid-template-columns: 22px repeat(4, minmax(0, 1fr));
+    grid-template-columns: 26px repeat(4, minmax(0, 1fr));
   }
 
   .inspector-actions > .nav-back .nav-icon {
@@ -798,50 +855,60 @@ button.settings-toggle.has-update::after {
     height: 18px;
   }
 
-  /* The visible column stays 22px, but the tap target is 44px: 18px more reaches left over the bar's padding, its border
-     and the map margin out to the screen edge, and 4px right across the gap, so the first tab keeps every pixel of its own. */
-  .inspector-actions > .nav-back::before {
+  /* The column is 26px, but the tap target is 44px: the cell's overflow clip would cut a bigger hit area, so an open
+     Back lets it through, and 18px more reaches left over the bar's padding, its border and the map margin to the
+     screen edge. The bar's gap is 0, so the area ends exactly where the first tab begins. A disabled Back keeps its clip and is
+     not drawn, so it has no hit area. */
+  .inspector-actions > .nav-back:not(:disabled) {
+    overflow: visible;
+  }
+
+  .inspector-actions > .nav-back:not(:disabled)::before {
     content: "";
     position: absolute;
     top: 0;
     bottom: 0;
     left: -18px;
-    right: -4px;
+    right: 0;
   }
 
+}
+
+/* Up to 340px the bold active label (Community) does not fit the roughly 60px tab at 0.6875rem, so the labels tighten. */
+@media (max-width: 340px) {
   .inspector-actions .nav-label {
-    font-size: 0.6rem;
+    font-size: 0.625rem;
     letter-spacing: -0.6px;
   }
 }
 
 .inspector-actions .nav-icon {
-  width: calc(24px * var(--icon-scale));
-  height: calc(24px * var(--icon-scale));
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
   flex: 0 0 auto;
 }
 
 .inspector-actions > .nav-back .nav-icon {
-  width: calc(22px * var(--icon-scale));
-  height: calc(22px * var(--icon-scale));
+  width: calc(20px * var(--icon-scale));
+  height: calc(20px * var(--icon-scale));
 }
 
 /* The signed-in person's face in the Community tab (js/points-hud.js): an <img> beside the tab's icon, shown (and
    the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is pressed and highlighted with the
-   icon it replaces; at 26px (a -1px margin keeps the tab's height at the line icons' 24px) it reads clearly larger than the line icons beside it. The
+   icon it replaces; at 25px (a -1.5px margin keeps the tab's height at the line icons' 22px) it reads clearly larger than the line icons beside it. The
    ring follows the tab's own colour while the tab is active. */
 .inspector-actions .nav-icon.nav-avatar {
   display: none;
-  width: calc(26px * var(--icon-scale));
-  height: calc(26px * var(--icon-scale));
-  margin: calc(-1px * var(--icon-scale));
+  width: calc(25px * var(--icon-scale));
+  height: calc(25px * var(--icon-scale));
+  margin: calc(-1.5px * var(--icon-scale));
   border-radius: 50%;
   object-fit: cover;
   background: var(--surface-tint);
   box-shadow: 0 0 0 1.5px var(--border-soft);
   /* The ring fades to the active tab's colour with the tab's own 140ms colour transition (which reduced motion
      leaves alone too: a colour change, not movement). */
-  transition: box-shadow 140ms ease;
+  transition: box-shadow 140ms ease, transform 380ms cubic-bezier(0.34, 1.5, 0.5, 1);
   pointer-events: none;
 }
 
@@ -4816,11 +4883,10 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .inspector-tools { background: rgba(28, 32, 37, 0.78); }
 :root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
 :root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
-:root[data-theme="dark"] :is(.inspector, .inspector-actions) { border-color: var(--panel-edge); }
+:root[data-theme="dark"] .inspector { border-color: var(--panel-edge); }
 :root[data-theme="dark"] .close { background: #2b323a; }
 :root[data-theme="dark"] .close:hover { background: #353d46; }
 :root[data-theme="dark"] button.settings-toggle.has-update::after { border-color: var(--surface); }
-:root[data-theme="dark"] .inspector-actions > :is(button, a) { color: #dfe8f1; }
 :root[data-theme="dark"] :is(.nav-points .nav-points-body.is-zero, .community-points-chip.is-zero, .community-week-dot, .community-badge-medal) { background: var(--surface-tint); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 :root[data-theme="dark"] .community-badge-medal { color: #8d99a5; }
 :root[data-theme="dark"] .settings-form > .settings-section { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25); }
@@ -4914,30 +4980,25 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
 :root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
 
-/* Dark nav bar: the selected tab is the bright --nav light-blue tile with near-black ink (about 7:1 against the bar) and a
-   heavier label, so it is not told by colour alone; unselected tabs sit back in a softer ink, and keyboard focus is one ring per tab (white, or near-black on the selected tile). */
-:root[data-theme="dark"] { --nav-active-fill: #8db4f0; --nav-active-ring: #cfe0fa; --nav-active-ink: #0f1613; }
-:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active .nav-label { font-weight: 800; }
-:root[data-theme="dark"] .inspector-actions > :is(button, a):not(.screen-active) { color: #b4c0cc; }
+/* Dark nav bar: the selected tab is a lifted graphite chip (--nav-active-fill, a hairline edge and an inset top highlight) with
+   near-white ink (about 10:1 on the chip) and a heavier label, so it is not told by colour alone. Unselected tabs have no fill
+   of their own (the shared .close dark fill above must not paint them) and sit back in a softer ink (>= 4.5:1 on the bar);
+   keyboard focus is one white ring per tab. The ink is light on the bar and on the chip, so it is legible at every frame of the slide. */
+:root[data-theme="dark"] .inspector-actions {
+  --nav-bar-bg: rgba(28, 32, 37, 0.84);
+  --nav-bar-edge: rgba(255, 255, 255, 0.09);
+  --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.4);
+  --nav-ink: #b4c0cc;
+}
+:root[data-theme="dark"] { --nav-active-fill: #323a43; --nav-active-ring: rgba(255, 255, 255, 0.1); --nav-active-ink: #f3f6f9; --nav-active-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"] .inspector-actions > :is(button, a) { background: transparent; color: var(--nav-ink); }
+:root[data-theme="dark"] .inspector-actions > :is(button, a):hover:not(.screen-active) { background: rgba(255, 255, 255, 0.05); }
 :root[data-theme="dark"] .inspector-actions > :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 :root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible { outline: none; }
 :root[data-theme="dark"] .inspector-actions > a.report-toggle:focus-visible::after { border-color: #fff; }
-/* On the bright selected tile the ring is near-black: white on light blue would vanish. */
-:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active:focus-visible { outline-color: #0f1613; }
-:root[data-theme="dark"] .inspector-actions > a.report-toggle.screen-active:focus-visible::after { border-color: #0f1613; }
-:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { color: var(--nav-active-ink); }
-/* While the bright highlight slides to a pressed tab (280ms, 420ms on phones; js/app.js previewNavScreenActive) the dark ink must not sit on the
-   dark bar: the pressed tab keeps the soft ink and the tab the highlight is leaving drops to it at once; the arriving tab takes the
-   dark ink only after a short delay, as the highlight reaches it. */
-:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: background 140ms ease, color 140ms ease 140ms; }
-:root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: #b4c0cc; }
-:root[data-theme="dark"] .inspector-actions:has(> .nav-pressing:not(.screen-active)) > :is(button, a).screen-active:not(.nav-pressing) { color: #b4c0cc; transition-delay: 0s; }
-/* Reduced motion: the highlight jumps, so the ink does too. Every tab state is legible on the first frame it is shown. */
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme="dark"] .inspector-actions > :is(button, a), :root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active { transition: none; }
-  /* A tab held pressed has the highlight under it at once, so it takes the dark ink at once too (Community's a.report-toggle included). */
-  :root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing:not(.screen-active) { color: var(--nav-active-ink); }
-}
+:root[data-theme="dark"] .inspector-actions > :is(button, a).screen-active,
+:root[data-theme="dark"] .inspector-actions.nav-has-highlight > :is(button, a).nav-pressing { color: var(--nav-active-ink); }
+:root[data-theme="dark"] .inspector-actions:not(.nav-has-highlight) > :is(button, a).screen-active { background: var(--nav-active-fill); }
 /* The browse banner's gold "Use my location" pill: the dark .walk-chip ink (#9fd3b3, for the pale-green chip) must not
    reach it, or its label is ~1.1:1 on the gold fill. It keeps the primary-button ink (--cta-ink, black) in dark too. */
 :root[data-theme="dark"] .nearby-anchor-bar .walk-chip-btn { color: var(--cta-ink); }
