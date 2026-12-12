@@ -560,7 +560,7 @@ test.describe("background data sync", () => {
     await sw.message({ type: "SYNC_DATA", force: true });
     const urls = syncedUrls(sw);
     const photoPositions = urls.map((u, i) => (u.includes("/data/trees/guide/") ? i : -1)).filter((i) => i >= 0);
-    assert.equal(photoPositions.length, 14, "every missing photo was requested");
+    assert.equal(photoPositions.length, 21, "every missing photo was requested");
     const events = urls.findIndex((u) => u.endsWith("/data/events.json"));
     assert.ok(events > Math.max(...photoPositions), "the cached events file is revalidated after the photos");
     const roads = urls.findIndex((u) => u.endsWith("/data/local-roads.geojson"));
@@ -574,7 +574,7 @@ test.describe("background data sync", () => {
     const urls = syncedUrls(sw);
     const at = (suffix) => urls.findIndex((u) => u.endsWith(suffix));
     const missingPhotos = urls.map((u, i) => (u.includes("/data/trees/guide/") && !u.endsWith("beech-bark.webp") ? i : -1)).filter((i) => i >= 0);
-    assert.equal(missingPhotos.length, 13, "the 13 missing photos are fetched");
+    assert.equal(missingPhotos.length, 20, "the 20 missing photos are fetched");
     const cachedPhoto = at("/data/trees/guide/beech-bark.webp");
     assert.ok(cachedPhoto > Math.max(...missingPhotos), "an already-cached photo is not pulled forward ahead of the missing ones");
     assert.ok(at("/data/events.json") > Math.max(...missingPhotos), "cached files follow the missing photos");
@@ -767,7 +767,7 @@ test("the species identification photos are precached so the open card works off
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
   const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "trees", "guide")).filter((f) => f.endsWith(".webp"));
-  assert.equal(onDisk.length, 14, "a bark and a leaf photo for each of the seven species");
+  assert.equal(onDisk.length, 21, "a bark, a leaf and a buds-and-fruit photo for each of the seven species");
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
@@ -775,9 +775,9 @@ test("the species guide photos lead the list of data files to fetch, ahead of th
   const sw = loadServiceWorker();
   const all = Array.from(sw.constant("ALL_DATA_URLS"));
   const photos = all.filter((u) => u.includes("/trees/guide/"));
-  assert.equal(photos.length, 14);
-  assert.deepEqual(all.slice(0, 14), photos, "the 14 photos lead the list");
-  assert.ok(all.indexOf("./data/local-roads.geojson") > 13);
+  assert.equal(photos.length, 21);
+  assert.deepEqual(all.slice(0, 21), photos, "the 21 photos lead the list");
+  assert.ok(all.indexOf("./data/local-roads.geojson") > 20);
 });
 
 test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {

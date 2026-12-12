@@ -285,6 +285,18 @@ test.describe("Searching the map", () => {
     }
   });
 
+  test("tapping an example search runs it without raising the keyboard, and the field still takes focus when tapped", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.getByRole("button", { name: "Pub", exact: true }).click();
+
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Pub");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).not.toBe("mapSearchInput");
+
+    await page.locator("#mapSearchInput").click();
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+  });
+
   test("clearing the field puts the prompt back", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
