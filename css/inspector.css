@@ -3928,9 +3928,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: flex; align-items: center; gap: 12px; box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset);
   border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card);
 }
-.tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: #6a7764; font-style: italic; overflow-wrap: anywhere; }
-/* #6a7764 is too faint on the dark card. */
-:root[data-theme="dark"] .tree-history p { color: var(--muted); }
+.tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 .tree-history-icon { flex: none; width: 48px; height: 48px; object-fit: contain; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

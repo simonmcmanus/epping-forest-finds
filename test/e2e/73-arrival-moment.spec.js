@@ -175,6 +175,51 @@ test.describe("selecting a tree you already stand at", () => {
   });
 });
 
+// Opens the fixture tree with the girth whose estimate starts nearest the given year, and checks that it landed within
+// 15 years of it. The clock is frozen, so the search is deterministic.
+async function openTreeStartedAround(page, year) {
+  await freezeForSnapshot(page);
+  await setup(page, TREE_HASH);
+  const start = await page.evaluate((target) => {
+    let best = null;
+    for (let girth = 0.3; girth <= 80; girth += 0.05) {
+      const tree = { ...state.selected.item, girthMetres: Math.round(girth * 100) / 100 };
+      const found = String(estimateTreeAgeFromGirth(tree)).match(/\(c\.(-?\d+)\)/);
+      if (!found) continue;
+      const startYear = Number(found[1]);
+      if (!best || Math.abs(startYear - target) < Math.abs(best.start - target)) best = { tree, start: startYear };
+    }
+    showTreeDetails(best.tree, null, "Tree record");
+    return best.start;
+  }, year);
+  expect(Math.abs(start - year)).toBeLessThanOrEqual(15);
+}
+
+async function expectHistoryIconLoaded(page, name) {
+  const icon = page.locator("#inspectorBody .tree-history img");
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveAttribute("src", `data/icons/${name}.png`);
+  await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+}
+
+async function expectHistoryIcon(page, name) {
+  const card = page.locator("#inspectorBody .tree-history");
+  const icon = card.locator("img");
+  await expectHistoryIconLoaded(page, name);
+  await expect(icon).toHaveAttribute("alt", "");
+  const [textBox, iconBox, cardBox] = await Promise.all([card.locator("p").boundingBox(), icon.boundingBox(), card.boundingBox()]);
+  expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
+  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(iconBox.width).toBeCloseTo(48, 0);
+  expect(iconBox.height).toBeCloseTo(48, 0);
+}
+
+async function settleHistorySnapshot(page, icon) {
+  await expectHistoryIconLoaded(page, icon);
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+}
+
 test.describe("a tree old enough for a line of history", () => {
   test.use({ geolocation: undefined, permissions: [] });
 
@@ -188,35 +233,6 @@ test.describe("a tree old enough for a line of history", () => {
     await openOldTree(page);
     await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
   });
-
-  // Opens the fixture tree with the girth whose estimate starts nearest the given year (the clock is frozen, so it is stable).
-  async function openTreeStartedAround(page, year) {
-    await freezeForSnapshot(page);
-    await setup(page, TREE_HASH);
-    await page.evaluate((target) => {
-      let best = null;
-      for (let girth = 0.5; girth <= 12; girth += 0.05) {
-        const tree = { ...state.selected.item, girthMetres: Math.round(girth * 100) / 100 };
-        const start = Number(String(estimateTreeAgeFromGirth(tree)).match(/\(c\.(-?\d+)\)/)[1]);
-        if (!best || Math.abs(start - target) < Math.abs(best.start - target)) best = { tree, start };
-      }
-      showTreeDetails(best.tree, null, "Tree record");
-    }, year);
-  }
-
-  async function expectHistoryIcon(page, name) {
-    const card = page.locator("#inspectorBody .tree-history");
-    const icon = card.locator("img");
-    await expect(icon).toHaveCount(1);
-    await expect(icon).toHaveAttribute("src", `data/icons/${name}.png`);
-    await expect(icon).toHaveAttribute("alt", "");
-    await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-    const [textBox, iconBox, cardBox] = await Promise.all([card.locator("p").boundingBox(), icon.boundingBox(), card.boundingBox()]);
-    expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
-    expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
-    expect(iconBox.width).toBeCloseTo(48, 0);
-    expect(iconBox.height).toBeCloseTo(48, 0);
-  }
 
   test("shows the crown on the right of the line for a tree that took root under Charles II", async ({ page }) => {
     await openOldTree(page);
@@ -246,34 +262,35 @@ test.describe("a tree old enough for a line of history", () => {
   test("snapshot: tree detail, with a line of history", async ({ page }) => {
     await openOldTree(page);
     await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await settleHistorySnapshot(page, "crown");
     await expect(page).toHaveScreenshot("tree-detail-history-line.png", { fullPage: false });
   });
-});
 
-test.describe("a tree from Queen Victoria's reign", () => {
-  test.use({ geolocation: undefined, permissions: [] });
-
-  test("snapshot: tree detail, with a line of history (Queen Victoria)", async ({ page }) => {
-    await freezeForSnapshot(page);
-    await setup(page, TREE_HASH);
-    await page.evaluate(() => {
-      let best = null;
-      for (let girth = 0.5; girth <= 12; girth += 0.05) {
-        const tree = { ...state.selected.item, girthMetres: Math.round(girth * 100) / 100 };
-        const start = Number(String(estimateTreeAgeFromGirth(tree)).match(/\(c\.(-?\d+)\)/)[1]);
-        if (!best || Math.abs(start - 1863) < Math.abs(best.start - 1863)) best = { tree, start };
-      }
-      showTreeDetails(best.tree, null, "Tree record");
-    });
-    const icon = page.locator("#inspectorBody .tree-history img");
-    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
-    await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("tree-detail-history-line-victoria.png", { fullPage: false });
+  test("snapshot: tree detail, with a line of history, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openOldTree(page);
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
+    await settleHistorySnapshot(page, "crown");
+    await expect(page).toHaveScreenshot("tree-detail-history-line-dark.png", { fullPage: false });
   });
+
+  // One snapshot per illustrated era other than the crown above.
+  for (const [era, year, icon, file] of [
+    ["Queen Victoria", 1863, "history-queen-victoria", "tree-detail-history-line-victoria.png"],
+    ["castle", 1100, "history-castle", "tree-detail-history-line-castle.png"],
+    ["Tudor rose", 1500, "history-tudor-rose", "tree-detail-history-line-tudor-rose.png"],
+    ["mace", 1650, "history-mace", "tree-detail-history-line-mace.png"],
+    ["tricorn", 1720, "history-tricorn", "tree-detail-history-line-tricorn.png"],
+    ["scroll", 1000, "history", "tree-detail-history-line-scroll.png"],
+  ]) {
+    test(`snapshot: tree detail, with a line of history (${era})`, async ({ page }) => {
+      await openTreeStartedAround(page, year);
+      await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
+      await settleHistorySnapshot(page, icon);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
 });
 
 test.describe("arriving at a tree with Community off", () => {

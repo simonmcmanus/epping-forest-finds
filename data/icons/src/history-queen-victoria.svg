@@ -1,38 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- Cameo of Queen Victoria in profile facing left: hair parted and gathered in a low bun, a small crown over a veil, a high lace collar. -->
+  <!-- Cameo of Queen Victoria in profile facing left: parted hair gathered in a low bun, a small crown, a high collar. Few, bold shapes so it reads at 28px. -->
   <defs>
-    <clipPath id="cameo"><ellipse cx="128" cy="128" rx="100" ry="120"/></clipPath>
+    <clipPath id="cameo"><ellipse cx="128" cy="128" rx="98" ry="118"/></clipPath>
   </defs>
-  <ellipse cx="128" cy="128" rx="100" ry="120" fill="#3e67c4"/>
+  <ellipse cx="128" cy="128" rx="98" ry="118" fill="#3e67c4"/>
   <g clip-path="url(#cameo)">
-    <ellipse cx="128" cy="40" rx="90" ry="50" fill="#5b82d6" opacity="0.5"/>
-    <!-- veil falling behind the head -->
-    <path d="M122 54 C170 56 200 90 204 150 L206 256 L150 256 L158 150 Z" fill="#f8f0d0" stroke="#284830" stroke-width="7" stroke-linejoin="round" opacity="0.92"/>
-    <!-- shoulders and gown -->
-    <path d="M52 256 C54 214 78 192 106 182 L160 174 C196 184 210 216 212 256 Z" fill="#f8f0d0" stroke="#284830" stroke-width="8" stroke-linejoin="round"/>
-    <path d="M70 256 C74 226 90 208 108 200" fill="none" stroke="#c0c0b0" stroke-width="6" stroke-linecap="round"/>
+    <!-- shoulders -->
+    <path d="M40 256 C44 212 74 190 112 184 L164 178 C206 190 218 222 220 256 Z" fill="#f8f0d0" stroke="#284830" stroke-width="10" stroke-linejoin="round"/>
     <!-- neck -->
-    <path d="M100 132 L98 168 C108 182 140 184 156 170 L158 120 Z" fill="#f8f0d0" stroke="#284830" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M100 130 L98 176 C112 190 146 190 158 172 L158 120 Z" fill="#f8f0d0" stroke="#284830" stroke-width="10" stroke-linejoin="round"/>
     <!-- head in profile -->
-    <path d="M128 54 C102 52 90 70 92 88 L84 106 C80 112 86 114 90 114 L90 120 C86 123 90 126 92 126 C90 130 93 133 96 133 C94 140 100 146 108 148 C128 154 156 146 164 120 C172 92 160 56 128 54 Z" fill="#f8f0d0" stroke="#284830" stroke-width="8" stroke-linejoin="round"/>
-    <!-- eye and cheek -->
-    <path d="M97 96 L106 95" stroke="#284830" stroke-width="5" stroke-linecap="round"/>
-    <ellipse cx="114" cy="120" rx="9" ry="5" fill="#c0a068" opacity="0.45"/>
-    <!-- ear -->
-    <ellipse cx="136" cy="116" rx="7" ry="10" fill="#f8f0d0" stroke="#284830" stroke-width="5"/>
-    <!-- hair: smooth parted sweep over the brow and behind the ear, gathered in a low bun at the nape -->
-    <path d="M128 52 C154 52 170 76 166 112 C165 128 161 142 152 152 L146 134 C146 116 140 104 128 94 C116 86 106 78 98 68 C104 58 114 52 128 52 Z" fill="#c0a068" stroke="#284830" stroke-width="7" stroke-linejoin="round"/>
-    <path d="M114 62 C128 66 140 80 146 100" fill="none" stroke="#284830" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="170" cy="148" r="19" fill="#c0a068" stroke="#284830" stroke-width="7"/>
-    <path d="M158 142 C164 136 174 137 180 143 M158 154 C165 148 175 150 181 156" fill="none" stroke="#284830" stroke-width="3.5" stroke-linecap="round"/>
-    <!-- small crown on the crown of the head -->
-    <path d="M110 66 L110 50 L119 58 L128 44 L137 58 L146 50 L146 66 Z" fill="#c0a068" stroke="#284830" stroke-width="6" stroke-linejoin="round"/>
-    <circle cx="128" cy="44" r="4" fill="#b23a2e" stroke="#284830" stroke-width="3"/>
-    <!-- high lace collar, scalloped -->
-    <path d="M92 164 C100 190 150 192 166 160 L168 172 C166 190 148 200 130 200 C112 200 96 190 92 176 Z" fill="#f8f0d0" stroke="#284830" stroke-width="7" stroke-linejoin="round"/>
-    <path d="M96 176 C100 184 106 186 110 180 C114 188 122 190 128 184 C134 190 142 188 146 180 C150 186 158 184 162 176" fill="none" stroke="#284830" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="130" cy="206" r="6" fill="#b23a2e" stroke="#284830" stroke-width="3.5"/>
+    <path d="M128 50 C100 48 86 66 88 86 L78 108 C74 116 82 118 88 118 C84 124 90 128 92 128 C90 136 98 142 108 146 C134 154 160 144 168 118 C176 90 162 52 128 50 Z" fill="#f8f0d0" stroke="#284830" stroke-width="10" stroke-linejoin="round"/>
+    <!-- hair over the brow and ear, bun at the nape -->
+    <path d="M128 50 C156 50 174 76 168 114 C166 130 160 142 152 150 L146 130 C146 112 138 100 126 92 C114 86 104 78 98 66 C104 54 114 50 128 50 Z" fill="#c0a068" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="174" cy="150" r="22" fill="#c0a068" stroke="#284830" stroke-width="9"/>
+    <!-- small crown -->
+    <path d="M108 66 L106 40 L118 52 L128 34 L138 52 L150 40 L148 66 Z" fill="#c0a068" stroke="#284830" stroke-width="8" stroke-linejoin="round"/>
+    <!-- high collar -->
+    <path d="M90 166 C98 200 152 202 168 166 L170 186 C164 206 148 214 130 214 C112 214 96 204 90 186 Z" fill="#f8f0d0" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+    <!-- eye -->
+    <circle cx="98" cy="96" r="4" fill="#284830"/>
   </g>
-  <ellipse cx="128" cy="128" rx="100" ry="120" fill="none" stroke="#c0a068" stroke-width="12"/>
-  <ellipse cx="128" cy="128" rx="106" ry="126" fill="none" stroke="#284830" stroke-width="6"/>
+  <ellipse cx="128" cy="128" rx="98" ry="118" fill="none" stroke="#c0a068" stroke-width="12"/>
+  <ellipse cx="128" cy="128" rx="104" ry="124" fill="none" stroke="#284830" stroke-width="6"/>
 </svg>

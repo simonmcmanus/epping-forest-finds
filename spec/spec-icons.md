@@ -551,7 +551,7 @@ Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a 
 
 ### Tree history card icons
 
-The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one small illustration on its right, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning. `treeHistoryIconName(startYear)` (`js/inspector.js`) reads the same lookup as the sentence, so the two cannot disagree. Eras, by estimated first year:
+The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one small illustration on its right, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup, so the two cannot disagree. Eras, by estimated first year:
 
 | Years | Icon | Depicts |
 | --- | --- | --- |

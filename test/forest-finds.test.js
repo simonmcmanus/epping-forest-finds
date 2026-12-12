@@ -985,7 +985,7 @@ globalThis.__forestFindsTest = {
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
   treeHistoryLine,
-  treeHistoryIconName,
+  treeHistory,
   treeHistoryStartYear,
   appHaptic,
   communityNudgeDismiss,
@@ -21937,22 +21937,22 @@ test("history card: the picture beside the line follows who reigned when the tre
     [1714, "history-tricorn"], [1836, "history-tricorn"], [1837, "history-queen-victoria"], [1900, "history-queen-victoria"],
     [1901, "crown"], [2000, "crown"],
   ];
-  for (const [year, icon] of expected) assert.equal(app.treeHistoryIconName(year), icon, `year ${year}`);
-  assert.equal(app.treeHistoryIconName(null), "");
-  assert.equal(app.treeHistoryIconName(NaN), "");
+  for (const [year, icon] of expected) assert.equal(app.treeHistory(year).icon, icon, `year ${year}`);
+  assert.equal(app.treeHistory(null), null);
+  assert.equal(app.treeHistory(NaN), null);
 });
 
 test("history card: the picture and the sentence name the same era", () => {
   assert.match(app.treeHistoryLine(1863), /Queen Victoria's reign/);
-  assert.equal(app.treeHistoryIconName(1863), "history-queen-victoria");
+  assert.equal(app.treeHistory(1863).icon, "history-queen-victoria");
   assert.match(app.treeHistoryLine(1655), /Commonwealth/);
-  assert.equal(app.treeHistoryIconName(1655), "history-mace");
+  assert.equal(app.treeHistory(1655).icon, "history-mace");
   assert.match(app.treeHistoryLine(1800), /George III/);
-  assert.equal(app.treeHistoryIconName(1800), "history-tricorn");
+  assert.equal(app.treeHistory(1800).icon, "history-tricorn");
   assert.match(app.treeHistoryLine(1100), /Henry I's/);
-  assert.equal(app.treeHistoryIconName(1100), "history-castle");
+  assert.equal(app.treeHistory(1100).icon, "history-castle");
   assert.match(app.treeHistoryLine(900), /^Probably already growing when/);
-  assert.equal(app.treeHistoryIconName(900), "history");
+  assert.equal(app.treeHistory(900).icon, "history");
 });
 
 test("history line: reigns change on the first year of the next monarch", () => {

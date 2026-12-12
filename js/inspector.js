@@ -482,12 +482,6 @@ function treeHistoryLine(startYear) {
   return history ? history.line : "";
 }
 
-// The registry name of the illustration shown beside a tree's history line, or "" when there is no line.
-function treeHistoryIconName(startYear) {
-  const history = treeHistory(startYear);
-  return history ? history.icon : "";
-}
-
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
