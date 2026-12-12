@@ -455,7 +455,8 @@
         if (!value) return;
         if (!validSession(value) || value.expiresAt <= Date.now()) {
           ended = true;
-          set(idle());
+          // A late keystore answer must not clobber a sign-in the person has since started.
+          if (!pending && !exchanging) set(idle());
           await forget();
           return;
         }

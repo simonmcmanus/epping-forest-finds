@@ -4748,10 +4748,11 @@ function communityNativeAuthChanged(event) {
   if (document.getElementById("communityAccount") && !(account && account.signedIn)) communityRenderAccount(account);
   if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
 }
-if (Native.auth) Native.auth.onChange(communityNativeAuthChanged);
+// Load-time wiring is guarded: tests load this file with no Native global, and the web has Native.auth null.
+if (typeof Native !== "undefined" && Native.auth) Native.auth.onChange(communityNativeAuthChanged);
 // The sign-in, cancel and sign-out controls live in the title panel as well as the screen body, so one document
 // listener serves them all (the screen's own click handler only covers the body).
-if (Native.auth) {
+if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefined") {
   document.addEventListener("click", (event) => {
     const hit = (selector) => event.target && event.target.closest && event.target.closest(selector);
     if (hit("[data-action='native-signin']")) { event.preventDefault(); Native.auth.start(); }

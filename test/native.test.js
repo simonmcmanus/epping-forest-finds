@@ -991,3 +991,19 @@ test("a rejected or expired stored sign-in is announced once, and cleared by the
   await out.Native.auth.signOut();
   assert.equal(out.Native.auth.endedNotice, false, "signing out yourself is not an ended sign-in");
 });
+
+test("a late keystore answer about an expired sign-in never overwrites a sign-in the person has started", async () => {
+  const fake = authPlugins({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1000 } });
+  let answer;
+  const original = fake.plugins.SecureStorage.internalGetItem;
+  fake.plugins.SecureStorage.internalGetItem = (options) => new Promise((resolve) => { answer = () => resolve(original(options)); });
+  const { Native, runTimers } = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }) });
+  runTimers();
+  await Native.auth.ready;
+  await Native.auth.start();
+  assert.equal(Native.auth.status, "inProgress");
+  answer();
+  await settle();
+  assert.equal(Native.auth.status, "inProgress", "the attempt in progress is left alone");
+  assert.equal(Native.auth.endedNotice, true, "the expired sign-in is still reported once the attempt ends");
+});
