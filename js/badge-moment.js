@@ -179,7 +179,6 @@ function badgeMomentMark(moment) {
   if (moment.kind === "rank") record.rank = Math.max(Number(record.rank) || 0, moment.index);
   if (moment.kind === "patch") collectionsPatchCelebrated(moment);
   else badgeMomentWrite(record);
-  // Also held in memory: where storage refuses the write, a card still shows only once per page load.
   // Guard 2: where storage refuses the write, a card still shows only once per page load.
   badgeMomentState.shown.add(badgeMomentKeyOf(moment));
 }
