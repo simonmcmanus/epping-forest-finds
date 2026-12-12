@@ -3910,6 +3910,19 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip::after { content: ""; position: absolute; inset: -4px; }
 .tree-detail .walk-chip .walk-icon { width: calc(20px * var(--icon-scale)); height: calc(20px * var(--icon-scale)); }
+/* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
+.arrival-line {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
+  border-radius: 8px; background: var(--gold-tint); color: var(--gold-ink);
+  font-size: 0.9rem; font-weight: 700; line-height: 1.25;
+}
+/* Empty until arrival: collapsed to nothing but still rendered (never display:none), so nothing shifts when it fills. */
+.arrival-line:empty, .place-detail > .arrival-line:empty { margin: 0; padding: 0; min-height: 0; height: 0; overflow: hidden; }
+/* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
+.place-detail > .arrival-line { margin-bottom: -4px; }
+.arrival-line-icon { flex: none; width: 18px; height: 18px; }
+/* One quiet line of history under the measurements. */
+.tree-history { margin: 0 0 12px; font-size: 0.85rem; line-height: 1.35; color: #6a7764; font-style: italic; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -3929,7 +3942,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    sits left of the text and a filled green "Explore" pill closes the text; tapping a photo opens the photo viewer without opening the
    card. Open, each of Bark and Leaf is a row with its own photo thumbnail beside its own description. Motion is gated by
    reduced-motion and stops by itself. */
-.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
+.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
 .tree-guide-summary {
   position: relative; display: flex; align-items: center; gap: 14px; box-sizing: border-box; padding: 12px var(--tree-inset);
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
@@ -3954,7 +3967,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide:not(.tree-guide-no-bark.tree-guide-no-leaf) > .tree-guide-summary { min-height: 122px; }
 .tree-guide-stack-photo {
   position: absolute; display: block; width: 90px; height: 68px; object-fit: cover; box-sizing: border-box; cursor: zoom-in;
-  border: 2px solid #fff; border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
+  border: 2px solid var(--surface); border-radius: 8px; background: var(--tree-card); box-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
   transform: rotate(var(--tilt, 0deg));
 }
 .tree-guide-stack-photo[data-photo="bark"] { --tilt: -5deg; left: 0; bottom: 4px; z-index: 2; }
@@ -4061,7 +4074,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-links { display: grid; gap: 8px; margin-top: 0; }
 .tree-guide-link {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px var(--tree-inset);
-  border: 1px solid var(--tree-rule); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.85rem; font-weight: 600; text-decoration: none;
+  border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 0.85rem; font-weight: 600; text-decoration: none;
 }
 .tree-guide-link-icon { flex: none; color: var(--muted); }
 .tree-guide-link-find .tree-guide-link-icon { color: var(--forest-deep); } /* the in-app row is the primary action */
@@ -4071,7 +4084,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-sizing: border-box; width: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 440px); max-width: none;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  border: 1px solid var(--tree-rule); border-radius: 16px; background: #fff; color: var(--ink);
+  border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); color: var(--ink);
 }
 .tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
 .tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
@@ -4082,7 +4095,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
 }
 .tree-guide-viewer-close { flex: none; border: 1px solid var(--forest-deep); background: var(--forest-deep); color: #fff; }
-.tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: #fff; color: var(--forest-deep); }
+.tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: var(--surface); color: var(--forest-deep); }
 .tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-credit[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
 .tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -4109,7 +4122,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-toggle { padding: 0 10px; }
   .tree-guide-summary-hook { min-height: calc(3 * 1.3 * 0.82rem); }
 }
-.tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: #fff; border-color: var(--tree-rule); }
+.tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: var(--surface); border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }
 .tree-detail .community-check .community-title { font-size: 0.88rem; }
@@ -4713,8 +4726,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .inspector-tools { background: rgba(28, 32, 37, 0.78); }
 :root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
 :root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
-/* The category count badge: white digits need a deep fill; --tree is a light blue in dark. */
-:root[data-theme="dark"] .rail-ico-n { background: var(--tree-fill); }
 :root[data-theme="dark"] :is(.inspector, .inspector-actions) { border-color: var(--panel-edge); }
 :root[data-theme="dark"] .close { background: #2b323a; }
 :root[data-theme="dark"] .close:hover { background: #353d46; }
@@ -4836,3 +4847,20 @@ body.nearby-missing-open { overflow: hidden; }
 .search-species-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-species-clear { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--forest-deep); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .search-species-count { margin: 0 0 6px; color: var(--muted); font-size: 0.78rem; }
+
+/* Dark counterparts for the newer light-only rules: the tree guide card and viewer, the category rail chip outline and the
+   Nearby skeleton chevron. --forest-deep is a text green in light; in dark it is a light green, so its filled uses take a dark fill. */
+:root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; }
+:root[data-theme="dark"] .tree-guide { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"] .tree-guide-stack-photo { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .tree-guide-summary .tree-guide-toggle, :root[data-theme="dark"] .tree-guide-viewer-close { background: var(--tree-fill); border-color: var(--tree-fill); color: #fff; }
+:root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
+:root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
+:root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
+/* The turned-on rail chip: white on the dark --verified-green disc is ~2.4:1, so the tick takes the dark ink (~7.6:1). Its hover
+   outline and the current Nearby link's hover keep the dark palette (the light #245d3e is ~2:1 on the dark surface). */
+:root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; }
+@media (hover: hover) {
+  :root[data-theme="dark"] .rail-chip.is-on:hover { border-color: var(--verified-green); }
+  :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
+}

@@ -394,13 +394,34 @@ function waterHashKey(water) {
 // --- Folklore normalization ---
 // Depends on classifyFolkloreCategory, classifyFolkloreTopics, buildFolkloreCategoryTags from categories.js
 
+// URLs to `{ url, title }`, titled from the dataset's `link_titles` map (scripts/fetch-link-titles.js),
+// skipping blanks and repeats.
+function folkloreLinks(urls, titleFor) {
+  const seen = new Set();
+  const links = [];
+  for (const value of urls) {
+    const url = typeof value === "string" ? value.trim() : "";
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({ url, title: titleFor(url) });
+  }
+  return links;
+}
+
 function normalizeFolkloreLocations(data) {
   const input = Array.isArray(data && data.locations) ? data.locations : [];
+  const linkTitles = data && data.link_titles && typeof data.link_titles === "object" ? data.link_titles : {};
+  const titleFor = (url) => (typeof linkTitles[url] === "string" && linkTitles[url].trim() ? linkTitles[url] : null);
   return input
     .filter((item) => !isGenericFolkloreLocation(item))
     .map((item, index) => {
       const coords = parseFolkloreCoordinates(item && item.coordinates);
       if (!coords) return null;
+      const sourceLinks = folkloreLinks(Array.isArray(item.source_links) ? item.source_links : (Array.isArray(item.sources) ? item.sources : []), titleFor);
+      // The same page is never listed twice on one place: a URL already under Sources is dropped here.
+      const seenUrls = new Set(sourceLinks.map((link) => link.url));
+      const externalLinks = folkloreLinks((Array.isArray(item.external_links) ? item.external_links : []).map((link) => link && link.url), titleFor)
+        .filter((link) => !seenUrls.has(link.url));
       const folkloreCategory = classifyFolkloreCategory(item);
       const folkloreTopics = classifyFolkloreTopics(item);
       const summary = item.folklore_summary || item.story_summary || item.story || "";
@@ -421,8 +442,8 @@ function normalizeFolkloreLocations(data) {
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),
         folkloreSummary: summary,
-        sourceLinks: Array.isArray(item.source_links) ? item.source_links : (Array.isArray(item.sources) ? item.sources : []),
-        externalLinks: Array.isArray(item.external_links) ? item.external_links : [],
+        sourceLinks,
+        externalLinks,
         source: "Folklore dataset",
         dataSource: "folklore",
       };

@@ -10,29 +10,31 @@ const USER_RADAR_RADIUS_METRES = 80;
 
 const mapImageCache = new Map();
 
-// Map palette. Light is exactly the long-standing look; dark is a night map (see MAP_PALETTE_DARK). `MP` is the one lookup
-// every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
+// Map palette. Light is a soft cool-mist map and dark a soft slate map (see MAP_PALETTE_DARK); both are
+// deliberately quiet, with the labels and information lines held to the audited contrast floors. `MP` is
+// the one lookup every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
 // followed by a redraw, so a frame does no theme or DOM reads. Pins keep their white head in both
 // themes, so PNG icons that assume a pale ground stay legible without a halo.
 const MAP_PALETTE_LIGHT = Object.freeze({
-  baseFrom: "#edf2e9", baseTo: "#cfdccb", baseLine: "rgba(42, 64, 55, 0.11)", loadingText: "#526158",
+  baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
-  pathCasing: "rgba(255, 255, 255, 0.82)",
-  pathBridleway: "rgba(113, 77, 35, 0.9)", pathByway: "rgba(72, 61, 139, 0.92)", pathPermissive: "rgba(57, 90, 138, 0.88)",
-  pathTrail: "rgba(109, 68, 140, 0.9)", pathDefault: "rgba(41, 82, 59, 0.86)",
-  labelHalo: "rgba(255, 255, 255, 0.92)", labelHaloSoft: "rgba(255, 255, 255, 0.85)",
-  labelInk: "rgba(45, 59, 52, 0.95)", labelGreen: "rgba(42, 74, 44, 0.95)", labelWater: "rgba(35, 92, 133, 0.95)",
-  roadCasing: "rgba(0, 0, 0, 0.15)",
-  roadMotorway: "rgba(229, 105, 82, 0.75)", roadTrunk: "rgba(245, 161, 80, 0.7)", roadPrimary: "rgba(252, 214, 112, 0.65)",
-  roadSecondary: "rgba(244, 250, 191, 0.6)", roadTertiary: "rgba(255, 255, 255, 0.55)", roadResidential: "rgba(255, 255, 255, 0.45)",
-  roadService: "rgba(255, 255, 255, 0.35)", roadAlley: "rgba(255, 255, 255, 0.25)", roadDefault: "rgba(255, 255, 255, 0.4)",
-  waterAreaFill: "rgba(88, 151, 212, 0.22)", waterAreaStroke: "rgba(47, 114, 178, 0.62)", waterLine: "rgba(47, 114, 178, 0.72)",
-  natureFill: "rgba(105, 163, 94, 0.12)", natureStroke: "rgba(72, 130, 65, 0.46)",
-  openLandFill: "rgba(142, 178, 98, 0.16)", openLandStroke: "rgba(104, 138, 62, 0.4)",
-  railStroke: "rgba(60, 60, 60, 0.85)", railCasing: "rgba(255, 255, 255, 0.45)", railTunnel: "rgba(255, 255, 255, 0.3)",
-  gardenFill: "rgba(120, 175, 90, 0.18)", gardenStroke: "rgba(90, 140, 70, 0.45)",
-  buildingFill: "rgb(152, 152, 152)", buildingOutline: "rgba(90, 140, 70, 0.45)",
+  confirmedRim: "rgba(46, 125, 56, 0.55)",
+  pathCasing: "rgba(255, 255, 255, 0.65)",
+  pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
+  pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
+  labelHalo: "rgba(248, 250, 249, 0.8)", labelHaloSoft: "rgba(248, 250, 249, 0.72)",
+  labelInk: "rgba(66, 78, 76, 0.84)", labelGreen: "rgba(64, 94, 74, 0.87)", labelWater: "rgba(64, 110, 146, 0.99)",
+  roadCasing: "rgba(60, 75, 75, 0.2)",
+  roadMotorway: "rgba(226, 140, 120, 0.95)", roadTrunk: "rgba(236, 166, 108, 0.92)", roadPrimary: "rgba(250, 222, 140, 0.92)",
+  roadSecondary: "rgba(250, 248, 215, 0.95)", roadTertiary: "rgba(255, 255, 255, 0.92)", roadResidential: "rgba(255, 255, 255, 0.85)",
+  roadService: "rgba(255, 255, 255, 0.75)", roadAlley: "rgba(255, 255, 255, 0.65)", roadDefault: "rgba(255, 255, 255, 0.8)",
+  waterAreaFill: "rgba(130, 175, 210, 0.2)", waterAreaStroke: "rgba(90, 140, 185, 0.69)", waterLine: "rgba(90, 140, 185, 0.81)",
+  natureFill: "rgba(110, 160, 115, 0.1)", natureStroke: "rgba(80, 130, 90, 0.14)",
+  openLandFill: "rgba(150, 175, 120, 0.09)", openLandStroke: "rgba(110, 140, 85, 0.11)",
+  railStroke: "rgba(90, 96, 98, 0.71)", railCasing: "rgba(255, 255, 255, 0.4)", railTunnel: "rgba(255, 255, 255, 0.3)",
+  gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
+  buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
@@ -42,35 +44,36 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null, userLabelInk: "#14211d",
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
-// Dark is a "night map": a cool slate ground darker than the panel (#1c2025) so the panel separates from it, muted
+// Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
 // mid-luminance paths and roads in a clear hierarchy, soft tonal land areas whose fill (not outline) carries them, a
 // deeper readable blue for water, quiet buildings with no bright outline, and soft off-white labels with a dark halo
 // (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information).
 const MAP_PALETTE_DARK = Object.freeze({
-  baseFrom: "#11161d", baseTo: "#0b0f13", baseLine: "rgba(150, 175, 205, 0.05)", loadingText: "#a3afbd",
+  baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
-  pathCasing: "rgba(8, 11, 15, 0.72)",
-  pathBridleway: "rgba(158, 126, 90, 0.92)", pathByway: "rgba(124, 118, 176, 0.92)", pathPermissive: "rgba(92, 126, 168, 0.92)",
-  pathTrail: "rgba(150, 114, 168, 0.92)", pathDefault: "rgba(92, 128, 112, 0.92)",
-  labelHalo: "rgba(9, 12, 16, 0.88)", labelHaloSoft: "rgba(9, 12, 16, 0.85)",
-  labelInk: "rgba(224, 231, 238, 0.95)", labelGreen: "rgba(172, 210, 178, 0.95)", labelWater: "rgba(142, 192, 238, 0.95)",
-  roadCasing: "rgba(0, 0, 0, 0.4)",
-  roadMotorway: "rgba(170, 112, 98, 0.74)", roadTrunk: "rgba(166, 134, 94, 0.68)", roadPrimary: "rgba(150, 134, 98, 0.62)",
-  roadSecondary: "rgba(112, 120, 118, 0.56)", roadTertiary: "rgba(96, 106, 120, 0.46)", roadResidential: "rgba(80, 90, 104, 0.4)",
-  roadService: "rgba(66, 76, 90, 0.36)", roadAlley: "rgba(58, 68, 82, 0.3)", roadDefault: "rgba(80, 90, 104, 0.4)",
-  waterAreaFill: "rgba(44, 104, 176, 0.38)", waterAreaStroke: "rgba(88, 150, 214, 0.8)", waterLine: "rgba(94, 156, 220, 0.9)",
-  natureFill: "rgba(62, 118, 78, 0.22)", natureStroke: "rgba(88, 140, 98, 0.22)",
-  openLandFill: "rgba(104, 136, 76, 0.16)", openLandStroke: "rgba(124, 154, 90, 0.26)",
-  railStroke: "rgba(140, 150, 162, 0.82)", railCasing: "rgba(0, 0, 0, 0.45)", railTunnel: "rgba(0, 0, 0, 0.4)",
-  gardenFill: "rgba(78, 130, 88, 0.12)", gardenStroke: "rgba(98, 150, 104, 0.16)",
-  buildingFill: "rgb(21, 27, 35)", buildingOutline: "rgba(32, 41, 53, 0.16)",
+  confirmedRim: "rgba(96, 184, 129, 0.5)",
+  pathCasing: "rgba(14, 17, 21, 0.5)",
+  pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
+  pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
+  labelHalo: "rgba(22, 26, 31, 0.78)", labelHaloSoft: "rgba(22, 26, 31, 0.7)",
+  labelInk: "rgba(180, 188, 198, 0.86)", labelGreen: "rgba(150, 180, 158, 0.86)", labelWater: "rgba(146, 176, 208, 0.86)",
+  roadCasing: "rgba(0, 0, 0, 0.14)",
+  roadMotorway: "rgba(176, 126, 112, 0.78)", roadTrunk: "rgba(172, 146, 108, 0.69)", roadPrimary: "rgba(164, 150, 120, 0.61)",
+  roadSecondary: "rgba(128, 134, 134, 0.54)", roadTertiary: "rgba(112, 122, 134, 0.41)", roadResidential: "rgba(100, 110, 122, 0.32)",
+  roadService: "rgba(92, 102, 114, 0.3)", roadAlley: "rgba(84, 94, 106, 0.26)", roadDefault: "rgba(100, 110, 122, 0.32)",
+  waterAreaFill: "rgba(78, 102, 140, 0.28)", waterAreaStroke: "rgba(120, 148, 184, 0.72)", waterLine: "rgba(124, 152, 188, 0.69)",
+  natureFill: "rgba(84, 124, 96, 0.2)", natureStroke: "rgba(104, 146, 114, 0.12)",
+  openLandFill: "rgba(116, 138, 92, 0.12)", openLandStroke: "rgba(132, 154, 104, 0.12)",
+  railStroke: "rgba(140, 150, 162, 0.7)", railCasing: "rgba(0, 0, 0, 0.3)", railTunnel: "rgba(0, 0, 0, 0.4)",
+  gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
+  buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
-  footprint: "#7fbf9c",
+  footprint: "#98bba9",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
   ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
@@ -254,15 +257,9 @@ function highValueGold() {
   return _highValueGold;
 }
 // The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
-// gold rim but no halo. --verified-green is rgb(var(--tile-accent-rgb)); the rgb is read once, with a fallback.
-let _confirmedRing = null;
-function confirmedRingStyle() {
-  if (_confirmedRing) return _confirmedRing;
-  let rgb = "";
-  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--tile-accent-rgb").trim(); } catch {}
-  _confirmedRing = `rgba(${rgb || "46, 125, 50"}, 0.5)`;
-  return _confirmedRing;
-}
+// gold rim but no halo. Its colour is a palette key (MP.confirmedRim) so it stays visibly green, not teal or grey, over
+// the cool-mist light ground and the slate dark ground alike.
+function confirmedRingStyle() { return MP.confirmedRim; }
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
@@ -4233,6 +4230,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
+      if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedTree);
     }
     ctx.restore();
     return;
@@ -4278,6 +4276,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, point.y,
         MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     }
+    if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedPlace);
   }
   ctx.restore();
 }
