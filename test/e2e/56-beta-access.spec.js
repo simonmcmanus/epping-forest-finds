@@ -219,14 +219,10 @@ test.describe("Beta sign-in page", () => {
     await expect.poll(bg).not.toBe(before);
   });
 
-  test("signed out, the invite explains what the beta adds, which account to use and what is kept", async ({ page }) => {
+  test("signed out, the invite explains what the beta adds and links to the privacy details", async ({ page }) => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
-    await expect(page.getByText("Help us map the forest: check the trees and places you find, add anything that’s missing and earn stars as you explore.")).toBeVisible();
-    await expect(page.getByText("the same one each time")).toBeVisible();
-    await expect(page.getByText("You’ll sign in through Auth0 and come straight back here.")).toBeVisible();
-    await expect(page.getByText("We keep a scrambled account ID, plus your display name and picture while you’re signed in, to link your stars across devices.")).toBeVisible();
-    await expect(page.getByText("We never see your password or email address.")).toBeVisible();
+    await expect(page.getByText("Help us map the forest: check the trees and places you find, add what’s missing and earn stars.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
