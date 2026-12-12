@@ -5,7 +5,7 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
+const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -574,6 +574,17 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator(".community-legend")).toContainText("Added by you");
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-grouped.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, community screen, marks grouped", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openMarks(page, { singles: false });
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    await expect(page.locator(".community-legend")).toContainText("Added by you");
+    await settle(page);
+    await expectDimmedPinHeads(page, "the group's pin is drawn on the dark map");
+    await expect(page).toHaveScreenshot("dark-community-marks-grouped.png", { fullPage: false });
   });
 
   test("snapshot: community screen, zoomed in on a tapped group", async ({ page }) => {
