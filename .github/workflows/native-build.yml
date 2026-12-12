@@ -1,4 +1,4 @@
-name: Native build (manual: iOS + Android)
+name: Native build (manual)
 
 # Builds the native apps (native/, spec/spec-native.md) with the current client in them, and keeps
 # the results as downloadable artifacts for testing: an Android debug APK that installs on any phone,
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-build-${{ github.ref }}
+  group: native-build-${{ github.ref }}-${{ inputs.platform }}
   cancel-in-progress: true
 
 jobs:
