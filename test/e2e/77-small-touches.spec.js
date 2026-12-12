@@ -188,6 +188,7 @@ test.describe("Since you were last here", () => {
     await page.route("**/api/features**", (route) => route.fulfill(json({ community })));
     await page.route("**/api/community/overlay**", (route) => {
       const url = new URL(route.request().url());
+      if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: [] }));
       if (url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 }));
       return route.fulfill(json(body));
     });
@@ -215,14 +216,48 @@ test.describe("Since you were last here", () => {
     await expect(page.locator(LINE)).toHaveText("Since you were last here: 1 tree checked in the Forest.");
   });
 
-  test("the line stays while the screen is left and opened again, and is gone in the next visit's first hour", async ({ page }) => {
+  test("the line stays while the screen is left and opened again, and is gone in the next session an hour later", async ({ page }) => {
     await openCommunity(page);
     await expect(page.locator(LINE)).toBeVisible();
     await page.locator("#nearbyToggle").click();
     await page.locator("#reportToggle").click();
     await expect(page.locator(LINE)).toBeVisible();
-    // The stored time moved on when the screen was shown, so a later session counts from now (under a day: nothing).
-    expect(await page.evaluate(() => Number(localStorage.getItem("ff-community-last-visit-v1")))).toBe(NOW.getTime());
+    // The stored time moved on when the screen was shown: the next session, an hour later, counts from then (under a day).
+    await page.clock.setFixedTime(new Date(NOW.getTime() + 3600_000));
+    await page.reload();
+    await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("an overlay refresh that changes the count updates the line and leaves a focused control and the scroll alone", async ({ page }) => {
+    const local = {};
+    for (let i = 1; i <= 3; i += 1) local[`tree:${i}`] = { id: `own-${i}`, status: "VERIFIED", ts: NOW.getTime() - 10 * DAY, lat: 51.66, lon: 0.04 };
+    await openCommunity(page, { local });
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
+    await expect(page.locator("#communityLog .community-log-item").first()).toBeAttached();
+    const filter = page.locator("#communityLog .community-filter-btn").first();
+    await filter.focus();
+    await expect(filter).toBeFocused();
+    const scrolled = await page.evaluate(() => { const b = document.getElementById("inspectorBody"); b.scrollTop = 30; return b.scrollTop; });
+    await page.evaluate((now) => {
+      const entries = {};
+      for (let i = 1; i <= 15; i += 1) entries[`tree:${i}`] = { s: "verified", n: 1, t: now - 3600_000 };
+      communityApplyOverlay({ generatedAt: now - 500, entries });
+    }, NOW.getTime());
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 15 trees checked in the Forest.");
+    await expect(filter).toBeFocused();
+    expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
+  });
+
+  test("when the account changes with the screen open, the new account's visit is noted too", async ({ page }) => {
+    await openCommunity(page);
+    await expect(page.locator(LINE)).toBeVisible();
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-b": "device-b" }));
+      communityAccountMemory = { signedIn: true, account: "acct-b" };
+      communityRenderContributions();
+    });
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ff-community-last-visit-v1:device-b"))).toBe(String(NOW.getTime()));
   });
 
   test("a walker's own checks since the last visit are not counted", async ({ page }) => {

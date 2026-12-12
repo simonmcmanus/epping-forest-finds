@@ -473,9 +473,27 @@ function communityPreviousVisit() {
   return communityPreviousVisits.get(scope);
 }
 
+let communityVisitNotedScope = null;
 function communityNoteVisit() {
   communityPreviousVisit();
-  try { localStorage.setItem(communityScoped(COMMUNITY_LAST_VISIT_KEY), String(Date.now())); } catch {}
+  communityVisitNotedScope = communityScoped(COMMUNITY_LAST_VISIT_KEY);
+  try { localStorage.setItem(communityVisitNotedScope, String(Date.now())); } catch {}
+}
+
+// The account changed (sign-in, sign-out, a switch) while the Community screen is open: the new account's visit counts
+// from now too, so its line does not repeat next session. Run by every paint of the screen.
+function communityNoteVisitIfScopeChanged() {
+  if (communityVisitNotedScope !== null && communityScoped(COMMUNITY_LAST_VISIT_KEY) !== communityVisitNotedScope) communityNoteVisit();
+}
+
+// Brings only the hero's "since" line up to date (an overlay refresh): chips, collections, an open badge detail and the
+// log are not rewritten, so nothing a walker is using moves.
+function communityPatchSinceLine() {
+  const el = communityHeroEl("since");
+  if (!el || !(state.selected && state.selected.type === "community")) return;
+  const text = communitySinceLastVisitLine(communityReadLocal());
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
 }
 
 function communitySinceLastVisitLine(local) {
@@ -2830,7 +2848,7 @@ function communityApplyOverlay(data) {
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshStatusSlots();
   // The Community hero's "since you were last here" line reads the overlay (an unchanged paint writes nothing).
-  if (document.getElementById("communityContributions") && state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
+  communityPatchSinceLine();
   if (typeof requestDraw === "function") requestDraw();
 }
 
@@ -4450,10 +4468,12 @@ function communityPaintContributions(waitingIds) {
   const medalHtml = communityMedalHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
+  communityNoteVisitIfScopeChanged();
   const sinceText = communitySinceLastVisitLine(local);
   const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, sinceText, collectionsHtml, volatileNote, entries.length, attention, host.id]);
+  communityPatchSinceLine(); // the line is kept out of the signature: it follows the overlay on its own
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
