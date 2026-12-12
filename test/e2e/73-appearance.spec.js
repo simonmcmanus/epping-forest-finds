@@ -189,17 +189,16 @@ test.describe("Map canvas appearance", () => {
   });
 });
 
-// The pin every marker sits in: white in light, midnight navy with a thin pale rim in dark. Painted on an offscreen
-// canvas and read back as pixels, so this is what a person sees, and it follows the theme at runtime.
+// The pin every marker sits in: white in light, dimmed white (#cfd4da) in dark, with the same dark outline. Painted on an
+// offscreen canvas and read back as pixels, so this is what a person sees, and it follows the theme at runtime.
 test.describe("Map pin head appearance", () => {
   const paintPins = (page) => page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 300;
     const ctx = canvas.getContext("2d");
     drawMapPinShape(ctx, 100, 200, 100);
-    const px = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
-    // Head centre is (100, 200 - R - R*0.3) with R = 32; its left edge is 38.4px out. Sample inside the rim.
-    const head = px(100, 158), rim = px(62, 158);
+    // Head centre is (100, 200 - R - R*0.3) with R = 32.
+    const head = Array.from(ctx.getImageData(100, 158, 1, 1).data);
     const fills = [];
     const rec = document.createElement("canvas").getContext("2d");
     rec.fill = () => fills.push(rec.fillStyle);
@@ -208,10 +207,10 @@ test.describe("Map pin head appearance", () => {
     drawClusterMarker(rec, 100, 100, 12, [iconPath("tree")], 1);
     const probe = document.createElement("canvas").getContext("2d");
     const normal = (c) => { probe.fillStyle = c; return probe.fillStyle; };
-    return { head, rim, clusterFace: fills[0], navy: normal("#2b3a55"), white: normal("white") };
+    return { head, clusterFace: fills[0], dimmed: normal("#cfd4da"), white: normal("white") };
   });
 
-  test("dark draws the pin head midnight navy with a thin pale rim, and light restores white", async ({ page }) => {
+  test("dark draws the pin head dimmed white, and light restores white", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await setup(page);
@@ -223,33 +222,13 @@ test.describe("Map pin head appearance", () => {
 
     await page.evaluate(() => window.ForestFindsTheme.set("dark"));
     const dark = await paintPins(page);
-    expect(dark.head.slice(0, 3), "the head is midnight navy").toEqual([43, 58, 85]);
-    expect(dark.rim[0], "the rim is paler than the head").toBeGreaterThan(dark.head[0] + 15);
-    expect(dark.clusterFace, "a group marker's face is navy too").toBe(dark.navy);
+    expect(dark.head.slice(0, 3), "the head is dimmed white").toEqual([207, 212, 218]);
+    expect(dark.clusterFace, "a group marker's face is dimmed white too").toBe(dark.dimmed);
 
     await page.evaluate(() => window.ForestFindsTheme.set("light"));
     const back = await paintPins(page);
     expect(back.head.slice(0, 3)).toEqual([255, 255, 255]);
     expect(back.clusterFace).toBe(back.white);
-  });
-
-  test("in dark the generic-place dot stays legible on the navy head", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await setup(page);
-    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
-    const ratio = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 300;
-      const ctx = canvas.getContext("2d");
-      drawEmojiMapPin(ctx, "\u{1F4CD}", 100, 200, 100);
-      const [r, g, b] = ctx.getImageData(100, 158, 1, 1).data;
-      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-      const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-      const N = 0.2126 * lin(43) + 0.7152 * lin(58) + 0.0722 * lin(85);
-      return (Math.max(L, N) + 0.05) / (Math.min(L, N) + 0.05);
-    });
-    expect(ratio).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -284,10 +263,10 @@ test.describe("Appearance offline", () => {
   });
 });
 
-// Midnight navy (#2b3a55) pin heads painted on the map canvases: the pixels of the head the artwork leaves uncovered, so a
+// Dimmed white (#cfd4da) pin heads painted on the map canvases: the pixels of the head the artwork leaves uncovered, so a
 // scene that claims to show pins can prove at least one is drawn. The floor is far below the measured counts.
-const NAVY_HEAD_PIXEL_FLOOR = 300;
-async function navyPinHeadPixels(page) {
+const DIMMED_HEAD_PIXEL_FLOOR = 300;
+async function dimmedPinHeadPixels(page) {
   return page.evaluate(() => {
     // The pins are on the map canvas; the selected one is on the overlay canvas above it.
     let n = 0;
@@ -295,15 +274,15 @@ async function navyPinHeadPixels(page) {
       const canvas = document.getElementById(id);
       if (!canvas.width || !canvas.height) continue;
       const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-      for (let i = 0; i < data.length; i += 4) if (data[i] === 43 && data[i + 1] === 58 && data[i + 2] === 85) n += 1;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 207 && data[i + 1] === 212 && data[i + 2] === 218) n += 1;
     }
     return n;
   });
 }
-async function expectNavyPinHeads(page, message) {
-  const count = await navyPinHeadPixels(page);
-  test.info().annotations.push({ type: "navy-pixels", description: `${test.info().title}: ${count}` });
-  expect(count, message).toBeGreaterThan(NAVY_HEAD_PIXEL_FLOOR);
+async function expectDimmedPinHeads(page, message) {
+  const count = await dimmedPinHeadPixels(page);
+  test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
+  expect(count, message).toBeGreaterThan(DIMMED_HEAD_PIXEL_FLOOR);
 }
 
 // Dark variants of the screens a person lands on. The dark choice is stored before the page loads, as it would be
@@ -325,7 +304,7 @@ test.describe("Dark appearance snapshots", () => {
     await mockCowApi(page);
     await setup(page);
     await settle(page);
-    // This is the zoomed-out overview with no location: no pins are drawn (measured: 0 navy head pixels on mobile and desktop).
+    // This is the zoomed-out overview with no location: no pins are drawn (measured: 0 dimmed head pixels on mobile and desktop).
     // Dark pins are covered by "dark, Nearby list" and "dark, place inspector" here, and by the dark scenes in
     // 38-screen-snapshots, 65-high-value-trees and 35-community-snapshots.
     await expect(page).toHaveScreenshot("dark-map-ready.png", { fullPage: false });
@@ -336,7 +315,7 @@ test.describe("Dark appearance snapshots", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
     await settle(page);
-    await expectNavyPinHeads(page, "the selected tree's pin is drawn on the dark map");
+    await expectDimmedPinHeads(page, "the selected tree's pin is drawn on the dark map");
     await expect(page).toHaveScreenshot("dark-tree-detail.png", { fullPage: false });
   });
 
@@ -415,7 +394,7 @@ test.describe("Dark appearance snapshot, Nearby with a location", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     expect(await theme(page), "the dark theme is applied").toBe("dark");
-    await expectNavyPinHeads(page, "pins with navy heads are on the dark map");
+    await expectDimmedPinHeads(page, "pins with dimmed-white heads are on the dark map");
     await expect(page).toHaveScreenshot("dark-nearby.png", { fullPage: false });
   });
 });

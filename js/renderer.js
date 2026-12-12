@@ -13,8 +13,8 @@ const mapImageCache = new Map();
 // Map palette. Light is a soft cool-mist map and dark a soft slate map (see MAP_PALETTE_DARK); both are
 // deliberately quiet, with the labels and information lines held to the audited contrast floors. `MP` is
 // the one lookup every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
-// followed by a redraw, so a frame does no theme or DOM reads. The pin head is white in light and midnight
-// navy (#2b3a55, thin pale rim) in dark; the PNG icons are drawn unmodified on either.
+// followed by a redraw, so a frame does no theme or DOM reads. The pin head is white in light and a dimmed
+// white (#cfd4da) in dark, so PNG icons that assume a pale ground stay legible without a halo in both.
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
@@ -38,9 +38,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
-  // The pointer every pin sits in. Rim width is max(strokeMin, size * strokeFactor); `dot` is the plain dot of a place with no
-  // data, `ink` the emoji glyph, `stationBacking` an extra disc under a lone station's red glyph (null: the white head is it).
-  pinHead: Object.freeze({ fill: "white", stroke: "rgba(0, 0, 0, 0.25)", strokeFactor: 0.04, strokeMin: 1, dot: "#76702f", ink: "#111", stationBacking: null }),
+  pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
@@ -74,9 +72,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  // Midnight navy head with a thin light rim. The dot and glyph ink are lifted to stay readable on the navy, and the
-  // red station glyphs (about 2:1 on navy) get a white disc, as the cluster chips already do.
-  pinHead: Object.freeze({ fill: "#2b3a55", stroke: "rgba(235, 244, 255, 0.45)", strokeFactor: 0.025, strokeMin: 0.8, dot: "#d6cf7a", ink: "#eef3f8", stationBacking: "white" }),
+  pinFill: "#cfd4da",
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
@@ -221,7 +217,7 @@ function getMapImage(src) {
   return mapImageCache.get(src);
 }
 
-// The pointer every map pin sits in (white in light, midnight navy in dark): a rounded rectangular head with a wedge
+// The pointer every map pin sits in (white in light, dimmed white in dark): a rounded rectangular head with a wedge
 // drawn down to the place's own point. Returns the head's centre and radius
 // so the caller can put artwork or a glyph inside it.
 //
@@ -312,10 +308,6 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   ctx.lineJoin = join;
 }
 
-// The circle, as a fraction of the head radius R, that moving artwork is clipped to and a station's backing disc fills: it
-// sits just inside the head's top and bottom edges and well outside the 0.925R glyph, so neither cuts the artwork.
-const PIN_ARTWORK_CIRCLE = 0.96;
-
 function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const R = size * 0.32;
   const pH = R * 0.3;
@@ -330,11 +322,10 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
     ctx.stroke();
     ctx.lineJoin = join;
   } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
-  const head = MP.pinHead;
-  ctx.fillStyle = head.fill;
+  ctx.fillStyle = MP.pinFill;
   ctx.fill();
-  ctx.strokeStyle = head.stroke;
-  ctx.lineWidth = Math.max(head.strokeMin, size * head.strokeFactor);
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = Math.max(1, size * 0.04);
   ctx.stroke();
 
   return { cx, cy, R };
@@ -352,7 +343,7 @@ function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) 
   if (motion) {
     // Moving artwork stays inside the head, leaving the geographic tip fixed.
     ctx.beginPath();
-    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R * 0.96, 0, Math.PI * 2);
     ctx.clip();
     animated = IconMotion.draw(ctx, img, _iconMotionSlugByPath.get(src),
       cx - iconSize / 2, cy - iconSize / 2, iconSize, motion.elapsed);
@@ -388,7 +379,7 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   if (glyph === "📍") {
     ctx.beginPath();
     ctx.arc(cx, cy, R * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = MP.pinHead.dot;
+    ctx.fillStyle = "#76702f";
     ctx.fill();
     ctx.restore();
     return true;
@@ -397,7 +388,7 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   ctx.font = `${R * 1.2}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = MP.pinHead.ink;
+  ctx.fillStyle = "#111";
   try {
     ctx.fillText(glyph, cx, cy);
   } catch (e) {
@@ -3490,9 +3481,9 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
 }
 
 // Draws just the operator's glyph, centred at (cx, cy) and sized sizePx wide/tall -- the shared
-// pointer these sit inside (see below) supplies the backing every other map icon has: in light the white
-// head, in dark the palette's `pinHead.stationBacking` disc (drawStationMapIcon), since the red glyph is
-// only about 2:1 on the navy head. The glyph itself draws no disc of its own.
+// pointer these sit inside (see below) already supplies the circular backing every
+// other map icon has, so National Rail's own white disc (this used to draw one) would only be a
+// redundant second background on top of the pin's own head.
 function drawUndergroundGlyph(ctx, cx, cy, sizePx) {
   const scale = sizePx / 24;
   ctx.save();
@@ -3531,13 +3522,6 @@ function drawStationMapIcon(ctx, x, y, size, slug, drawGlyph, motion) {
   ctx.save();
   const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
   const iconSize = R * 1.85;
-  const backing = MP.pinHead.stationBacking;
-  if (backing) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
-    ctx.fillStyle = backing;
-    ctx.fill();
-  }
   if (motion) {
     if (!_stationMotionArt.has(slug)) {
       const artwork = document.createElement("canvas");
@@ -3546,7 +3530,7 @@ function drawStationMapIcon(ctx, x, y, size, slug, drawGlyph, motion) {
       _stationMotionArt.set(slug, artwork);
     }
     ctx.beginPath();
-    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R * 0.96, 0, Math.PI * 2);
     ctx.clip();
     if (IconMotion.draw(ctx, _stationMotionArt.get(slug), slug,
       cx - iconSize / 2, cy - iconSize / 2, iconSize, motion.elapsed)) {

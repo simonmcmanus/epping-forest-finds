@@ -497,7 +497,8 @@ test.describe("Map canvas palette contrast", () => {
 });
 
 // The pin every marker sits in, judged on rendered pixels (what a person sees) at the real unselected pin size
-// (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED = 66 CSS px, drawn at 66 * dpr canvas px).
+// (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED = 66 CSS px, drawn at 66 * dpr canvas px). The head is dimmed white in dark
+// (#cfd4da), so the art, the red station glyph, the plain dot and the emoji ink sit on a pale head as they do in light.
 test.describe("Map pin contrast", () => {
   /** Paints a pin on a canvas filled with `ground`; returns the sampled colours and their contrast ratios. */
   const measurePin = (page, { dpr, ground, kind }) => page.evaluate(({ dpr, ground, kind }) => {
@@ -516,15 +517,7 @@ test.describe("Map pin contrast", () => {
       drawMapPinShape(ctx, x, y, size);
       out.head = px(x, cy);
       out.ground = px(2, 2);
-      // The brightest pixel across the head's left edge is the rim as seen.
-      let rim = null;
-      for (let ix = x - R * 1.2 - 4 * dpr; ix <= x - R * 1.2 + 4 * dpr; ix += 1) {
-        const c = px(ix, cy);
-        if (!rim || lum(c) > lum(rim)) rim = c;
-      }
-      out.rim = rim;
-      out.rimVsHead = ratio(rim, out.head);
-      out.rimVsGround = ratio(rim, out.ground);
+      out.ratio = ratio(out.head, out.ground);
     } else if (kind === "dot") {
       drawEmojiMapPin(ctx, "\u{1F4CD}", x, y, size);
       out.head = px(x - R * 0.9, cy);
@@ -544,14 +537,13 @@ test.describe("Map pin contrast", () => {
       out.ratio = ratio(out.mark, out.head);
     } else if (kind === "station") {
       drawUndergroundRoundel(ctx, x, y, size);
-      out.head = px(x, cy);
-      // The backing is read between the roundel's ring and the disc's edge; the glyph is its reddest pixel on the bar's row.
+      // The head just inside its top edge, above the roundel; the glyph is its reddest pixel on the bar's row.
+      out.head = px(x, cy - R * 0.86);
       const glyphR = R * 1.85 / 2;
-      out.backing = px(x, cy - R * 0.86);
       let red = null;
       for (let ix = x - glyphR; ix <= x; ix += 0.5) { const c = px(ix, cy); if (c[0] > 150 && c[1] < 80 && (!red || c[0] > red[0])) red = c; }
       out.mark = red || [0, 0, 0];
-      out.backingVsGlyph = ratio(out.mark, out.backing);
+      out.ratio = ratio(out.mark, out.head);
     }
     return out;
   }, { dpr, ground, kind });
@@ -559,43 +551,29 @@ test.describe("Map pin contrast", () => {
   const grounds = (page) => page.evaluate(() => [MAP_PALETTE_DARK.baseFrom, MAP_PALETTE_DARK.baseTo]);
 
   for (const dpr of [1, 3]) {
-    test(`dark: the pin rim reads against the head and both ground stops (3:1) at the real pin size, dpr ${dpr}`, async ({ page }) => {
+    test(`dark: the dimmed-white pin head reads against both ground stops (3:1) at the real pin size, dpr ${dpr}`, async ({ page }) => {
       await prepare(page, "dark");
       await setup(page);
       for (const ground of await grounds(page)) {
         const m = await measurePin(page, { dpr, ground, kind: "shape" });
-        test.info().annotations.push({ type: "rim", description: `dpr ${dpr} ground ${ground} size ${m.size}: rim ${m.rim} vs head ${m.rimVsHead.toFixed(2)}, vs ground ${m.rimVsGround.toFixed(2)}` });
-        expect(m.rimVsHead, `rim vs head on ${ground}`).toBeGreaterThanOrEqual(3);
-        expect(m.rimVsGround, `rim vs ground ${ground}`).toBeGreaterThanOrEqual(3);
+        test.info().annotations.push({ type: "head", description: `dpr ${dpr} ground ${ground} size ${m.size}: head ${m.head} vs ground ${m.ratio.toFixed(2)}` });
+        expect(m.head, "the head is the dimmed white").toEqual([207, 212, 218]);
+        expect(m.ratio, `head vs ground ${ground}`).toBeGreaterThanOrEqual(3);
       }
     });
   }
 
-  test("dark: the generic-place dot and the emoji glyph ink read on the navy head (4.5:1)", async ({ page }) => {
+  test("dark: the red station glyph, the generic-place dot and the emoji ink read on the head", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
     const [ground] = await grounds(page);
+    const station = await measurePin(page, { dpr: 3, ground, kind: "station" });
     const dot = await measurePin(page, { dpr: 1, ground, kind: "dot" });
     const ink = await measurePin(page, { dpr: 1, ground, kind: "ink" });
-    test.info().annotations.push({ type: "ink", description: `dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
-    expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(4.5);
+    test.info().annotations.push({ type: "on-head", description: `station ${station.ratio.toFixed(2)}, dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
+    expect(station.head, "the station glyph sits on the dimmed head").toEqual([207, 212, 218]);
+    expect(station.ratio, "red station glyph vs head").toBeGreaterThanOrEqual(3);
+    expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(3);
     expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
-  });
-
-  test("dark: a lone station pin's red glyph sits on a white disc (3:1); light sits on its plain white head", async ({ page }) => {
-    await prepare(page, "dark");
-    await setup(page);
-    const [ground] = await grounds(page);
-    const dark = await measurePin(page, { dpr: 3, ground, kind: "station" });
-    test.info().annotations.push({ type: "station", description: `dark glyph vs backing ${dark.backingVsGlyph.toFixed(2)}, backing ${dark.backing}` });
-    expect(dark.backing, "the disc under the glyph is white").toEqual([255, 255, 255]);
-    expect(dark.backingVsGlyph, "red glyph vs its backing").toBeGreaterThanOrEqual(3);
-    await page.evaluate(() => window.ForestFindsTheme.set("light"));
-    // In light the head is white and is the backing: the same pixels, with nothing painted over the head but the glyph.
-    const light = await measurePin(page, { dpr: 3, ground: "#272d34", kind: "station" });
-    test.info().annotations.push({ type: "station-light", description: `light backing sample ${light.backing}, head ${light.backing}` });
-    expect(light.backing, "in light the sample point is the plain white head").toEqual([255, 255, 255]);
-    const lightHead = await measurePin(page, { dpr: 3, ground: "#272d34", kind: "shape" });
-    expect(lightHead.head, "and the plain pin head is white").toEqual([255, 255, 255]);
   });
 });

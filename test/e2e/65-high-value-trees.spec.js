@@ -1080,7 +1080,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
   });
 
-  // Dark twins of the two map scenes above: the same framed trees and overlay, on the dark map with its navy pin heads. The
+  // Dark twins of the two map scenes above: the same framed trees and overlay, on the dark map with its dimmed-white pin heads. The
   // gold gain is a light-ground measure, so the scene is judged by what is framed and by the pins being drawn.
   test.describe("dark", () => {
     test.beforeEach(async ({ page }) => {

@@ -932,7 +932,7 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
   });
 }
 
-// Underground and National Rail stations draw their own glyph on the pin head (a white disc under the red glyph in dark,
+// Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
 // see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
 // walking radius shown, so every station stands alone and the scene does not depend on what else is nearby.
 test.describe("Station pin snapshots", () => {
