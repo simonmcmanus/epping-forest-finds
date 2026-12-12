@@ -3481,11 +3481,11 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
-// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) read from the High
-// Beach stand-in rather than a real fix is a survey of every place in that category round the
-// forest, so it frames them all and applies no radius (no ring, no pill, the Nearby list is the
-// "All" nearest-first list). It holds only while the filters are still the page's own ephemeral lens;
-// a real fix, an expanded cluster, a filter the reader changed, or any other screen gets the ordinary
+// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) is a survey of every place in
+// that category round the forest, with or without a real fix: it frames them all and applies no radius (no
+// ring, no pill, the Nearby list is the "All" nearest-first list), and a real GPS fix does not end it (it only
+// re-sorts the list from the fix). It holds only while the filters are still the page's own ephemeral lens, with
+// no cluster expanded and no explicit ?radius=; a filter the reader changed or any other screen gets the ordinary
 // radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
 let _surveyMemo = null;
 function categoryLandingSurvey() {
@@ -3547,8 +3547,21 @@ function categorySurveyFitPoints() {
     else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
     else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
   }
-  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water, withForest: null, bounds: null };
   return points;
+}
+
+// categorySurveyFitPoints plus the forest's four corners, cached with it so the ~25k-point concatenation is
+// not rebuilt on every fit request.
+function categorySurveyFitPointsWithForest() {
+  const points = categorySurveyFitPoints();
+  const bounds = state.bounds;
+  if (!bounds) return points;
+  const cache = _surveyFitCache;
+  if (cache.withForest && cache.bounds === bounds) return cache.withForest;
+  cache.bounds = bounds;
+  cache.withForest = points.concat(forestExtentCorners(bounds));
+  return cache.withForest;
 }
 
 // The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
@@ -5301,6 +5314,7 @@ function nearbyHeadingUpActive() {
   return Boolean(
     state.userLocation
     && !selectedCompassTarget()
+    && !radiusOffSurvey()
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -6547,7 +6561,7 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
     if (surveyPoints.length) {
       _surveyFramedCount = surveyPoints.length;
       // A few clustered places must still show the forest round them: frame the whole forest extent too.
-      return state.bounds ? surveyPoints.concat(forestExtentCorners(state.bounds)) : surveyPoints;
+      return categorySurveyFitPointsWithForest();
     }
   }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);

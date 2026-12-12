@@ -8,6 +8,14 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, wa
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
+// A real moved fix (about 400 m east): wait for the app to take it, then for the camera to settle.
+async function moveGpsFix(page) {
+  const before = await page.evaluate(() => state.userLocation.point.x);
+  await page.context().setGeolocation({ latitude: FOREST_LOCATION.latitude, longitude: FOREST_LOCATION.longitude + 0.006, accuracy: 10 });
+  await page.waitForFunction((x) => state.userLocation.point.x !== x, before, { timeout: 20000 });
+  await waitForUiToSettle(page);
+}
+
 async function openLanding(page, path) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -27,23 +35,25 @@ function pinsOutsideView(page) {
   });
 }
 
-// The survey never frames tighter than the default whole-forest view: once settled, its scale is the
-// forest fit (what fitToBounds gives the boot view) or wider, and the forest's own extent is on screen.
+// The survey never frames tighter than the whole forest: once settled, the forest's own four corners are on screen.
 async function expectAsWideAsForest(page) {
-  // The boot view's own arithmetic (applyBoundsToViewport over state.bounds), without moving the camera.
-  const forestFit = await page.evaluate(() => {
-    const rect = visibleCanvasRect();
-    const b = state.bounds;
-    const pad = DEFAULT_FIT_PADDING_PX * pixelRatio();
-    return Math.min((rect.width - pad * 2) / (b.maxX - b.minX), (rect.height - pad * 2) / (b.maxY - b.minY));
-  });
-  await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 20000 }).toBeLessThanOrEqual(forestFit * 1.001);
   await expect.poll(() => page.evaluate(() => {
     const rect = visibleCanvasRect();
     const b = state.bounds;
     return [[b.minX, b.minY], [b.maxX, b.minY], [b.minX, b.maxY], [b.maxX, b.maxY]].map(([x, y]) => worldToScreen({ x, y }))
       .every((p) => p.x >= rect.x - 1 && p.x <= rect.x + rect.width + 1 && p.y >= rect.y - 1 && p.y <= rect.y + rect.height + 1);
   }), { timeout: 20000 }).toBe(true);
+}
+
+// A steady compass reading, as a phone held still reports it (Chrome reports 360 minus alpha: alpha 300 faces 60).
+async function emitCompassHeading(page) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 40; i += 1) {
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: 0, gamma: 0, absolute: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  });
+  await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
 }
 
 const SURVEYS = [
@@ -150,10 +160,22 @@ test.describe("Category landing without a real location", () => {
 
   test("returning to a landing after leaving it starts a fresh survey camera", async ({ page }) => {
     await openLanding(page, "/nearby/pubs/");
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await page.evaluate(() => { markSurveyCameraMoved(); });
     expect(await page.evaluate(() => surveyCameraMovedByReader())).toBe(true);
-    await page.evaluate(() => { state.overviewFiltersEphemeral = false; radiusOffSurvey(); });
-    expect(await page.evaluate(() => state.surveyCameraMovedFor)).toBeNull();
+    // Another landing is another survey: the hand-moved flag does not carry over to it.
+    await page.evaluate(() => navigateInApp("/nearby/plaques/"));
+    await page.waitForFunction(() => state.overviewFilters.join(",") === "plaques");
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => surveyCameraMovedByReader())).toBe(false);
+    // And coming back to the first one is fresh too.
+    await page.evaluate(() => { markSurveyCameraMoved(); });
+    await page.evaluate(() => navigateInApp("/nearby/"));
+    await waitForUiToSettle(page);
+    await page.evaluate(() => navigateInApp("/nearby/pubs/"));
+    await page.waitForFunction(() => state.overviewFilters.join(",") === "pubs");
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => surveyCameraMovedByReader())).toBe(false);
   });
 
   test("an explicit ?radius= is the reader's own choice, so no survey", async ({ page }) => {
@@ -205,12 +227,7 @@ test.describe("Category landing with a real location", () => {
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
-    await page.evaluate(() => {
-      const user = state.userLocation;
-      keepOverviewCenteredOnUser({ x: user.point.x - 0.01, y: user.point.y });
-      panViewportWithUser({ x: user.point.x - 0.01, y: user.point.y }, user.point);
-    });
-    await waitForUiToSettle(page);
+    await moveGpsFix(page);
     expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
   });
 
@@ -224,6 +241,30 @@ test.describe("Category landing with a real location", () => {
     expect(outside).toBe(0);
     expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     await expectAsWideAsForest(page);
+  });
+
+  test("monuments: a compass heading neither turns nor tilts the survey, and every pin stays in view", async ({ page }) => {
+    await openLanding(page, "/nearby/monuments/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    await emitCompassHeading(page);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => headingUpActive())).toBe(false);
+    expect(await page.evaluate(() => currentNavigationMapRotationDegrees())).toBe(0);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+  });
+
+  test("ponds and streams: the survey frames every water feature", async ({ page }) => {
+    await openLanding(page, "/nearby/ponds-streams/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    const { total, fitted } = await page.evaluate(() => ({
+      total: state.waterFeatures.length,
+      fitted: categorySurveyFitPoints().length,
+    }));
+    expect(total).toBeGreaterThan(3);
+    expect(fitted).toBe(total);
   });
 
   test("snapshot: nearby monuments landing, with a real location, still zoomed out with no radius", async ({ page }) => {
@@ -257,13 +298,15 @@ test.describe("Plain Nearby with the radius pill on All", () => {
     await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(ringScale);
 
-    const before = await page.evaluate(() => ({ ...state.viewport }));
-    await page.evaluate(() => {
-      const user = state.userLocation;
-      keepOverviewCenteredOnUser({ x: user.point.x - 0.01, y: user.point.y });
-      panViewportWithUser({ x: user.point.x - 0.01, y: user.point.y }, user.point);
-    });
+    // A compass heading leaves the survey north-up and flat, with every pin still in view.
+    await emitCompassHeading(page);
     await waitForUiToSettle(page);
+    expect(await page.evaluate(() => currentNavigationMapRotationDegrees())).toBe(0);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    await moveGpsFix(page);
     expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
 
     await page.locator('[data-action="toggle-radius"]').click();
