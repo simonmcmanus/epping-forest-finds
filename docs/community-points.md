@@ -43,7 +43,7 @@ Every score is rebuilt from all reports every hour, so a new or changed rule app
 
 ## Badges and streaks
 
-Badges and the streak are worked out on the device from the score and the reports kept there; no stars attach to them. The list is `COMMUNITY_BADGES` in `js/community.js` (first check, ten checks, fifty checks, second opinion, tree finder, place spotter, week streak). A streak is days in a row (local time) with at least one report on this device; it stays alive until a full day passes with nothing. Reports restored from a recovery code do not count towards it.
+Badges and the streak are worked out on the device from the score and the reports kept there; no stars attach to them. The list is `COMMUNITY_BADGES` in `js/community.js` (first check, ten checks, fifty checks, second opinion, tree finder, place spotter, week streak). A streak is days in a row (local time) with at least one report on this device; it stays alive until a full day passes with nothing. Reports restored from a recovery code do not count towards it. The first time a badge is earned or a rank reached, a card celebrates it once (`js/badge-moment.js`; the device keeps which badges and ranks it has celebrated, nothing more), and the Community screen says how many calendar weeks the walker has made a check in. Neither awards stars or changes a threshold.
 
 ## Ranks
 

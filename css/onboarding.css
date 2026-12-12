@@ -787,3 +787,25 @@
 :root[data-theme="dark"] .onboarding-selection-item.is-empty { background: rgba(255, 255, 255, 0.03); }
 :root[data-theme="dark"] .onboarding-chip { border-color: #2f7953; background: #2f7953; }
 :root[data-theme="dark"] .onboarding-chip.off { --chip-off-border: #8a96a2; background: var(--surface); border-color: var(--chip-off-border); }
+
+/* The new-badge and rank-up moment (js/badge-moment.js): reuses the onboarding overlay and card. */
+.badge-moment-card { gap: 8px; align-items: center; text-align: center; }
+.badge-moment-eyebrow { margin: 4px 0 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-reward-ink); }
+.badge-moment-visual { display: grid; place-items: center; margin: 6px 0 2px; }
+.badge-moment-badge {
+  display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
+  background: var(--c-reward-tint); color: var(--c-reward-ink); box-shadow: inset 0 0 0 3px var(--c-reward-ring), var(--c-lift);
+}
+.badge-moment-icon { width: 46px; height: 46px; }
+.badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
+.badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }
+.badge-moment-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
+.badge-moment-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 12px; }
+.badge-moment-actions .button { width: 100%; }
+.badge-moment-actions button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; }
+/* Confetti sits behind the card; the pieces are the points HUD's (.nav-points-piece), placed by their animation alone. */
+.badge-moment-confetti { position: absolute; width: 0; height: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .badge-moment-visual { animation: badge-moment-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+}
+@keyframes badge-moment-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }

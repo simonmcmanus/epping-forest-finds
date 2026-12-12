@@ -82,6 +82,7 @@ Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
 Native.haptics.select() / .arrive()  // no-op on web
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
+Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
 Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
 ```

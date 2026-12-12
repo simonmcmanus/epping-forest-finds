@@ -137,6 +137,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("star") and icon of the points currency; loaded before `community.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
+- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (reusing the points HUD burst plan). Loaded after `points-hud.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities

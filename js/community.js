@@ -421,6 +421,19 @@ function communityStreaks(local, now = Date.now()) {
   return { current, best };
 }
 
+// Calendar weeks (Monday to Sunday, device local time) in which this device made at least one report, by the same
+// rule as the streaks (feedback and counted-only entries do not count). A gentle running total: it never falls.
+function communityWeeksWalked(local) {
+  // Day 0 (1 Jan 1970) was a Thursday, so shifting by three puts every Monday at the start of a week.
+  const weeks = new Set(Object.values(local || {}).filter((e) => e && Number(e.ts) > 0 && !e.counted && e.kind !== "feedback").map((e) => Math.floor((communityLocalDay(e.ts) + 3) / 7)));
+  return weeks.size;
+}
+
+function communityWeeksWalkedText(weeks) {
+  const n = Math.max(0, Math.floor(Number(weeks) || 0));
+  return n >= 1 ? `You've walked ${n} ${n === 1 ? "week" : "weeks"} in the Forest` : "";
+}
+
 function communityBadges(score, local, now = Date.now()) {
   const entries = Object.values(local || {}).filter(Boolean);
   const streaks = communityStreaks(local, now);
@@ -492,6 +505,7 @@ function communityDisplayScore(score, local, waitingIds) {
 // the account. Called wherever either changes, so they never trail the screens that show the same facts.
 function communityPointsHudSync() {
   if (typeof pointsHudSync === "function") pointsHudSync();
+  if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
 }
 
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
@@ -3948,6 +3962,7 @@ function communityContributionsHtml() {
           </div>
           <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
+        <p class="community-weeks" data-hero="weeks" hidden></p>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
           <p class="community-badge-detail" role="status" hidden></p>
@@ -4330,8 +4345,9 @@ function communityPaintContributions(waitingIds) {
   const legendHtml = communityLegendHtml(communityMapMarks());
   const medalHtml = communityMedalHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
+  const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, volatileNote, entries.length, attention, host.id]);
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4344,6 +4360,8 @@ function communityPaintContributions(waitingIds) {
   const medalEl = communityHeroEl("medal");
   if (medalEl) medalEl.innerHTML = medalHtml;
   setHero("rank", rank.name);
+  const weeksEl = communityHeroEl("weeks");
+  if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
     chipsEl.innerHTML = chipsHtml;

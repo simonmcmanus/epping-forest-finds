@@ -1025,6 +1025,11 @@ globalThis.__forestFindsTest = {
   pointsHudInit,
   pointsHudResolveIdentity,
   pointsHudRingScale,
+  badgeMomentStep,
+  badgeMomentList,
+  badgeMomentContent,
+  communityWeeksWalked,
+  communityWeeksWalkedText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -1100,7 +1105,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/badge-moment.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -21740,6 +21745,94 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
     assert.equal(fx.shown(), "9");
     assert.equal(hudFace(fx).src, HUD_FACE_A);
   });
+});
+
+// --- New badge and rank-up moments (js/badge-moment.js) and weeks walked (js/community.js) ---
+
+// The app runs in its own vm realm: compare what it returns as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("a device with no record of celebrated badges takes what it has silently, and celebrates nothing", () => {
+  const step = app.badgeMomentStep(null, ["first-check", "ten-checks"], 2);
+  assert.deepEqual(plain(step.newBadges), []);
+  assert.equal(step.rankUp, null);
+  assert.deepEqual(plain(step.record), { badges: ["first-check", "ten-checks"], rank: 2 });
+  assert.deepEqual(plain(app.badgeMomentList(step)), []);
+});
+
+test("a newly earned badge is celebrated once, then recorded", () => {
+  const first = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0);
+  assert.deepEqual(plain(first.newBadges), ["first-check"]);
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check"], 0).newBadges), [], "not again");
+});
+
+test("a badge that stops being earned stays recorded, so it is not celebrated again if it returns", () => {
+  const away = app.badgeMomentStep({ badges: ["first-check", "ten-checks"], rank: 1 }, ["first-check"], 1);
+  assert.deepEqual(plain(away.newBadges), []);
+  assert.deepEqual(plain(app.badgeMomentStep(away.record, ["first-check", "ten-checks"], 1).newBadges), []);
+});
+
+test("several new moments queue one at a time, badges in the order earned and the rank-up last", () => {
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check", "tree-finder"], 1);
+  assert.deepEqual(plain((app.badgeMomentList(step))), [{ kind: "badge", id: "first-check" }, { kind: "badge", id: "tree-finder" }, { kind: "rank", index: 1 }]);
+});
+
+test("a higher rank is one rank-up moment, and a rank already celebrated is not celebrated again", () => {
+  const up = app.badgeMomentStep({ badges: [], rank: 0 }, [], 2);
+  assert.equal(up.rankUp, 2);
+  assert.equal(app.badgeMomentStep(up.record, [], 2).rankUp, null);
+});
+
+test("a rank that falls is recorded silently, and climbing back to a celebrated rank does not celebrate it again", () => {
+  const down = app.badgeMomentStep({ badges: [], rank: 2 }, [], 1);
+  assert.equal(down.rankUp, null);
+  assert.deepEqual(plain(app.badgeMomentList(down)), []);
+  assert.equal(app.badgeMomentStep(down.record, [], 2).rankUp, null, "back at Woodward: already celebrated");
+  assert.equal(app.badgeMomentStep(down.record, [], 3).rankUp, 3, "a genuinely higher rank still is");
+});
+
+test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  assert.equal(sapling.title, "You're now a Sapling");
+  assert.equal(sapling.body, "13 more stars to reach Woodward.");
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.shareText, "I'm now a Warden on Epping Forest Finds");
+});
+
+test("the badge card names the badge, says how it is earned and shares it by name", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "first-check" }, 1);
+  assert.equal(card.title, "First check");
+  assert.equal(card.body, "Verify a tree from within 10m.");
+  assert.equal(card.shareText, 'I earned the "First check" badge on Epping Forest Finds');
+  assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  const log = (...stamps) => Object.fromEntries(stamps.map((ts, i) => [`t${i}`, { id: `r${i}`, status: "VERIFIED", ts }]));
+  assert.equal(app.communityWeeksWalked({}), 0);
+  assert.equal(app.communityWeeksWalked(null), 0);
+  // 2026-10-05 is a Monday: Sunday the 4th is the week before.
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 4, 23), at(2026, 10, 5, 0))), 2, "Sunday night and Monday morning are different weeks");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 7), at(2026, 10, 11, 23))), 1, "Monday to Sunday is one week");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 19), at(2026, 10, 20))), 2, "a week with nothing in it is not counted");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 12, 28), at(2027, 1, 4))), 2, "across the new year");
+});
+
+test("weeks walked ignores counted-only entries, feedback and entries with no time", () => {
+  const ts = new Date(2026, 9, 6, 12).getTime();
+  const local = {
+    a: { id: "a", status: "VERIFIED", ts, counted: true },
+    b: { id: "b", status: "FEEDBACK", kind: "feedback", ts },
+    c: { id: "c", status: "VERIFIED" },
+    d: null,
+  };
+  assert.equal(app.communityWeeksWalked(local), 0);
+  assert.equal(app.communityWeeksWalkedText(0), "");
+  assert.equal(app.communityWeeksWalkedText(1), "You've walked 1 week in the Forest");
+  assert.equal(app.communityWeeksWalkedText(3), "You've walked 3 weeks in the Forest");
 });
 
 test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {

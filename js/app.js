@@ -853,6 +853,7 @@ async function boot() {
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
+  try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 

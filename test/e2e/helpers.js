@@ -31,6 +31,9 @@ async function skipOnboarding(page) {
     try {
       if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
     } catch {}
+    // The new-badge moment (js/badge-moment.js) is a modal card: a first check made in a spec about something else
+    // must not be covered by it. 75-badge-moment.spec.js sets __ffBadgeMomentOn before this runs to see it.
+    if (!window.__ffBadgeMomentOn) window.__ffNoBadgeMoment = true;
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });

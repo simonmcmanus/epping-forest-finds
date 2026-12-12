@@ -72,6 +72,7 @@ const APP_SHELL = [
   "./js/points-currency.js",
   "./js/community.js",
   "./js/points-hud.js",
+  "./js/badge-moment.js",
   "./js/adventure.js",
   "./js/app.js",
 ];

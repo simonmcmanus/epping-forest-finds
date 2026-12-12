@@ -1,0 +1,276 @@
+// @ts-check
+// The new-badge and rank-up moment, and the "weeks you've walked" line (spec/spec-community.md, "New badge and rank-up
+// moments"). Everything the page asks the network for is mocked at the boundary; time is frozen where a date shows. The
+// screenshot baselines are written by CI, never by hand.
+const { test, expect } = require("@playwright/test");
+const { setup, skipOnboarding, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { auditPageContrast } = require("./contrast-audit");
+
+const FROZEN_NOW = new Date("2026-06-17T10:00:00Z"); // a Wednesday
+const WALKED = (/** @type {number} */ days) => FROZEN_NOW.getTime() - days * 86_400_000;
+const TREE_PATH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
+const VERIFY = "[data-action='community-report'][data-status='VERIFIED']";
+const CARD = "#inspectorBody .community-check";
+const RECORD_KEY = "ff-community-celebrated-v1";
+const DIALOG = "#badgeMomentOverlay";
+const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, ...extra });
+
+/** The network, answered at the boundary: Community on or off, nobody signed in, a fixed score, reports accepted. */
+async function mockServer(page, { points = 0, community = true } = {}) {
+  const server = { posted: /** @type {any[]} */ ([]) };
+  await page.route("**/api/features**", (route) => route.fulfill(json({ community })));
+  await page.route("**/api/community/overlay**", (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, entries: {} }));
+    if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: [] }));
+    return route.fulfill(json(scoreOf(points)));
+  });
+  await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+  await page.route("**/api/community/report", (route) => { server.posted.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+  return server;
+}
+
+/**
+ * Opens the app with storage as a device would have it. `record` is what was celebrated before (null: nothing yet, as on a
+ * device from before this feature). The score is marked fresh so the page's own refresh stays away.
+ */
+async function openApp(page, { path = "/nearby", points = 0, community = true, record = null, local = null, theme = null, share = null } = {}) {
+  const server = await mockServer(page, { points, community });
+  await page.clock.setFixedTime(FROZEN_NOW);
+  await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
+  await page.addInitScript(({ points, community, record, local, theme, share, key }) => {
+    if (localStorage.getItem("seeded-badge-moment")) return;
+    localStorage.setItem("seeded-badge-moment", "1");
+    localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
+    localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0 }));
+    localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
+    if (record) localStorage.setItem(key, JSON.stringify(record));
+    if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    if (theme) localStorage.setItem("ff-theme", theme);
+    if (share) {
+      window.__shared = [];
+      if (share === "native") navigator.share = async (data) => { window.__shared.push(data); };
+      else { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__shared.push({ copied: text }); } }, configurable: true }); }
+    }
+  }, { points, community, record, local, theme, share, key: RECORD_KEY });
+  await setup(page, path);
+  return server;
+}
+
+const storedRecord = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), RECORD_KEY);
+
+/** The walker beside the fixture tree with the Verify button ready. */
+async function readyToVerify(page) {
+  await page.evaluate((recordNumber) => {
+    const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === recordNumber);
+    state.userLocation = { latitude: tree.latitude, longitude: tree.longitude, accuracy: 5, isDefault: false, point: projectLonLat(tree.longitude, tree.latitude) };
+    communityUpdatePresentation();
+  }, FIXTURE_TREE.recordNumber);
+  await expect(page.locator(`${CARD}[data-tier="near"]`).first()).toBeAttached();
+  await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
+  await waitForUiToSettle(page);
+  const verify = page.locator(VERIFY);
+  await expect(verify).toBeVisible();
+  await verify.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  return verify;
+}
+
+/** A device that has celebrated nothing yet but has one verified tree: the first-check card shows on its own. */
+const FIRST_BADGE = { points: 1, record: { badges: [], rank: 0 } };
+
+test.describe("New badge moment", () => {
+  test("making the check that earns the first badge shows the card with the badge's name, and closing it returns focus", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0 });
+    const verify = await readyToVerify(page);
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await verify.click();
+    const dialog = page.getByRole("dialog", { name: "First check" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("New badge");
+    await expect(dialog).toContainText("Verify a tree from within 10m.");
+    await expect(dialog.getByRole("button", { name: "Share" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("nav.inspector-actions, #inspectorBody")))).toBe(true);
+  });
+
+  test("it does not show again on reload", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0 });
+    await (await readyToVerify(page)).click();
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect.poll(() => storedRecord(page).then((r) => r && r.badges)).toContain("first-check");
+    await page.reload();
+    await page.waitForFunction(() => typeof badgeMomentState !== "undefined" && badgeMomentState.wired);
+    await expect.poll(() => page.evaluate(() => document.readyState)).toBe("complete");
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await page.evaluate(() => badgeMomentCurrent().earned)).toContain("first-check");
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("an existing user with badges already earned sees no card on first load after the feature ships", async ({ page }) => {
+    await openApp(page, { points: 12, record: null });
+    // Taken silently: what is already earned is recorded as celebrated, and nothing is drawn.
+    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 1 });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("crossing a rank threshold shows the rank-up card, with the stars still to go", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 4, record: { badges: ["first-check"], rank: 0 } });
+    await (await readyToVerify(page)).click();
+    const dialog = page.getByRole("dialog", { name: "You're now a Sapling" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("New rank");
+    await expect(dialog).toContainText("15 more stars to reach Woodward.");
+    await expect(dialog.locator(".community-medal")).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await expect.poll(() => storedRecord(page).then((r) => r && r.rank)).toBe(1);
+  });
+
+  test("a badge and a rank-up that arrive together show one at a time, the rank-up last", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, points: 5, record: { badges: [], rank: 0 } });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("Escape closes the card and focus is not left inside it", async ({ page }) => {
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  });
+
+  test("focus stays inside the card while it is open", async ({ page }) => {
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => Boolean(document.activeElement.closest("#badgeMomentOverlay")))).toBe(true);
+    }
+  });
+
+  test("Share offers the badge and the production address to the share sheet", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "native" });
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect.poll(() => page.evaluate(() => window.__shared)).toEqual([
+      { title: "Epping Forest Finds", text: 'I earned the "First check" badge on Epping Forest Finds', url: "https://www.eppingforestfinds.uk/" },
+    ]);
+    await expect(page.locator(DIALOG)).toBeVisible();
+  });
+
+  test("where only copying is possible, Share copies the address and says Copied!", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
+    const share = page.locator("#badgeMomentShare");
+    await share.click();
+    await expect(share).toHaveText("Copied!");
+    expect(await page.evaluate(() => window.__shared)).toEqual([{ copied: "https://www.eppingforestfinds.uk/" }]);
+  });
+
+  test("with Community off nothing is shown, however much is earned", async ({ page }) => {
+    await openApp(page, { points: 12, community: false, record: { badges: [], rank: 0 } });
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await storedRecord(page)).toEqual({ badges: [], rank: 0 });
+  });
+
+  test("a card that cannot show now waits, untouched, for the next opportunity", async ({ page }) => {
+    await openApp(page, { points: 0, record: { badges: [], rank: 0 } });
+    // Another dialog is up when the badge is earned: nothing covers it.
+    await page.evaluate(() => {
+      const other = document.createElement("div");
+      other.id = "otherDialog";
+      other.setAttribute("role", "dialog");
+      other.setAttribute("aria-modal", "true");
+      document.body.append(other);
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      badgeMomentCheck();
+    });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await storedRecord(page)).toEqual({ badges: [], rank: 0 });
+    await page.evaluate(() => { document.getElementById("otherDialog").remove(); badgeMomentCheck(); });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
+});
+
+test.describe("New badge moment, the card itself", () => {
+  for (const theme of ["light", "dark"]) {
+    test(`the badge card and the rank-up card pass the contrast audit in ${theme}`, async ({ page }) => {
+      await openApp(page, { points: 5, record: { badges: [], rank: 0 }, theme });
+      await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      const badge = await auditPageContrast(page, { scopeSelector: DIALOG, theme });
+      expect(badge.judged).toBeGreaterThan(3);
+      expect(badge.failures).toEqual([]);
+      await page.getByRole("button", { name: "Keep exploring" }).click();
+      await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+      const rank = await auditPageContrast(page, { scopeSelector: DIALOG, theme });
+      expect(rank.judged).toBeGreaterThan(3);
+      expect(rank.failures).toEqual([]);
+    });
+  }
+});
+
+test.describe("Weeks you've walked", () => {
+  const log = (...days) => Object.fromEntries(days.map((d, i) => [`tree:${9000 + i}`, { id: `walk-${i}`, status: "VERIFIED", ts: WALKED(d) }]));
+  const LINE = "#communityContributions [data-hero='weeks']";
+
+  test("shows how many weeks the walker has made a check, counting each calendar week once", async ({ page }) => {
+    // Wednesday 17 June: 0 and 1 days back are this week; 9 days back is Monday 8 June's week; 30 days back a third.
+    await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 }, local: log(0, 1, 9, 30) });
+    await expect(page.locator(LINE)).toHaveText("You've walked 3 weeks in the Forest");
+  });
+
+  test("says one week in the singular", async ({ page }) => {
+    await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 }, local: log(0, 1) });
+    await expect(page.locator(LINE)).toHaveText("You've walked 1 week in the Forest");
+  });
+
+  test("is absent until there is a week to show", async ({ page }) => {
+    await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 } });
+    await expect(page.locator("#communityContributions:not(.is-loading)")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+});
+
+test.describe("New badge moment snapshots", () => {
+  test("snapshot: badge moment, new badge card", async ({ page }) => {
+    await openApp(page, FIRST_BADGE);
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("First check");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-new-badge.png");
+  });
+
+  test("snapshot: badge moment, rank-up card", async ({ page }) => {
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 } });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("You're now a Sapling");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-rank-up.png");
+  });
+
+  test("snapshot: badge moment, new badge card in the dark theme", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, theme: "dark" });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("First check");
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-new-badge-dark.png");
+  });
+
+  test("snapshot: community screen, weeks walked line", async ({ page }) => {
+    const log = Object.fromEntries([0, 1, 9, 30].map((d, i) => [`tree:${9000 + i}`, { id: `walk-${i}`, status: "VERIFIED", ts: WALKED(d) }]));
+    await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 }, local: log });
+    const line = page.locator("#communityContributions [data-hero='weeks']");
+    await expect(line).toHaveText("You've walked 3 weeks in the Forest");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#communityContributions")).toHaveScreenshot("community-weeks-walked.png");
+  });
+});

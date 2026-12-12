@@ -1,0 +1,329 @@
+// Epping Forest Finds — the new-badge and rank-up moment: a small celebration card the first time a badge is earned or
+// a rank is reached (see spec/spec-community.md, "New badge and rank-up moments"). Loaded after community.js and
+// points-hud.js, whose score, badge, rank and confetti helpers it reads. Presentation only: it never touches a score,
+// a badge rule or a report, and every entry point swallows its own failures.
+//
+// What has been celebrated is a per-account record on this device (ff-community-celebrated-v1, through
+// communityScoped). Nothing is sent anywhere. A device with no record yet is seeded silently with whatever is already
+// earned, so only things earned afterwards are ever celebrated.
+const BADGE_MOMENT_KEY = "ff-community-celebrated-v1";
+const BADGE_MOMENT_ID = "badgeMomentOverlay";
+const BADGE_MOMENT_DELAY_MS = 700;
+const BADGE_MOMENT_RETRY_MS = 400;
+const BADGE_MOMENT_MAX_RETRIES = 25;
+const BADGE_MOMENT_COPIED_MS = 1600;
+const BADGE_MOMENT_BURST_POINTS = 10; // asks the points HUD's burst plan for its bigger burst
+
+// --- Pure helpers (no DOM, no storage) ---
+
+// Decides what to celebrate. `record` is what was celebrated before ({ badges, rank } or null when there is none yet),
+// `earnedIds` the badges earned now, `rank` the index of the current rank. Returns the record to keep, the badges to
+// celebrate (in the order earned) and the rank reached when it is higher than any celebrated before (else null).
+// No record: seeds silently. A badge that stops being earned stays recorded, and the rank kept is the highest ever
+// celebrated, so a total that falls and climbs again celebrates nothing twice.
+function badgeMomentStep(record, earnedIds, rank) {
+  const earned = [...new Set((Array.isArray(earnedIds) ? earnedIds : []).filter((id) => typeof id === "string" && id))];
+  const rankNow = Math.max(0, Math.floor(Number(rank) || 0));
+  if (!record || typeof record !== "object") return { record: { badges: earned, rank: rankNow }, newBadges: [], rankUp: null, seeded: true };
+  const known = new Set((Array.isArray(record.badges) ? record.badges : []).filter((id) => typeof id === "string"));
+  const newBadges = earned.filter((id) => !known.has(id));
+  const celebratedRank = Math.max(0, Math.floor(Number(record.rank) || 0));
+  return {
+    record: { badges: [...known, ...newBadges], rank: Math.max(celebratedRank, rankNow) },
+    newBadges,
+    rankUp: rankNow > celebratedRank ? rankNow : null,
+    seeded: false,
+  };
+}
+
+// The cards to show, in order: each new badge, then the rank-up last.
+function badgeMomentList(step) {
+  const moments = (step.newBadges || []).map((id) => ({ kind: "badge", id }));
+  if (step.rankUp !== null && step.rankUp !== undefined) moments.push({ kind: "rank", index: step.rankUp });
+  return moments;
+}
+
+const badgeMomentArticle = (word) => (/^[aeiou]/i.test(word) ? "an" : "a");
+
+// What the card says and shares for one moment, or null when it names something this app does not know.
+function badgeMomentContent(moment, points) {
+  if (moment && moment.kind === "badge") {
+    const badge = COMMUNITY_BADGES.find((b) => b.id === moment.id);
+    if (!badge) return null;
+    return {
+      kind: "badge",
+      eyebrow: "New badge",
+      title: badge.name,
+      body: badge.how,
+      shareText: `I earned the "${badge.name}" badge on Epping Forest Finds`,
+      visualHtml: `<span class="badge-moment-badge">${communityIcon(badge.icon, "community-icon badge-moment-icon")}</span>`,
+    };
+  }
+  if (moment && moment.kind === "rank") {
+    const rank = COMMUNITY_RANKS[moment.index];
+    if (!rank) return null;
+    const next = COMMUNITY_RANKS[moment.index + 1] || null;
+    const n = next ? Math.max(1, next.min - Math.max(0, Math.floor(Number(points) || 0))) : 0;
+    return {
+      kind: "rank",
+      eyebrow: "New rank",
+      title: `You're now ${badgeMomentArticle(rank.name)} ${rank.name}`,
+      body: next ? `${n} more ${pointsCurrencyWord(n)} to reach ${next.name}.` : "This is the top rank.",
+      shareText: `I'm now ${badgeMomentArticle(rank.name)} ${rank.name} on Epping Forest Finds`,
+      visualHtml: communityMedalHtml(rank),
+    };
+  }
+  return null;
+}
+
+function badgeMomentRankIndex(points) {
+  let index = 0;
+  COMMUNITY_RANKS.forEach((rank, i) => { if (points >= rank.min) index = i; });
+  return index;
+}
+
+// --- Storage ---
+
+function badgeMomentRead() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(communityScoped(BADGE_MOMENT_KEY)));
+    return raw && typeof raw === "object" && Array.isArray(raw.badges) ? raw : null;
+  } catch { return null; }
+}
+
+function badgeMomentWrite(record) {
+  try { localStorage.setItem(communityScoped(BADGE_MOMENT_KEY), JSON.stringify(record)); } catch {}
+}
+
+// What is earned now, as the Community screen computes it (the server's score plus what this device has earned and
+// the score does not include yet).
+function badgeMomentCurrent() {
+  const local = communityReadLocal();
+  const waiting = typeof pointsHudState !== "undefined" && pointsHudState.waiting ? pointsHudState.waiting : new Set();
+  const score = communityDisplayScore(communityReadScore(), local, waiting);
+  return {
+    earned: communityBadges(score, local).earned.map((b) => b.id),
+    rank: badgeMomentRankIndex(score.points),
+    points: score.points,
+  };
+}
+
+// Nothing is drawn, recorded or seeded for someone whose Community is off or whose account is not settled.
+function badgeMomentAllowed() {
+  try {
+    // The browser specs that are about something else set this before the page loads, so a first badge never covers their flow.
+    if (typeof window !== "undefined" && window.__ffNoBadgeMoment) return false;
+    if (!communityEnabled() || communityAccountSwitching) return false;
+    if (typeof communityHudIdentityHeld === "function" && communityHudIdentityHeld()) return false;
+    return true;
+  } catch { return false; }
+}
+
+// Called just before a report is saved: a device with no record yet takes one now, so a first check that earns a first
+// badge is a new thing and not history.
+function badgeMomentSeed() {
+  try {
+    if (!badgeMomentAllowed() || badgeMomentRead()) return;
+    const now = badgeMomentCurrent();
+    badgeMomentWrite(badgeMomentStep(null, now.earned, now.rank).record);
+  } catch {}
+}
+
+// --- When it may show ---
+
+function badgeMomentCovering() {
+  if (typeof betaWelcomeBlocksCards === "function" && betaWelcomeBlocksCards()) return true;
+  if (typeof betaOnboardingPending !== "undefined" && betaOnboardingPending) return true;
+  const others = document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([hidden]), .onboarding-overlay:not([hidden])');
+  return [...others].some((el) => el.id !== BADGE_MOMENT_ID);
+}
+
+const badgeMomentState = { timer: 0, retries: 0, queue: [], open: null, wired: false };
+
+// Looks again shortly (a report or a refreshed score just changed what is earned). Many calls make one look.
+function badgeMomentSchedule(delay = BADGE_MOMENT_DELAY_MS) {
+  const state = badgeMomentState;
+  if (state.timer || typeof setTimeout !== "function") return;
+  state.timer = setTimeout(() => { state.timer = 0; badgeMomentCheck(); }, delay);
+}
+
+// Works out what is new and shows it when nothing else is in the way. When it cannot show now, the record is left
+// as it was, so the same moments are found again at the next opportunity.
+function badgeMomentCheck() {
+  try {
+    const state = badgeMomentState;
+    if (state.open || !badgeMomentAllowed()) return;
+    const known = badgeMomentRead();
+    // Until a score has arrived, "earned already" cannot be told from "earned just now": wait (a first check seeds
+    // earlier, in badgeMomentSeed).
+    if (!known && communityReadScore() === null) return;
+    const now = badgeMomentCurrent();
+    const step = badgeMomentStep(known, now.earned, now.rank);
+    const moments = badgeMomentList(step);
+    if (!moments.length) {
+      if (!known || JSON.stringify(step.record) !== JSON.stringify(known)) badgeMomentWrite(step.record);
+      return;
+    }
+    if (typeof document === "undefined" || !document.body || document.visibilityState === "hidden" || badgeMomentCovering()) return;
+    // The points celebration (the "+N" chip flying to the total) finishes first.
+    const hud = typeof pointsHudState !== "undefined" ? pointsHudState : null;
+    if (hud && (hud.holds.size || hud.owed > 0) && state.retries < BADGE_MOMENT_MAX_RETRIES) {
+      state.retries += 1;
+      badgeMomentSchedule(BADGE_MOMENT_RETRY_MS);
+      return;
+    }
+    state.retries = 0;
+    badgeMomentWrite(step.record);
+    state.queue = moments.map((m) => ({ ...m, points: now.points }));
+    badgeMomentOpenNext(document.activeElement);
+  } catch (error) { console.error(error); }
+}
+
+// --- The card ---
+
+function badgeMomentEl(tag, className, attrs = {}) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  return el;
+}
+
+function badgeMomentReducedMotion() {
+  try { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
+}
+
+// The confetti behind the card: the points HUD's own burst plan and piece cap, one Web Animation per piece and no
+// per-frame loop. Reduced motion draws none.
+function badgeMomentBurst(overlay) {
+  if (badgeMomentReducedMotion() || typeof pointsHudBurstPlan !== "function" || typeof pointsHudPieceKeyframes !== "function") return () => {};
+  const hud = pointsHudState;
+  const viewport = pointsHudViewport();
+  const anchor = { x: viewport.width / 2, y: viewport.height / 2 };
+  const plan = pointsHudBurstPlan({ points: BADGE_MOMENT_BURST_POINTS, anchor, viewport }).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - hud.pieces));
+  if (!plan.length) return () => {};
+  const layer = badgeMomentEl("div", "badge-moment-confetti", { "aria-hidden": "true" });
+  layer.style.left = `${anchor.x}px`;
+  layer.style.top = `${anchor.y}px`;
+  const live = new Set();
+  const finish = (node) => {
+    if (!live.delete(node)) return;
+    hud.pieces = Math.max(0, hud.pieces - 1);
+    node.remove();
+    if (!live.size) layer.remove();
+  };
+  for (const piece of plan) {
+    const node = badgeMomentEl("i", "nav-points-piece", { "data-shape": piece.shape, "data-tone": piece.tone });
+    node.style.width = `${piece.width}px`;
+    node.style.height = `${piece.height}px`;
+    layer.appendChild(node);
+    live.add(node);
+    hud.pieces += 1;
+    try {
+      const animation = node.animate(pointsHudPieceKeyframes(piece), { duration: piece.duration, delay: piece.delay, easing: "linear", fill: "both" });
+      animation.onfinish = () => finish(node);
+      animation.oncancel = () => finish(node);
+    } catch { finish(node); }
+  }
+  if (!live.size) return () => {};
+  overlay.insertBefore(layer, overlay.firstChild);
+  return () => { for (const node of [...live]) finish(node); layer.remove(); };
+}
+
+function badgeMomentFocusTarget(opener) {
+  const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
+  return usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
+}
+
+// Shows the next queued moment; with none left, hands focus back to where it was.
+function badgeMomentOpenNext(opener) {
+  const state = badgeMomentState;
+  const moment = state.queue.shift();
+  if (!moment) return;
+  const content = badgeMomentContent(moment, moment.points);
+  if (!content) { badgeMomentOpenNext(opener); return; }
+  const canShare = typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
+  const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
+    id: BADGE_MOMENT_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeMomentTitle", "aria-describedby": "badgeMomentBody",
+  });
+  overlay.dataset.moment = content.kind;
+  const card = badgeMomentEl("div", "onboarding-card badge-moment-card");
+  const close = badgeMomentEl("button", "onboarding-close", { type: "button", "aria-label": "Close" });
+  close.textContent = "×";
+  const eyebrow = badgeMomentEl("p", "badge-moment-eyebrow");
+  eyebrow.textContent = content.eyebrow;
+  const visual = badgeMomentEl("div", "badge-moment-visual");
+  visual.innerHTML = content.visualHtml;
+  const title = badgeMomentEl("h2", "badge-moment-title", { id: "badgeMomentTitle" });
+  title.textContent = content.title;
+  const body = badgeMomentEl("p", "badge-moment-body", { id: "badgeMomentBody" });
+  body.textContent = content.body;
+  const actions = badgeMomentEl("div", "badge-moment-actions");
+  const keep = badgeMomentEl("button", canShare ? "onboarding-skip-btn" : "button", { id: "badgeMomentKeep", type: "button" });
+  keep.textContent = "Keep exploring";
+  let share = null;
+  if (canShare) {
+    share = badgeMomentEl("button", "button", { id: "badgeMomentShare", type: "button" });
+    share.textContent = "Share";
+    actions.append(share, keep);
+  } else {
+    actions.append(keep);
+  }
+  const primary = share || keep;
+  card.append(close, eyebrow, visual, title, body, actions);
+  overlay.append(card);
+  const stopBurst = badgeMomentBurst(overlay);
+
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) primary.focus(); };
+  const teardown = () => {
+    overlay.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("focusin", onFocusIn);
+    stopBurst();
+    overlay.remove();
+    state.open = null;
+  };
+  const dismiss = () => {
+    teardown();
+    if (state.queue.length) { badgeMomentOpenNext(opener); return; }
+    const target = badgeMomentFocusTarget(opener);
+    if (target && typeof target.focus === "function") target.focus();
+    // A moment that arrived while this one was up (or could not show) is found at the next look.
+    badgeMomentSchedule();
+  };
+  const onKeydown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
+    if (event.key !== "Tab") return;
+    const focusable = [...overlay.querySelectorAll("button")];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
+  overlay.addEventListener("keydown", onKeydown);
+  close.addEventListener("click", dismiss);
+  keep.addEventListener("click", dismiss);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  if (share) {
+    share.addEventListener("click", async () => {
+      const outcome = await Native.share({ title: "Epping Forest Finds", text: content.shareText, url: `${Native.productionOrigin}/` });
+      if (outcome !== "copied" || !share.isConnected) return;
+      const original = share.textContent;
+      share.textContent = "Copied!";
+      setTimeout(() => { if (share.isConnected) share.textContent = original; }, BADGE_MOMENT_COPIED_MS);
+    });
+  }
+  state.open = overlay;
+  document.body.append(overlay);
+  document.addEventListener("focusin", onFocusIn);
+  primary.focus();
+  // A light tap where the app has haptics (the haptics module may not be on this build).
+  try { if (typeof appHaptic === "function") appHaptic("reward"); } catch {}
+}
+
+// Called once at boot: looks once the page has settled, and again whenever the app comes back to the foreground.
+function badgeMomentInit() {
+  const state = badgeMomentState;
+  if (state.wired || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+  state.wired = true;
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") badgeMomentSchedule(); });
+  badgeMomentSchedule();
+}
