@@ -202,7 +202,7 @@ test.describe("Since you were last here", () => {
       if (theme) localStorage.setItem("ff-theme", theme);
     }, { lastVisit, community, local, theme });
     await setup(page, "/community");
-    await expect(page.locator("#communityContributions")).toBeVisible();
+    if (community) await expect(page.locator("#communityContributions")).toBeVisible();
   }
 
   test("a walker back after a few days is told how many trees were checked while they were away", async ({ page }) => {
