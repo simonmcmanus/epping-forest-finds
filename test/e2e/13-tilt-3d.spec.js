@@ -488,15 +488,15 @@ test.describe("3D tilt view", () => {
     }
   });
 
-  test("the walking radius dimming edge lies on the ground plane and foreshortens with it", async ({ page }) => {
-    // drawWalkingRadiusDimming cuts the radius shape out of a canvas-wide dark wash, leaving a
-    // crisp edge (no separate boundary line).
-    // ctx.arc() takes one scalar radius, so if that cutout were drawn as a plain screen-space
-    // circle the edge would look identical at every tilt angle instead of foreshortening with
-    // the ground. Measured by walking straight up the screen from the shape's own centre to where the
-    // before/after delta first rises above a small fixed noise floor: the ahead edge of the dimmed
-    // area. A fixed threshold avoids needing a 'fully dark' reference sampled at a canvas corner,
-    // where something else redraws slightly differently between the two draw() calls.
+  test("the walking radius edge line lies on the ground plane and foreshortens with it", async ({ page }) => {
+    // The frosted ring is blur and fog outside plus one thin edge line on the boundary (the blur
+    // and fog barely differ from the plain ground on a flat fixture, so they are no use for
+    // finding the edge). ctx.arc() takes one scalar radius, so if the ring were drawn as a plain
+    // screen-space circle the edge would look identical at every tilt angle instead of
+    // foreshortening with the ground. Measured by walking straight up the screen from the shape's
+    // own centre to where the before/after delta of the edge line first rises above a small fixed
+    // noise floor: the ahead edge. A fixed threshold avoids needing a reference sampled at a canvas
+    // corner, where something else redraws slightly differently between the two draw() calls.
     // tiltToSettled, and a forced converge loop below: what this measures is the shape the
     // ground plane projects the radius into, which depends on the camera actually being on this
     // tilt angle's fit. An un-forced settle leaves resolveHeadingUpTargetScale part-way through
@@ -513,21 +513,21 @@ test.describe("3D tilt view", () => {
         // the first draw after a tilt change, which would swamp the diff.
         for (let i = 0; i < 4; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
 
-        const real = window.drawWalkingRadiusDimming;
-        window.drawWalkingRadiusDimming = () => {};
+        const real = window.drawWalkingRadiusEdge;
+        window.drawWalkingRadiusEdge = () => {};
         draw();
         const without = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        window.drawWalkingRadiusDimming = real;
+        window.drawWalkingRadiusEdge = real;
         draw();
-        const withDimming = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        const withEdge = context.getImageData(0, 0, canvas.width, canvas.height).data;
 
         const deltaAt = (x, y) => {
           x = Math.max(0, Math.min(canvas.width - 1, Math.round(x)));
           y = Math.max(0, Math.min(canvas.height - 1, Math.round(y)));
           const i = ((y * canvas.width) + x) * 4;
-          return Math.abs(withDimming[i] - without[i])
-            + Math.abs(withDimming[i + 1] - without[i + 1])
-            + Math.abs(withDimming[i + 2] - without[i + 2]);
+          return Math.abs(withEdge[i] - without[i])
+            + Math.abs(withEdge[i + 1] - without[i + 1])
+            + Math.abs(withEdge[i + 2] - without[i + 2]);
         };
 
         // The app's own screen-space centre for the shape, so this measures what was actually

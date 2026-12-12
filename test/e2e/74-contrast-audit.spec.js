@@ -353,10 +353,12 @@ test.describe("Map canvas palette contrast", () => {
         }
       }
       expect(failures, `${theme} map palette (faint by design: ${FAINT_REASON[theme]})`).toEqual([]);
-      // The walking-radius circle's edge line is deliberately calm in dark (the owner asked for half its earlier opacity, 0.31):
-      // about 2.3:1 against the ground, below the 3:1 of information lines, so it is pinned to a floor rather than to 3:1.
-      // The ring is also told apart by the deeper wash outside it. It must not fade further than this.
-      if (theme === "dark") for (const ground of grounds) expect(contrastOver(palette.ringEdge, ground), `ringEdge on ${ground}`).toBeGreaterThanOrEqual(2.2);
+      // The walking-radius circle's edge is one thin line in both themes. Dark's cool pale line reads at about 3.8:1
+      // against the ground (pinned to the 3:1 of information lines); light's is a white line, calm on purpose (about
+      // 1.1:1 on the pale ground: the blur and fog outside the circle, not the line, tell the circle apart), pinned to
+      // a floor so it can't fade into the ground. Neither may fade further than this.
+      const edgeFloor = theme === "dark" ? 3 : 1.05;
+      for (const ground of grounds) expect(contrastOver(palette.ringEdge, ground), `ringEdge on ${ground}`).toBeGreaterThanOrEqual(edgeFloor);
       // The walking-radius limit light (core, halo) is information too: 3:1 against the ground.
       for (const key of ["limitCore", "limitHalo", "limitHaloInner"]) {
         for (const ground of grounds) {

@@ -38,10 +38,10 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
-  walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
+  ringFog: "rgba(243, 245, 242, 0.3)", coneFog: "rgba(243, 245, 242, 0.1)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
-  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null, userLabelInk: "#14211d",
+  ringEdge: "rgba(255, 255, 255, 0.9)", userLabelInk: "#14211d",
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
@@ -71,11 +71,10 @@ const MAP_PALETTE_DARK = Object.freeze({
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
+  ringFog: "rgba(28, 32, 37, 0.3)", coneFog: "rgba(28, 32, 37, 0.1)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
-  rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
-  ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
+  ringEdge: "rgba(196, 226, 255, 0.5)", userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -1533,30 +1532,81 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
   ctx.closePath();
 }
 
-// Three tiers of one wash, so the Nearby view reads as a single picture rather than a set of
-// unrelated markers: the walkable circle is left completely clear, everything outside it is
-// dimmed, and -- while the user is browsing a spot they are standing away from -- the cone
-// between them and the circle sits between the two at a fraction of the dim. The circle's
-// clearness is the point (a filled-in circle used to read as *less* important than the map
-// around it), and giving the cone its own shade rather than clearing it too keeps the circle
-// the brightest thing on screen while still tying the "You" dot to it.
+// Three tiers of one frosted look, so the Nearby view reads as a single picture rather than a set
+// of unrelated markers: the walkable circle is left completely untouched and sharp, everything
+// outside it is softly blurred and fogged toward the theme ground colour (about 30%), and --
+// while the user is browsing a spot they are standing away from -- the cone between them and the
+// circle sits between the two as a fog tint alone (about 10%, no blur), so it still reads as
+// "between". The circle's clearness is the point (a filled-in circle used to read as *less*
+// important than the map around it), and giving the cone its own tier rather than clearing it
+// too keeps the circle the sharpest thing on screen while still tying the "You" dot to it.
+
+// Blur strength in CSS pixels at the ring's outside; the downscale depth below is derived from it
+// and the bitmap's pixels-per-CSS-pixel (dpr and the motion-resolution scale), so it looks the same on every device.
+const RING_BLUR_CSS_PX = 2.4;
+const RING_BLUR_MAX_LEVELS = 4;
+// A bilinear down-then-up pass is a triangle filter of half-width k bitmap px (sigma ~ 0.41 k), so
+// k = sigma / 0.41 gives the requested blur. Each level halves the size, which keeps every
+// downscale step an exact 2x box average (no aliasing, and Safari ignores imageSmoothingQuality).
+const RING_BLUR_SIGMA_PER_K = 0.41;
+// ctx.filter is unsupported in Safari and CSS filters on the canvas are a snapshot hazard, so the
+// blur is a chain of reused offscreen canvases, reallocated only when the bitmap size or depth changes.
+const _ringBlur = { levels: [], width: 0, height: 0 };
+
+function ringBlurLevelCount(bitmapPerCssPx) {
+  const k = RING_BLUR_CSS_PX * bitmapPerCssPx / RING_BLUR_SIGMA_PER_K;
+  return Math.max(1, Math.min(RING_BLUR_MAX_LEVELS, Math.round(Math.log2(Math.max(2, k)))));
+}
+
+// Copies the canvas drawn so far into the smallest level and returns it, or null when the
+// platform has no canvas to blur with (a bare test context): the fog alone is still drawn.
+function ringBlurredSnapshot(ctx) {
+  const source = ctx.canvas;
+  if (!source || !(source.width > 0) || !(source.height > 0) || typeof document === "undefined") return null;
+  const bitmapPerCssPx = source.width / (state.canvasLogicalWidth / pixelRatio());
+  const count = ringBlurLevelCount(bitmapPerCssPx);
+  const cache = _ringBlur;
+  if (cache.width !== source.width || cache.height !== source.height || cache.levels.length !== count) {
+    cache.levels = [];
+    for (let i = 1; i <= count; i += 1) {
+      const level = document.createElement("canvas");
+      level.width = Math.max(1, Math.ceil(source.width / 2 ** i));
+      level.height = Math.max(1, Math.ceil(source.height / 2 ** i));
+      const levelCtx = level.getContext("2d");
+      if (!levelCtx) { cache.levels = []; return null; }
+      cache.levels.push({ canvas: level, ctx: levelCtx });
+    }
+    cache.width = source.width;
+    cache.height = source.height;
+  }
+  let from = source;
+  for (const level of cache.levels) {
+    level.ctx.imageSmoothingEnabled = true;
+    level.ctx.imageSmoothingQuality = "high";
+    level.ctx.drawImage(from, 0, 0, from.width, from.height, 0, 0, level.canvas.width, level.canvas.height);
+    from = level.canvas;
+  }
+  return from;
+}
 
 // Inside the radius stays completely untouched ("clear"). Flat and tilted maps share one
-// crisp implementation: fill everywhere except the radius shape and cone (evenodd, using the
-// same ground-projected polygon path under tilt that the rest of this file uses for the same
-// reason -- a plain radial gradient can't represent that foreshortened ellipse). Canvas blur
-// produces visibly different feather widths in Chrome and Safari, so the boundary is kept hard
-// in every browser.
+// implementation: the outside is the whole canvas rect minus the radius shape and cone (evenodd,
+// using the same ground-projected polygon path under tilt that the rest of this file uses for the
+// same reason -- a plain radial gradient can't represent that foreshortened ellipse). That region
+// is painted from the blurred snapshot of the map drawn so far, then fogged. Everything drawn after
+// drawWalkingRadius (pins, markers, labels) stays sharp. The caller's globalAlpha is the ring's
+// fade, so the blur and fog fade together. Cost per frame while the ring shows: one canvas-to-canvas
+// downscale chain (the first level, half the canvas, dominates) and two region fills, with no allocation.
 function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   ctx.save();
 
-  // The cone first and on its own, so it carries its own lighter shade instead of the dim. It
-  // never overlaps the circle (its far edge *is* the circle's near arc), so the two cutouts
-  // below can't fight each other.
+  // The cone first and on its own, so it carries its own lighter tint (no blur) instead of the
+  // outside's. It never overlaps the circle (its far edge *is* the circle's near arc), so the two
+  // cutouts below can't fight each other.
   if (cone) {
     ctx.beginPath();
     traceNearbyUserConePath(ctx, cone);
-    ctx.fillStyle = MP.coneDim;
+    ctx.fillStyle = MP.coneFog;
     ctx.fill();
   }
 
@@ -1566,19 +1616,21 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
   ctx.closePath();
   if (cone) traceNearbyUserConePath(ctx, cone);
-  ctx.fillStyle = MP.walkingDim;
+  // The cone is excluded from the clip, so the snapshot's copy of its tint is never shown; and the
+  // path above outlives save/restore, so the clip and the fog share it.
+  const blurred = typeof ctx.clip === "function" ? ringBlurredSnapshot(ctx) : null;
+  if (blurred) {
+    ctx.save();
+    ctx.clip("evenodd");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(blurred, 0, 0, blurred.width, blurred.height, 0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+    ctx.restore();
+  }
+  ctx.fillStyle = MP.ringFog;
   ctx.fill("evenodd");
   ctx.restore();
 }
-
-// A faint top-left-lit rim on the *inside* of the clear circle's edge -- same light direction as
-// the app's top-lit shading, so a cluster zooming in to become this circle
-// (focusNearbyOnClusterGroup, js/nav.js) reads as the same lit dome growing, not a flat gold
-// coin dissolving into a flat gap. Stroked, not filled: the circle's interior must stay fully
-// clear so the map underneath is untouched, exactly as the surrounding comment on
-// drawWalkingRadiusDimming requires.
-// (Light keeps these exact values through the palette's rimHighlight/rimShadow; dark also draws a crisp ringEdge
-// line on the boundary, over a dark separation band, so the circle reads against the linework crossing it.)
 
 // The feedback stays on the actual radius boundary. Only its light breathes: the
 // radius and camera never move to suggest that more zoom is available.
@@ -1731,31 +1783,16 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
   }
 }
 
-function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
-  const lineWidth = Math.max(1.5 * dpr, radiusPx * 0.012);
-  const inset = lineWidth * 1.2;
+// The one thin line on the circle's boundary (about 1.5 CSS px): white in light, a cool pale blue in
+// dark. It sits on the radius shape itself so the limit feedback light (drawn on the overlay canvas)
+// lands on the same boundary. Stroked only, so the circle's interior stays untouched.
+function drawWalkingRadiusEdge(ctx, center, radiusPx, tilted, dpr) {
   ctx.save();
-  if (MP.ringEdge) {
-    // Dark only: a dark band (separates the line from the paths under it) and a bright cool core, both on the boundary.
-    ctx.beginPath();
-    if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-    else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-    ctx.lineWidth = 4 * dpr;
-    ctx.strokeStyle = MP.ringEdgeBand;
-    ctx.stroke();
-    ctx.lineWidth = 1.6 * dpr;
-    ctx.strokeStyle = MP.ringEdge;
-    ctx.stroke();
-  }
   ctx.beginPath();
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx - inset);
-  else ctx.arc(center.x, center.y, radiusPx - inset, 0, Math.PI * 2);
-  const gradient = ctx.createLinearGradient(center.x - radiusPx, center.y - radiusPx, center.x + radiusPx, center.y + radiusPx);
-  gradient.addColorStop(0, MP.rimHighlight);
-  gradient.addColorStop(0.55, "rgba(255, 250, 235, 0)");
-  gradient.addColorStop(1, MP.rimShadow);
-  ctx.strokeStyle = gradient;
-  ctx.lineWidth = lineWidth;
+  if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
+  else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.strokeStyle = MP.ringEdge;
   ctx.stroke();
   ctx.restore();
 }
@@ -1837,7 +1874,7 @@ function drawWalkingRadius(ctx) {
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
   drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
-  drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  drawWalkingRadiusEdge(ctx, center, radiusPx, tilted, dpr);
   ctx.globalAlpha = alpha;
 }
 
