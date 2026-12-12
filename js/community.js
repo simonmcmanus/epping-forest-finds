@@ -435,6 +435,75 @@ function communityWeeksWalkedText(weeks) {
   return n >= 1 ? `You've walked ${n} ${n === 1 ? "week" : "weeks"} in the Forest` : "";
 }
 
+// "Since you were last here" (Community hero): how many trees the shared overlay shows checked since this walker's previous
+// visit to the Community screen, when they come back after at least a day. The overlay keeps only each tree's newest report
+// time (`t`), so this counts trees with a new check, not every check. The walker's own checks are left out where this
+// device's log has one made after that visit. Pure: no storage, no clock.
+const COMMUNITY_LAST_VISIT_KEY = "ff-community-last-visit-v1";
+const COMMUNITY_SINCE_MIN_AWAY_MS = 24 * 60 * 60 * 1000;
+
+function communityTreesCheckedSince(previousVisit, now, entries, local) {
+  const previous = Number(previousVisit);
+  if (!(previous > 0) || !(now - previous >= COMMUNITY_SINCE_MIN_AWAY_MS)) return 0;
+  let count = 0;
+  for (const [target, entry] of Object.entries(entries || {})) {
+    if (!entry || target.startsWith("new:") || !(Number(entry.t) > previous)) continue;
+    const own = (local && local[target]) || (local && local[COMMUNITY_MOVED_CONFIRM_PREFIX + target]);
+    if (own && Number(own.ts) > previous) continue;
+    count += 1;
+  }
+  return count;
+}
+
+function communitySinceLastVisitText(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return n >= 1 ? `Since you were last here: ${n} ${n === 1 ? "tree" : "trees"} checked in the Forest.` : "";
+}
+
+// The previous visit is read once per account per app session, so the line stays while the screen is open and after it
+// is opened again; noting the visit then moves the stored time on for the next session.
+const communityPreviousVisits = new Map();
+function communityPreviousVisit() {
+  const scope = communityScoped(COMMUNITY_LAST_VISIT_KEY);
+  if (!communityPreviousVisits.has(scope)) {
+    let stored = 0;
+    try { stored = Number(localStorage.getItem(scope)) || 0; } catch {}
+    communityPreviousVisits.set(scope, stored);
+  }
+  return communityPreviousVisits.get(scope);
+}
+
+let communityVisitNotedScope = null;
+function communityNoteVisit() {
+  communityPreviousVisit();
+  communityVisitNotedScope = communityScoped(COMMUNITY_LAST_VISIT_KEY);
+  try { localStorage.setItem(communityVisitNotedScope, String(Date.now())); } catch {}
+}
+
+// The account changed (sign-in, sign-out, a switch) while the Community screen is open: the new account's visit counts
+// from now too, so its line does not repeat next session. Run by every paint of the screen.
+function communityNoteVisitIfScopeChanged() {
+  if (communityVisitNotedScope !== null && communityScoped(COMMUNITY_LAST_VISIT_KEY) !== communityVisitNotedScope) communityNoteVisit();
+}
+
+// Brings only the hero's "since" line up to date (an overlay refresh): chips, collections, an open badge detail and the
+// log are not rewritten, so nothing a walker is using moves.
+function communityPatchSinceLine() {
+  const el = communityHeroEl("since");
+  if (!el || !(state.selected && state.selected.type === "community")) return;
+  // While the hero is still its loading skeleton (or whose account this is is not settled) the line waits for the real paint.
+  const hero = el.closest("#communityContributions");
+  const settling = !hero || hero.classList.contains("is-loading") || communityServerDataIsPending() || communityAccountSwitching;
+  const text = settling ? "" : communitySinceLastVisitLine(communityReadLocal());
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
+}
+
+function communitySinceLastVisitLine(local) {
+  if (!communityEnabled() || !(communityOverlay.generatedAt > 0)) return "";
+  return communitySinceLastVisitText(communityTreesCheckedSince(communityPreviousVisit(), Date.now(), communityOverlay.entries, local));
+}
+
 function communityBadges(score, local, now = Date.now()) {
   const entries = Object.values(local || {}).filter(Boolean);
   const streaks = communityStreaks(local, now);
@@ -2781,6 +2850,8 @@ function communityApplyOverlay(data) {
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshStatusSlots();
+  // The Community hero's "since you were last here" line reads the overlay (an unchanged paint writes nothing).
+  communityPatchSinceLine();
   if (typeof requestDraw === "function") requestDraw();
 }
 
@@ -3998,6 +4069,7 @@ function communityContributionsHtml() {
           <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
+        <p class="community-weeks" data-hero="since" hidden></p>
         <div class="community-collections" data-hero="collections" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
@@ -4399,8 +4471,11 @@ function communityPaintContributions(waitingIds) {
   const medalHtml = communityMedalHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
+  communityNoteVisitIfScopeChanged();
+  const sinceText = communitySinceLastVisitLine(local);
   const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
+  communityPatchSinceLine(); // the line is kept out of the signature: it follows the overlay on its own
   const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
@@ -4416,6 +4491,8 @@ function communityPaintContributions(waitingIds) {
   setHero("rank", rank.name);
   const weeksEl = communityHeroEl("weeks");
   if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
+  const sinceEl = communityHeroEl("since");
+  if (sinceEl) { sinceEl.textContent = sinceText; sinceEl.hidden = !sinceText; }
   const collectionsEl = communityHeroEl("collections");
   if (collectionsEl) { collectionsEl.innerHTML = collectionsHtml; collectionsEl.hidden = !collectionsHtml; }
   const chipsEl = communityHeroEl("chips");

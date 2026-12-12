@@ -2804,6 +2804,7 @@ function openCommunity() {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  communityNoteVisit();
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();
@@ -4306,12 +4307,27 @@ function handleForegroundResume() {
   requestDraw();
 }
 
+// Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
+// paragraph is touched (no list redraw), so an open filter card, the scroll position and the skeleton hold are untouched.
+function syncNearbySunsetLine() {
+  if (document.visibilityState === "hidden" || nearbySkeletonHolding()
+    || !els.inspector.classList.contains("nearby-overview") || !isOverviewScreenActive()) return;
+  const footer = els.inspectorBody.querySelector(".nearby-missing-footer");
+  if (!footer) return;
+  const shown = els.inspectorBody.querySelector(".nearby-sunset");
+  const text = sunsetLineText(new Date());
+  if (!text) { if (shown) shown.remove(); return; }
+  if (shown) { if (shown.textContent !== text) shown.textContent = text; return; }
+  footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pauseBackgroundedTracking();
       return;
     }
+    syncNearbySunsetLine();
     handleForegroundResume();
   });
 
@@ -4328,6 +4344,9 @@ function setupVisibilityRecovery() {
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
   // with no error and no visibilitychange at all, and a sensor that has not come back by
   // the first post-resume check would otherwise never get a second one.
+  // The Nearby sunset line (js/sunset.js) follows the clock: once a minute, and at once on returning to the app.
+  window.setInterval(syncNearbySunsetLine, 60 * 1000);
+
   window.setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     restartStaleGpsWatch();

@@ -1215,11 +1215,16 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 
 #### Cow Details
 
+- Opens with one warm line above the facts, "The Forest's longhorns are grazing here." (`COW_WARM_LINE`, `js/inspector.js`; `.cow-warm-line`, a `.details-description` paragraph under the distance and map-link row). It is the same for every cow: the Nofence data names no breed (its `type` is just "cattle"), so the line makes no per-animal claim.
 - Serial number, type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
 - Last update timestamp
 - Source attribution
 - Inspector title icon: `cow.png`
 - Live distance + walking time
+
+#### Nearby sunset line
+
+In the last two hours before sunset the Nearby list ends with one quiet line (`.source-note.nearby-sunset`, plain text, not a live region, so it is never re-announced as it counts down) after the results and before "Something missing from here?", so it never pushes the first results down: "Sunset is at 3:52pm. About 1 hour 20 minutes of light left." (under an hour, "About 40 minutes of light left."; minutes round to the nearest five, never below 5; whole hours read "About 2 hours"). Times are the device's own, 12-hour with lower-case am/pm. `sunsetTime` (`js/sunset.js`, pure) is the standard NOAA solar calculation for the Forest's centre (not the walker's position, so no location permission and no network), accurate to a couple of minutes and rounded to the minute; `sunsetLineText` returns "" before the window opens and from sunset on. The line is part of the Nearby list's identity key, and a once-a-minute check in `js/app.js` (`syncNearbySunsetLine`, also run when the app returns to the foreground) updates only the sunset paragraph in place (adds, rewrites or removes it) and never redraws the list, so an open filter card, the scroll position and the skeleton hold are untouched, with no per-frame cost. Covered by `test/e2e/77-small-touches.spec.js` and the `sunset` unit tests.
 
 #### Street (Road) Details
 
