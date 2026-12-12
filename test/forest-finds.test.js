@@ -4274,7 +4274,7 @@ test("?radius= is clamped to the slider's own bounds, and a missing or invalid v
 
   app.location.search = "?radius=999";
   app.applyRadiusFromQuery();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "clamped to the slider's own maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "clamped to the slider's own maximum");
   app.location.search = "";
 });
 
@@ -8752,7 +8752,7 @@ test("settings form is a continuous slider with no preset buttons or tick marks 
   app.state.userLocation = null;
   const html = app.settingsFormHtml();
   assertHasElement(html, 'input#settingsWalkMins[type="range"]', "walking time control should be a range slider, not a dropdown");
-  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="30"][step="0.5"]', "slider should span the full 1-30 min range with no floor constraint");
+  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="60"][step="0.5"]', "slider should span the full 1-60 min range with no floor constraint");
   assert.equal(queryHtmlAll(html, "[data-walk-minutes]").length, 0, "no preset buttons should jump the radius");
   assert.equal(queryHtmlAll(html, ".walk-radius-tick").length, 0, "no tick marks under the slider");
 });
@@ -8768,7 +8768,7 @@ test("walkingRadiusFloorMinutes rises to keep the nearest real item inside the r
   app.state.trees.push({ id: "close-tree", commonName: "Close tree", ...makePoint(app, 0.0009, 0) }); // ~100m away
   const closeFloor = app.walkingRadiusFloorMinutes(makePoint(app, 0, 0));
   assert.ok(closeFloor > app.WALKING_RADIUS_MIN_MINUTES, "an item beyond the absolute-minimum radius should nudge the floor above it");
-  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 30 min maximum");
+  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 60 min maximum");
 
   resetData(app);
   addFixtureData(app); // every fixture item sits >10km from (0,0), far past the 30 min ceiling
@@ -8813,7 +8813,7 @@ test("settings slider offers the finer step once the floor drops below a minute"
   app.state.walkingDistanceMinutes = 0.5;
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="30"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
+  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="60"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
   assertElementText(html, "#settingsWalkMinsValue", "30 sec", "the live value label should read a sub-minute radius in seconds");
 });
 
@@ -10039,7 +10039,7 @@ test("settings form's slider collapses to the maximum when nothing closer exists
   app.state.userLocation = makePoint(app, 0, 0);
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="30"][max="30"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
+  assertHasElement(html, 'input#settingsWalkMins[min="60"][max="60"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
 });
 
 test("roundWalkingMinutes snaps the settings slider's own value to the nearest half-minute", () => {
@@ -15340,11 +15340,11 @@ function backOntoDamagedGroup(damage, { realRadius = 7 } = {}) {
   app.history.back();
 }
 
-for (const [label, garbage, expected] of [["999", 999, 30], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
+for (const [label, garbage, expected] of [["999", 999, 60], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
   test(`Back onto a group entry holding a radius of ${label} minutes frames it within the walking-radius limits`, () => {
     backOntoDamagedGroup((cluster) => { cluster.radius = garbage; });
     assert.equal(expandedIds(), "oak1,oak2,oak3", "the group is restored");
-    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-30 minute range");
+    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-60 minute range");
     app.exitClusterExpansion();
     assert.equal(app.state.walkingDistanceMinutes, 7, "leaving gives back the real radius, never the garbage value");
   });
@@ -15354,7 +15354,7 @@ test("Back onto a group entry holding an out-of-range pre-cluster radius never l
   backOntoDamagedGroup((cluster) => { cluster.preRadius = 500; }, { realRadius: 5 });
   assert.equal(expandedIds(), "oak1,oak2,oak3");
   app.exitClusterExpansion();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "the pre-cluster radius is clamped to the maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "the pre-cluster radius is clamped to the maximum");
 });
 
 test("Back onto a group entry holding a below-range pre-cluster radius clamps it to the tightest radius on exit", () => {
