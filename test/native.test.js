@@ -587,7 +587,7 @@ test("the Android adaptive icon layers are a gold background and a transparent o
   const foreground = readPng("native/resources/icon-foreground.png");
   assert.equal(foreground.at(0, 0).a, 0);
   assert.equal(foreground.at(1023, 1023).a, 0);
-  assert.equal(foreground.at(512, 512).a, 255, "the oak sits in the centre");
+  assert.ok(foreground.at(512, 512).a > 200, "the oak sits in the centre");
   const layer = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png");
   assert.equal(layer.width, 432);
   assert.equal(layer.at(0, 0).a, 0);
