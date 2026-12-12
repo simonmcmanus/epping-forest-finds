@@ -321,10 +321,19 @@ function settingsMotionRowHtml() {
 function settingsAccountHtml(account, note = "") {
   const early = typeof communityEnabled === "function" && communityEnabled();
   const noteHtml = note ? `<p class="report-note" role="status">${escapeHtml(note)}</p>` : "";
-  // Sign-in is a cookie session set by a redirect through the provider back to this site, which a
-  // page served from the app bundle can never come back from (spec-native.md "Not in the first release").
-  if (Native.isNative) {
+  // The app signs in through the system browser and a token (Native.auth, spec-native.md "Native sign-in
+  // (client)"); where the shell lacks that support it says so. There is no Merge here: the server refuses it.
+  if (Native.isNative && !Native.auth) {
     return `<p class="settings-description">Signing in is not available in the app yet. Your Community stars are kept on this device.</p>${noteHtml}`;
+  }
+  if (Native.auth) {
+    if (account && account.signedIn) {
+      return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your stars follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
+      <button id="settingsSignOut" class="settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
+    }
+    const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
+    return `<p class="settings-description">Sign in to keep your Community stars on any device. You can still use the app without signing in.</p>
+    ${communityNativeSigninButtonHtml("settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
     return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your stars follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
@@ -356,6 +365,14 @@ function takeMergeOutcome() {
     }
   } catch {}
   return settingsMergeOutcome;
+}
+
+// Redraws the account section from what is known, without asking the network (sign-in progress changed).
+function settingsRepaintAccount() {
+  const body = document.getElementById("settingsAccountBody");
+  if (!body || typeof communityReadAccount !== "function") return;
+  const html = settingsAccountHtml(communityReadAccount());
+  if (body.innerHTML !== html) body.innerHTML = html;
 }
 
 async function fillSettingsAccount() {

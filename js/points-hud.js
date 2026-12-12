@@ -594,7 +594,7 @@ function pointsHudSyncAvatar() {
     const tab = document.getElementById("reportToggle");
     const content = tab && typeof tab.querySelector === "function" ? tab.querySelector(".nav-content") : null;
     if (!content) return;
-    const url = communityEnabled() && !pointsHudIdentityHeld() ? pointsHudAvatarUrl(communityReadAccount(), typeof Native !== "undefined" && Native.isNative) : "";
+    const url = communityEnabled() && !pointsHudIdentityHeld() ? pointsHudAvatarUrl(communityReadAccount(), typeof Native !== "undefined" && Native.isNative && !Native.auth) : "";
     let img = content.querySelector(".nav-avatar");
     if (!url || url === state.avatarFailed) {
       state.avatarUrl = "";

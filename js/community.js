@@ -4696,6 +4696,59 @@ function communityReadAccount() {
   try { return JSON.parse(localStorage.getItem(COMMUNITY_ACCOUNT_KEY)) || null; } catch { return null; }
 }
 
+// Sign-in inside the native app (js/native.js Native.auth, spec/spec-native.md): the system browser and a token
+// instead of a cookie. Where the shell has no such support the app keeps the signed-out-only behaviour.
+const communityNativeWithoutSignin = () => Native.isNative && !Native.auth;
+
+const COMMUNITY_SIGNIN_LABEL = `Sign in to take your ${POINTS_CURRENCY.plural} with you`;
+const COMMUNITY_NATIVE_SIGNIN_FAILED = "Sign-in didn’t work. Please try again.";
+const COMMUNITY_NATIVE_SIGNIN_OFFLINE = "You're offline. Sign in when you're back online.";
+
+// The sign-in control in its current state: the button, "Signing in…" with a way out while the browser is open,
+// and "Try again" after a failure (the sentence itself is communityNativeSigninNote).
+function communityNativeSigninButtonHtml(className, label) {
+  const auth = Native.auth;
+  if (auth.status === "inProgress") {
+    return `<button class="${className}" type="button" id="nativeSigninButton" disabled>Signing in…</button><button class="community-link community-signin-cancel" type="button" data-action="native-signin-cancel">Cancel</button>`;
+  }
+  return `<button class="${className}" type="button" id="nativeSigninButton" data-action="native-signin">${auth.status === "failed" ? "Try again" : label}</button>`;
+}
+
+function communityNativeSigninNote() {
+  const auth = Native.auth;
+  if (!auth || auth.status !== "failed") return "";
+  return auth.failure === "offline" ? COMMUNITY_NATIVE_SIGNIN_OFFLINE : COMMUNITY_NATIVE_SIGNIN_FAILED;
+}
+
+// The account (or the sign-in controls) changed under a screen that is already drawn. A token gained or lost
+// re-asks who is signed in, once any request already in flight has finished; progress alone only redraws the control.
+function communityNativeAuthChanged(event) {
+  if (event.session) {
+    const refresh = () => {
+      if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
+      return communityRefreshAccount();
+    };
+    Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
+      if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+    });
+    return;
+  }
+  const account = communityReadAccount();
+  if (document.getElementById("communityAccount") && !(account && account.signedIn)) communityRenderAccount(account);
+  if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+}
+if (Native.auth) Native.auth.onChange(communityNativeAuthChanged);
+// The sign-in, cancel and sign-out controls live in the title panel as well as the screen body, so one document
+// listener serves them all (the screen's own click handler only covers the body).
+if (Native.auth) {
+  document.addEventListener("click", (event) => {
+    const hit = (selector) => event.target && event.target.closest && event.target.closest(selector);
+    if (hit("[data-action='native-signin']")) { event.preventDefault(); Native.auth.start(); }
+    else if (hit("[data-action='native-signin-cancel']")) { event.preventDefault(); Native.auth.cancel(); }
+    else if (hit("[data-action='native-signout'], #communitySignOut")) { event.preventDefault(); Native.auth.signOut(); }
+  });
+}
+
 const COMMUNITY_SIGNIN_DISMISSED_KEY = "ff-community-signin-dismissed-v1";
 
 function communityDismissSignin() {
@@ -4759,21 +4812,23 @@ function communityRenderAccount(account, note = "") {
   const line = host.querySelector('[data-account="line"]');
   const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
+  if (!note && Native.auth && !(account && account.signedIn)) note = communityNativeSigninNote();
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
-  // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // The app's sign-in controls (or none, without the plugins): see settingsAccountHtml (js/settings.js).
   // Signed in, the sentence and Sign out live in the title panel (communityApplyHeader), so the line is empty.
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
+    : (Native.auth ? communityNativeSigninButtonHtml("community-signin-button", COMMUNITY_SIGNIN_LABEL)
+      : Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section
-// offers a way forward (re-run the check, or sign in again; no sign-in inside the native app).
+// offers a way forward (re-run the check, or sign in again; the app has its own sign-in button).
 const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 
 function communityShowIdentityFailed() {
@@ -4785,7 +4840,7 @@ function communityShowIdentityFailed() {
   line.hidden = false;
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
+  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.auth ? `<button class="community-link" type="button" data-action="native-signin">Sign in</button>` : Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
 }
 
 async function communityIdentityRetry() {
@@ -4857,7 +4912,7 @@ function communityRefreshAccount() {
 // stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
 // fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
 function communityHudIdentityHeld() {
-  if (Native.isNative) return false;
+  if (communityNativeWithoutSignin()) return false;
   const known = communityReadAccount();
   if (!known || !known.signedIn) return false;
   if (communityScopeForeign) return true;
@@ -4925,18 +4980,26 @@ const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on th
 async function communityRefreshAccountOnce() {
   // The app has no sign-in (its cookie redirect cannot come back into the shell, and /api/auth/* is not
   // open to it), so there is no one to ask about: it is always this device, anonymously.
-  if (Native.isNative) {
+  if (communityNativeWithoutSignin()) {
     communityAccountMemory = { signedIn: false };
     communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
     return "ok";
   }
-  if (!navigator.onLine) return "offline";
+  // The app with no token has no one to ask about: signed out, with no request (and none while offline).
+  if (Native.auth) await Native.auth.ready;
+  const nobody = Boolean(Native.auth) && !Native.auth.token();
+  if (!navigator.onLine && !nobody) return "offline";
   let answered = false;
   try {
-    const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
-    const account = await response.json();
+    let account = { signedIn: false };
+    if (!nobody) {
+      const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      // A token the server refused was dropped by the fetch wrapper: that is an answer (signed out), not a failure.
+      const droppedToken = Boolean(Native.auth) && !Native.auth.token();
+      if (!response.ok && !droppedToken) { communityIdentityConfirmed = false; return "failed"; }
+      if (response.ok) account = await response.json();
+    }
     const previous = communityReadAccount();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
@@ -5010,7 +5073,7 @@ async function communityOpenContributions() {
   // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
   // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
   // Never while an identity answer is being settled (communityAccountSwitching): the scope in storage is then undecided.
-  const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
+  const fromCache = navigator.onLine && !communityNativeWithoutSignin() && !communityAccountSwitching && communityHasCachedView();
   if (!navigator.onLine) communityRenderAccount(remembered);
   else if (fromCache) {
     // Nothing that names a remembered signed-in account (face, name, avatar request) until /api/auth/me confirms it:

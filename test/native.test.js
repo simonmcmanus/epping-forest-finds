@@ -18,14 +18,18 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
 function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
   const requested = [];
+  const inits = [];
+  const timers = [];
   const listeners = new Map();
   const store = new Map(Object.entries(storage));
   const browserGeolocation = { getCurrentPosition() {}, watchPosition() {}, clearWatch() {} };
   const opened = [];
   const window = {
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       requested.push(url);
+      inits.push({ url, init });
       const route = routes[url];
+      if (typeof route === "function") return route(url, init);
       if (!route) return { ok: true };
       const bytes = Buffer.from(typeof route === "string" ? route : JSON.stringify(route));
       return {
@@ -44,7 +48,11 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   if (bundle) window.__FOREST_FINDS_BUNDLE__ = bundle;
   const context = {
     window,
+    setTimeout: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
+    clearTimeout: (timer) => { if (timer) timer.live = false; },
+    AbortSignal,
     navigator: {
+      onLine: true,
       geolocation: browserGeolocation,
       permissions: { query: async () => ({ state: permissionsState }) },
     },
@@ -55,6 +63,8 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     },
     crypto: globalThis.crypto,
     TextDecoder,
+    TextEncoder,
+    URLSearchParams,
     URL,
     Promise,
   };
@@ -62,10 +72,11 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
   const fire = (type) => (listeners.get(type) || []).slice().forEach((fn) => fn({ type }));
-  return { Native: context.Native, window, requested, browserGeolocation, fire, store, opened, context };
+  const runTimers = () => { for (const timer of timers.splice(0)) if (timer.live) { timer.live = false; timer.fn(); } };
+  return { Native: context.Native, window, requested, inits, runTimers, browserGeolocation, fire, store, opened, context };
 }
 
-function fakeCapacitor({ platform = "ios", permission = "granted", position, failWith } = {}) {
+function fakeCapacitor({ platform = "ios", permission = "granted", position, failWith, plugins = {} } = {}) {
   const calls = { clearWatch: [] };
   let watchCallback = null;
   return {
@@ -83,6 +94,7 @@ function fakeCapacitor({ platform = "ios", permission = "granted", position, fai
         watchPosition: (options, callback) => { watchCallback = callback; return "watch-7"; },
         clearWatch: async ({ id }) => { calls.clearWatch.push(id); },
       },
+      ...plugins,
     },
   };
 }
@@ -648,4 +660,265 @@ test("the installed app is named Forest Finds under the home-screen icon on iOS 
     assert.match(strings, new RegExp(`<string name="${key}">Forest Finds</string>`));
   }
   assert.match(read("native/ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Forest Finds<\/string>/);
+});
+
+// --- Native sign-in (spec/spec-native.md "Native sign-in (client)") ---
+
+const b64url = (buffer) => Buffer.from(buffer).toString("base64url");
+const SESSION_KEY = "ff-native-session-v1";
+
+// Browser, App (deep links) and SecureStorage as the shell exposes them.
+function authPlugins({ stored = null } = {}) {
+  const log = { opened: [], closed: 0, secure: new Map(), listeners: {} };
+  if (stored) log.secure.set(SESSION_KEY, JSON.stringify(stored));
+  const on = (event, callback) => { log.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
+  return {
+    log,
+    plugins: {
+      Browser: { open: async (options) => { log.opened.push(options.url); }, close: async () => { log.closed += 1; }, addListener: on },
+      App: { addListener: on, getLaunchUrl: async () => null },
+      SecureStorage: {
+        internalGetItem: async ({ prefixedKey }) => ({ data: log.secure.has(prefixedKey) ? log.secure.get(prefixedKey) : null }),
+        internalSetItem: async ({ prefixedKey, data }) => { log.secure.set(prefixedKey, data); },
+        internalRemoveItem: async ({ prefixedKey }) => ({ success: log.secure.delete(prefixedKey) }),
+      },
+    },
+  };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const jsonResponse = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body, clone() { return jsonResponse(status, body); } });
+const SIGNED_IN = { token: "tok.en", name: "Alex", picture: "https://example.com/a.png", account: "acct-1", expiresAt: Date.now() + 86400000 };
+
+function withAuth({ stored, routes = {}, ...rest } = {}) {
+  const fake = authPlugins({ stored });
+  const loaded = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }), routes, ...rest });
+  return { ...loaded, fake, link: (url) => fake.log.listeners.appUrlOpen({ url }) };
+}
+
+function loginParams(fake) {
+  assert.equal(fake.log.opened.length > 0, true, "the system browser was opened");
+  return new URL(fake.log.opened[fake.log.opened.length - 1]);
+}
+
+test("signing in is offered only where the shell has a browser, deep links and secure storage", () => {
+  assert.equal(loadNative().Native.auth, null, "never on the web");
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.auth, null, "not when the plugins are missing");
+  assert.notEqual(withAuth().Native.auth, null);
+});
+
+test("the sign-in challenge is the base64url SHA-256 of the verifier (RFC 7636 test vector)", async () => {
+  const { Native } = withAuth();
+  assert.equal(await Native.auth.challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+});
+
+test("tapping sign in opens the system browser at the login page with a fresh challenge and state", async () => {
+  const { Native, fake } = withAuth();
+  await Native.auth.start();
+  const url = loginParams(fake);
+  assert.equal(url.origin + url.pathname, `${PRODUCTION_ORIGIN}/api/auth/login`);
+  assert.equal(url.searchParams.get("native"), "1");
+  assert.match(url.searchParams.get("challenge"), /^[A-Za-z0-9_-]{43}$/);
+  assert.match(url.searchParams.get("nstate"), /^[A-Za-z0-9_-]{16,64}$/);
+  assert.equal(Native.auth.status, "inProgress");
+  await Native.auth.start();
+  assert.notEqual(loginParams(fake).searchParams.get("nstate"), url.searchParams.get("nstate"), "a new attempt is a new state");
+});
+
+test("the link back with the right state trades the code and verifier for a token kept in secure storage", async () => {
+  const exchanged = [];
+  const { Native, fake, link, store } = withAuth({
+    routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: (url, init) => { exchanged.push(JSON.parse(init.body)); return jsonResponse(200, SIGNED_IN); } },
+  });
+  const changes = [];
+  Native.auth.onChange((event) => changes.push(event.status));
+  await Native.auth.start();
+  const params = loginParams(fake).searchParams;
+  await link(`eppingforestfinds://auth?code=CODE1&state=${params.get("nstate")}`);
+  await settle();
+  assert.equal(exchanged.length, 1);
+  assert.equal(exchanged[0].code, "CODE1");
+  assert.equal(b64url(crypto.createHash("sha256").update(exchanged[0].verifier).digest()), params.get("challenge"), "the verifier is the one the challenge came from");
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.token(), "tok.en");
+  assert.deepEqual(changes.slice(-1), ["signedIn"]);
+  assert.equal(JSON.parse(fake.log.secure.get(SESSION_KEY)).token, "tok.en");
+  assert.equal([...store.values()].some((value) => value.includes("tok.en")), false, "the token never touches localStorage");
+  assert.equal(fake.log.closed > 0, true, "the browser sheet is dismissed");
+});
+
+test("a link with another state, another address, or no sign-in under way is ignored; the real one still works", async () => {
+  let posts = 0;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts += 1; return jsonResponse(200, SIGNED_IN); } } });
+  await link("eppingforestfinds://auth?code=C&state=aaaaaaaaaaaaaaaaaaaa");
+  await settle();
+  assert.equal(posts, 0, "nothing pending");
+  assert.equal(Native.auth.status, "signedOut");
+  await Native.auth.start();
+  const state = loginParams(fake).searchParams.get("nstate");
+  for (const bad of [
+    `eppingforestfinds://auth?code=C&state=${state}x`,
+    `eppingforestfinds://auth?code=C`,
+    `eppingforestfinds://other?code=C&state=${state}`,
+    `eppingforestfinds://auth/extra?code=C&state=${state}`,
+    `otherscheme://auth?code=C&state=${state}`,
+    `https://www.eppingforestfinds.uk/auth?code=C&state=${state}`,
+  ]) { await link(bad); await settle(); }
+  assert.equal(posts, 0);
+  assert.equal(Native.auth.status, "inProgress", "a stray link does not end the real attempt");
+  await link(`eppingforestfinds://auth?code=C&state=${state}`);
+  await settle();
+  assert.equal(posts, 1);
+  assert.equal(Native.auth.status, "signedIn");
+});
+
+test("a link can be used once: replaying it, or a link from an abandoned attempt, does nothing", async () => {
+  let posts = 0;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts += 1; return jsonResponse(200, SIGNED_IN); } } });
+  await Native.auth.start();
+  const first = loginParams(fake).searchParams.get("nstate");
+  await Native.auth.start();
+  const second = loginParams(fake).searchParams.get("nstate");
+  await link(`eppingforestfinds://auth?code=C&state=${first}`);
+  await settle();
+  assert.equal(posts, 0, "the first attempt was discarded by the second");
+  await link(`eppingforestfinds://auth?code=C&state=${second}`);
+  await settle();
+  await link(`eppingforestfinds://auth?code=C&state=${second}`);
+  await settle();
+  assert.equal(posts, 1);
+});
+
+test("a failed sign-in, a refused code and a failed exchange all end as 'failed', with nothing stored", async () => {
+  const refuse = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => jsonResponse(400, { error: "invalid_request" }) } });
+  await refuse.Native.auth.start();
+  await refuse.link(`eppingforestfinds://auth?code=C&state=${loginParams(refuse.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(refuse.Native.auth.status, "failed");
+  assert.equal(refuse.Native.auth.failure, "failed");
+  assert.equal(refuse.fake.log.secure.size, 0);
+
+  const failed = withAuth();
+  await failed.Native.auth.start();
+  await failed.link(`eppingforestfinds://auth?error=failed&state=${loginParams(failed.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(failed.Native.auth.status, "failed");
+
+  const down = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { throw new TypeError("network"); } } });
+  await down.Native.auth.start();
+  await down.link(`eppingforestfinds://auth?code=C&state=${loginParams(down.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(down.Native.auth.status, "failed");
+  await down.Native.auth.start();
+  assert.equal(down.Native.auth.status, "inProgress", "Try again starts a fresh attempt");
+});
+
+test("closing the browser without finishing is a cancel, not an error; a link that lands just after still counts", async () => {
+  const { Native, fake, link, runTimers } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => jsonResponse(200, SIGNED_IN) } });
+  await Native.auth.start();
+  fake.log.listeners.browserFinished();
+  runTimers();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(Native.auth.failure, null, "no error shown for a cancel");
+
+  await Native.auth.start();
+  const state = loginParams(fake).searchParams.get("nstate");
+  fake.log.listeners.browserFinished();
+  await link(`eppingforestfinds://auth?code=C&state=${state}`);
+  runTimers();
+  await settle();
+  assert.equal(Native.auth.status, "signedIn", "Android may report the tab closing before the link arrives");
+});
+
+test("cancelling from the app stops waiting, and offline there is no browser to open", async () => {
+  const { Native, fake, context } = withAuth();
+  await Native.auth.start();
+  Native.auth.cancel();
+  assert.equal(Native.auth.status, "signedOut");
+  context.navigator.onLine = false;
+  const opened = fake.log.opened.length;
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, opened);
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "offline");
+});
+
+test("the bearer token goes only to the four sign-in endpoints on the API origin", async () => {
+  const { window, inits } = withAuth({ stored: SIGNED_IN });
+  await settle();
+  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
+  await window.fetch("https://evil.example/api/auth/me");
+  await window.fetch(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`);
+  await window.fetch("data/trees/index.json");
+  const header = (url) => {
+    const entry = inits.find((i) => i.url === url);
+    const headers = entry.init && entry.init.headers;
+    return headers && (typeof headers.get === "function" ? headers.get("Authorization") : headers.Authorization);
+  };
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/me`), "Bearer tok.en");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/link`), "Bearer tok.en");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/overlay?me=x`) || null, null, "the CORS grant covers Authorization on the sign-in paths only");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/features?id=1`) || null, null);
+  assert.equal(header("https://evil.example/api/auth/me") || null, null);
+  assert.equal(header(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`) || null, null);
+  assert.equal(inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/link`).init.headers["Content-Type"], "application/json", "the caller's own headers are kept");
+});
+
+test("on the web no request ever carries a bearer token", async () => {
+  const { window, inits } = loadNative();
+  await window.fetch("/api/auth/me");
+  assert.equal(inits[0].init, undefined);
+});
+
+test("a token the server rejects, or an account it says is signed out, is discarded; a good answer keeps it", async () => {
+  const me = (status, body) => withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(status, body) } });
+  for (const [status, body] of [[401, { error: "Sign in first." }], [200, { signedIn: false }]]) {
+    const { Native, window, fake } = me(status, body);
+    await settle();
+    assert.equal(Native.auth.status, "signedIn");
+    await window.fetch("/api/auth/me");
+    await settle();
+    assert.equal(Native.auth.status, "signedOut", `${status} ${JSON.stringify(body)}`);
+    assert.equal(Native.auth.token(), null);
+    assert.equal(fake.log.secure.has(SESSION_KEY), false);
+  }
+  const good = me(200, { signedIn: true, name: "Alex", account: "acct-1" });
+  await settle();
+  await good.window.fetch("/api/auth/me");
+  await settle();
+  assert.equal(good.Native.auth.status, "signedIn");
+  const flaky = me(503, { error: "down" });
+  await settle();
+  await flaky.window.fetch("/api/auth/me");
+  await settle();
+  assert.equal(flaky.Native.auth.status, "signedIn", "a server error is not a sign-out");
+});
+
+test("a token past its expiry is dropped at launch; a live one is restored", async () => {
+  const expired = withAuth({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1000 } });
+  await settle();
+  assert.equal(expired.Native.auth.status, "signedOut");
+  assert.equal(expired.fake.log.secure.has(SESSION_KEY), false);
+  const live = withAuth({ stored: SIGNED_IN });
+  await settle();
+  assert.equal(live.Native.auth.status, "signedIn");
+  assert.equal(live.Native.auth.account.name, "Alex");
+});
+
+test("signing out revokes the token on the server and forgets it here, even when the server cannot be reached", async () => {
+  const ok = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-logout`]: () => jsonResponse(200, { ok: true }) } });
+  await settle();
+  await ok.Native.auth.signOut();
+  const call = ok.inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/native-logout`);
+  assert.equal(call.init.method, "POST");
+  assert.equal(call.init.headers.Authorization, "Bearer tok.en");
+  assert.equal(ok.Native.auth.status, "signedOut");
+  assert.equal(ok.fake.log.secure.has(SESSION_KEY), false);
+
+  const down = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-logout`]: () => { throw new TypeError("offline"); } } });
+  await settle();
+  await down.Native.auth.signOut();
+  assert.equal(down.Native.auth.status, "signedOut");
+  assert.equal(down.Native.auth.token(), null);
+  assert.equal(down.fake.log.secure.has(SESSION_KEY), false);
 });

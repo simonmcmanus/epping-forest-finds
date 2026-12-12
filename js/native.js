@@ -68,9 +68,15 @@
   }
 
   let rawFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
+  // Set below once the sign-in module exists; the wrapper reads it per request.
+  let signIn = null;
   if (isNative && rawFetch) {
     const nativeFetch = rawFetch;
-    window.fetch = (input, init) => nativeFetch(resolveDataUrl(remoteUrl(input)), init);
+    window.fetch = (input, init) => {
+      const url = remoteUrl(input);
+      if (signIn && signIn.wantsBearer(url)) return signIn.fetchWithBearer(nativeFetch, url, init);
+      return nativeFetch(resolveDataUrl(url), init);
+    };
   }
 
   async function sha256Hex(bytes) {
@@ -350,6 +356,204 @@
   }
   routeWebsiteLinks();
 
+  // --- Sign-in (spec/spec-native.md "Native sign-in (client)") ---
+  // The page cannot take a cookie session from the provider redirect, so sign-in runs in the system
+  // browser and comes back as eppingforestfinds://auth?code=..&state=.. . The code is traded, with the
+  // PKCE verifier that never leaves this file's memory, for a bearer token held in the Keychain / Keystore.
+  const AUTH_SESSION_KEY = "ff-native-session-v1";
+  const AUTH_LINK_HOST = "auth";
+  const AUTH_LINK_PROTOCOL = "eppingforestfinds:";
+  // The only requests that carry the token: the endpoints the server's CORS grant lets send an
+  // Authorization header (native-token, which makes the token, is the fourth and needs none).
+  const BEARER_PATHS = ["/api/auth/me", "/api/auth/link", "/api/auth/native-logout"];
+  // After the browser reports it closed, a link that is already on its way (Android reports the tab
+  // closing before it delivers the intent) still counts for this long.
+  const AUTH_CANCEL_GRACE_MS = 800;
+  const AUTH_REQUEST_TIMEOUT_MS = 8000;
+  const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+  function base64url(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64URL[(n >> 18) & 63] + B64URL[(n >> 12) & 63];
+      if (i + 1 < bytes.length) out += B64URL[(n >> 6) & 63];
+      if (i + 2 < bytes.length) out += B64URL[n & 63];
+    }
+    return out;
+  }
+
+  const randomToken = (byteLength) => base64url(crypto.getRandomValues(new Uint8Array(byteLength)));
+
+  async function challengeFor(verifier) {
+    return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  }
+
+  function timeoutSignal(ms) {
+    return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
+  }
+
+  function withHeader(headers, name, value) {
+    const copy = {};
+    if (Array.isArray(headers)) headers.forEach(([k, v]) => { copy[k] = v; });
+    else if (headers && typeof headers.forEach === "function") headers.forEach((v, k) => { copy[k] = v; });
+    else Object.assign(copy, headers || {});
+    copy[name] = value;
+    return copy;
+  }
+
+  function nativeSignIn({ Browser, App, SecureStorage }) {
+    let session = null;
+    let pending = null; // { verifier, state }: in memory only, single use
+    let status = "signedOut"; // "signedOut" | "inProgress" | "failed" | "signedIn"
+    let failure = null; // "failed" | "offline", while status is "failed"
+    const listeners = new Set();
+
+    function set(next, why = null, sessionChanged = false) {
+      status = next;
+      failure = next === "failed" ? why : null;
+      listeners.forEach((fn) => { try { fn({ status, failure, session: sessionChanged }); } catch {} });
+    }
+    const idle = () => (session ? "signedIn" : "signedOut");
+
+    function validSession(value) {
+      return Boolean(value) && typeof value === "object" && typeof value.token === "string" && value.token !== ""
+        && typeof value.name === "string" && typeof value.account === "string" && Number.isFinite(value.expiresAt);
+    }
+
+    async function forget() {
+      try { await SecureStorage.internalRemoveItem({ prefixedKey: AUTH_SESSION_KEY }); } catch {}
+    }
+
+    function discard() {
+      if (!session) return Promise.resolve();
+      session = null;
+      set(pending ? "inProgress" : "signedOut", null, true);
+      return forget();
+    }
+
+    async function adopt(value) {
+      session = { token: value.token, name: value.name, account: value.account, expiresAt: value.expiresAt, ...(typeof value.picture === "string" && value.picture ? { picture: value.picture } : {}) };
+      set("signedIn", null, true);
+      // Not stored (a storage failure) still signs in for this launch; the next launch asks again.
+      try { await SecureStorage.internalSetItem({ prefixedKey: AUTH_SESSION_KEY, data: JSON.stringify(session) }); } catch {}
+    }
+
+    const ready = (async () => {
+      try {
+        const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_SESSION_KEY });
+        const value = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : null;
+        if (!value) return;
+        if (!validSession(value) || value.expiresAt <= Date.now()) { await forget(); return; }
+        if (!session) await adopt(value);
+      } catch {}
+    })();
+
+    async function exchange(attempt, code) {
+      try {
+        const response = await rawFetch(`${apiBase}/api/auth/native-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, verifier: attempt.verifier }),
+          signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS),
+        });
+        const body = response.ok ? await response.json() : null;
+        if (!validSession(body)) { set("failed", "failed"); return; }
+        await adopt(body);
+      } catch {
+        set("failed", "failed");
+      }
+    }
+
+    function handleLink(raw) {
+      let url;
+      try { url = new URL(String(raw)); } catch { return undefined; }
+      // Anything that is not exactly our own link, or arrives with no attempt under way, is not ours to act on.
+      if (url.protocol !== AUTH_LINK_PROTOCOL || url.hostname !== AUTH_LINK_HOST || url.port || url.username || url.password) return undefined;
+      if (url.pathname !== "" && url.pathname !== "/") return undefined;
+      if (!pending || url.searchParams.get("state") !== pending.state) return undefined;
+      const attempt = pending;
+      pending = null;
+      Promise.resolve(Browser.close()).catch(() => {});
+      const code = url.searchParams.get("code");
+      if (url.searchParams.get("error") || !code || code.length > 2048) { set("failed", "failed"); return undefined; }
+      return exchange(attempt, code);
+    }
+
+    function cancel() {
+      if (!pending) return;
+      pending = null;
+      Promise.resolve(Browser.close()).catch(() => {});
+      set(idle());
+    }
+
+    const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
+    listen(App, "appUrlOpen", (event) => handleLink(event && event.url));
+    listen(Browser, "browserFinished", () => {
+      const attempt = pending;
+      if (!attempt) return;
+      setTimeout(() => { if (pending === attempt) cancel(); }, AUTH_CANCEL_GRACE_MS);
+    });
+
+    const pathOf = (url) => url.slice(apiBase.length).split(/[?#]/)[0];
+    const api = {
+      get status() { return status; },
+      get failure() { return failure; },
+      // What /api/auth/me would say: null until someone is signed in.
+      get account() { return session ? { signedIn: true, name: session.name, account: session.account, ...(session.picture ? { picture: session.picture } : {}) } : null; },
+      token: () => (session ? session.token : null),
+      ready,
+      challengeFor,
+      onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      async start() {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) { pending = null; set("failed", "offline"); return; }
+        const attempt = { verifier: randomToken(32), state: randomToken(24) };
+        pending = attempt;
+        set("inProgress");
+        try {
+          const challenge = await challengeFor(attempt.verifier);
+          if (pending !== attempt) return;
+          const params = new URLSearchParams({ native: "1", challenge, nstate: attempt.state });
+          await Browser.open({ url: `${apiBase}/api/auth/login?${params}` });
+        } catch {
+          if (pending === attempt) { pending = null; set("failed", "failed"); }
+        }
+      },
+      cancel,
+      // Forgotten here at once; revoked on the server when it can be reached.
+      async signOut() {
+        const old = session;
+        if (!old) return;
+        await discard();
+        try {
+          await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${old.token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
+        } catch {}
+      },
+    };
+    return {
+      api,
+      wantsBearer: (url) => typeof url === "string" && Boolean(apiBase) && url.startsWith(apiBase) && BEARER_PATHS.includes(pathOf(url)),
+      async fetchWithBearer(send, url, init) {
+        await ready;
+        const sent = session && session.token;
+        const response = await send(url, sent ? { ...(init || {}), headers: withHeader(init && init.headers, "Authorization", `Bearer ${sent}`) } : init);
+        // The server no longer knows this token (revoked, expired, or its store says signed out): drop it.
+        if (sent && session && session.token === sent) {
+          if (response.status === 401) await discard();
+          else if (pathOf(url) === "/api/auth/me" && response.ok && typeof response.clone === "function") {
+            const body = await response.clone().json().catch(() => null);
+            if (body && body.signedIn === false) await discard();
+          }
+        }
+        return response;
+      },
+    };
+  }
+
+  const signInReady = isNative && plugins.Browser && plugins.App && plugins.SecureStorage
+    && globalThis.crypto && crypto.subtle && typeof crypto.getRandomValues === "function";
+  signIn = signInReady ? nativeSignIn(plugins) : null;
+
   // { version, build } from the store build, or null on the web.
   async function appInfo() {
     if (!isNative || !plugins.App) return null;
@@ -387,6 +591,9 @@
     appInfo,
     // null on the web, where the service worker keeps data fresh instead.
     data,
+    // null on the web and wherever the shell lacks the browser, deep-link or secure-storage plugin;
+    // the client then keeps the signed-out behaviour it had before sign-in existed.
+    auth: signIn ? signIn.api : null,
   };
   window.Native = api;
   globalThis.Native = api;
