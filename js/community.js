@@ -3997,6 +3997,13 @@ function communityCheckRowHidden(findCount) {
   return findCount >= COMMUNITY_CHECK_ROW_FINDS_LIMIT;
 }
 
+// Hides or shows the row for the current scope's finds. The paint and every reset of the hosts call it, so a
+// previous scope's state never lingers after a sign-out or identity change.
+function communitySyncCheckRow(findCount = Object.keys(communityReadLocal()).length) {
+  const checkRow = document.querySelector(".community-action-row");
+  if (checkRow) checkRow.hidden = communityCheckRowHidden(findCount);
+}
+
 function communityActionsHtml() {
   const located = typeof hasRealLocation === "function" && hasRealLocation();
   return `<section class="community-actions">
@@ -4020,6 +4027,7 @@ function communityHeroEl(name) {
 function communityResetHosts(note = "") {
   // Whatever was painted is replaced by the skeleton or a note, so the next paint must write it even if it would match.
   communityPainted = { host: null, signature: "" };
+  communitySyncCheckRow();
   const hero = document.getElementById("communityContributions");
   if (hero) {
     hero.classList.add("is-loading");
@@ -4387,8 +4395,7 @@ function communityPaintContributions(waitingIds) {
   setHero("verified", String(score.verified));
   setHero("confirmed", String(score.confirmed));
   setHero("reports", String(entries.length));
-  const checkRow = document.querySelector(".community-action-row");
-  if (checkRow) checkRow.hidden = communityCheckRowHidden(entries.length);
+  communitySyncCheckRow(entries.length);
   const bar = communityHeroEl("bar");
   if (bar) {
     bar.setAttribute("aria-valuenow", String(progress));

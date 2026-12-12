@@ -1349,11 +1349,37 @@ test.describe("Community screen layout", () => {
       await setup(page, "/community");
       await expect(page.locator(".community-log-item")).toHaveCount(count);
       const row = page.locator(".community-action-row");
-      if (shown) await expect(row).toBeVisible(); else await expect(row).toBeHidden();
+      if (shown) { await expect(row).toBeVisible(); await expect(row).not.toHaveAttribute("hidden"); }
+      else { await expect(row).toBeHidden(); await expect(row).toHaveAttribute("hidden", ""); }
       await expect(page.locator("a.community-intro")).toBeVisible();
       await expect(page.locator("a.community-intro")).toContainText("Help keep the map right");
     });
   }
+
+  test("the check-trees row hides without a reload when a third find is added while Community is open", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem("seeded-check-row-live")) return;
+      localStorage.setItem("seeded-check-row-live", "1");
+      const log = {};
+      for (let i = 1; i <= 2; i++) log[`tree:${i}`] = { id: `live-${i}`, kind: "tree", status: "VERIFIED", ts: Date.now() - i * 60_000 };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    const row = page.locator(".community-action-row");
+    await expect(row).toBeVisible();
+    // A new report lands the way the app does it: the record changes, then the outbox change redraws the screen.
+    await page.evaluate(() => {
+      const log = JSON.parse(localStorage.getItem("ff-community-local-v1"));
+      log["tree:3"] = { id: "live-3", kind: "tree", status: "VERIFIED", ts: Date.now() };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+      window.dispatchEvent(new Event("outbox:change"));
+    });
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    await expect(row).toBeHidden();
+    await expect(row).toHaveAttribute("hidden", "");
+    await expect(page.locator("a.community-intro")).toBeVisible();
+  });
 
   test("the sheet opens at the same height as on other screens, so the map is not squeezed", async ({ page }) => {
     // The bottom sheet only exists in the phone layout; on desktop the inspector is a side panel.

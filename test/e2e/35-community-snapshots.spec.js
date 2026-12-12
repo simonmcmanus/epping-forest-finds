@@ -270,6 +270,7 @@ test.describe("Community screen snapshots", () => {
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-action-row")).toBeHidden();
+    await expect(page.locator(".community-action-row")).toHaveAttribute("hidden", "");
     await expect(page.locator("a.community-intro")).toBeVisible();
     await settle(page);
     await expect(page.locator(".community-actions")).toHaveScreenshot("community-check-trees-hidden.png");
