@@ -204,6 +204,8 @@ test.describe("Since you were last here", () => {
     }, { lastVisit, community, local, theme });
     await setup(page, "/community");
     if (community) await expect(page.locator("#communityContributions")).toBeVisible();
+    // A "nothing is said" check must not pass merely because the overlay has not arrived yet.
+    if (community && body.generatedAt > 0) await page.waitForFunction(() => communityOverlay.generatedAt > 0);
   }
 
   test("a walker back after a few days is told how many trees were checked while they were away", async ({ page }) => {
@@ -226,6 +228,7 @@ test.describe("Since you were last here", () => {
     await page.clock.setFixedTime(new Date(NOW.getTime() + 3600_000));
     await page.reload();
     await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
     await expect(page.locator(LINE)).toBeHidden();
   });
 
@@ -238,6 +241,8 @@ test.describe("Since you were last here", () => {
     const filter = page.locator("#communityLog .community-filter-btn").first();
     await filter.focus();
     await expect(filter).toBeFocused();
+    // Anything the hero draws (medal, chips, collections) must not be rewritten by a refresh that only moves the count.
+    await page.evaluate(() => document.querySelector("#communityContributions [data-hero='medal']").firstElementChild.setAttribute("data-kept", "1"));
     const scrolled = await page.evaluate(() => { const b = document.getElementById("inspectorBody"); b.scrollTop = 30; return b.scrollTop; });
     await page.evaluate((now) => {
       const entries = {};
@@ -246,6 +251,7 @@ test.describe("Since you were last here", () => {
     }, NOW.getTime());
     await expect(page.locator(LINE)).toHaveText("Since you were last here: 15 trees checked in the Forest.");
     await expect(filter).toBeFocused();
+    await expect(page.locator("#communityContributions [data-hero='medal'] [data-kept]")).toHaveCount(1);
     expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
   });
 
