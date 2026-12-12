@@ -316,6 +316,8 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(toggle.locator("[data-community-sub] .community-sub-walk svg")).toHaveCount(1);
     await expect(toggle.locator("[data-community-sub] .community-sub-line").first().locator("svg")).toHaveCount(0);
     await expect(toggle).toHaveAccessibleName(/m away Walk within 10m to verify/);
+    // The card holds its tier while it is in use, so the page clock is what lets it go idle (no real waiting).
+    await page.clock.install({ time: Date.now() });
     await toggle.click();
     await expect(card.locator(".community-verify")).toBeVisible();
     // Nothing is left at the bottom to repeat the distance, and the verify sentence is short.
@@ -323,6 +325,10 @@ test.describe("Check card while walking up to a tree", () => {
     expect((await card.locator(".community-verify-note").innerText()).length).toBeLessThanOrEqual(90);
     // Walking into range brings the bottom note in, and the walking line's text follows each fix at the top.
     await walkTo(page, context, 60);
+    // A card just touched stays where it is: the new tier is recorded, and shown once the card has been idle.
+    await expect(card).toHaveAttribute("data-tier-raw", "approaching");
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await page.clock.fastForward(11000);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
