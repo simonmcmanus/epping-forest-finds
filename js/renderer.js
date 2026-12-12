@@ -312,6 +312,10 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   ctx.lineJoin = join;
 }
 
+// The circle, as a fraction of the head radius R, that moving artwork is clipped to and a station's backing disc fills: it
+// sits just inside the head's top and bottom edges and well outside the 0.925R glyph, so neither cuts the artwork.
+const PIN_ARTWORK_CIRCLE = 0.96;
+
 function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const R = size * 0.32;
   const pH = R * 0.3;
@@ -348,7 +352,7 @@ function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) 
   if (motion) {
     // Moving artwork stays inside the head, leaving the geographic tip fixed.
     ctx.beginPath();
-    ctx.arc(cx, cy, R * 0.96, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
     ctx.clip();
     animated = IconMotion.draw(ctx, img, _iconMotionSlugByPath.get(src),
       cx - iconSize / 2, cy - iconSize / 2, iconSize, motion.elapsed);
@@ -3530,7 +3534,7 @@ function drawStationMapIcon(ctx, x, y, size, slug, drawGlyph, motion) {
   const backing = MP.pinHead.stationBacking;
   if (backing) {
     ctx.beginPath();
-    ctx.arc(cx, cy, R * 0.95, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
     ctx.fillStyle = backing;
     ctx.fill();
   }
@@ -3542,7 +3546,7 @@ function drawStationMapIcon(ctx, x, y, size, slug, drawGlyph, motion) {
       _stationMotionArt.set(slug, artwork);
     }
     ctx.beginPath();
-    ctx.arc(cx, cy, R * 0.96, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R * PIN_ARTWORK_CIRCLE, 0, Math.PI * 2);
     ctx.clip();
     if (IconMotion.draw(ctx, _stationMotionArt.get(slug), slug,
       cx - iconSize / 2, cy - iconSize / 2, iconSize, motion.elapsed)) {
