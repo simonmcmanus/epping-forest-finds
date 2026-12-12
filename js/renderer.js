@@ -1542,7 +1542,7 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 // too keeps the circle the sharpest thing on screen while still tying the "You" dot to it.
 
 // Blur strength in CSS pixels at the ring's outside; the downscale depth below is derived from it
-// and the bitmap's pixels-per-CSS-pixel (dpr and the motion-resolution scale), so it looks the same on every device.
+// and the at-rest pixel ratio (dpr; the motion-resolution scale is deliberately ignored), so it looks the same on every device.
 const RING_BLUR_CSS_PX = 2.4;
 const RING_BLUR_MAX_LEVELS = 4;
 // A bilinear down-then-up pass is a triangle filter of half-width k bitmap px (sigma ~ 0.41 k), so
@@ -1550,8 +1550,9 @@ const RING_BLUR_MAX_LEVELS = 4;
 // downscale step an exact 2x box average (no aliasing, and Safari ignores imageSmoothingQuality).
 const RING_BLUR_SIGMA_PER_K = 0.41;
 // ctx.filter is unsupported in Safari and CSS filters on the canvas are a snapshot hazard, so the
-// blur is a chain of reused offscreen canvases, reallocated only when the bitmap size or depth changes.
-const _ringBlur = { levels: [], width: 0, height: 0 };
+// blur is a chain of reused offscreen canvases, rebuilt only when the logical canvas size or the depth changes.
+// `failed` records a rebuild that could not get a 2d context, for that same size and depth, so it is not retried every frame.
+const _ringBlur = { levels: [], width: 0, height: 0, count: 0, failed: false };
 
 function ringBlurLevelCount(bitmapPerCssPx) {
   const k = RING_BLUR_CSS_PX * bitmapPerCssPx / RING_BLUR_SIGMA_PER_K;
@@ -1570,23 +1571,30 @@ function ringBlurredSnapshot(ctx) {
   const height = state.canvasLogicalHeight;
   const count = ringBlurLevelCount(pixelRatio());
   const cache = _ringBlur;
-  if (cache.width !== width || cache.height !== height || cache.levels.length !== count) {
+  if (cache.failed && cache.width === width && cache.height === height && cache.count === count) return null;
+  if (cache.failed || cache.width !== width || cache.height !== height || cache.levels.length !== count) {
     // Zero the old bitmaps so their memory is released now rather than whenever the GC runs.
     for (const old of cache.levels) { old.canvas.width = 0; old.canvas.height = 0; }
     cache.levels = [];
-    cache.width = cache.height = 0;
+    cache.width = width;
+    cache.height = height;
+    cache.count = count;
+    cache.failed = false;
     for (let i = 1; i <= count; i += 1) {
       const level = document.createElement("canvas");
       level.width = Math.max(1, Math.ceil(width / 2 ** i));
       level.height = Math.max(1, Math.ceil(height / 2 ** i));
       const levelCtx = level.getContext("2d");
-      if (!levelCtx) { cache.levels = []; return null; }
+      if (!levelCtx) {
+        for (const made of cache.levels) { made.canvas.width = 0; made.canvas.height = 0; }
+        cache.levels = [];
+        cache.failed = true;
+        return null;
+      }
       levelCtx.imageSmoothingEnabled = true;
       levelCtx.imageSmoothingQuality = "high";
       cache.levels.push({ canvas: level, ctx: levelCtx });
     }
-    cache.width = width;
-    cache.height = height;
   }
   let from = source;
   for (const level of cache.levels) {
