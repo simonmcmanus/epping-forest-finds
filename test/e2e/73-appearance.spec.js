@@ -189,6 +189,70 @@ test.describe("Map canvas appearance", () => {
   });
 });
 
+// The pin every marker sits in: white in light, midnight navy with a thin pale rim in dark. Painted on an offscreen
+// canvas and read back as pixels, so this is what a person sees, and it follows the theme at runtime.
+test.describe("Map pin head appearance", () => {
+  const paintPins = (page) => page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 300;
+    const ctx = canvas.getContext("2d");
+    drawMapPinShape(ctx, 100, 200, 100);
+    const px = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+    // Head centre is (100, 200 - R - R*0.3) with R = 32; its left edge is 38.4px out. Sample inside the rim.
+    const head = px(100, 158), rim = px(62, 158);
+    const fills = [];
+    const rec = document.createElement("canvas").getContext("2d");
+    rec.fill = () => fills.push(rec.fillStyle);
+    rec.stroke = () => {};
+    rec.fillText = () => {};
+    drawClusterMarker(rec, 100, 100, 12, [iconPath("tree")], 1);
+    const probe = document.createElement("canvas").getContext("2d");
+    const normal = (c) => { probe.fillStyle = c; return probe.fillStyle; };
+    return { head, rim, clusterFace: fills[0], navy: normal("#2b3a55"), white: normal("white") };
+  });
+
+  test("dark draws the pin head midnight navy with a thin pale rim, and light restores white", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setup(page);
+    await settleMapIconsAndDraw(page);
+
+    const light = await paintPins(page);
+    expect(light.head.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(light.clusterFace).toBe(light.white);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
+    const dark = await paintPins(page);
+    expect(dark.head.slice(0, 3), "the head is midnight navy").toEqual([43, 58, 85]);
+    expect(dark.rim[0], "the rim is paler than the head").toBeGreaterThan(dark.head[0] + 15);
+    expect(dark.clusterFace, "a group marker's face is navy too").toBe(dark.navy);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("light"));
+    const back = await paintPins(page);
+    expect(back.head.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(back.clusterFace).toBe(back.white);
+  });
+
+  test("in dark the generic-place dot stays legible on the navy head", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setup(page);
+    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
+    const ratio = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 300;
+      const ctx = canvas.getContext("2d");
+      drawEmojiMapPin(ctx, "\u{1F4CD}", 100, 200, 100);
+      const [r, g, b] = ctx.getImageData(100, 158, 1, 1).data;
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const N = 0.2126 * lin(43) + 0.7152 * lin(58) + 0.0722 * lin(85);
+      return (Math.max(L, N) + 0.05) / (Math.min(L, N) + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+});
+
 // The installed app restarting with no network: theme.js is part of the cached shell, so a saved Dark choice must still apply.
 test.describe("Appearance offline", () => {
   test.use({ serviceWorkers: "allow" });
