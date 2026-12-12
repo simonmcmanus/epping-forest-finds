@@ -1545,9 +1545,10 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 // and the at-rest pixel ratio (dpr; the motion-resolution scale is deliberately ignored), so it looks the same on every device.
 const RING_BLUR_CSS_PX = 4;
 const RING_BLUR_MAX_LEVELS = 5;
-// The blur and fog fade in across this soft band just outside the boundary (no hard step), in a few
-// narrow clipped rings: each paints the already-built blurred level at a rising share, and the band
-// is a small part of the canvas, so the feather costs no extra full-canvas pass.
+// The blur and fog fade in across this soft band just outside the boundary (no hard step), in six
+// narrow clipped rings: each paints the already-built blurred level at a rising share. The rings are
+// small regions, but each is its own clip, upscale and fill, so the feather costs about one canvas of
+// fill in total plus a handful of draw calls per frame; their outlines are cached (see ringOutlines).
 const RING_FEATHER_CSS_PX = 14;
 const RING_FEATHER_BANDS = 6;
 // The glow on the boundary: a luminous falloff reaching this far out and (shorter) in.
@@ -1752,9 +1753,9 @@ function drawWalkingRadiusGlow(ctx, center, radiusPx, tilted, dpr) {
   const outer = Math.min(RING_GLOW_OUTER_CSS_PX * dpr, radiusPx * 0.45);
   const inner = Math.min(RING_GLOW_INNER_CSS_PX * dpr, radiusPx * 0.3);
   // Light only: a faint ground-tinted shade just outside the glow, since a white glow on pale ground barely shows.
-  if (MP.ringShade) paintGlowShoulder(ctx, outlines, 0, true, outer * 1.6, 8, MP.ringShade, MP.ringShadeAlpha);
-  paintGlowShoulder(ctx, outlines, 1, true, outer, 8, MP.ringGlow, MP.ringGlowAlpha);
-  paintGlowShoulder(ctx, outlines, 2, false, inner, 4, MP.ringGlow, MP.ringGlowAlpha);
+  if (MP.ringShade) paintGlowShoulder(ctx, outlines, 0, true, outer * 1.6, 12, MP.ringShade, MP.ringShadeAlpha);
+  paintGlowShoulder(ctx, outlines, 1, true, outer, 12, MP.ringGlow, MP.ringGlowAlpha);
+  paintGlowShoulder(ctx, outlines, 2, false, inner, 6, MP.ringGlow, MP.ringGlowAlpha);
 }
 
 // The stroke colours of one falloff, built once per (colour, opacity, step count) and reused: stroke k
@@ -1937,42 +1938,6 @@ function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity)
     }
     ctx.restore();
   }
-}
-
-// A soft luminous glow on the circle's boundary, falling off smoothly on both sides (a short way
-// inside, further outside) with no crisp line: white in light, a cool pale blue in dark. Stacked
-// strokes under a clip, the same technique as the limit halo's tilted case, so a flat and a tilted
-// ring share it and no gradient is allocated per frame. The circle well inside stays untouched.
-function drawWalkingRadiusGlow(ctx, center, radiusPx, tilted, dpr) {
-  if (typeof ctx.clip !== "function") return;
-  const outer = Math.min(RING_GLOW_OUTER_CSS_PX * dpr, radiusPx * 0.45);
-  const inner = Math.min(RING_GLOW_INNER_CSS_PX * dpr, radiusPx * 0.3);
-  // Light only: a faint ground-tinted shade just outside the glow, since a white glow on pale ground barely shows.
-  if (MP.ringShade) paintFalloffShoulder(ctx, center, radiusPx, tilted, true, outer * 1.6, 14, MP.ringShade, MP.ringShadeAlpha);
-  paintFalloffShoulder(ctx, center, radiusPx, tilted, true, outer, 14, MP.ringGlow, MP.ringGlowAlpha);
-  paintFalloffShoulder(ctx, center, radiusPx, tilted, false, inner, 6, MP.ringGlow, MP.ringGlowAlpha);
-}
-
-// One side of a smooth falloff hugging the boundary: stacked strokes, widest first, clipped to the
-// outside or the inside of the circle. Stroke k alone is sized so the composited coverage at its
-// band equals the smoothstep falloff at that distance, so the band edges don't show. Also the
-// limit halo's tilted shoulders.
-function paintFalloffShoulder(ctx, center, radiusPx, tilted, outside, reach, steps, rgb, opacity) {
-  ctx.save();
-  ctx.beginPath();
-  if (outside) ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-  traceRingPath(ctx, center, radiusPx, tilted);
-  ctx.clip(outside ? "evenodd" : "nonzero");
-  ctx.beginPath();
-  traceRingPath(ctx, center, radiusPx, tilted);
-  const covered = k => opacity * walkingRadiusLimitFalloff((k - 1) / steps);
-  for (let step = steps; step >= 1; step--) {
-    const beyond = step === steps ? 0 : covered(step + 1);
-    ctx.lineWidth = 2 * reach * step / steps;
-    ctx.strokeStyle = `rgba(${rgb}, ${1 - (1 - covered(step)) / (1 - beyond)})`;
-    ctx.stroke();
-  }
-  ctx.restore();
 }
 
 function walkingRadiusScreenGeometry(overlay = false) {

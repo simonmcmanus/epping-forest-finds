@@ -24561,6 +24561,21 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
 });
 
+test("no function is declared twice across the scripts app.html loads (in a classic script the later one silently wins)", () => {
+  const root = path.join(__dirname, "..");
+  const html = fs.readFileSync(path.join(root, "app.html"), "utf8");
+  const files = [...html.matchAll(/<script[^>]+src="([^"?#]+)/g)].map((m) => m[1].replace(/^\.?\//, "")).filter((f) => f.startsWith("js/") && fs.existsSync(path.join(root, f)));
+  assert.ok(files.length > 20, "the app's scripts were found");
+  const declaredIn = new Map();
+  for (const file of files) {
+    for (const m of fs.readFileSync(path.join(root, file), "utf8").matchAll(/^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/gm)) {
+      declaredIn.set(m[1], [...(declaredIn.get(m[1]) || []), file]);
+    }
+  }
+  const duplicates = [...declaredIn].filter(([, where]) => where.length > 1).map(([name, where]) => `${name}: ${where.join(", ")}`);
+  assert.deepEqual(duplicates, []);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

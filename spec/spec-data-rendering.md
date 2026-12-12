@@ -124,7 +124,7 @@ Draw order (back to front):
    canvas drawn so far halved up to five times, depth chosen from the bitmap's pixels per CSS
    pixel at rest; rebuilt only when the canvas size or depth changes, no per-frame allocation),
    drawn back up with smoothing, clipped to the outside region, and then the fog fills the same
-   region. Both fade in across a soft band just outside the boundary (about 14 CSS px, ten
+   region. Both fade in across a soft band just outside the boundary (about 14 CSS px, six
    narrow clipped rings at a rising share, so there is no hard step; about one canvas of fill in
    all, plus a few draw calls per frame). Nothing is done while the ring is at (near) zero opacity or hidden on the Community
    screen, and the whole look fades with the ring (`globalAlpha`). Under tilt this uses the
@@ -132,7 +132,7 @@ Draw order (back to front):
    since a plain radial gradient can't represent that foreshortened ellipse; on a flat map
    it's a plain `ctx.arc()`. There is no edge line: `drawWalkingRadiusGlow` puts a soft luminous glow on the boundary instead (`ringGlow`, peak
    `ringGlowAlpha`: white at 0.45 in light, cool `rgb(196, 226, 255)` at 0.22 in dark), falling off smoothly
-   on both sides (about 12 CSS px outside, 4 inside) as a few stacked strokes (8 outside, 4 inside) under a clip over the cached ring outline,
+   on both sides (about 12 CSS px outside, 4 inside) as a few stacked strokes (12 outside, plus 12 for the light shade, and 6 inside) under a clip over the cached ring outline,
    so flat and tilted share it with no per-frame gradient or string building. The ring's outlines
    (the boundary and the feather rings, `Path2D`) are built once and reused until the centre,
    radius, dpr, canvas size or tilt camera changes, so a steady frame traces nothing; a

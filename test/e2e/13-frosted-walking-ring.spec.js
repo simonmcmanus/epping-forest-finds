@@ -179,7 +179,8 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
       expect(far, "well outside the boundary the map is fogged").toBeGreaterThan(8);
       expect(near, "the fog barely starts at the boundary").toBeLessThan(far * 0.6);
       expect(mid).toBeGreaterThan(near);
-      for (let k = 0; k < 3; k += 1) {
+      // Only the middle and far samples: just outside the boundary the change is a couple of 8-bit levels, too coarse to halve.
+      for (const k of [1, 2]) {
         expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeGreaterThan(full.averages[k] * 0.3);
         expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeLessThan(full.averages[k] * 0.7);
       }
