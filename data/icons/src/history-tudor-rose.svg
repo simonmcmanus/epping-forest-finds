@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Tudor rose: five red outer petals, five cream inner petals and a gold heart. -->
+  <g transform="translate(128 128) scale(1.12)">
+    <g fill="#b23a2e" stroke="#284830" stroke-width="8">
+      <circle cx="0" cy="-66" r="40"/>
+      <circle cx="62.8" cy="-20.4" r="40"/>
+      <circle cx="38.8" cy="53.4" r="40"/>
+      <circle cx="-38.8" cy="53.4" r="40"/>
+      <circle cx="-62.8" cy="-20.4" r="40"/>
+    </g>
+    <circle r="66" fill="#b23a2e"/>
+    <g fill="#f8f0d0" stroke="#284830" stroke-width="7">
+      <circle cx="0" cy="-34" r="28" transform="rotate(36)"/>
+      <circle cx="32.3" cy="-10.5" r="28" transform="rotate(36)"/>
+      <circle cx="20" cy="27.5" r="28" transform="rotate(36)"/>
+      <circle cx="-20" cy="27.5" r="28" transform="rotate(36)"/>
+      <circle cx="-32.3" cy="-10.5" r="28" transform="rotate(36)"/>
+    </g>
+    <circle r="22" fill="#c0a068" stroke="#284830" stroke-width="7"/>
+    <circle r="8" fill="#f8f0d0" stroke="#284830" stroke-width="3"/>
+  </g>
+</svg>

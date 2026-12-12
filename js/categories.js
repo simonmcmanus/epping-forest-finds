@@ -234,6 +234,12 @@ const ICON_PATHS = {
   theatre: "data/icons/theatre.png",
   tree: "data/icons/tree.png",
   "tree-dead": "data/icons/tree-dead.png",
+  // Tree detail history card, one per era
+  "history-castle": "data/icons/history-castle.png",
+  "history-mace": "data/icons/history-mace.png",
+  "history-queen-victoria": "data/icons/history-queen-victoria.png",
+  "history-tricorn": "data/icons/history-tricorn.png",
+  "history-tudor-rose": "data/icons/history-tudor-rose.png",
   underground: "data/icons/underground.png",
   waymarked: "data/icons/waymarked.png",
   wwII: "data/icons/wwII.png",

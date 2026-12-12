@@ -189,11 +189,58 @@ test.describe("a tree old enough for a line of history", () => {
     await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
   });
 
+  // Opens the fixture tree with the girth whose estimate starts nearest the given year (the clock is frozen, so it is stable).
+  async function openTreeStartedAround(page, year) {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await page.evaluate((target) => {
+      let best = null;
+      for (let girth = 0.5; girth <= 12; girth += 0.05) {
+        const tree = { ...state.selected.item, girthMetres: Math.round(girth * 100) / 100 };
+        const start = Number(String(estimateTreeAgeFromGirth(tree)).match(/\(c\.(-?\d+)\)/)[1]);
+        if (!best || Math.abs(start - target) < Math.abs(best.start - target)) best = { tree, start };
+      }
+      showTreeDetails(best.tree, null, "Tree record");
+    }, year);
+  }
+
+  async function expectHistoryIcon(page, name) {
+    const card = page.locator("#inspectorBody .tree-history");
+    const icon = card.locator("img");
+    await expect(icon).toHaveCount(1);
+    await expect(icon).toHaveAttribute("src", `data/icons/${name}.png`);
+    await expect(icon).toHaveAttribute("alt", "");
+    await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    const [textBox, iconBox, cardBox] = await Promise.all([card.locator("p").boundingBox(), icon.boundingBox(), card.boundingBox()]);
+    expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
+    expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    expect(iconBox.width).toBeCloseTo(48, 0);
+    expect(iconBox.height).toBeCloseTo(48, 0);
+  }
+
+  test("shows the crown on the right of the line for a tree that took root under Charles II", async ({ page }) => {
+    await openOldTree(page);
+    await expectHistoryIcon(page, "crown");
+  });
+
+  test("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async ({ page }) => {
+    await openTreeStartedAround(page, 1863);
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
+    await expectHistoryIcon(page, "history-queen-victoria");
+    await page.setViewportSize({ width: 320, height: 640 });
+    const fits = await page.locator("#inspectorBody .tree-history").evaluate((card) => {
+      const p = card.querySelector("p");
+      return p.scrollWidth <= p.clientWidth + 1 && card.scrollWidth <= card.clientWidth + 1;
+    });
+    expect(fits).toBe(true);
+  });
+
   test("a tree with no age estimate has no history line", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator("#inspectorBody .tree-history")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .tree-history-icon")).toHaveCount(0);
   });
 
   test("snapshot: tree detail, with a line of history", async ({ page }) => {
@@ -202,6 +249,30 @@ test.describe("a tree old enough for a line of history", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-history-line.png", { fullPage: false });
+  });
+});
+
+test.describe("a tree from Queen Victoria's reign", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+
+  test("snapshot: tree detail, with a line of history (Queen Victoria)", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await page.evaluate(() => {
+      let best = null;
+      for (let girth = 0.5; girth <= 12; girth += 0.05) {
+        const tree = { ...state.selected.item, girthMetres: Math.round(girth * 100) / 100 };
+        const start = Number(String(estimateTreeAgeFromGirth(tree)).match(/\(c\.(-?\d+)\)/)[1]);
+        if (!best || Math.abs(start - 1863) < Math.abs(best.start - 1863)) best = { tree, start };
+      }
+      showTreeDetails(best.tree, null, "Tree record");
+    });
+    const icon = page.locator("#inspectorBody .tree-history img");
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
+    await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-history-line-victoria.png", { fullPage: false });
   });
 });
 

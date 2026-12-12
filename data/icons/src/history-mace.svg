@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Ceremonial parliamentary mace set on the diagonal: a gold flanged head under a small crown, a long shaft and a knopped foot. -->
+  <g transform="rotate(38 128 128)">
+    <rect x="120" y="116" width="16" height="104" rx="5" fill="#c0a068" stroke="#284830" stroke-width="8"/>
+    <path d="M122 150 H134 M122 186 H134" stroke="#284830" stroke-width="5"/>
+    <ellipse cx="128" cy="222" rx="14" ry="10" fill="#c0a068" stroke="#284830" stroke-width="8"/>
+    <ellipse cx="128" cy="150" rx="12" ry="8" fill="#f8f0d0" stroke="#284830" stroke-width="6"/>
+    <!-- head: a round ball with raised ribs -->
+    <circle cx="128" cy="86" r="36" fill="#c0a068" stroke="#284830" stroke-width="9"/>
+    <ellipse cx="128" cy="86" rx="14" ry="36" fill="none" stroke="#284830" stroke-width="5"/>
+    <path d="M94 86 H162" stroke="#284830" stroke-width="5"/>
+    <path d="M108 68 C112 60 118 56 124 54" stroke="#f8f0d0" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M104 110 H152 L146 124 H110 Z" fill="#c0a068" stroke="#284830" stroke-width="7" stroke-linejoin="round"/>
+    <!-- crown with a cross -->
+    <path d="M104 56 L100 34 L114 44 L128 28 L142 44 L156 34 L152 56 Z" fill="#f8f0d0" stroke="#284830" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M128 28 V10 M120 17 H136" stroke="#284830" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

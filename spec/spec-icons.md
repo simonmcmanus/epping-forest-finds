@@ -548,3 +548,20 @@ Tree detail headings reuse the species artwork shown on map pins and Nearby entr
 The status artwork uses `data/icons/tree.png` and `data/icons/tree-dead.png`; both follow the shared app-icon opportunistic data cache, so optional artwork cannot block installation. The dead-tree master is retained under `data/icons/src/` and uses the existing icon rasterisation/fitting pipeline. Native packaging includes the generated icons and excludes source masters.
 
 Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a broad historic memorial category. Blue plaques use the blue roundel; other plaques use the plaque artwork. Blue colour identifies a blue plaque only when the object is already classified as a plaque.
+
+### Tree history card icons
+
+The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one small illustration on its right, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning. `treeHistoryIconName(startYear)` (`js/inspector.js`) reads the same lookup as the sentence, so the two cannot disagree. Eras, by estimated first year:
+
+| Years | Icon | Depicts |
+| --- | --- | --- |
+| before 1066 (event-only line) | `history` | the existing scroll |
+| 1066-1484 | `history-castle` | a Norman stone keep with battlements, arched door and a red pennant |
+| 1485-1602 | `history-tudor-rose` | a red Tudor rose with cream inner petals and a gold heart |
+| 1603-1648 and 1660-1713 | `crown` | the existing crown |
+| 1649-1659 (Commonwealth) | `history-mace` | a gold ceremonial parliamentary mace, crowned and on the diagonal |
+| 1714-1836 | `history-tricorn` | a dark Georgian three-cornered hat with gold braid and a red cockade |
+| 1837-1900 | `history-queen-victoria` | a blue cameo of Queen Victoria in profile, bun, small crown, veil and lace collar |
+| 1901 onward | `crown` | the existing crown |
+
+The five new icons (`data/icons/history-castle.png`, `history-tudor-rose.png`, `history-mace.png`, `history-tricorn.png`, `history-queen-victoria.png`) have SVG masters in `data/icons/src/`, follow the house palette and the r=128 rule above, are registered in `js/categories.js`, and are in the service worker's opportunistic icon list. The card shows the icon at a fixed 48px square so nothing shifts as it loads.

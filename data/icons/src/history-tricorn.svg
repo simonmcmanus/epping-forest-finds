@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Georgian tricorn: a dark three-cornered hat, brim folded up into a pointed triangle with gold braid and a red cockade. -->
+  <!-- brim: pointed corners at left, right and front, edges sagging between them -->
+  <path d="M22 92 L102 106 Q128 110 154 106 L234 92 Q226 168 128 222 Q30 168 22 92 Z" fill="#3a5a46" stroke="#284830" stroke-width="9" stroke-linejoin="miter" stroke-miterlimit="6"/>
+  <!-- gold braid along the two front edges -->
+  <path d="M40 112 Q58 172 128 208 Q198 172 216 112" fill="none" stroke="#c0a068" stroke-width="8" stroke-linecap="round"/>
+  <!-- crown: low and rounded -->
+  <path d="M76 114 C72 78 98 52 128 52 C158 52 184 78 180 114 Q128 136 76 114 Z" fill="#3a5a46" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M102 70 C94 84 92 98 94 108" fill="none" stroke="#80a068" stroke-width="7" stroke-linecap="round"/>
+  <path d="M82 112 Q128 132 174 112" fill="none" stroke="#c0a068" stroke-width="7" stroke-linecap="round"/>
+  <!-- cockade -->
+  <circle cx="128" cy="160" r="19" fill="#b23a2e" stroke="#284830" stroke-width="8"/>
+  <circle cx="128" cy="160" r="6" fill="#f8f0d0" stroke="#284830" stroke-width="3.5"/>
+</svg>
