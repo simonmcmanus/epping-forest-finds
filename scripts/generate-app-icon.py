@@ -148,9 +148,8 @@ def make_native_splash():
 def make_native_icons():
     """The installed iOS and Android icons: the same oak on the same gold.
 
-    native/resources/ keeps the 1024px sources (what @capacitor/assets would
-    cut from); the platform files are written here too, so the icons need no
-    other tool.
+    native/resources/ keeps the 1024px sources for reference; the platform
+    files are written here directly, so there is no @capacitor/assets step.
     """
     # Sources. Apple wants opaque full bleed; Android's adaptive icon wants a
     # gold background layer and a transparent oak layer inside its safe zone.
