@@ -3490,24 +3490,22 @@ function allEntriesForFilterKey(filterKey) {
 let _surveyMemo = null;
 function categoryLandingSurvey() {
   // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
-  const real = typeof hasRealLocation === "function" && hasRealLocation();
   const filters = state.overviewFilters;
   const memo = _surveyMemo;
-  if (memo && memo.real === real && memo.filters === filters && memo.length === filters.length
+  if (memo && memo.filters === filters && memo.length === filters.length
     && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
     && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
-  const result = computeCategoryLandingSurvey(real);
+  const result = computeCategoryLandingSurvey();
   // The hand-moved flag belongs to one survey: once it ends, or another landing replaces it, the next visit starts fresh.
   if (!result || state.surveyCameraMovedFor !== filters.join(",")) state.surveyCameraMovedFor = null;
   _surveyMemo = {
-    real, filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
+    filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
     expanded: state.clusterExpanded, pathname: window.location.pathname, search: window.location.search, result,
   };
   return result;
 }
 
-function computeCategoryLandingSurvey(real) {
-  if (real) return false;
+function computeCategoryLandingSurvey() {
   if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
   // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
   if (new URLSearchParams(window.location.search).has("radius")) return false;
@@ -3521,6 +3519,13 @@ function computeCategoryLandingSurvey(real) {
 // fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
 // (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
 // camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
+function forestExtentCorners(bounds) {
+  return [
+    { x: bounds.minX, y: bounds.minY }, { x: bounds.maxX, y: bounds.minY },
+    { x: bounds.minX, y: bounds.maxY }, { x: bounds.maxX, y: bounds.maxY },
+  ];
+}
+
 let _surveyFitCache = null;
 function categorySurveyFitPoints() {
   const filters = state.overviewFilters;
@@ -6531,7 +6536,8 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
     const surveyPoints = categorySurveyFitPoints();
     if (surveyPoints.length) {
       _surveyFramedCount = surveyPoints.length;
-      return surveyPoints;
+      // A few clustered places must still show the forest round them: frame the whole forest extent too.
+      return state.bounds ? surveyPoints.concat(forestExtentCorners(state.bounds)) : surveyPoints;
     }
   }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
@@ -8061,8 +8067,11 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: OVERVIEW_FIT_PADDING_PX,
+      // A survey frames the category and the whole forest with the default breathing room and no
+      // scale floor, so it is never tighter than the boot view of the forest.
+      minScale: categoryLandingSurvey() ? undefined
+        : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      padding: categoryLandingSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and

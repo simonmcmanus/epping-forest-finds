@@ -697,7 +697,7 @@ branches.
   path, so the two never show a different heading moments apart. The type
   line itself is the radius-free "Nearest `<Category>` around High Beach"
   (a group page: "Nearest selected filters around High Beach"), never a
-  within-radius count: with no real location a category landing is a survey
+  within-radius count: a category landing is a survey, with or without a real location,
   of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
   the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
   and says "around High Beach" only

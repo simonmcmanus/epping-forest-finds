@@ -1,8 +1,8 @@
 // @ts-check
 // A /nearby/<slug>/ category landing (a subfilter such as plaques, pubs or monuments, or a whole group)
-// with no real location opens as a survey of every place in that category round Epping Forest: the
-// camera frames them all, there is no radius ring or radius pill, and the list is the nearest-first
-// "all" list. Sharing a real location brings the ordinary radius view back.
+// opens as a survey of every place in that category round Epping Forest, with or without a real location:
+// the camera frames them all (never tighter than the whole forest), there is no radius ring or radius pill,
+// and the list is the nearest-first "all" list (from the real fix when shared, else High Beach).
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
@@ -25,6 +25,25 @@ function pinsOutsideView(page) {
       .filter((p) => p.x < rect.x || p.x > rect.x + rect.width || p.y < rect.y || p.y > rect.y + rect.height).length;
     return { total: entries.length, outside };
   });
+}
+
+// The survey never frames tighter than the default whole-forest view: once settled, its scale is the
+// forest fit (what fitToBounds gives the boot view) or wider, and the forest's own extent is on screen.
+async function expectAsWideAsForest(page) {
+  // The boot view's own arithmetic (applyBoundsToViewport over state.bounds), without moving the camera.
+  const forestFit = await page.evaluate(() => {
+    const rect = visibleCanvasRect();
+    const b = state.bounds;
+    const pad = DEFAULT_FIT_PADDING_PX * pixelRatio();
+    return Math.min((rect.width - pad * 2) / (b.maxX - b.minX), (rect.height - pad * 2) / (b.maxY - b.minY));
+  });
+  await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 20000 }).toBeLessThanOrEqual(forestFit * 1.001);
+  await expect.poll(() => page.evaluate(() => {
+    const rect = visibleCanvasRect();
+    const b = state.bounds;
+    return [[b.minX, b.minY], [b.maxX, b.minY], [b.minX, b.maxY], [b.maxX, b.maxY]].map(([x, y]) => worldToScreen({ x, y }))
+      .every((p) => p.x >= rect.x - 1 && p.x <= rect.x + rect.width + 1 && p.y >= rect.y - 1 && p.y <= rect.y + rect.height + 1);
+  }), { timeout: 20000 }).toBe(true);
 }
 
 const SURVEYS = [
@@ -50,6 +69,14 @@ test.describe("Category landing without a real location", () => {
       await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     });
   }
+
+  test("monuments: frames at least the whole forest, with every pin in view", async ({ page }) => {
+    await openLanding(page, "/nearby/monuments/");
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    await waitForUiToSettle(page);
+    expect((await pinsOutsideView(page)).total).toBeGreaterThan(50);
+    await expectAsWideAsForest(page);
+  });
 
   test("trees: frames all ~25k trees without listing them all", async ({ page }) => {
     await openLanding(page, "/nearby/trees/");
@@ -160,35 +187,52 @@ test.describe("Category landing without a real location", () => {
 test.describe("Category landing with a real location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  for (const survey of SURVEYS.slice(0, 2)) {
-    test(`${survey.name}: brings back the radius pill and draws the ring`, async ({ page }) => {
+  for (const survey of SURVEYS) {
+    test(`${survey.name}: keeps the survey (no ring, no pill, camera on the category)`, async ({ page }) => {
       await openLanding(page, survey.path);
       await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-      await expect(page.locator('[data-action="toggle-radius"]')).toBeVisible();
-      expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(30);
-      expect(await page.evaluate(() => walkingRadiusOff())).toBe(false);
-      // The ring is drawn and the camera has left the whole-forest framing for the ring.
-      await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
-      await expect.poll(() => page.evaluate(() => Boolean(walkingRadiusScreenGeometry(true)))).toBe(true);
-      await expect.poll(async () => (await pinsOutsideView(page)).outside).toBeGreaterThan(0);
+      await waitForUiToSettle(page);
+      await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
+      expect(await page.evaluate(() => walkingRadiusOff())).toBe(true);
+      expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
+      await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     });
   }
 
-  test("snapshot: nearby plaques landing, with a real location and the radius", async ({ page }) => {
-    await openLanding(page, "/nearby/plaques/");
+  test("a GPS fix after the survey is framed does not pull the camera back to the user", async ({ page }) => {
+    await openLanding(page, "/nearby/monuments/");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await expect(page.locator('[data-action="toggle-radius"]')).toBeVisible();
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("nearby-plaques-landing-radius.png", { fullPage: false });
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    await page.evaluate(() => {
+      const user = state.userLocation;
+      keepOverviewCenteredOnUser({ x: user.point.x - 0.01, y: user.point.y });
+      panViewportWithUser({ x: user.point.x - 0.01, y: user.point.y }, user.point);
+    });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
   });
 
-  test("snapshot: nearby pubs landing, with a real location and the radius", async ({ page }) => {
-    await openLanding(page, "/nearby/pubs/");
+  test("monuments: every pin is in view and the camera is at least as wide as the forest fit", async ({ page }) => {
+    await openLanding(page, "/nearby/monuments/");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await expect(page.locator('[data-action="toggle-radius"]')).toBeVisible();
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    await waitForUiToSettle(page);
+    const { total, outside } = await pinsOutsideView(page);
+    expect(total).toBeGreaterThan(50);
+    expect(outside).toBe(0);
+    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
+    await expectAsWideAsForest(page);
+  });
+
+  test("snapshot: nearby monuments landing, with a real location, still zoomed out with no radius", async ({ page }) => {
+    await openLanding(page, "/nearby/monuments/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("nearby-pubs-landing-radius.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("nearby-monuments-landing-real-location-survey.png", { fullPage: false });
   });
 });

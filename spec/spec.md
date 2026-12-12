@@ -321,14 +321,15 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   everywhere else. Applied the same way on every arrival at the path, boot or popstate alike,
   matching the filters' own "arrival sets the view" treatment just below.
 - **Every `/nearby/<slug>/` category landing (a subfilter's page such as plaques, pubs or monuments, or
-  a whole group's) is a survey of the whole category while the reader has no real location.**
-  `categoryLandingSurvey()` (`js/app.js`) is true on those pages for as long as the position is only
-  the High Beach stand-in (`hasRealLocation()` false), no group is expanded, and the active filters
+  a whole group's) is a survey of the whole category, whether or not the reader has shared a real location.**
+  `categoryLandingSurvey()` (`js/app.js`) is true on those pages for as long as no group is expanded and the active filters
   are still the page's own ephemeral lens (`state.overviewFiltersEphemeral`, same keys as the path). An explicit `?radius=` in the URL is the reader's own choice of radius and wins: such a landing
-  is never a survey and keeps the ordinary radius view and ring (the pill still waits for a real location).
+  is never a survey and keeps the ordinary radius view and ring.
   Then no walking radius applies (`walkingRadiusOff()`): the camera frames the bounding box of every
-  located place of the active filters rather than the 30-minute ring, no ring is drawn, the radius pill
-  is not shown, and the Nearby list is the "All" list (nearest first, with the usual list cap, so
+  located place of the active filters **together with the whole forest extent** (`state.bounds`, with the
+  default fit padding and no scale floor), so it is never tighter than the boot view of the forest even
+  when the category is a few clustered monuments, rather than the 30-minute ring, no ring is drawn, the radius pill
+  is not shown, and the Nearby list is the "All" list (nearest first from the real fix when shared, else from High Beach, with the usual list cap, so
   `/nearby/trees` with ~25k points stays cheap; the fit points are cached per filter set). Datasets that
   arrive after the first reveal (trees, water, places) refit the camera once when they add points,
   unless the reader has already panned or zoomed it (or a free pan or manual override holds it); the
@@ -338,8 +339,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   returning to the same landing frames afresh. A
   category with nothing located falls back to the ring. The static heading the generator writes for
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
-  selected filters around High Beach"), never a within-radius count. Once the reader shares a real
-  location, or changes the filters, the ordinary radius view, ring and pill return; the plain Nearby
+  selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view, ring and pill; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
 - **A category landing URL remains the URL while Nearby refreshes.** Location, radius and
   other live updates may re-render the filtered list, but must not replace `/nearby/<slug>/`

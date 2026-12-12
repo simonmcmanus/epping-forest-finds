@@ -4545,7 +4545,7 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   app.state.showAllOutsideRadius = false;
 });
 
-test("a category landing without a real location applies no walking radius and offers no radius pill; a real fix, an edited filter or another screen restores both", () => {
+test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {
   resetData(app);
   addFixtureData(app);
   app.state.overviewFilters = ["plaques"];
@@ -4576,8 +4576,12 @@ test("a category landing without a real location applies no walking radius and o
   app.location.pathname = "/nearby/pubs/";
   app.state.overviewFilters = ["pubs"];
   app.state.userLocation.isDefault = false;
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "a real fix brings the pill back");
-  assert.equal(app.walkingRadiusOff(), false);
+  assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
+  assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
+  app.location.search = "?radius=10";
+  assert.equal(app.walkingRadiusOff(), false, "an explicit ?radius= opts out of the survey");
+  app.location.search = "";
 
   app.state.userLocation.isDefault = true;
   app.location.pathname = "/nearby/";
