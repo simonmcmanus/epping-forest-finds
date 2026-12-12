@@ -2587,6 +2587,95 @@ function filterMeta(filterKey) {
   return FILTER_SUBFILTERS_BY_KEY.get(filterKey) || null;
 }
 
+// A brief squash as the highlight travels to another tab (css/inspector.css .nav-squash).
+function squashNavHighlight(highlight) {
+  highlight.classList.remove("nav-squash");
+  void highlight.offsetWidth;
+  highlight.classList.add("nav-squash");
+  if (!highlight._navSquashEnd) {
+    highlight._navSquashEnd = () => highlight.classList.remove("nav-squash");
+    highlight.addEventListener("animationend", highlight._navSquashEnd);
+  }
+}
+
+// Back's grid column opens (0 -> 44px) or closes while the tabs ease aside, so the active tab moves for
+// ~380ms without any of the highlight's own variables changing. While that runs the highlight is placed on the
+// active tab every frame (its own transition is off, .nav-reflowing), so it rides with the tab and ends exactly
+// on it: no lag and no jump. If a different tab became active in the same moment, the highlight travels there
+// from where it was drawn, eased over the same time, towards the tab's live position. The grid's transitionend
+// (with a timeout guard) ends the run with a final exact measurement. Reduced motion has no transition, so one
+// measurement is already final.
+const NAV_REFLOW_MS = 380;
+const NAV_REFLOW_GUARD_MS = 700;
+
+function watchNavReflow(nav) {
+  if (nav._navReflowWatched || typeof MutationObserver !== "function") return;
+  const back = nav.querySelector(":scope > .nav-back");
+  if (!back) return;
+  nav._navReflowWatched = true;
+  let lastDisabled = back.disabled;
+  const stop = () => {
+    if (nav._navReflowFrame) cancelAnimationFrame(nav._navReflowFrame);
+    nav._navReflowFrame = 0;
+    nav._navReflowRun = null;
+    nav.classList.remove("nav-reflowing");
+    const active = nav.querySelector(":scope > .screen-active") || nav._navHighlightTarget;
+    if (active) navHighlightPosition(active);
+  };
+  const run = () => {
+    const highlight = nav.querySelector(".nav-highlight");
+    const target = nav._navHighlightTarget;
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!highlight || !target || reduced || typeof requestAnimationFrame !== "function") {
+      if (target) navHighlightPosition(target);
+      return;
+    }
+    const navRect = nav.getBoundingClientRect();
+    const shown = highlight.getBoundingClientRect();
+    const from = { x: shown.left - navRect.left - nav.clientLeft, y: shown.top - navRect.top - nav.clientTop, width: shown.width, height: shown.height };
+    const active = nav.querySelector(":scope > .screen-active") || target;
+    const activeRect = active.getBoundingClientRect();
+    const travelled = Math.abs(from.x - (activeRect.left - navRect.left - nav.clientLeft)) > 2;
+    const previous = nav._navReflowRun;
+    nav._navReflowRun = previous && previous.travelled === travelled && !travelled
+      ? previous
+      : { start: performance.now(), from, travelled };
+    nav.classList.add("nav-reflowing");
+    if (nav._navReflowFrame) return;
+    const step = () => {
+      const state = nav._navReflowRun;
+      if (!state) return;
+      const elapsed = performance.now() - state.start;
+      const tab = nav.querySelector(":scope > .screen-active") || nav._navHighlightTarget;
+      if (tab && !tab.hidden) {
+        const live = nav.getBoundingClientRect();
+        const rect = tab.getBoundingClientRect();
+        const to = { x: rect.left - live.left - nav.clientLeft, y: rect.top - live.top - nav.clientTop, width: rect.width, height: rect.height };
+        const travelled = state.travelled;
+        const progress = travelled ? 1 - Math.pow(1 - Math.min(1, elapsed / NAV_REFLOW_MS), 3) : 1;
+        const place = (key) => state.from[key] + (to[key] - state.from[key]) * progress;
+        const next = travelled ? { x: place("x"), y: place("y"), width: place("width"), height: place("height") } : to;
+        nav.style.setProperty("--nav-highlight-x", `${next.x}px`);
+        nav.style.setProperty("--nav-highlight-y", `${next.y}px`);
+        nav.style.setProperty("--nav-highlight-width", `${next.width}px`);
+        nav.style.setProperty("--nav-highlight-height", `${next.height}px`);
+        nav._navHighlightPosition = next;
+      }
+      if (elapsed > NAV_REFLOW_GUARD_MS) { stop(); return; }
+      nav._navReflowFrame = requestAnimationFrame(step);
+    };
+    nav._navReflowFrame = requestAnimationFrame(step);
+  };
+  nav.addEventListener("transitionend", (event) => {
+    if (event.target === nav && event.propertyName === "grid-template-columns" && nav._navReflowRun) stop();
+  });
+  new MutationObserver(() => {
+    if (back.disabled === lastDisabled) return;
+    lastDisabled = back.disabled;
+    run();
+  }).observe(back, { attributes: true, attributeFilter: ["disabled"] });
+}
+
 function navHighlightPosition(current) {
   const nav = current?.closest(".inspector-actions");
   const highlight = nav?.querySelector(".nav-highlight");
@@ -2595,12 +2684,16 @@ function navHighlightPosition(current) {
   const navRect = nav.getBoundingClientRect();
   const currentRect = current.getBoundingClientRect();
   const nextPosition = {
-    x: currentRect.left - navRect.left,
-    y: currentRect.top - navRect.top,
+    // The highlight is absolutely positioned inside the nav's padding box, so the border is not part of its origin.
+    x: currentRect.left - navRect.left - nav.clientLeft,
+    y: currentRect.top - navRect.top - nav.clientTop,
     width: currentRect.width,
     height: currentRect.height,
   };
   const previousPosition = nav._navHighlightPosition;
+  watchNavReflow(nav);
+  const movedToAnotherTab = Boolean(nav._navHighlightTarget && nav._navHighlightTarget !== current);
+  if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
   if (!positionIsUnchanged) {
