@@ -18,7 +18,7 @@ const mapImageCache = new Map();
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
-  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.5)", width: 1.5 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
