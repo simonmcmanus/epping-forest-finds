@@ -81,6 +81,8 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
+const APP_INSPECTOR_HEADER_ACTION =
+  '<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>';
 
 function slugFor(key) {
   return key.replace(/_/g, "-");
@@ -95,7 +97,20 @@ function slugFor(key) {
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
-function inspectorHeadingHtml(html, rules, heading, typeLine) {
+//
+// `radiusPill` renders Nearby's walking-radius pill into #inspectorHeaderAction exactly as overviewNearestHtml
+// (js/app.js) builds it live with the radius on, so a no-JS reader still sees the radius and the boot morph
+// (syncHeaderRadiusPill, js/inspector.js) keeps this node instead of flashing a new one.
+function inspectorHeadingHtml(html, rules, heading, typeLine, { radiusPill = false } = {}) {
+  if (radiusPill) {
+    const radius = SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES);
+    html = replaceOnce(
+      html,
+      APP_INSPECTOR_HEADER_ACTION,
+      `<span id="inspectorHeaderAction" class="inspector-header-action"><button class="walk-chip walk-chip-toggle" type="button" data-action="toggle-radius" aria-pressed="true" title="Showing within ${radius} walk — tap to show all"><span class="walk-time">${radius}</span> ${rules.appIconHtml("walking", "app-icon walk-icon")}</button></span>`,
+      "inspector header radius pill"
+    );
+  }
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
@@ -527,7 +542,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> within 30 min walk of High Beach" mirrors overviewHeadingText()'s own
+  // "N <Title> around High Beach" mirrors overviewHeadingText()'s own
   // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
   // walking radius, not page.count's whole-forest total, so it only exists where a real
   // within-radius computation already ran above (businesses, or a single nature filter). A group
@@ -540,12 +555,11 @@ function renderPage(page, appHtml, enrichment = {}) {
     : businesses.length
       ? nearestBusinesses.length
       : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
-  const RADIUS_LABEL = `${SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES)} walk`;
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
-    ? `Nearest selected filters within ${RADIUS_LABEL} of High Beach`
+    ? "Nearest selected filters around High Beach"
     : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} within ${RADIUS_LABEL} of High Beach`
+        ? `${withinRadiusCount} ${capitalizedTitle} around High Beach`
         : `Nearest ${capitalizedTitle} around High Beach`);
 
   const seoContent = chips + categoryResultsHtml(page.label,
@@ -587,7 +601,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     "</head>"
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, page.label, typeLine);
+  html = inspectorHeadingHtml(html, rules, page.label, typeLine, { radiusPill: true });
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
   return html;
 }
@@ -729,7 +743,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters within 30 min walk of High Beach";
+  const typeLine = "Nearest selected filters around High Beach";
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -740,7 +754,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, null, typeLine);
+  html = inspectorHeadingHtml(html, rules, null, typeLine, { radiusPill: true });
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
   // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.

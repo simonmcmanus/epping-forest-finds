@@ -193,7 +193,8 @@ test.describe("generated find/nearby pages", () => {
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
       expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
-      expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
+      expect(staticHtml).toContain("Nearest selected filters around High Beach");
+      expect(staticHtml, "the radius is the pill's, and a no-JS reader still sees it").toMatch(/<span id="inspectorHeaderAction" class="inspector-header-action"><button[^>]*data-action="toggle-radius"[^>]*aria-pressed="true"[^>]*>\s*<span class="walk-time">30 min<\/span>/);
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
 
@@ -274,7 +275,7 @@ test.describe("generated find/nearby pages", () => {
       expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars within 30 min walk of High Beach$/);
+      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars around High Beach$/);
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );
@@ -285,6 +286,7 @@ test.describe("generated find/nearby pages", () => {
       await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
+      await expect(page.locator("#inspectorHeaderAction [data-action='toggle-radius']")).toContainText("30 min");
     });
 
     test("a business page's real content is server-rendered: unique title, LocalBusiness JSON-LD, address and a real nearby list", async ({ request }) => {

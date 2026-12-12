@@ -695,12 +695,12 @@ branches.
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` within 30 min walk of High Beach"
+  line itself is "`<count>` `<Category>` around High Beach"
   where a real within-radius count exists at build time (a business list, or
   a single nature filter) and falls back to the honest no-count "Nearest
   `<Category>` around High Beach" where it doesn't (transport, history,
   stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which append the same "of High Beach"/"around High Beach" suffix only
+  which say "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
@@ -725,8 +725,9 @@ branches.
   `/settings` and `/feedback` still rewrite to `app.html`. It lists the
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
-  "Nearby" and the type line "Nearest selected filters within 30 min walk
-  of High Beach". The page also carries the location and cookie banner
+  "Nearby" and the type line "Nearest selected filters around High Beach",
+  with the walking-radius pill ("30 min") rendered into the header so the radius is
+  still visible without JS. The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
   visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees

@@ -2637,11 +2637,18 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
-    await expect(page.locator("#inspectorType")).toContainText("walk");
+    // The pill carries the radius, so the subtitle does not repeat it and does not change when the pill toggles.
+    const widthOn = (await pill(page).boundingBox()).width;
+    const subtitle = (await page.locator("#inspectorType").textContent()).trim();
+    expect(subtitle).not.toMatch(/walk|min/i);
+    await expect(pill(page)).toContainText("min");
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("#inspectorType")).not.toContainText("walk");
+    await expect(page.locator("#inspectorType")).not.toContainText(/walk|min/i);
+    expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
+    const subtitleOff = (await page.locator("#inspectorType").textContent()).trim();
+    expect(subtitleOff.replace(/^Nearest /, "").replace(/^\d+ /, "")).toBe(subtitle.replace(/^Nearest /, "").replace(/^\d+ /, ""));
     // Focus order: the header pill comes before the rail's first icon.
     await pill(page).focus();
     await page.keyboard.press("Tab");
@@ -2720,11 +2727,26 @@ test.describe("Nearby radius pill in the panel header", () => {
       expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
       // Bottom-right corner of the header's content box.
       expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
-      expect(Math.abs(box.pill.b - (box.head.b - box.pad.b)), "pill's bottom at the header's content bottom").toBeLessThanOrEqual(2);
+      // A one-line subtitle is vertically centred on the pill (a wrapped one fills the two-line reserve beside it).
+      const lineHeight = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#inspectorType")).lineHeight));
+      if (box.type.b - box.type.t < lineHeight * 1.5) {
+        expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the one-line subtitle's centre").toBeLessThanOrEqual(2);
+      }
       expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
-      for (const text of [box.type, box.title]) expect(text.r, "text ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+      expect(box.type.r, "subtitle ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+      expect(box.title.b, "the title sits above the pill's row").toBeLessThanOrEqual(box.pill.t + 0.5);
     });
   }
+
+  test("showing all distances highlights at least as many trees on the map as the walking radius did", async ({ page }) => {
+    const highlighted = () => page.evaluate(() => buildFullNearbyIconLookup().tree.size);
+    const within = await highlighted();
+    expect(within, "sanity: the radius highlights trees here").toBeGreaterThan(0);
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await waitForUiToSettle(page);
+    expect(await highlighted(), "All is never a smaller set than the radius").toBeGreaterThanOrEqual(within);
+  });
 
   test("snapshot: Nearby header, walking radius on", async ({ page }) => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");

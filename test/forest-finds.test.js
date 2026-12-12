@@ -4989,7 +4989,7 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
   // coordinates -- far outside this fixture tree's synthetic (0,0)-based test coordinates.
   app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   assert.ok(
-    app.overviewHeadingText().endsWith("of High Beach"),
+    app.overviewHeadingText().endsWith("around High Beach"),
     "explains why the list is centred on High Beach, not just the one-time dismissible gate -- folded into the type line, not a separate sentence in the list body"
   );
   assertLacksText(app.overviewNearestHtml(), "Showing things near High Beach", "no longer a separate sentence in the list body");
@@ -7613,14 +7613,44 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assertShowsText(html, "Trees within 5 min walk", "the heading answers how far the list is reaching");
-  assert.ok(!html.includes("around you"), "the vaguer wording is gone");
+  assert.equal(html, "1 Trees around you", "the count and category, with the radius left to the pill");
+  assert.ok(!/walk|min/.test(html), "the subtitle does not repeat the radius the pill shows");
 
-  // With the radius toggled off there is no radius to name, so the heading says so instead of
-  // claiming a reach the list is not applying.
+  // With the radius toggled off the count has nothing to count within, so it says nearest.
   app.state.showAllOutsideRadius = true;
-  assertShowsText(app.overviewHeadingText(), "Nearest Trees around you");
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
   app.state.showAllOutsideRadius = false;
+});
+
+test("the nearby heading says 'around this spot' while browsing from an anchor, with the radius on or off", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.nearbyAnchor = makePoint(app, 0.01, 0);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
+  assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around this spot");
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+});
+
+test("showing all distances lists at least every place the walking radius showed", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 30;
+  app.state.overviewFilters = ["trees"];
+  for (let i = 0; i < 25; i += 1) {
+    app.state.trees.push({ id: `crowd-${i}`, recordNumber: 2000 + i, commonName: `Crowd ${i}`, ...makePoint(app, 0.0002 * (i + 1), 0) });
+  }
+  const within = app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius);
+  assert.equal(within.length, 25, "sanity: the radius holds all 25");
+  app.state.showAllOutsideRadius = true;
+  const all = app.overviewItemsForActiveFilter();
+  assert.equal(app.overviewItemsForActiveFilter(), all, "the full list is reused until something it depends on changes, not re-sorted every frame");
+  app.state.showAllOutsideRadius = false;
+  assert.ok(all.length >= within.length, `all distances (${all.length}) must not show fewer than the radius (${within.length})`);
 });
 
 test("the nearby heading explains when Everything is selected", () => {
@@ -7629,7 +7659,7 @@ test("the nearby heading explains when Everything is selected", () => {
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
 
-  assert.equal(app.overviewHeadingText(), "Showing everything within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "Showing everything around you");
 });
 
 test("the nearby heading names the count too, so a /nearby/<slug> page answers 'how many' at a glance", () => {
@@ -7642,7 +7672,7 @@ test("the nearby heading names the count too, so a /nearby/<slug> page answers '
     { id: "near-tree-2", recordNumber: 911, commonName: "Near Ash", ...makePoint(app, 0.0015, 0) }
   );
 
-  assert.equal(app.overviewHeadingText(), "2 Trees within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "2 Trees around you");
 });
 
 test("the nearby heading excludes distant fallback cows from its within-radius count", () => {
@@ -7656,10 +7686,10 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
   assertShowsText(app.overviewNearestHtml(), "Nothing found within 30 min walking distance");
-  assert.equal(app.overviewHeadingText(), "0 Cows within 30 min walk");
+  assert.equal(app.overviewHeadingText(), "0 Cows around you");
 
   app.state.walkingDistanceMinutes = 75;
-  assert.equal(app.overviewHeadingText(), "2 Cows within 75 min walk", "widening the radius counts only reachable cows");
+  assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
   app.state.showAllOutsideRadius = true;
   assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
   app.state.showAllOutsideRadius = false;
@@ -23265,7 +23295,7 @@ test("the Nearby heading names High Beach, not 'you', while far from the forest"
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
-  assertShowsText(app.overviewHeadingText(), "of High Beach");
+  assertShowsText(app.overviewHeadingText(), "around High Beach");
   withRealFix(app, 51.6675, 0.0375);
   assertLacksText(app.overviewHeadingText(), "High Beach");
 });
