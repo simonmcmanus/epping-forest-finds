@@ -3399,6 +3399,8 @@ dd {
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
 .community-action-card .community-action-row:hover { background: #e8f1ea; }
 .community-action-card .community-intro { display: block; padding: 10px 14px 14px 66px; font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
+.community-action-card .community-action-row[hidden] { display: none; }
+.community-action-card .community-action-row[hidden] + .community-intro { padding: 12px 14px; }
 .community-action-card .community-intro:hover { background: none; }
 .community-action-card .community-intro u { color: var(--tree); font-weight: 700; }
 
