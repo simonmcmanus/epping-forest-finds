@@ -16,6 +16,7 @@
 const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
 const { isDeviceId } = require("./device-id");
+const { dailyKeyHash } = require("./report-rate-limit");
 
 const READ_CONCURRENCY = 25;
 
@@ -74,6 +75,9 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     if (link) links.push({ device, account: link.account || null });
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
   }
+
+  // The account's daily report counters (keyed by an HMAC of the account id) go with the account's data.
+  if (includeAccount && account) for (const key of await listAll(store, `accounts/${dailyKeyHash(account)}-`)) { await store.delete(key); summary.counters += 1; }
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   const refKeys = await listAll(store, "refs/");

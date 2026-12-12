@@ -1,4 +1,6 @@
 :root {
+  /* The theme (js/theme.js) puts the resolved light/dark value on <html data-theme>; the dark tokens
+     are the :root[data-theme="dark"] block below. Without JS the page stays light. */
   color-scheme: light;
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
@@ -8,6 +10,9 @@
   --ink: #1f2226;
   --muted: #62666d;
   --line: #cdcac4;
+  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
+  --chip-outline: #8a8e94;
+  --chip-outline-hover: #5d6167;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;
@@ -25,8 +30,6 @@
   --action-solid: #2e3a46;
   --border-soft: rgba(46, 58, 70, 0.22);
   --border-accent: rgba(46, 58, 70, 0.7);
-  --nav-edge: rgba(30, 30, 30, 0.6);
-  --hover-tint: rgba(30, 30, 30, 0.06);
   --hover-surface: #f3f2ef;
   --accent: #2e3a46;
   --accent-ink: #1f2830;
@@ -40,6 +43,7 @@
   /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
+  --forest-deep: #205b3c; /* dark green for small text and glyphs on pale cards (at least 4.5:1) */
   /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
      green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));
@@ -80,6 +84,16 @@
   --tile-press-bg-quiet: #e8efea;
   --buffer: #55a7a0;
   --tree: #2e3a46;
+  /* --tree as a text/outline colour versus as a button fill: one value in light, two in dark. */
+  --tree-fill: var(--tree);
+  /* Roles that were hard-coded per rule, named so dark can retune them (light values unchanged). */
+  --edge-hairline: rgba(36, 56, 47, 0.15);
+  --edge-neutral: rgba(0, 0, 0, 0.08);
+  --divider-soft: #edf0eb;
+  --tint-ok: #f1f7f2;
+  --ok-bg: #e3f1e6;
+  --ok-ink: #1f4d29;
+  --warn-ink: #6b4a00;
   --nav: #2c4f85;
   --selected: #b95838;
   --place: #7f4f9f;
@@ -92,11 +106,12 @@
   --gold-tint: rgba(240, 184, 58, 0.19);
   /* Nav active pill, the nav text on it, and the primary button gradient. Defaults are the values
      they replaced, so the default look is unchanged; the palette lab retunes them. */
-  --nav-active-hi: #e3e6ea;
   --nav-active-lo: #d6dae0;
   --nav-active-edge: rgba(46, 58, 70, 0.3);
-  --nav-active-shadow: rgba(20, 20, 20, 0.12);
   --nav-active-ink: #1f2830;
+  /* The flat active-tab surface and its hairline edge, derived from the tokens above. */
+  --nav-active-fill: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
+  --nav-active-ring: color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
   /* Primary buttons are a solid gold fill with dark text: no gradient. */
   --cta-hi: #e4cc85;
   --cta: #e4cc85;
@@ -105,11 +120,73 @@
   --cta-shadow-hover: rgba(20, 20, 20, 0.24);
   /* The fixed bottom nav bar's own height, reused wherever something else (the inspector sheet,
      the keyboard-avoidance math) needs to leave room for it. Matches the button min-height plus
-     the bar's own padding/border (see the last .inspector-actions rule, css/inspector.css). */
-  /* The tab's content is the icon, a 5px gap and one label line (0.625rem x 1.3), so at a large root
+     the bar's own padding/border (see the base .inspector-actions block, css/inspector.css). */
+  /* The tab's content is the icon, a 4px gap and one label line (0.625rem x 1.3), so at a large root
      text size the bar outgrows the 60px minimum; the max() follows it (identical at the default 16px). */
-  --nav-bar-h: calc(max(60px * var(--icon-scale), 24px * var(--icon-scale) + 21px + 0.8125rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
+  --nav-bar-h: calc(max(60px * var(--icon-scale), 24px * var(--icon-scale) + 20px + 0.8125rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Dark theme: the same roles retuned for a dark surface (white reading surface -> near-black, ink and
+   tints inverted), keeping the gold/green/red meanings. Text >= 4.5:1 and UI >= 3:1 on --surface. Other
+   dark-only rules sit at the end of each stylesheet. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e9ecef;
+  --muted: #a9b0b8;
+  --line: #3b434c;
+  --surface: #1c2025;
+  --surface-soft: #242a30;
+  --surface-panel-body: #171b1f;
+  --surface-tint: #2b323a;
+  --surface-selected: #36404a;
+  --surface-warning: #3b3114;
+  --surface-neutral: #22272d;
+  --accent-rgb: 157, 184, 211;
+  --forest-rgb: 157, 184, 211;
+  --action-solid: #9db8d3;
+  --border-soft: rgba(157, 184, 211, 0.24);
+  --border-accent: rgba(157, 184, 211, 0.7);
+  --hover-surface: #2a3038;
+  --accent: #9db8d3;
+  --accent-ink: #cddcea;
+  --accent-soft: #28323d;
+  --current-ink: #f0c85a;
+  --current-soft: #3a3114;
+  --status-error: #ff8f7a;
+  --paper: #111417;
+  --panel: #1c2025;
+  --tile-accent-rgb: 96, 184, 129;
+  --tile-name-ink: #e1e7e3;
+  --tile-border: rgba(255, 255, 255, 0.1);
+  --tile-shadow: 0 2px 7px rgba(0, 0, 0, 0.35);
+  --tile-hover-shadow: 0 7px 16px rgba(0, 0, 0, 0.45);
+  --tile-press-bg: #1f3328;
+  --tile-press-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --tile-press-bg-quiet: #222f28;
+  --tree: #9db8d3;
+  --tree-fill: #3d5469;
+  --nav: #8db4f0;
+  --selected: #ef8a6a;
+  --shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.35);
+  --gold-ink: #f0c85a;
+  --gold-tint: rgba(240, 184, 58, 0.16);
+  --nav-active-lo: #3b4856;
+  --nav-active-edge: rgba(157, 184, 211, 0.45);
+  --nav-active-ink: #eef3f8;
+  --cta-shadow: rgba(0, 0, 0, 0.5);
+  --cta-shadow-hover: rgba(0, 0, 0, 0.55);
+  --edge-hairline: rgba(255, 255, 255, 0.12);
+  --edge-neutral: rgba(255, 255, 255, 0.12);
+  --divider-soft: #2d343b;
+  --tint-ok: #1f2e26;
+  --ok-bg: #1f3a2b;
+  --ok-ink: #8fd1a5;
+  --warn-ink: #f0c85a;
+  --c-reward-ink: #f0c85a;
+  --c-reward-tint: #3d3314;
+  --c-hairline: 1px solid rgba(255, 255, 255, 0.1);
+  --c-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
 * {
@@ -315,7 +392,7 @@ canvas.dragging {
   position: absolute;
   z-index: 2;
   background: var(--panel);
-  border: 1px solid rgba(36, 56, 47, 0.15);
+  border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);
 }
@@ -339,4 +416,22 @@ html.native-android :is(.inspector, .inspector-actions, .update-banner, .loading
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Dark theme: surfaces and tints that were hard-coded in this file. */
+:root[data-theme="dark"] .install {
+  background: #b8932d;
+  color: #14120a;
+}
+
+:root[data-theme="dark"] .map-stage {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.04), transparent 34%),
+    linear-gradient(135deg, #171d1a 0%, #131815 48%, #101411 100%);
+}
+
+:root[data-theme="dark"] .map-stage::after {
+  background:
+    linear-gradient(135deg, rgba(23, 29, 26, 0.7), rgba(16, 20, 17, 0.7)),
+    rgba(19, 24, 21, 0.7);
 }

@@ -313,7 +313,7 @@ test.describe("Admin login", () => {
     await expect(card("Completed")).toContainText("1");
     await expect(card("Completion rate")).toContainText("100%");
     await expect(card("Median arrival")).toContainText("12 min");
-    await expect(card("Distance walked")).toContainText("1.25 km");
+    await expect(card("Distance walked")).toContainText("1.25km");
     await expect(card("Median detour")).toContainText("1.25x");
     await expect(card("Detour sample")).toContainText("1");
 

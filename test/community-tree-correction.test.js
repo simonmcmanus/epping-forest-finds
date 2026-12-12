@@ -135,7 +135,7 @@ test("a moved correction made far from the listed spot with an accurate fix is p
   const note = text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "MOVED"));
   assert.ok(!/0 stars|outside/.test(note), note);
   assert.match(note, /up to 2 stars/);
-  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /0 stars/, "other answers still need the listed spot");
+  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /Worth up to 2 stars when you.re within 10m/, "other answers still need the listed spot");
 });
 
 test("a moved correction is far unless the accurate fix is within 30 m of the claimed spot", async () => {

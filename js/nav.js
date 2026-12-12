@@ -7,7 +7,7 @@
 // closing in on it; the map used to stop a minute out however close the thing being walked to
 // was, which on a phone meant standing next to a tree looking at a 200 m-wide circle.
 const WALKING_RADIUS_MIN_MINUTES = 1;
-const WALKING_RADIUS_MAX_MINUTES = 30;
+const WALKING_RADIUS_MAX_MINUTES = 60;
 
 // The tightest radius any origin can reach: ~21 m at the shared 5 km/h assumption. Close enough
 // to stand over a single find, far enough that the ring is still a circle with map around it
@@ -96,10 +96,46 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
+// stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
+// Coming back needs only to be inside the edge.
+const ON_MAP_LEAVE_MARGIN_METRES = 60;
+
+// The fix the gate is judged from: the latest one the device delivered. Between fixes the smoothing glide
+// eases state.userLocation towards it, and the gate must not change mid-glide without a recentre.
+function gateFixPoint() {
+  const raw = state.rawUserLocation;
+  if (state.locationGlide && raw && raw.point) return raw.point;
+  return state.userLocation && state.userLocation.point;
+}
+
+// The one on-map judgement for a point, used by every path that sets state.userInMapArea. A visitor who was
+// guided (state.guidingSeen) stays on the map until the point is ON_MAP_LEAVE_MARGIN_METRES past its edge.
+function pointOnMap(point) {
+  if (!point) return false;
+  if (pointInsideBounds(point, state.bounds)) return true;
+  if (state.guidingSeen !== true || !state.bounds) return false;
+  const metresPerDegree = 111320 * Math.cos(unprojectPoint(point).latitude * Math.PI / 180);
+  return pointInsideBounds(point, state.bounds, ON_MAP_LEAVE_MARGIN_METRES / metresPerDegree);
+}
+
+// True when a real fix lies on the map. Judged from the fix and state.bounds directly, so it is current
+// whatever last moved either (a fix, the bounds landing after the fix); state.userInMapArea is the same value
+// cached for the renderer and set by every fix path (updateFarFromForest, js/app.js, is the one that recentres).
+function visitorOnMap() {
+  return hasRealLocation() && pointOnMap(gateFixPoint());
+}
+
+// True when a real fix lies outside the map. Off the map a picked place is only focused.
+function visitorOffMap() {
+  return hasRealLocation() && !visitorOnMap();
+}
+
 // Whether the app may give directions (route line, compass arrow, walk chip, keep-awake): needs a
-// real fix that is also within walking reach of the forest.
+// real fix that is on the map. Off the map a picked place is only focused: no route, no compass
+// turn, no High Beach framing. (The far-from-the-forest notice is a separate, distance-based flag.)
 function canGuideToPlaces() {
-  return hasRealLocation() && !state.farFromForest;
+  return visitorOnMap();
 }
 
 // DEFAULT_LOCATION as a location object, for Nearby while the visitor is far from the forest.
@@ -1014,27 +1050,6 @@ function setupUiZoomLock() {
   }, { passive: false });
 }
 
-function showFilterHintIfFirstVisit() {
-  try {
-    if (localStorage.getItem(FILTER_HINT_KEY)) return;
-    localStorage.setItem(FILTER_HINT_KEY, "1");
-  } catch {}
-  setTimeout(() => {
-    pulseFilterSetupButton();
-  }, 20_000);
-}
-
-function pulseFilterSetupButton() {
-  const button = els.filterToggle;
-  if (!button || button.hidden) return;
-  button.classList.remove("filter-toggle-hint");
-  void button.offsetWidth;
-  button.classList.add("filter-toggle-hint");
-  button.addEventListener("animationend", () => {
-    button.classList.remove("filter-toggle-hint");
-  }, { once: true });
-}
-
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
@@ -1045,14 +1060,15 @@ function setupInteractions() {
   setupInspectorDragResize();
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
-  setupRailLongPress();
+  setupRailPressGuards();
+  setupRailScrollClose();
   setupMapCanvasHandlers();
 }
 
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle, els.filterToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", () => {
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
@@ -1150,7 +1166,6 @@ function clearReportKeyboardInset() {
 }
 
 function setupResizeHandler() {
-  updateFilterUi();
   window.addEventListener("resize", refreshStageLayout);
 }
 
@@ -1244,16 +1259,6 @@ function shakeInspectorSheet() {
 }
 
 function setupFilterPanelHandlers() {
-  els.filterToggle.addEventListener("click", () => {
-    if (els.filterToggle.classList.contains("screen-active") && !els.inspector.classList.contains("minimized")) {
-      shakeInspectorSheet();
-      return;
-    }
-    // The filter overlay makes no camera move of its own, so the expand must not re-centre on a selection.
-    springInspectorBack({ reframe: false });
-    openFiltersScreen();
-  });
-
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -1270,11 +1275,11 @@ function setupFilterPanelHandlers() {
         // A landing re-tap on the open sheet still takes the full return, but without the slide.
         if (!els.inspector.classList.contains("minimized")) {
           shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false });
+          goToInitialView(true, { enterAnimated: false, closeCard: true });
           return;
         }
       }
-      goToInitialView();
+      goToInitialView(true, { closeCard: true });
     });
   }
 
@@ -1358,58 +1363,99 @@ function handleNearestListArrowKey(event) {
   }
 }
 
-// Holding a Nearby filter-rail pill for RAIL_LONG_PRESS_MS opens the map setup dialog at that pill's
-// category (openFilterSetup in js/app.js), so a reader can change a category's subcategories
-// without tapping through the whole dialog. The hold is cancelled once the finger drifts, so
-// scrolling the rail never opens it, and the click a completed hold would send is swallowed, so the
-// pill is not also toggled. The Everything pill has no category and keeps its plain tap.
-const RAIL_LONG_PRESS_MS = 450;
-const RAIL_LONG_PRESS_SLOP_PX = 10;
-const railLongPress = { timer: null, x: 0, y: 0, swallowClick: false };
-
-function cancelRailLongPress() {
-  if (railLongPress.timer !== null) clearTimeout(railLongPress.timer);
-  railLongPress.timer = null;
-}
-
-function setupRailLongPress() {
-  const railPillSelector = ".filter-rail button[data-rail-key]";
-  // The rail is inside #inspectorBody, which is replaced whole on each screen change, so it is
-  // bound by delegation.
-  els.inspectorBody.addEventListener("pointerdown", (event) => {
-    cancelRailLongPress();
-    railLongPress.swallowClick = false;
-    const pill = event.target.closest?.(railPillSelector);
-    if (!pill || event.button > 0) return;
-    const groupKey = railPillGroupKey(pill.dataset.railKey);
-    if (!groupKey) return;
-    railLongPress.x = event.clientX;
-    railLongPress.y = event.clientY;
-    railLongPress.timer = setTimeout(() => {
-      railLongPress.timer = null;
-      railLongPress.swallowClick = true;
-      if (typeof navigator.vibrate === "function") navigator.vibrate(12);
-      openCategorySetup(groupKey);
-    }, RAIL_LONG_PRESS_MS);
-  });
-  els.inspectorBody.addEventListener("pointermove", (event) => {
-    if (railLongPress.timer === null) return;
-    if (Math.hypot(event.clientX - railLongPress.x, event.clientY - railLongPress.y) > RAIL_LONG_PRESS_SLOP_PX) {
-      cancelRailLongPress();
-    }
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    els.inspectorBody.addEventListener(type, cancelRailLongPress);
-  }
-  // A held pill should not open the phone's own long-press menu or start a text selection. The CSS
-  // covers the browsers that honour it; cancelling selectstart also stops a selection from starting
-  // on a pill in any browser, so the press selects nothing.
+// A press on anything in the rail must not start a text selection or the phone's own long-press menu. The CSS
+// covers the browsers that honour it; cancelling these two events covers the rest.
+function setupRailPressGuards() {
+  const railControlSelector = ".filter-rail button";
   els.inspectorBody.addEventListener("contextmenu", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
   els.inspectorBody.addEventListener("selectstart", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
+}
+
+// The reader scrolling the list down on purpose closes the open card, so it does not sit over the rows being
+// read. Only the reader's own scrolling counts: a scroll event is read as theirs when a wheel, touch, scrollbar
+// drag or scroll key has just happened (RAIL_SCROLL_INTENT_MS). The browser scrolling a focused chip into view,
+// scroll anchoring and late layout shifts have no such input, so they never close the card. Hysteresis: it takes
+// a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
+// settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
+// inside the card goes to its icon.
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const RAIL_SCROLL_CLOSE_RUN_PX = 12;
+const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_SCROLL_INTENT_MS = 600;
+// A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
+// event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
+const RAIL_SCROLL_HOLD_MAX_MS = 3000;
+const RAIL_FOCUS_FREEZE_MS = 400;
+const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
+
+function setupRailScrollClose() {
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (!scroller) return;
+  railScroll.lastTop = scroller.scrollTop;
+  const markIntent = () => { railScroll.intentUntil = performance.now() + RAIL_SCROLL_INTENT_MS; };
+  const hold = () => { railScroll.holdUntil = performance.now() + RAIL_SCROLL_HOLD_MAX_MS; markIntent(); };
+  const release = () => { railScroll.holdUntil = 0; markIntent(); };
+  const onScroller = (event) => event.target instanceof Node && scroller.contains(event.target);
+
+  scroller.addEventListener("wheel", markIntent, { passive: true });
+  // Touch state follows the fingers still down, read from the event itself rather than counted, and is heard on
+  // the document so an end that bubbles from a node since replaced still lands when it does arrive.
+  const touch = (event) => {
+    if (event.touches.length > 0) { if (event.type === "touchstart" ? onScroller(event) : performance.now() < railScroll.holdUntil) hold(); }
+    else if (railScroll.holdUntil > 0) release();
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    document.addEventListener(type, touch, { passive: true, capture: true });
+  }
+  // A press on the scroller itself (not on something inside it) is the scrollbar being dragged or clicked.
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.target !== scroller || event.pointerType === "touch") return;
+    hold();
+    const done = () => {
+      window.removeEventListener("pointerup", done, true);
+      window.removeEventListener("pointercancel", done, true);
+      release();
+    };
+    window.addEventListener("pointerup", done, true);
+    window.addEventListener("pointercancel", done, true);
+  }, { passive: true });
+  // Scroll keys scroll the list only when focus is not on the card or the rail, or in something being typed in.
+  document.addEventListener("keydown", (event) => {
+    if (!RAIL_SCROLL_KEYS.has(event.key)) return;
+    const target = event.target;
+    if (target?.closest?.(".filter-rail, .rail-peek, input, textarea, select, [contenteditable]")) return;
+    markIntent();
+  }, { passive: true });
+  // Focus moving inside the rail makes the browser scroll the chip into view: that is not the reader scrolling.
+  els.inspectorBody.addEventListener("focusin", (event) => {
+    if (!event.target.closest?.(".filter-rail, .rail-peek")) return;
+    railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
+    railScroll.intentUntil = 0;
+    railScroll.holdUntil = 0;
+  }, { passive: true });
+
+  scroller.addEventListener("scroll", () => {
+    const top = scroller.scrollTop;
+    const delta = top - railScroll.lastTop;
+    railScroll.lastTop = top;
+    const now = performance.now();
+    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+      railScroll.run = 0;
+      return;
+    }
+    if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
+    railScroll.run += delta;
+    if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
+      railScroll.run = 0;
+      closeRailPeek({ always: false });
+      railScroll.lastTop = scroller.scrollTop;
+    }
+  }, { passive: true });
 }
 
 function setupSearchAndNavHandlers() {
@@ -1433,12 +1479,24 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
+  // The walking-radius pill lives in the panel header (#inspectorHeaderAction), outside the body.
+  const headerAction = document.getElementById("inspectorHeaderAction");
+  if (headerAction) {
+    headerAction.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-action='toggle-radius']")) return;
+      state.showAllOutsideRadius = !state.showAllOutsideRadius;
+      selectOverview();
+      ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+      requestDraw();
+    });
+  }
+
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
   // can land outside the visible scroll area with nothing on screen to show it moved at all.
-  // A light haptic tap on picking a find from the list (native app only; a no-op on the web).
+  // A light haptic tick on picking a find from the list.
   els.inspectorBody.addEventListener("click", (event) => {
-    if (event.target.closest(".nearest-item")) Native.haptics.select();
+    if (event.target.closest(".nearest-item")) appHaptic("select");
   });
 
   els.inspectorBody.addEventListener("focusin", (event) => {
@@ -1447,6 +1505,12 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("keydown", (event) => {
+    // Escape inside the rail closes the open card and puts focus back on its icon.
+    if (event.key === "Escape" && event.target.closest?.(".filter-rail") && nearbyRailGroup()) {
+      event.preventDefault();
+      closeRailPeek();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       handleNearestListArrowKey(event);
       return;
@@ -1489,10 +1553,20 @@ function setupSearchAndNavHandlers() {
       setSearchQuery("");
       return;
     }
+    if (event.target.closest("[data-search-species-clear]")) {
+      setSearchSpecies("");
+      const field = document.getElementById("mapSearchInput");
+      if (field) field.focus();
+      return;
+    }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
-      if (input) { input.value = searchExample.dataset.searchExample; input.focus(); }
+      if (input) {
+        input.value = searchExample.dataset.searchExample;
+        // Leave the field unfocused so a tapped chip does not raise the phone keyboard.
+        if (document.activeElement === input) input.blur();
+      }
       setSearchQuery(searchExample.dataset.searchExample);
       return;
     }
@@ -1566,22 +1640,17 @@ function setupSearchAndNavHandlers() {
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
-    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
-    // toggle; leave static anchors to the ordinary internal-link handler below, including
-    // modified clicks that should open the link in a new tab.
-    const railPill = event.target.closest("button[data-rail-key]");
-    if (railPill) {
-      // A completed hold has already opened the dialog; its click must not also toggle the pill.
-      if (railLongPress.swallowClick) { railLongPress.swallowClick = false; return; }
-      toggleRailFilter(railPill.dataset.railKey);
-      return;
-    }
-    const radiusToggle = event.target.closest("[data-action='toggle-radius']");
-    if (radiusToggle) {
-      state.showAllOutsideRadius = !state.showAllOutsideRadius;
-      selectOverview();
-      ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-      requestDraw();
+    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
+    // anchors to the ordinary internal-link handler below, including modified clicks that should open
+    // the link in a new tab.
+    const railControl = event.target.closest(".filter-rail button");
+    if (railControl) {
+      const { railKey, railSub, railAct } = railControl.dataset;
+      if (railSub) toggleRailSubfilter(railSub);
+      else if (railAct === "peek-close") closeRailPeek();
+      else if (railAct === "fold") toggleRailCollapsed();
+      // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
+      else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
@@ -2137,9 +2206,11 @@ function updateNearbyAnchorBar() {
 
 // The Nearby view's "nearest area" is the walking-radius ring drawn around nearbyOrigin().
 // Everything the view is about -- the list, the highlighted locations -- lives inside it, so a tap beyond it reads as "show me what's over there", never as "navigate to
-// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap whatever it
-// landed on: streets and waymarked trails are drawn right across the map and would otherwise
-// keep opening a navigation view from the far corners of the Nearby screen.
+// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap unless it landed
+// on a location pin (tree, added tree, cow, landmark), which still selects: open ground, streets,
+// and trail/water/environment hits all move the view, because streets and waymarked trails are
+// drawn right across the map and would otherwise keep opening a navigation view from the far
+// corners of the Nearby screen.
 function isOutsideNearestArea(lonLat) {
   const origin = nearbyOrigin();
   if (!origin) return false;
@@ -2148,8 +2219,9 @@ function isOutsideNearestArea(lonLat) {
 }
 
 // Called from handleMapClick (js/inspector.js) whenever a map tap should move the Nearby view
-// rather than select something: a tap on open ground anywhere, or any tap at all outside the
-// nearest area (above). The tapped spot becomes the Nearby view's browse origin -- the walking
+// rather than select something: a tap on open ground anywhere, or a tap outside the nearest
+// area (above) that is not on a location pin -- pins there select instead. The tapped spot becomes the
+// Nearby view's browse origin -- the walking
 // radius is redrawn around it and the nearby list re-reads from it, without touching the real
 // GPS fix. An open-ground tap relocates at any distance, including inside the current radius.
 //
@@ -2157,6 +2229,8 @@ function isOutsideNearestArea(lonLat) {
 // is set *before* goToInitialView() so its single re-fit already frames the tapped spot,
 // rather than fitting the old origin and then animating a second time.
 function focusNearbyOnMapPoint(lonLat, worldPoint) {
+  // A deliberate map tap that refocuses Nearby leaves a failed-boot error, like a Nearby re-tap does.
+  _bootFailureShown = false;
   endFreePan();
   // Defensive reset: state.clusterZoomed should already be false by the time any tap lands
   // (focusNearbyOnClusterGroup clears it itself, synchronously, before its own camera ease
@@ -3471,9 +3545,12 @@ function setupMapCanvasHandlers() {
     // satisfied so most moves did nothing, and the rest restarted a 300ms animation every few
     // milliseconds, which crawled and then snapped back. It read as the map going dead.
     if (shouldAutoRepositionSelection()) markManualCameraOverride();
-    state.viewport.tx = state.dragStart.tx + dx;
-    state.viewport.ty = state.dragStart.ty + dy;
-    state.dragApplied = { dx, dy };
+    // The viewport translation is in canvas device pixels; the pointer moved in CSS pixels.
+    // Scale so the map follows the finger one-to-one on high-density screens.
+    const ratio = pixelRatio();
+    state.viewport.tx = state.dragStart.tx + dx * ratio;
+    state.viewport.ty = state.dragStart.ty + dy * ratio;
+    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
     requestDraw();
   });
 
@@ -3894,6 +3971,7 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  _bootFailureShown = false;
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
@@ -3906,7 +3984,7 @@ function nearbyRetap() {
     return;
   }
   shakeInspectorSheet();
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit();
   exitClusterExpansion({ forgetInHistory: true });
   state.clusterZoomed = false;
   railPatchPending = true;
@@ -3956,10 +4034,11 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
+  _bootFailureShown = false;
   endFreePan({ fade: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
   // screen for good: boot's own re-selects of it must not undo this.
@@ -3985,7 +4064,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Returning to Nearby through the main navigation or an ordinary route should read the rail
   // level from the destination path again. A rail tap itself never calls this function, so its
   // group/subcategory level remains stable while the query string is rewritten.
-  state.nearbyRailGroupKey = undefined;
+  resetRailVisit({ closeCard });
   // A /nearby/<slug> page's single category is that page's own lens, not a preference the reader
   // chose -- the Nearby nav button is "take me to the real Nearby", so it puts their actual
   // filters back rather than carrying that category over (see setOverviewFilters' persist:false
@@ -4104,9 +4183,42 @@ function announceInspectorStatus(text, delay = 250) {
   _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
 }
 
+// After a filter change: say how many Nearby results the new filters give, or the empty-state text. Read from the
+// rendered list once it has settled (a skeleton hold can defer it), and only on a filter change, so GPS refreshes
+// of an unchanged list stay silent (announceInspectorStatus also drops text identical to the last message).
+let _nearbyResultStatusTimer = null;
+function announceNearbyResultStatus(delay = 700) {
+  clearTimeout(_nearbyResultStatusTimer);
+  _nearbyResultStatusTimer = setTimeout(() => {
+    const body = document.getElementById("inspectorBody");
+    if (!body) return;
+    const empty = body.querySelector(".nearby-category-results p.empty, :scope > p.empty");
+    const heading = body.querySelector("#nearbyResultsHeading");
+    const label = heading ? heading.textContent.trim() : "Nearby";
+    if (empty) { announceInspectorStatus(`${label}: ${empty.textContent.trim()}`, 0); return; }
+    const count = body.querySelectorAll(".nearest-list .nearest-item").length;
+    if (!count) return;
+    announceInspectorStatus(`${label}: ${count} ${count === 1 ? "result" : "results"}`, 0);
+  }, delay);
+}
+if (typeof globalThis !== "undefined") globalThis.announceNearbyResultStatus = announceNearbyResultStatus;
+
+// A load error replaces the whole inspector body with a single message; read it out once.
+function watchInspectorBodyForError() {
+  const body = document.getElementById("inspectorBody");
+  if (!body || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => {
+    const only = body.children.length === 1 ? body.firstElementChild : null;
+    if (only && only.matches("p.empty") && /could not|couldn't/i.test(only.textContent)) {
+      announceInspectorStatus(only.textContent.trim(), 250);
+    }
+  }).observe(body, { childList: true });
+}
+
 function watchInspectorHeadingForStatus() {
   const title = document.getElementById("inspectorTitle");
   if (!title || typeof MutationObserver === "undefined") return;
   new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
     .observe(title, { childList: true, characterData: true, subtree: true });
+  watchInspectorBodyForError();
 }

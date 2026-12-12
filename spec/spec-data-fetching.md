@@ -105,7 +105,7 @@ still; labels, counts and the progress bar continue to communicate progress.
 
 A return visit must paint from cache and never wait on the network; new data arrives afterwards, out of band.
 
-- **Navigation is cache-first.** An app route is answered from the cached `./app.html` immediately. In production a navigation never writes the network copy back: `app.html` is in `APP_SHELL`, so each release's install caches the page that matches its own scripts, and a newer deploy's page can never be paired with an older release's scripts (which made the classic scripts redeclare each other's globals and left the app unable to boot, or to offer the waiting update). Staleness is bounded by the browser's own `sw.js` update check on each navigation: a release bumps `APP_CACHE_NAME`, the new worker installs fully and waits, and `setupPwa` surfaces the update. The page activates it only after the person asks. Loopback development has no worker, so refreshes are served directly by the dev server; tunnelled development and explicit browser-test opt-ins use the local dev flag's network-first behavior.
+- **Navigation is cache-first.** An app route is answered from the cached `./app.html` immediately. In production a navigation never writes the network copy back: `app.html` is in `APP_SHELL`, so each release's install caches the page that matches its own scripts, and a newer deploy's page can never be paired with an older release's scripts (which made the classic scripts redeclare each other's globals and left the app unable to boot, or to offer the waiting update). Staleness is bounded by the browser's own `sw.js` update check on each navigation: a release bumps `APP_CACHE_NAME`, the new worker installs fully and waits, and `setupPwa` surfaces the update. The page activates it only after the person asks. Loopback development has no worker, so refreshes are served directly by the dev server; tunnelled development and explicit browser-test opt-ins use the local dev flag's network-first behavior. **Netlify deploy previews** (hostname `deploy-preview-<n>--<site>.netlify.app`) take the same network-first path (`IS_DEPLOY_PREVIEW` in `sw.js`, OR-ed into `IS_DEV`) while still caching responses for offline: a preview is rebuilt on every push but the cache version only bumps on main, so cache-first would keep serving the previous push's CSS and JS. Production hosts are unchanged.
 - **Only a successful answer is stored.** Every write into an app or data cache (the production cache-on-miss path and the dev network-first copy) happens only when `response.ok`. A 404 or 5xx still reaches the page as it is, but it never becomes the cached body of that file, so one transient failure cannot be served offline until the next release. Covered by `test/service-worker.test.js`.
 - **Install never re-fetches what is already cached.** `APP_SHELL`, `DATA_SHELL` and the opportunistic list are each filtered through `missingFromCache()` first. Every release bumps `APP_CACHE_NAME` and therefore re-runs install; a blanket `addAll` re-downloaded the whole ~67 MB dataset each time, which is what made a returning user's reload look like a fresh install.
 - **A data cache version bump migrates rather than re-downloads.** `adoptPreviousDataCache()` copies the previous `forest-finds-(dev-)data-*` cache's bodies into the new one during install, so the user keeps a working offline map throughout the upgrade and pays no download for it. The adopted cache is stamped `staleSince`, which forces the next background sync to run regardless of its throttle.
@@ -183,7 +183,12 @@ detail rows or the tree detail table.
 
 ### Named Tree Stories
 
-Built from `historicalNamedTreeEnrichment.namedTreeStories` array. Indexed by normalized name (lowercase, non-alphanumeric removed).
+Indexed by normalized name (lowercase, non-alphanumeric removed). Two sources feed the index:
+
+1. The fallback tree file's `historicalNamedTreeEnrichment.namedTreeStories` array.
+2. `data/named-trees.json` (`{ namedTrees: [...] }`), a small hand-curated file fetched alongside the trees. Each entry is keyed by the register `recordNumber` and carries the story (`name`, `alternateNames`, `historicalSignificance[]`, `sources[{title,url}]`, `verificationStatus`) plus the match fields (`matchStatus`, `matchedBy`, `confidence`). `applyNamedTreeRegistry` (js/inspector.js) sets `namedTreeMatches` on each loaded tree whose `recordNumber` matches, keeps any existing match of the same name, and returns the merged story index. A match from this file has no source coordinate, so the panel shows no "Distance to source" row.
+
+The file is optional: a failed, offline, non-OK or malformed response yields no registry, trees load and open exactly as before, and no tree shows a story. The tree load waits for this fetch (2.5 s cap) so a `#tree=` deep link opens with its story. The file is in the service worker's `DATA_SHELL`, so stories work offline.
 
 ### OSM Landmarks
 
@@ -239,12 +244,16 @@ Each item is normalized to:
   latitude, longitude,
   point: projectLonLat(longitude, latitude),
   folkloreSummary,
-  sourceLinks: [],
-  externalLinks: [],
+  sourceLinks: [{ url, title }],   // title = link_titles[url] or null
+  externalLinks: [{ url, title }], // same shape; never repeats a sourceLinks URL
   source: "Folklore dataset",
   dataSource: "folklore"
 }
 ```
+
+#### Folklore link titles
+
+Each link on a folklore place is shown as the linked page's title, not its address. The dataset carries a top-level `link_titles` object (URL to page title), filled at data time by `node scripts/fetch-link-titles.js`: English Wikipedia article URLs get "Article name - Wikipedia" from the URL, other pages have their `<title>` (or `og:title`) fetched, and `--import <file.json>` merges a reviewed URL-to-title map (`--no-fetch` skips the network). Titles are cleaned (entities decoded, whitespace collapsed, and, in an all-caps title, words of 4+ letters become Title case, 1-3 letter words stay upper case except a/an/and/at/by/for/in/of/on/or/the/to which are lowercased, the first word and the first word after a colon or dash are capitalised, words with digits are untouched, and apostrophes stay inside a word); empty titles and bot or error pages are left out, and entries for URLs no longer referenced are dropped. The loader builds `sourceLinks` (from `source_links` or `sources`) and `externalLinks` (from `external_links[].url`) as `{ url, title }`, ignoring the old machine-made `title`, removing repeats, and dropping from `externalLinks` any URL already in `sourceLinks`, so a page is listed once per place. No runtime fetch happens.
 
 Folklore topic classification detects: `blue_plaque`, `film_tv`, `ww2`, `royal`, `social_history` from text content.
 
@@ -355,6 +364,8 @@ Path type classification priority:
 Source: GeoJSON FeatureCollection.
 
 Each feature is normalized via `toRoadFeature()` (same segment/bbox pattern as paths).
+
+The file is shipped trimmed to keep the first-load download and parse small: null-valued properties are omitted (the normalizers read every property with an `|| null` fallback, so absent and null behave the same) and coordinates are rounded to 6 dp (about 11 cm). Feature order, ids and every non-null property are unchanged, so draw order and routing are unchanged. The trim lives in `line_feature` (`scripts/environment_data.py`, applied by `regenerate_local_roads.py` and `regenerate_local_paths.py`) and `trimLineFeature` (`scripts/geojson-format.js`, applied by `regenerate-local-paths.js`), so a regeneration keeps it; `python3 scripts/environment_data.py --lines <file>…` trims an existing file in place. `data/local-paths.geojson` has the same shape.
 
 Processing: Batched in groups of 500 with browser yield between batches.
 

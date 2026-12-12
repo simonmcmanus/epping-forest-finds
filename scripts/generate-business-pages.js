@@ -288,6 +288,14 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   // isLandingPageArrival() (js/app.js -- "events" is the one /find/ path that isn't a business
   // of its own), so it never shows the app consent card live and must keep app.html's own
   // hidden default, not get this treatment.
+  // A place is not one of the nav tabs: the live place view clears the current tab (setNavScreenActive(null),
+  // js/app.js), so the static page must not declare Nearby current either, or boot would flip it.
+  html = replaceOnce(
+    html,
+    '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-current="page">',
+    '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle">',
+    "nearby tab current state"
+  );
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(entry.name)}`);
   return html;
 }

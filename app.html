@@ -22,6 +22,8 @@
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#24382f">
+  <!-- Blocking on purpose: puts the resolved light/dark theme on <html> before the first paint. -->
+  <script src="js/theme.js"></script>
   <title>Nearby | Epping Forest Finds</title>
   <!-- The map itself. The public front door is the marketing homepage at /
        (index.html); this page is reached from there, and during the closed
@@ -190,7 +192,6 @@
           <div class="consent-banner-actions">
             <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Maybe later</button>
             <button id="consentBannerAccept" class="button" type="button">Enable location &amp; cookies</button>
-            <span id="consentBannerMapSetupArrow" class="consent-banner-map-setup-arrow" aria-hidden="true" hidden>↓</span>
           </div>
         </div>
         <!-- The dismissible "get a more custom experience" invite shown after a boot with no real
@@ -222,14 +223,11 @@
                 <h2 id="inspectorTitle">Epping Forest Finds</h2>
                 <p id="inspectorType" class="type"></p>
               </div>
+              <!-- Nearby's walking-radius pill (js/inspector.js syncHeaderRadiusPill); empty everywhere else. -->
+              <span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>
               <span id="compassArrow" class="title-compass-arrow" aria-label="Direction to selected location" hidden>↑</span>
-              <!-- Map setup only changes what the Nearby list/map show, so its entry sits inline
-                   with the Nearby heading rather than as a fifth tab in the bottom nav. It opens
-                   the guided filter setup and shares the title section's reserved top-right
-                   corner with #compassArrow. -->
               <!-- Community, signed in: Sign out sits in the same corner (js/community.js communityApplyHeader). -->
               <a id="communitySignOut" class="community-signout" href="/api/auth/logout?return=/community" hidden>Sign out</a>
-              <button id="filterToggle" class="filter-toggle inspector-filter-toggle" type="button" aria-label="Map setup" title="Choose what appears on the map" aria-pressed="false" hidden><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg><span id="filterCount" class="filter-count" aria-hidden="true" hidden>0</span></button>
             </div>
             <div id="inspectorBody" class="inspector-body">
               <p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>
@@ -252,14 +250,17 @@
   <script src="js/tracker.js"></script>
   <script src="js/outbox.js"></script>
   <script src="js/points-currency.js"></script>
+  <script src="js/haptics.js"></script>
   <script src="js/community.js"></script>
   <script src="js/points-hud.js"></script>
+  <script src="js/arrival.js"></script>
   <script src="js/adventure.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/routing.js"></script>
   <script src="js/loader.js"></script>
   <script src="js/icon-motion.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="js/tree-guide.js"></script>
   <script src="js/inspector.js"></script>
   <script src="js/onboarding.js"></script>
   <script src="js/permission-asks.js"></script>

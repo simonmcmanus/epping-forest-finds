@@ -161,6 +161,39 @@ function syncSettingsLocationRow() {
   }
 }
 
+// The slider's floor needs the nearest find to the reader, which is a scan of every dataset and by far the costliest
+// part of building the screen. It is remembered for exactly what it was worked out from (where the reader is, which
+// filters are on, and the datasets themselves), so the app can do it while idle and opening Settings only reads it.
+// Any change to those inputs works it out afresh, so the value shown is always the one a rebuild would give.
+let _settingsFloorMemo = null;
+
+function settingsFloorKey() {
+  const origin = state.userLocation;
+  return {
+    where: origin ? `${origin.latitude},${origin.longitude}` : "",
+    filters: pointFilterKeysForNearestFallback().join(","),
+    sources: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures],
+    lengths: [state.trees, state.cows, state.landmarks, state.paths, state.waterFeatures].map((source) => source.length).join(","),
+  };
+}
+
+function settingsFloorMemoCurrent(key) {
+  const memo = _settingsFloorMemo;
+  return Boolean(memo)
+    && memo.key.where === key.where
+    && memo.key.filters === key.filters
+    && memo.key.lengths === key.lengths
+    && memo.key.sources.every((source, index) => source === key.sources[index]);
+}
+
+function settingsFloorMinutes() {
+  const key = settingsFloorKey();
+  if (!settingsFloorMemoCurrent(key)) {
+    _settingsFloorMemo = { key, value: ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation)) };
+  }
+  return _settingsFloorMemo.value;
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -170,7 +203,7 @@ function settingsFormHtml() {
   // Snapped up onto the value grid (ceilWalkingMinutes): a range input steps from its own
   // min, so a raw floor like 0.41 would put every reachable value off the grid the label and
   // the pinch gesture use.
-  const floorMinutes = ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation));
+  const floorMinutes = settingsFloorMinutes();
   // A floor below a minute means something is close enough to be worth the finer step.
   const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
@@ -190,6 +223,19 @@ function settingsFormHtml() {
         </span>
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
+    </section>
+    <section class="settings-section settings-appearance">
+      <h3 class="settings-section-title">Appearance</h3>
+      <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
+        <legend class="settings-label">Colour theme</legend>
+        <div class="settings-segments">${appearanceOptionsHtml()}</div>
+      </fieldset>
+      <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+    </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Map setup</h3>
+      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
+      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
     </section>
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your access</h3>
@@ -232,6 +278,28 @@ function settingsFormHtml() {
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
   </div>`;
+}
+
+// Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
+// the arrow keys move between them and the screen reader hears "Auto, 1 of 3".
+const APPEARANCE_OPTIONS = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
+
+function appearanceChoice() {
+  return typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.choice() : "auto";
+}
+
+function appearanceOptionsHtml() {
+  const chosen = appearanceChoice();
+  return APPEARANCE_OPTIONS.map(([value, label]) =>
+    `<label class="settings-segment"><input type="radio" name="settingsAppearance" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
+}
+
+function setupSettingsAppearanceRow() {
+  for (const input of document.querySelectorAll('input[name="settingsAppearance"]')) {
+    input.addEventListener("change", () => {
+      if (input.checked && typeof ForestFindsTheme !== "undefined") ForestFindsTheme.set(input.value);
+    });
+  }
 }
 
 // The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
@@ -338,6 +406,8 @@ async function fillTesterId() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
+  const mapSetupButton = document.getElementById("settingsMapSetupButton");
+  if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
   if (range) {
     // If the floor has grown since this radius was last set (e.g. the user has moved
@@ -395,6 +465,7 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsAppearanceRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();

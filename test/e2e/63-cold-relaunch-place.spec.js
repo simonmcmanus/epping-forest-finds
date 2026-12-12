@@ -62,6 +62,31 @@ test.describe("after first-run setup", () => {
     expect(new URL(page.url()).pathname).toMatch(FIND_PATH);
   });
 
+  test("a tab left on Nearby does not make the app forget a place opened in another tab", async ({ page, context }) => {
+    await page.goto("/nearby");
+    await waitForBootToFinish(page);
+    await expectNearbyShown(page);
+
+    // A second tab of the same app opens a place.
+    const other = await context.newPage();
+    await other.goto("/nearby");
+    await waitForBootToFinish(other);
+    await other.evaluate(() => navigateInApp("/find/the-foresters-arms/"));
+    await expectPlaceShown(other);
+
+    // The first tab, still on Nearby, re-renders it (a filter pick settles in place).
+    await page.evaluate(() => { selectOverview(false); syncHashFromSelection(); });
+    await page.locator("#nearbyToggle").click();
+    await expectNearbyShown(page);
+    await other.close();
+
+    // That tab never moved to Nearby by navigating away from a place, so the next launch still reopens the place.
+    const relaunch = await context.newPage();
+    await relaunch.goto("/nearby");
+    await waitForBootToFinish(relaunch);
+    await expectPlaceShown(relaunch);
+  });
+
   test("a first launch on /nearby with nothing remembered shows Nearby", async ({ page }) => {
     await page.goto("/nearby");
     await waitForBootToFinish(page);
@@ -219,6 +244,15 @@ test.describe("a remembered place and a slow or failed data source", () => {
   });
 });
 
+// A real relaunch never has an earlier app instance still running. A document left open keeps
+// re-rendering and, once its own deferred Nearby render lands, writes (or clears) the remembered
+// place, which can overwrite what the launch under test stored. So the previous app document is
+// unloaded before the next launch starts, and the launch is closed before the relaunch.
+// Every test here that opens a second tab (`launch`) beside `page` calls this first.
+async function endPreviousLaunch(page) {
+  await page.goto("about:blank");
+}
+
 test.describe("what the reader does while the app is still starting", () => {
   test.use({
     permissions: ["geolocation"],
@@ -231,6 +265,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await waitForBootToFinish(page);
     await expectPlaceShown(page);
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -249,6 +284,7 @@ test.describe("what the reader does while the app is still starting", () => {
     expect(new URL(launch.url()).hash).toBe("");
 
     // And it is forgotten: the next launch is Nearby too.
+    await launch.close();
     await page.goto("/nearby");
     await waitForBootToFinish(page);
     await expectNearbyShown(page);
@@ -279,6 +315,7 @@ test.describe("what the reader does while the app is still starting", () => {
     });
     expect(other).not.toBeNull();
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -299,6 +336,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await expectPlaceShown(launch, other.name);
     expect(new URL(launch.url()).pathname).toBe(`/find/${other.slug}/`);
 
+    await launch.close();
     await page.goto("/nearby");
     await waitForBootToFinish(page);
     await expectPlaceShown(page, other.name);
@@ -310,6 +348,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await waitForBootToFinish(page);
     const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -343,6 +382,7 @@ test.describe("what the reader does while the app is still starting", () => {
       return place ? { name: place.name, key: placeHashKey(place) } : null;
     });
     expect(other).not.toBeNull();
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -402,6 +442,7 @@ test.describe("what the reader does while the app is still starting", () => {
       return place ? { name: place.name, key: placeHashKey(place) } : null;
     });
     expect(target).not.toBeNull();
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
@@ -422,6 +463,7 @@ test.describe("what the reader does while the app is still starting", () => {
     const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
     await page.evaluate(() => localStorage.removeItem("ff-last-place-v1"));
 
+    await endPreviousLaunch(page);
     const launch = await context.newPage();
     await prepare(launch);
     let release;

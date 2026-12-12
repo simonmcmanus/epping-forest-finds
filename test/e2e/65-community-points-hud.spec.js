@@ -5,7 +5,7 @@
 // mocked at the boundary, and nothing here waits with a timer: the recorder below watches the nav from inside
 // the page, frame by frame, and the specs wait on what it saw.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, openMapSetup } = require("./helpers");
 
 const OVERLAY = "**/api/community/overlay**";
 const ME = "**/api/auth/me";
@@ -30,6 +30,17 @@ const SAM = { signedIn: true, name: "Sam Walker", account: "acct-sam", picture: 
 
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, ...extra });
+
+// An earn of two stars counts up one at a time, and the pill may be seen at the middle number or not, so the digits are
+// required to start and end where they should and only ever climb, not to show every step. That the model really
+// passes through the middle number (6, 7, 8) is proven by the unit test "a two-star count-up steps through the middle number".
+function expectCountsUp(numbers, from, to) {
+  const climbed = numbers.map(Number);
+  expect(climbed[0]).toBe(from);
+  expect(climbed[climbed.length - 1]).toBe(to);
+  expect(climbed).toEqual([...climbed].sort((a, b) => a - b));
+  expect(climbed.every((n) => n >= from && n <= to)).toBe(true);
+}
 
 // --- Setting the page up -------------------------------------------------------------------------------------
 
@@ -575,7 +586,7 @@ test.describe("Community tab face and points total", () => {
       await expect(page.locator(".community-check-place")).toBeVisible();
       await check("a place");
       await page.click("#nearbyToggle");
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       await check("Filters (the map setup dialog)", { dialog: true });
       await page.getByRole("button", { name: "Close map setup" }).click();
@@ -1042,9 +1053,9 @@ test.describe("Earning points", () => {
     expect(flight.at.every((point) => point.text === "+1" && point.number === "6")).toBe(true);
     const flying = rec.frames.filter((f) => f.chips.length);
 
-    // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7.
+    // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7 (the verify star; the first-check star waits for the server).
     expect(flying.every((f) => f.number === "6" && f.total === "6")).toBe(true);
-    expect(rec.numbers).toEqual(["6", "7"]);
+    expectCountsUp(rec.numbers, 6, 7);
     // Stars (4 to 6) rode along with the chip in the same overlay and are all gone now; the score digits pulsed on impact.
     expect(rec.maxStars).toBeGreaterThanOrEqual(4);
     expect(rec.maxStars).toBeLessThanOrEqual(6);
@@ -1076,14 +1087,14 @@ test.describe("Earning points", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
-  test("the first point brings the total in, gold, where there was none at zero", async ({ page }) => {
+  test("the first stars bring the total in, gold, where there was none at zero", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 0 });
     await expect(page.locator("#navPoints")).toBeHidden();
     const verify = await readyToVerify(page);
     await verify.click();
     const rec = await celebrationFinished(page);
-    expect(rec.numbers).toEqual(["0", "1"]);
+    expectCountsUp(rec.numbers, 0, 1);
     await expectPoints(page, "1", "1 star");
     await expect(page.locator("#navPoints .nav-points-body")).not.toHaveClass(/is-zero/);
     expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 star. You have 1 star."]);
@@ -1120,7 +1131,7 @@ test.describe("Earning points", () => {
   test.describe("the adventure", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-    test("an adventure check shows the +1 verify point until the server confirms more: a +1 chip and the total counts up from 3 to 4", async ({ page, context }) => {
+    test("an adventure check shows the verify star until the server confirms more: a +1 chip and the total counts up from 3 to 4", async ({ page, context }) => {
       // The first-location adventure card, reached the way a walker reaches it: share a location, tap the cued row,
       // walk up to the tree and verify it.
       await watchPoints(page);
@@ -1149,7 +1160,7 @@ test.describe("Earning points", () => {
       expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
       expect(rec.frames.filter((f) => f.chips.length).every((f) => f.number === "3")).toBe(true);
       expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
-      // The mock server never confirms the report, so the figure stays at the provisional verify point.
+      // The mock server never confirms the report, so the figure stays at the provisional verify star.
       expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
       // The digits only ever climb, and end on the real total.
       const climbed = rec.numbers.map(Number);
@@ -1200,7 +1211,7 @@ test.describe("Earning points", () => {
       }, leave.toString());
       const rec = await celebrationFinished(page);
       expect(rec.sawChip).toBe(true);
-      expect(rec.numbers).toEqual(["6", "7"]);
+      expectCountsUp(rec.numbers, 6, 7);
       // The celebration never took focus, and never scrolled the screen it was celebrating over.
       expect(rec.frames.some((f) => f.focusInHud)).toBe(false);
       const landed = rec.frames.slice(rec.frames.findLastIndex((f) => f.chips.length) + 1);
@@ -1224,7 +1235,7 @@ test.describe("Earning points", () => {
     await verify.click();
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(true);
-    expect(rec.numbers).toEqual(["6", "7"]);
+    expectCountsUp(rec.numbers, 6, 7);
     await expectPoints(page, "7", "7 stars");
     expect(server.posted).toHaveLength(0);
 
@@ -1251,7 +1262,7 @@ test.describe("Earning points", () => {
     await verify.click();
     await celebrationFinished(page);
     await expectPoints(page, "7", "7 stars");
-    // A snapshot built after the check was made but before it was sent cannot include it: it still says 6.
+    // A snapshot built after the check was made but before it was sent cannot include it: it still says 6 and does not have the earned star.
     const builtAt = Date.now();
     server.score = scoreOf(6, { generatedAt: builtAt });
     await resetRecord(page);
@@ -1345,7 +1356,7 @@ test.describe("Earning points", () => {
         await watchPoints(page);
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
-        await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
+        await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10m to verify");
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);

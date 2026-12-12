@@ -66,6 +66,9 @@ function validateReport(r) {
   if (!cls) return "unknown kind/status";
   // Accuracy is optional, but when sent it is a finite, non-negative number (never a boolean).
   if (r.accuracy !== undefined && (typeof r.accuracy !== "number" || !Number.isFinite(r.accuracy) || r.accuracy < 0)) return "bad accuracy";
+  // A real GPS fix never reports exactly 0 m; spoofing tools do. Every status that earns something from the
+  // reporter's position (new, verify, question, moved, moved-confirm) is refused with it.
+  if (r.accuracy === 0) return "bad accuracy";
   if (cls === "new") {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "new reports need a position";
     if (r.kind === "tree") {
@@ -389,6 +392,16 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const scores = Object.create(null);
   const adventureAwarded = new Set();
   const adventureReports = new Set();
+  // What the server paid, by report id, so the app shows the same stars it was paid (spec-community.md, "Your Finds").
+  // firstCheckPaid: the report the first-check star belongs to (the first verifier's newest report on that tree, which
+  // is a later problem report if they changed their mind). confirmationPaid: reports paid the confirmation (a verify
+  // another person also made) or the second-finder bonus (a new tree two people found).
+  const firstCheckPaid = new Set();
+  const confirmationPaid = new Set();
+  // A tree report that is its own device's newest on the target but not its voice's: another device on the same account
+  // reported on that tree later, and only that later report scores. The row for the older device says so.
+  const latestIds = new Set(latest.map((r) => r.id));
+  const supersededReports = new Set(latestPerDevice(valid.filter((r) => r.kind === "tree" && !isMovedConfirm(r))).filter((r) => !latestIds.has(r.id)).map((r) => r.id));
   for (const r of [...latest].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
     const voter = voterOf(r.deviceId);
     const eligible = adventureReportIds instanceof Set
@@ -399,9 +412,30 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       adventureReports.add(r.id);
     }
   }
+  // Earliest counted near verify per tree over the full history (not only each voter's newest report).
+  const firstVerifies = new Map();
+  for (const r of valid) {
+    if (r.kind !== "tree" || isMovedConfirm(r) || statusClass(r.kind, r.status) !== "confirm" || !counts(r)) continue;
+    const key = targetOf(r);
+    const prev = firstVerifies.get(key);
+    if (!prev || (r.ts || 0) < (prev.ts || 0) || ((r.ts || 0) === (prev.ts || 0) && String(r.id).localeCompare(String(prev.id)) < 0)) firstVerifies.set(key, r);
+  }
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
+    // The first counted verify of a tree earns POINTS.firstCheck on top, once per tree, to whoever made the earliest
+    // counted near verify in the whole history (time, then id), not to whoever's newest report is earliest. A repeat
+    // verify, or a later change of mind to a problem report, never moves it; a later person never earns it. An
+    // adventure report that is the first verifier earns it on top of the adventure reward.
+    const firstVerify = firstVerifies.get(target);
+    if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
+      // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
+      ensure(firstVerify.deviceId).points += POINTS.firstCheck;
+      // The star shows on that device's newest report for the tree, the row it has there.
+      const theirs = valid.filter((o) => o.deviceId === firstVerify.deviceId && !isMovedConfirm(o) && targetOf(o) === target);
+      theirs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || String(b.id).localeCompare(String(a.id)));
+      firstCheckPaid.add(theirs[0].id);
+    }
     for (const r of list) {
       const score = ensure(r.deviceId);
       score.reports += 1;
@@ -410,20 +444,21 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       // points: the reward for a place report is the one paid when its issue is closed as completed.
       if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
-      if (cls === "confirm" && r.kind === "place") {
-        continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
-      } else if (cls === "confirm") {
+      if (cls === "confirm") {
         score.verified += 1;
         score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
+        if (firstVerify && firstVerify.id === r.id) { score.points += POINTS.firstCheck; firstCheckPaid.add(r.id); }
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
           score.points += POINTS.verifyConfirmed;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "new") {
         score.points += POINTS.newTree;
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId))) {
           score.confirmed += 1;
           score.points += POINTS.newTreeSecondFinder;
+          confirmationPaid.add(r.id);
         }
       } else if (cls === "question") {
         const res = resolved.get(target);
@@ -457,7 +492,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], adminPlaces, adminMoved };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.

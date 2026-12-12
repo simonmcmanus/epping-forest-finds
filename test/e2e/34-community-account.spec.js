@@ -161,7 +161,7 @@ test.describe("Community sign-in", () => {
     const log = page.locator("#communityLog");
     release1();
     // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     await expect(hero).toHaveClass(/is-loading/);
     await expect(hero).toHaveAttribute("aria-busy", "true");
     await expect(log).toHaveClass(/is-loading/);
@@ -1090,5 +1090,126 @@ test.describe("Community screen draws from the device first", () => {
     openMe();
     await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
     expect(state.overlay.slice(before)).toEqual([]);
+  });
+});
+
+// A report made while a sign-in answer is in but the device link is still undecided must wait for the decided
+// device id (here the fresh id a refused first link gives the new account), never carry the previous account's.
+test.describe("Community reports during an undecided account switch", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const ALEX = { signedIn: true, name: "Alex Doe", account: "acct-alex" };
+  const PREVIOUS_ACCOUNT = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const PREVIOUS_DEVICE = "previousaccountdevice001";
+
+  // Sam was signed in on this browser with its primary device id; Alex now signs in, the first link is refused (the
+  // browser's id belongs to Sam), so Alex's own new id is only decided once the retry is answered: held here.
+  async function holdSwitch(page) {
+    const sent = [];
+    const state = { links: [], releases: [], reports: sent };
+    await page.addInitScript(({ sam, device }) => {
+      localStorage.setItem("ff-community-device-v1", device);
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${device}|${sam.account}`);
+    }, { sam: PREVIOUS_ACCOUNT, device: PREVIOUS_DEVICE });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+    await page.route(ME_URL, (route) => route.fulfill(json(ALEX)));
+    await page.route(LINK_URL, async (route) => {
+      state.links.push(route.request().postDataJSON().deviceId);
+      if (state.links.length === 1) return route.fulfill(json({ error: "taken" }, 409));
+      await new Promise((resolve) => { state.releases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
+    await page.route("**/api/community/report", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    await page.route("**/.netlify/functions/report-missing-data", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
+    return state;
+  }
+
+  test("a tree check made while the device link is held is filed under the decided device id, not the previous account's", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      window.__submitted = communitySubmitReport({ kind: "tree", target: `tree:${recordNumber}`, status: "NOT_HERE", targetLat: Number(tree.latitude), targetLon: Number(tree.longitude) });
+    }, FIXTURE_TREE.recordNumber);
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    const decided = state.links[1];
+    expect(decided).not.toBe(PREVIOUS_DEVICE);
+    expect(state.reports[0].deviceId).toBe(decided);
+    // The optimistic local record is kept in the decided scope too.
+    expect(await page.evaluate((id) => Object.keys(JSON.parse(localStorage.getItem(`ff-community-local-v1:${id}`) || "{}")).length, decided)).toBeGreaterThan(0);
+  });
+
+  test("tapping Verify repeatedly while the device link is held files exactly one report", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((recordNumber) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+      window.__refresh = communityRefreshAccount();
+    }, FIXTURE_TREE.recordNumber);
+    await expect.poll(() => state.releases.length).toBe(1);
+    const verify = page.locator("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+    await expect(verify).toBeVisible();
+    await page.evaluate(() => {
+      const button = document.querySelector("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
+      for (let i = 0; i < 3; i += 1) button.click();
+    });
+    await waitForFrames(page, 20);
+    expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBeGreaterThan(0);
+    // The answered check leaves the card: the re-render is the observable end of the one report.
+    await expect(page.locator("#inspectorBody .community-check [data-action='community-report']")).toHaveCount(0);
+    await waitForFrames(page, 20);
+    expect(state.reports, "three taps file one report").toHaveLength(1);
+  });
+
+  test("a feedback report sent while the device link is held carries the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__sent = sendOrQueueReport({ reportType: "feedback", details: "held", requestId: "held-feedback-0001" }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a place report made while the device link is held is queued under the decided device id", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { communityQueuePlaceLedgerReport({ id: "held-place-0001", status: "CLOSED", target: "place:id:held", lat: 51.64, lon: 0.02 }); });
+    await waitForFrames(page, 20);
+    expect(state.reports).toHaveLength(0);
+    state.releases.forEach((release) => release());
+    await expect.poll(() => state.reports.length).toBe(1);
+    expect(state.reports[0].deviceId).toBe(state.links[1]);
+  });
+
+  test("a Restore started during the held link does not write reports into the wrong scope", async ({ page }) => {
+    const state = await holdSwitch(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBe(1);
+    await page.evaluate(() => { window.__adopted = communityAdoptServerReports("restoredcodedevice0000001"); });
+    await waitForFrames(page, 20);
+    // Nothing written under the previous account's scope while the link was undecided.
+    expect(await page.evaluate((id) => localStorage.getItem("ff-community-local-v1") !== null || localStorage.getItem(`ff-community-local-v1:${id}`) !== null, PREVIOUS_DEVICE)).toBe(false);
+    state.releases.forEach((release) => release());
+    await page.evaluate(() => window.__adopted);
   });
 });

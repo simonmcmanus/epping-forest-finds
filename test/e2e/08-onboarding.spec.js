@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { mockCowApi, gotoAndWaitForMap } = require("./helpers");
+const { mockCowApi, gotoAndWaitForMap, openMapSetup } = require("./helpers");
 
 test.describe("Onboarding", () => {
   test.describe("first visit", () => {
@@ -27,29 +27,36 @@ test.describe("Onboarding", () => {
     test("the guided dialog is announced after the reader asks for setup", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
       await expect(dialog).toHaveAttribute("aria-modal", "true");
     });
 
-    test("the map setup hint floats over the map and stays put while the Nearby list scrolls", async ({ page }) => {
-      await page.goto("/nearby");
-      await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
-      const scroller = page.locator(".inspector-scroll");
-      const hintTop = () => page.evaluate(() => document.querySelector("#consentBanner").getBoundingClientRect().top);
-      const before = await hintTop();
-      await scroller.evaluate((el) => { el.scrollTop = 60; });
-      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(60);
-      expect(await hintTop(), "the hint is not carried along with the list").toBe(before);
-    });
-
     test.describe("with location available", () => {
       test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-      test("accepting the first-visit card while Search is open does not show the Map setup hint over Search", async ({ page }) => {
+      test("accepting location on a first visit shows no Choose what you see banner, and Nearby with its rail is usable", async ({ page }) => {
+        await page.goto("/nearby");
+        await page.locator("#consentBannerAccept").click();
+        await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
+        await expect(page.locator("#consentBannerAccept")).toBeHidden();
+        await expect(page.locator("#consentBanner")).toBeHidden();
+        await expect(page.getByText("Choose what you see")).toHaveCount(0);
+        await expect(page.locator("#onboardingOverlay")).toBeHidden();
+        const rail = page.locator("#inspectorBody .filter-rail");
+        await expect(rail).toBeVisible();
+        // A first visit starts with the rail folded to its bar; tapping the bar opens the icons.
+        await rail.locator(".rail-fold").click();
+        const icon = rail.locator(".rail-ico").first();
+        await expect(icon).toBeVisible();
+        await icon.click();
+        await expect(icon).toHaveAttribute("aria-expanded", "true");
+        // The one-time nudge counts as met, so a reload does not bring any card back.
+        expect(await page.evaluate(() => localStorage.getItem("forest-finds-onboarding-v1"))).toBe("declined");
+      });
+
+      test("accepting the first-visit card while Search is open leaves Search on screen", async ({ page }) => {
         await page.goto("/nearby");
         await expect(page.locator("#consentBanner")).toBeVisible();
         await page.locator("#searchToggle").click();
@@ -59,33 +66,15 @@ test.describe("Onboarding", () => {
         // accept button gone) so the negative checks below cannot pass before the hint would be drawn.
         await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
         await expect(page.locator("#consentBannerAccept")).toBeHidden();
-        // The Map setup hint must not appear while Search is the screen.
-        await expect(page.locator("#consentBannerMapSetupArrow")).toBeHidden();
-        await expect(page.locator("#consentBanner")).not.toContainText("layers button");
+        await expect(page.locator("#consentBanner")).toBeHidden();
         await expect(page.locator("#mapSearchInput")).toBeVisible();
       });
-    });
-
-    test("the first-run invite points to persistent map setup and fades after a pause", async ({ page }) => {
-      await page.goto("/nearby");
-      await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerText")).toContainText("layers button");
-      await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
-      await expect(page.locator("#consentBannerDecline")).toHaveAccessibleName("Dismiss map setup hint");
-      await expect(page.locator("#consentBannerAccept")).toBeHidden();
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await expect(page.locator("#filterToggle")).toHaveClass(/filter-toggle-guidance/);
-      await page.waitForFunction(() => document.querySelector("#consentBanner")?.classList.contains("onboarding-attention"));
-      await expect.poll(() => page.locator("#filterToggle").evaluate((el) => el.classList.contains("filter-toggle-hint"))).toBe(true);
-      await expect(page.locator("#consentBanner")).toBeHidden();
-      await page.reload();
-      await expect(page.locator("#consentBanner")).toBeHidden();
     });
 
     test("Escape does not accidentally finish first-run setup", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       await expect(page.locator("#onboardingOverlay")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -116,7 +105,6 @@ test.describe("Onboarding", () => {
       await expect(page.locator("#consentBannerAccept")).toHaveText("Enable location & cookies");
       await page.locator("#consentBannerAccept").click();
       await expect(page.locator("#consentBannerAccept")).toBeHidden();
-      await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
       // The harness refuses the system dialog, so the location answer is recorded as refused;
       // cookies still follow the same tap.
       expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).toBe("declined");
@@ -127,14 +115,14 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
       await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerText")).toContainText("layers button");
-      await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+      await expect(page.locator("#consentBannerAccept")).toBeHidden();
+      await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");
     });
 
     test("the guided flow toggles a chip and can go back to its welcome step", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       await page.getByRole("button", { name: "Review each category" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toContainText("Nature");
@@ -149,7 +137,7 @@ test.describe("Onboarding", () => {
     test("the first Map setup step shows its whole question and per-group counts in words", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const title = dialog.getByRole("heading", { name: "What would you like to see?" });
       await expect(title).toBeVisible();
@@ -169,7 +157,7 @@ test.describe("Onboarding", () => {
     test("selected chips are filled with a visible check and unselected chips are plain", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       await page.getByRole("button", { name: "Review each category" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const chip = dialog.locator('.onboarding-chip[data-key="trees"]');
@@ -216,7 +204,7 @@ test.describe("Onboarding", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const tiles = dialog.locator(".onboarding-selection-item");
       await expect(tiles.first()).toBeVisible();
@@ -240,7 +228,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await expect(page.locator("#consentBanner")).toContainText("Location is off");
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toBeVisible();
       await expect(page.locator("#consentBanner")).toBeHidden();
@@ -251,7 +239,7 @@ test.describe("Onboarding", () => {
     test("the final first-run step has no empty secondary action", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await openMapSetup(page);
       await page.getByRole("button", { name: "Review each category" }).click();
       for (let i = 0; i < 6; i += 1) await page.getByRole("button", { name: "Next" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
@@ -284,10 +272,9 @@ test.describe("Onboarding", () => {
       await expect(page.locator("#onboardingOverlay")).not.toContainText("Allow location");
     });
 
-    test("category landing pages do not show the Nearby setup hint", async ({ page }) => {
+    test("category landing pages do not show a Choose what you see banner", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/food");
-      await expect(page.locator("#consentBanner")).not.toContainText("layers button");
-      await expect(page.locator("#consentBanner")).not.toHaveClass(/onboarding-invite/);
+      await expect(page.locator("#consentBanner")).not.toContainText("Choose what you see");
     });
 
     test("onboarding is skipped on a first visit that selects a location via a hash", async ({ page }) => {
@@ -359,7 +346,7 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     await page.locator("#mapSearchResults button, #mapSearchResults a").first().click();
     await page.locator("#inspectorBack").click();
     await page.locator("#nearbyToggle").click();
-    await page.locator("#filterToggle").click();
+    await openMapSetup(page);
     const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Review each category" }).click();

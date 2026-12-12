@@ -62,7 +62,7 @@ test.describe("Admin trees in the wrong place", () => {
     await expect(sheet.getByRole("heading", { name: "Tree in the wrong place: A101" })).toBeVisible();
     await expect(sheet).toContainText("51.66000, 0.04000");
     await expect(sheet).toContainText("51.66150, 0.04250");
-    await expect(sheet).toContainText("211 m");
+    await expect(sheet).toContainText("211m");
     await expect(sheet.locator(".admin-click-meta-row", { hasText: "People who reported it moved" })).toContainText("3");
     await expect(sheet.locator(".admin-click-meta-row", { hasText: "Confirmed at the reported spot" })).toContainText("1");
     await expect(sheet).toContainText("22/10/2026");
@@ -89,7 +89,7 @@ test.describe("Admin trees in the wrong place", () => {
     const table = page.getByRole("table", { name: "Trees reported in the wrong place" });
     await expect(table.getByRole("columnheader")).toHaveText(["Tree", "Distance", "People", "Confirmed", "Last reported"]);
     await expect(table.getByRole("rowheader")).toHaveText(["B202", "A101"]); // furthest first
-    await expect(table.getByRole("row", { name: /B202/ })).toContainText("705 m");
+    await expect(table.getByRole("row", { name: /B202/ })).toContainText("705m");
 
     await page.getByRole("button", { name: "Sorted by distance, furthest first" }).click();
     await expect(table.getByRole("rowheader")).toHaveText(["A101", "B202"]); // newest first

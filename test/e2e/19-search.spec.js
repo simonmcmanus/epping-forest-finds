@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -285,6 +285,18 @@ test.describe("Searching the map", () => {
     }
   });
 
+  test("tapping an example search runs it without raising the keyboard, and the field still takes focus when tapped", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.getByRole("button", { name: "Pub", exact: true }).click();
+
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Pub");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).not.toBe("mapSearchInput");
+
+    await page.locator("#mapSearchInput").click();
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+  });
+
   test("clearing the field puts the prompt back", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
@@ -343,7 +355,7 @@ test.describe("Searching the map", () => {
   });
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
-    await page.click("#filterToggle");
+    await openMapSetup(page);
     await page.getByRole("button", { name: "Review each category" }).click();
     // Keep only Cows selected, then search for the pub -- a Cows-only map would hide it.
     for (let step = 0; step < 7; step += 1) {

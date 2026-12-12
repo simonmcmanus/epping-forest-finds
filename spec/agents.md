@@ -126,6 +126,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
+- `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
 - `js/location-smoothing.js` — GPS fix ingestion, the glide that eases the You marker to each fix, and the camera that follows it while travelling. Loaded before `app.js`
@@ -135,6 +136,8 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("star") and icon of the points currency; loaded before `community.js`
+- `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
+- `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
@@ -187,8 +190,9 @@ so. Never claim completion while required checks, actionable findings or the loc
   itself once they have all merged. See `.claude/skills/team/SKILL.md` section 8.
 - A check run on a head records the workflow version that ran on that head, so a failure on an old
   head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
-  current defect without reading its log. `.github/workflows/ready-gate.yml` returns a PR to draft if
-  it is marked ready while a required check is red, missing or pending. The guard matches check runs
+  current defect without reading its log. `.github/workflows/ready-gate.yml` runs when CI completes on a ready PR
+  and returns it to draft if a required check is red, or missing once CI finished on the live head; a check still pending leaves the PR alone until that run completes.
+  CI skips main pushes that only touch the cache-version files or screenshot baselines, and a newer main push replaces a main run still waiting to start, so a red main run can come from any commit merged since the last finished main run, not only its own. The guard matches check runs
   by name and is advisory. The real boundaries are branch protection and the owner's manual merge. It never approves, labels or merges.
   It posts its comment with the workflow token and never fails the job if that comment cannot be
   posted (the PR is already back in draft); the blockers go to the job summary instead.

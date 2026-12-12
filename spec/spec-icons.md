@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll
+A rolled historical scroll (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin
@@ -397,6 +397,10 @@ The `plaques` bronze plate is drawn but not currently reached: every plaque in
 the dataset is a blue one, and `blue_plaques` wins ahead of it. It is the
 right pin for the first green or black plaque the weekly ledger adds.
 
+A blue plaque is matched only by `plaques` and `blue_plaques`, never by a topic filter
+(`matchesPlaceFilter` guards this), so a plaque tagged `medicine` or `art` is no longer
+listed or labelled under "Medical sites" or "Art"; the topic fallbacks below never apply to it.
+
 A third cause was quieter still. `royal`, `celebrity_association`, `science`,
 `politics` and `social_history` are topics a folklore place carries, and no
 filter chip offers any of them, so nothing ever reached `crown`, `celebrities`,
@@ -445,7 +449,7 @@ The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
 the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
 by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
 
-The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier and the star (`pointsCurrencyIconHtml`).
+The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the star (`pointsCurrencyIconHtml`), the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead), and the "How to identify" card's external-link and in-app chevron glyphs (inline SVG, `js/tree-guide.js`) and its Explore/Close pill chevron (a 12px `currentColor` CSS mask drawn from an inline data-URI SVG in `css/inspector.css`, so it can turn about its own centre; it falls back to `ButtonText` under forced colours). All use a 1.6 stroke. The card's photos are the species photos, not icons: the closed stack (bark and leaf only), its Bark, Leaf and Buds & fruit row thumbnails and the viewer photo. The stack and thumbnail images are decorative (`alt=""`; the thumbnail's button carries the name). The enlarge glyph on each row thumbnail is another small `currentColor` UI glyph of this class (`aria-hidden`, drawn on the thumbnail's lower right; the thumbnail button carries the name). Only the row thumbnails of the open card carry it: the closed stack has no glyph (it would promise a viewer the stack does not open), and a tap on a stack photo toggles the card like a tap anywhere on the summary.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in

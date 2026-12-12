@@ -6,6 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
+from environment_data import line_feature
 from geojson_format import write_feature_lines
 
 ROOT = Path.cwd()
@@ -105,6 +106,7 @@ def main():
     geojson = convert_to_geojson(overpass_data)
     
     print(f"Saving GeoJSON to {GEOJSON_PATH}...")
+    geojson["features"] = [line_feature(f) for f in geojson["features"]]
     write_feature_lines(GEOJSON_PATH, geojson)
     
     print(f"✓ Done! Generated {geojson['metadata']['count']} road features")

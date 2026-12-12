@@ -68,7 +68,7 @@ test.describe("A tree people say has moved", () => {
     const verify = block.getByRole("button", { name: /Verify the new location/ });
     await expect(verify).toContainText("+10");
     await expect(verify).toHaveAttribute("aria-disabled", "true");
-    await expect(block.locator("[data-moved-guide]")).toContainText(/Walk to the reported spot to verify it, \d+ m away/);
+    await expect(block.locator("[data-moved-guide]")).toContainText(/Walk to the reported spot to verify it, \d+m away/);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
   });
 
@@ -133,7 +133,7 @@ test.describe("A tree people say has moved", () => {
     const spots = await movedSpots(page);
     await walkTo(page, context, northOf(spots.reported, 30));
     await pushMoved(page, spots);
-    const row = page.locator(".nearest-item", { hasText: /Reported spot, \d+ m away/ });
+    const row = page.locator(".nearest-item", { hasText: /Reported spot, \d+m away/ });
     await expect(row).toBeVisible();
     await expect(row).not.toContainText("+10");
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
@@ -191,7 +191,7 @@ test.describe("A moved tree: more states", () => {
 
   test("snapshot: tree page, moved by the community, walker with a coarse GPS fix", async ({ page, context }) => {
     await openMovedTree(page, context, "reported", 60);
-    await expect(page.locator("[data-moved-guide]")).toContainText("GPS is only accurate to 60 m. Step into the open and wait a moment.");
+    await expect(page.locator("[data-moved-guide]")).toContainText("GPS is only accurate to 60m. Step into the open and wait a moment.");
     await expect(page.locator(".community-moved-verify-btn")).toHaveAttribute("aria-disabled", "true");
     await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await settle(page);
@@ -224,7 +224,7 @@ test.describe("A moved tree: more states", () => {
     const spots = await movedSpots(page);
     await walkTo(page, context, northOf(spots.reported, 30));
     await pushMoved(page, spots);
-    await expect(page.locator(".nearest-item", { hasText: /Reported spot, \d+ m away/ })).toBeVisible();
+    await expect(page.locator(".nearest-item", { hasText: /Reported spot, \d+m away/ })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-moved-neutral.png", { fullPage: false });
   });

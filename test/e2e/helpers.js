@@ -19,8 +19,18 @@ const FIXTURE_TREE = {
  * Must be called before page.goto().
  */
 async function skipOnboarding(page) {
+  // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
+  // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
+  // locally. This is a context route, so a spec's own page route for the tag (the cookie-consent spec) wins.
+  await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
+    // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
+    // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
+    // default by setting window.__ffFirstVisitRail in an init script registered before setup().
+    try {
+      if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
+    } catch {}
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });
@@ -365,6 +375,19 @@ const transparent = (page) => renderedColor(page, "transparent");
 const RING_RESTING_OPACITY = 0.55;
 const RING_BEYOND_RADIUS_OPACITY = 0.4675;
 
+/**
+ * Opens the full guided Map setup over Nearby, for specs whose subject is the dialog itself. The rail has no
+ * Map setup link (a held group icon opens one category; Settings has the "Map setup" row, both covered in
+ * 71-nearby-category-strip and 05-settings), so these specs start the dialog directly rather than by a control
+ * that is no longer there.
+ */
+async function openMapSetup(page) {
+  await page.evaluate(() => {
+    springInspectorBack({ reframe: false });
+    openFiltersScreen();
+  });
+}
+
 /** Resolves once the map camera has held still for 20 frames with no selection hold or viewport animation. */
 async function waitForCameraStill(page) {
   await page.waitForFunction(() => {
@@ -436,6 +459,7 @@ async function openNearby(page, { headingUp = false } = {}) {
 }
 
 module.exports = {
+  openMapSetup,
   openNearby,
   waitForCameraStill,
   renderedColor,

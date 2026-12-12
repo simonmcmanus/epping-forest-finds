@@ -65,10 +65,15 @@ test.describe("generated find/nearby pages", () => {
         return {
           title: text(document.querySelector("#inspectorTitle")),
           type: text(document.querySelector("#inspectorType")),
-          chips: [...body.querySelectorAll(".rail-pills [data-rail-key]")].map((a) => ({
-            href: a.getAttribute("href"),
-            label: text(a),
-            classes: a.className,
+          openGroup: body.querySelector(".rail-peek:not([hidden])")?.dataset.railPeek || "",
+          icons: [...body.querySelectorAll(".rail-strip .rail-ico")].map((el) => el.getAttribute("aria-label")),
+          chips: [...body.querySelectorAll(".rail-peek-chips .rail-chip")].map((el) => ({
+            // The visible label only: the static page's visually hidden " (shown)" stands in for aria-pressed.
+            label: text(el.querySelector(":scope > span:not(.rail-chip-state)")),
+            on: el.classList.contains("is-on"),
+            // What assistive tech announces: the live chip's pressed state, the static chip's "(shown)" text.
+            announcedOn: el.tagName === "BUTTON" ? el.getAttribute("aria-pressed") === "true" : Boolean(el.querySelector(".rail-chip-state")),
+            tag: el.tagName,
           })),
           cards: [...body.querySelectorAll(".nearest-item")].map((card) => ({
             name: text(card.querySelector(".nearest-name")),
@@ -100,7 +105,17 @@ test.describe("generated find/nearby pages", () => {
 
         expect(liveRender.title).toBe(staticRender.title);
         expect(liveRender.type).toBe(staticRender.type);
+        // The open card, its chips and each group's count read the same before and after boot; only the
+        // controls change, from links to buttons.
         expect(staticRender.chips.length).toBeGreaterThan(0);
+        expect(staticRender.chips.every((chip) => chip.tag === "A")).toBe(true);
+        expect(liveRender.chips.every((chip) => chip.tag === "BUTTON")).toBe(true);
+        expect(liveRender.openGroup).toBe(staticRender.openGroup);
+        expect(liveRender.icons).toEqual(staticRender.icons);
+        expect(liveRender.chips.map(({ label, on }) => ({ label, on }))).toEqual(staticRender.chips.map(({ label, on }) => ({ label, on })));
+        // The static chip announces "shown" exactly when the live chip is pressed.
+        expect(liveRender.chips.map(({ announcedOn }) => announcedOn)).toEqual(staticRender.chips.map(({ announcedOn }) => announcedOn));
+        expect(staticRender.chips.map(({ announcedOn }) => announcedOn)).toEqual(staticRender.chips.map(({ on }) => on));
         expect(liveRender.cards.map(({ name }) => name)).toEqual(staticRender.cards.map(({ name }) => name));
         expect(liveRender.cards.map(({ meta }) => meta)).toEqual(staticRender.cards.map(({ meta }) => meta));
         staticRender.cards.forEach((card, i) => {
@@ -122,15 +137,19 @@ test.describe("generated find/nearby pages", () => {
       expect(html).toContain('class="nearest-list"');
       expect(html).toContain(`class="nearest-item" href="/find/${EXAMPLE_PUB.slug}/"`);
       expect(html).toContain('class="filter-rail nearby-category-nav" aria-label="Filter nearby places"');
-      expect(html).toContain('class="rail-pill is-on" href="/nearby?filters=false" data-rail-key="pubs"');
+      // Food's card is open in the first HTML, with Pubs & bars as the current, pressed chip.
+      expect(html).toContain('data-rail-peek="food"');
+      expect(html).toContain('<a class="rail-chip is-on" href="/nearby/pubs/" aria-current="page">');
+      expect(html).toContain('<a class="rail-chip" href="/nearby/cafes/">');
       expect(html).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(html).toContain('data-rail-key="all-nearby"');
+      expect(html).not.toContain("all-nearby");
     });
 
-    test("the trees category page marks its current pill and links onward to cows", async ({ request }) => {
+    test("the trees category page opens the Nature card with Trees current and links onward to cows", async ({ request }) => {
       const html = await (await request.get("/nearby/trees/")).text();
-      expect(html).toContain('class="rail-pill is-on" href="/nearby?filters=false" data-rail-key="trees"');
-      expect(html).toContain('data-rail-key="cows"');
+      expect(html).toContain('data-rail-peek="nature"');
+      expect(html).toContain('<a class="rail-chip is-on" href="/nearby/trees/" aria-current="page">');
+      expect(html).toContain('<a class="rail-chip" href="/nearby/cows/">');
     });
 
     test("/nearby/trees/ server-renders a real nearest-tree list, and /nearby/ponds-streams/ a real water list", async ({ request }) => {
@@ -174,9 +193,9 @@ test.describe("generated find/nearby pages", () => {
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
       expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
-      expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
-      // The location ask is part of the static page, not added once JS boots.
-      expect(staticHtml).toContain('id="consentBanner" class="consent-banner" role="group" aria-label="Location">');
+      expect(staticHtml).toContain("Nearest selected filters around High Beach");
+      // The radius pill is live-only: the static header ships its slot empty.
+      expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
 
@@ -199,15 +218,23 @@ test.describe("generated find/nearby pages", () => {
       expect(staticKeys).toEqual(liveKeys);
     });
 
-    test("bare /nearby shows the location ask and tree list with JavaScript disabled", async ({ browser, baseURL }) => {
+    test("bare /nearby shows the tree list, and no JS-only controls, with JavaScript disabled", async ({ browser, baseURL }) => {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const page = await context.newPage();
       await page.goto("/nearby");
-      await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await expect(page.locator("#filterCount")).toHaveText("4");
+      await expect(page.locator("#consentBanner")).toBeHidden();
+      // The rail is the filter control: its group icons are links, and nothing dead (no Map setup button) sits by the heading.
+      await expect(page.locator("#inspectorBody .filter-rail .rail-ico").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Map setup" })).toHaveCount(0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await context.close();
+    });
+
+    test("bare /nearby has no Map setup link in the rail once the app boots, and no Map setup button by the heading", async ({ page }) => {
+      await skipOnboarding(page);
+      await gotoAndWaitForMap(page, "/nearby");
+      await expect(page.locator("#inspectorBody .filter-rail").getByRole("button", { name: "Map setup" })).toHaveCount(0);
+      await expect(page.locator(".inspector-title-section").getByRole("button", { name: "Map setup" })).toHaveCount(0);
     });
 
     test("bare /nearby's list is never swapped for the empty placeholder while JavaScript boots", async ({ page }) => {
@@ -249,7 +276,7 @@ test.describe("generated find/nearby pages", () => {
       expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars within 30 min walk of High Beach$/);
+      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars around High Beach$/);
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );
@@ -325,8 +352,8 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, "/nearby/nature/");
       const body = page.locator("#inspectorBody");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(body.locator('[data-rail-key="trees"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="ponds_streams"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="trees"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="ponds_streams"]')).toHaveCount(1);
     });
 
     test("/nearby/pubs/ never slides its server-rendered list in from the side while booting without a location fix", async ({ page }) => {
@@ -782,17 +809,17 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
 
       const body = page.locator("#inspectorBody");
-      await expect(body.locator('[data-rail-key="pubs"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="cafes"][aria-pressed="false"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="false"]')).toHaveCount(1);
       await expect(body.getByRole("heading", { name: "Pubs & bars nearby" })).toBeVisible();
       await page.evaluate(() => { window.__noReloadMarker = "still-here"; });
-      await body.locator('[data-rail-key="cafes"]').click();
+      await body.locator('[data-rail-sub="cafes"]').click();
       // A rail tap saves the set the landing shows plus the tapped category, and moves the URL to plain
       // /nearby (no ?show= link). The rail stays on the Food subcategories, now with Pubs and Cafes pressed.
       await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
-      await expect(body.locator('[data-rail-key="pubs"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="cafes"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="restaurants"][aria-pressed="false"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="restaurants"][aria-pressed="false"]')).toHaveCount(1);
       expect(await page.evaluate(() => loadStoredOverviewFilters().slice().sort().join(","))).toBe("cafes,pubs");
       const markerSurvived = await page.evaluate(() => window.__noReloadMarker).catch(() => null);
       expect(markerSurvived).toBe("still-here");
@@ -802,7 +829,49 @@ test.describe("generated find/nearby pages", () => {
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, "/nearby/trees/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(page.locator('#inspectorBody [data-rail-key="trees"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(page.locator('#inspectorBody [data-rail-sub="trees"][aria-pressed="true"]')).toHaveCount(1);
     });
   });
 });
+
+// Bare /nearby's static rail is drawn unfolded (so links work without JavaScript) and a head script folds it before
+// first paint, unless the reader unfolded the rail on this device. Either way the list must not move at boot.
+test.describe("bare /nearby static rail handoff", () => {
+  const RAIL_KEY = "forest-finds-rail-collapsed-v2";
+  const listTop = (page) => page.evaluate(() => Math.round(document.querySelector(".nearest-list").getBoundingClientRect().top));
+
+  for (const [label, stored, folded] of [["first visit", null, true], ["a reader who unfolded the rail", "0", false]]) {
+    test(`${label}: the list does not move when the app boots over the static page`, async ({ page }) => {
+      await page.addInitScript(([key, value]) => {
+        if (value === null) window.__ffFirstVisitRail = true;
+        else localStorage.setItem(key, value);
+      }, [RAIL_KEY, stored]);
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      // First the page as served: the app's scripts held back, so only the static markup, CSS and head script act.
+      await page.route("**/js/app.js", (route) => route.abort());
+      await page.goto("/nearby");
+      await expect(page.locator(".filter-rail.nearby-category-nav")).toBeVisible();
+      const early = await listTop(page);
+      expect(await page.locator(".filter-rail .rail-summary").isVisible(), "the static page draws the bar when folded").toBe(folded);
+      await page.unroute("**/js/app.js");
+      await gotoAndWaitForMap(page, "/nearby");
+      await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
+      await waitForUiToSettle(page);
+      expect(await listTop(page), "the list is where the static page had it").toBe(early);
+      expect(await page.locator(".filter-rail .rail-summary").isVisible(), folded ? "the booted rail starts folded" : "the unfolded rail stays unfolded").toBe(folded);
+    });
+  }
+
+  test.describe("JavaScript off", () => {
+    test.use({ javaScriptEnabled: false });
+    test("the category links are visible", async ({ page }) => {
+      await page.goto("/nearby");
+      const links = page.locator(".filter-rail .rail-ico");
+      expect(await links.count()).toBeGreaterThan(3);
+      await expect(links.first()).toBeVisible();
+      await expect(page.locator(".filter-rail .rail-summary")).toBeHidden();
+    });
+  });
+});
+

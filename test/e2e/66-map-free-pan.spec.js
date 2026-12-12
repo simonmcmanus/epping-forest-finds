@@ -1182,8 +1182,10 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await touch(page, [["pointermove", 6902, 110, 0], ["pointermove", 6902, 160, 0], ["pointermove", 6902, 200, 0]]);
     const panned = await viewportNow(page);
     expect(panned.scale).toBe(zoomed.scale);
-    expect(panned.tx - zoomed.tx, "the map follows the finger").toBeGreaterThan(20);
-    expect(Math.abs(panned.tx - zoomed.tx), "and no further than it travelled").toBeLessThanOrEqual(130);
+    // tx is in canvas device pixels; the finger moved in CSS pixels.
+    const dpr = await page.evaluate(() => pixelRatio());
+    expect((panned.tx - zoomed.tx) / dpr, "the map follows the finger").toBeGreaterThan(20);
+    expect(Math.abs(panned.tx - zoomed.tx) / dpr, "and no further than it travelled").toBeLessThanOrEqual(130);
     await touch(page, [["pointerup", 6902, 200, 0]]);
   });
 
@@ -2426,7 +2428,14 @@ test.describe("Free pan on a selected place", () => {
 
   test("far from the forest there is no route, so the way back is the plain Recentre map icon", async ({ page }) => {
     const box = await openSelectedPlace(page);
-    await page.evaluate(() => { state.farFromForest = true; });
+    // Walk the real fix off the map (Trafalgar Square): a place is then only focused, with no route to return to.
+    await page.evaluate(() => {
+      const previous = state.userLocation.point;
+      applyLocationFix({ coords: { latitude: 51.508, longitude: -0.1281, accuracy: 10 } }, { preserveSelection: true });
+      updateFarFromForest(51.508, -0.1281, previous);
+    });
+    await expect.poll(() => page.evaluate(() => state.farFromForest && !state.userInMapArea)).toBe(true);
+    await waitForUiToSettle(page);
     await dragMap(page, box, -140, -90);
     const icon = page.getByRole("button", { name: "Recentre map" });
     await expect(icon).toBeVisible();

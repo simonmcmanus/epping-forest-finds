@@ -49,9 +49,9 @@ test("one account's linked devices become one leaderboard row with their points 
   const board = await loadAdminLeaderboard(store);
   assert.equal(board.total, 2);
   assert.equal(board.rows.length, 2);
-  assert.equal(board.rows[0].points, 2);
+  assert.equal(board.rows[0].points, 4);
   assert.equal(board.rows[0].reports, 2);
-  assert.equal(board.rows[1].points, 1);
+  assert.equal(board.rows[1].points, 2);
 });
 
 test("a contributor is named by the note on their beta code, otherwise by a short Community ID that hides the device id", async () => {
@@ -87,7 +87,7 @@ test("rows are ordered by points, then by a stable key, and carry the rank name 
   await rebuildComputed(store);
   const first = await loadAdminLeaderboard(store);
   assert.deepEqual(first.rows.map((r) => r.rank), [1, 2, 3, 4]);
-  assert.equal(first.rows[0].points, 6);
+  assert.equal(first.rows[0].points, 12);
   assert.equal(first.rows[0].rankName, "Sapling");
   assert.equal(first.rows[0].verified, 6);
   assert.equal(first.rows[1].rankName, "Seedling");
@@ -180,7 +180,7 @@ test("a revoked code claimed by an account with linked devices still names that 
   const board = await loadAdminLeaderboard(store);
   assert.equal(board.rows.length, 1);
   assert.equal(board.rows[0].name, "Revoked Rita");
-  assert.equal(board.rows[0].points, 2);
+  assert.equal(board.rows[0].points, 4);
 });
 
 test("people on equal points are listed in account key order whatever order they reported in", async () => {

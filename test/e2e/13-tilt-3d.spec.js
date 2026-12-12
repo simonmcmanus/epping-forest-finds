@@ -165,6 +165,148 @@ test.describe("3D tilt view", () => {
     expect(result.rendered, "the map should be repainted at a tilted angle").toBeGreaterThan(0);
   });
 
+  test("raising the phone one degree at a time through the ease-out of flat never zooms the map back out", async ({ page }) => {
+    // Lifting the phone out of flat eases the tilt in gently; the zoom that comes with it must keep
+    // up, or the map zooms out a little just past the threshold before zooming in.
+    await tiltToSettled(page, 10);
+    let previous = (await page.evaluate(() => state.viewport.scale));
+    const ratios = [];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      const scale = await page.evaluate(() => state.viewport.scale);
+      ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
+      expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.999);
+      previous = scale;
+    }
+  });
+
+  test("the fit itself, with no hold applied, never zooms out as the phone rises through the ease-out of flat", async ({ page }, testInfo) => {
+    // The camera holds a scale inside a 2% settle tolerance, which hides a small dip in the fit it is asked for: the
+    // unfixed dip is about 2.4% on a desktop viewport (so the held-scale test above caught it there) but only about
+    // 1.1% on a phone-shaped one, inside that tolerance, so it passed on the unfixed code. So measure the fit, not the held scale: handing the camera a scale far past the fit makes
+    // resolveHeadingUpTargetScale land exactly on it, every degree.
+    const fits = [];
+    for (let beta = 10; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 3; i += 1) {
+          state.viewport.scale *= 2;
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        }
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      });
+      fits.push(await page.evaluate(() => state.viewport.scale));
+    }
+    let peak = fits[0];
+    let worstFall = 0;
+    let worstAt = 10;
+    fits.forEach((fit, i) => {
+      peak = Math.max(peak, fit);
+      if (1 - fit / peak > worstFall) { worstFall = 1 - fit / peak; worstAt = 10 + i; }
+    });
+    // What the fit still dips today (about 0.4% on a phone, 1.1% on desktop, absorbed by the camera's 2% hold) is
+    // allowed; the unfixed 1.1% on a phone and 2.4% on desktop are not.
+    const allowed = testInfo.project.name === "mobile" ? 0.007 : 0.015;
+    expect(worstFall, `fit fell ${(worstFall * 100).toFixed(2)}% below its peak at beta ${worstAt} (${fits.map(Math.round).join(" ")})`).toBeLessThan(allowed);
+    expect(fits[fits.length - 1], "and the lift does zoom in").toBeGreaterThan(fits[0] * 1.1);
+  });
+
+  test("a live compass lift zooms in as the phone rises instead of holding the zoom and then gliding", async ({ page }) => {
+    // The 13% hold that guards a walking heading against jitter must not govern a phone that is actually being
+    // lifted: with the compass events arriving, the zoom follows the pitch in small steps and never zooms out.
+    await tiltToSettled(page, 10);
+    const frames = await page.evaluate(async () => {
+      state.compassHeadingTarget = 40;
+      state.compassHeading = 40;
+      state.renderedNavigationHeading = 40;
+      const out = [];
+      const started = performance.now();
+      for (let i = 0; i < 150; i += 1) {
+        const seconds = (performance.now() - started) / 1000;
+        state.compassLastEventAt = performance.now();
+        state.tiltBetaTarget = Math.min(40, 10 + 20 * seconds); // a 1.5 second lift from 10 to 40 degrees
+        startCompassSmoothing();
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        out.push({ t: seconds, beta: state.tiltBetaSmoothed, scale: state.viewport.scale });
+        if (seconds > 3.5) break;
+      }
+      return out;
+    });
+    const start = frames[0].scale;
+    const end = frames[frames.length - 1].scale;
+    const at = (beta) => frames.find((frame) => frame.beta >= beta)?.scale ?? end;
+    let worstStep = 0;
+    let falls = 0;
+    for (let i = 1; i < frames.length; i += 1) {
+      worstStep = Math.max(worstStep, frames[i].scale / frames[i - 1].scale - 1);
+      if (frames[i].scale < frames[i - 1].scale * 0.999) falls += 1;
+    }
+    const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
+    expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
+    expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
+    // Frame length varies with machine load (the lift is timed in real seconds), so this is a loose backstop against a
+    // frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
+    expect(worstStep, "no single frame steps the zoom by a large jump").toBeLessThan(0.06);
+    expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
+  });
+
+  test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
+    // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
+    // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
+    // the degree before did, and no one degree moves it by more than the steepest the fit itself climbs.
+    await tiltToSettled(page, 10);
+    const scales = [await page.evaluate(() => state.viewport.scale)];
+    for (let beta = 11; beta <= 30; beta += 1) {
+      await tiltToSettled(page, beta);
+      scales.push(await page.evaluate(() => state.viewport.scale));
+    }
+    const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
+    const label = steps.map((step, i) => `${11 + i}:${(step * 100).toFixed(1)}%`).join(" ");
+    expect(Math.max(...steps), `largest one-degree zoom increase (${label})`).toBeLessThan(0.037);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i] - steps[i - 1], `beta=${11 + i}: the zoom does not suddenly speed up (${label})`).toBeLessThan(0.02);
+    }
+    expect(scales[scales.length - 1], "and the lift does zoom in").toBeGreaterThan(scales[0] * 1.1);
+  });
+
+  test("gentle tilt, the shipped mode: lifting the phone widens the Nearby fit by about 7-13% (depending on the viewport) as one continuous move", async ({ page }) => {
+    // Owner-decided framing (issue #1092), pinned rather than changed: in gentle tilt the Nearby camera first widens by
+    // about 7-13% (depending on the viewport) as the phone leaves flat (the tilted fit is a little wider than the level frame), then zooms back in
+    // (by 50 degrees between 94% and 105% of the start) as the lift continues. Measured one degree at a time from 10 to 50 degrees (CI's phone viewport widens only 6.6%, reaches its low at 25 degrees and is 5% above the start by 50; the figures here are from a local run): desktop 53307 down to
+    // 46474 (-12.8%) then up to 51487 at 50 degrees; mobile 73031 down to 65050 (-10.9%) then up to 68828 at 50 degrees. The camera holds its
+    // scale inside a 2% tolerance, so the move is a staircase of 2% to 3% steps rather than a smooth ramp.
+    await page.evaluate(() => { state.map3dEnabled = false; });
+    await tiltToSettled(page, 10);
+    const scales = [await page.evaluate(() => state.viewport.scale)];
+    for (let beta = 11; beta <= 50; beta += 1) {
+      await tiltToSettled(page, beta);
+      scales.push(await page.evaluate(() => state.viewport.scale));
+    }
+    const start = scales[0];
+    const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
+    const label = scales.map((scale, i) => `${10 + i}:${(scale / start).toFixed(3)}`).join(" ");
+    let troughAt = 0;
+    scales.forEach((scale, i) => { if (scale < scales[troughAt]) troughAt = i; });
+    const widening = 1 - scales[troughAt] / start;
+
+    expect(widening, `the fit widens by the intended amount over a lift (${label})`).toBeGreaterThan(0.04);
+    expect(widening, `and by no more than about 13% plus margin (${label})`).toBeLessThan(0.16);
+    expect(10 + troughAt, `the widening bottoms out before the phone is at 35 degrees (${label})`).toBeLessThan(35);
+    // One continuous move: no single degree jumps the zoom (measured worst one-degree change 3.0%).
+    expect(Math.max(...steps.map(Math.abs)), `no single degree changes the zoom abruptly (${label})`).toBeLessThan(0.04);
+    // Direction: down to the trough without ever rising, then back up without falling beyond the camera's hold
+    // tolerance (the measured worst fall after the trough is 2.0% on a phone viewport).
+    for (let i = 0; i < troughAt; i += 1) {
+      expect(steps[i], `beta=${11 + i}: the widening never reverses before its trough (${label})`).toBeLessThan(0.001);
+    }
+    for (let i = troughAt; i < steps.length; i += 1) {
+      expect(steps[i], `beta=${11 + i}: after the trough the zoom only comes back in (${label})`).toBeGreaterThan(-0.025);
+    }
+    expect(scales[scales.length - 1], `the lift reaches back near the level fit by 50 degrees (${label})`).toBeGreaterThan(start * 0.9);
+    expect(scales[scales.length - 1], `and zoomed back in from the trough (measured +5.8% on a phone, +10.8% on desktop at 50 degrees) (${label})`).toBeGreaterThan(scales[troughAt] * 1.02);
+  });
+
   test("raising the phone walks you into the walking radius instead of showing it from outside", async ({ page }) => {
     // The "still way too zoomed out in 3D" report, twice over. The Nearby camera frames the
     // radius circle, and the circle's behind half is never drawn in 3D (isBehindTiltHeading

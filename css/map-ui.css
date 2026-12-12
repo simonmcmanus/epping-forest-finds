@@ -281,6 +281,8 @@ a.nearest-item {
     right: 10px;
     bottom: calc(10px + var(--safe-bottom));
     border-radius: 20px;
+    /* 20px less the 1px border and 7px padding, so the tabs nest in the rounder phone bar. */
+    --nav-tab-radius: 12px;
     width: auto;
   }
 
@@ -302,12 +304,12 @@ a.nearest-item {
   .inspector-drag-handle { display: flex; }
 
   /* While the first-run permission card is up it sits over the top of the map, so the Nearby sheet
-     starts lower (a third of the screen) and the first view shows the map between the two. The
-     card's later map-setup hint is small and leaves the sheet at its normal height. */
-  body:has(#consentBanner:not([hidden]):not(.onboarding-invite)) .inspector:not(.minimized) {
+     starts lower (a third of the screen) and the first view shows the map between the two. */
+  body:has(#consentBanner:not([hidden])) .inspector:not(.minimized) {
     height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
   }
 
+  body.consent-card-revealing .inspector { transition: none; }
 
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */
@@ -391,7 +393,7 @@ a.nearest-item {
   align-items: center;
   gap: 10px;
   background: var(--panel);
-  border: 1px solid rgba(36, 56, 47, 0.15);
+  border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);
   border-radius: 12px;
@@ -458,7 +460,7 @@ a.nearest-item {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid rgba(36, 56, 47, 0.15);
+  border: 1px solid var(--edge-hairline);
   border-radius: 50%;
   background: var(--panel);
   color: var(--accent-ink);
@@ -529,3 +531,8 @@ a.nearest-item {
 #mapCanvas:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .nearest-item.out-of-radius { border-color: rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .nearest-item.out-of-radius:hover { border-color: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] :is(.compass-calibration-banner-dismiss:hover, .compass-calibration-banner-dismiss:active) { background: rgba(255, 255, 255, 0.1); }

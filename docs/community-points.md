@@ -8,9 +8,10 @@ Every number below lives in one file: `netlify/functions/lib/community-points.js
 |---|---|---|---|
 | Verify a tree you are standing next to | 1 | `verify` | Must be within 10 m (`NEAR_METRES`). |
 | Complete the first nearby-tree adventure | 10 | `adventure` | One-time reward for verifying the tree suggested on first location. |
-| ...and a different person independently confirms the same tree | +1 | `verifyConfirmed` | Paid to whoever verifies it second or later too: the server pays it to any near verify when a different person's near verify already exists, including trees already confirmed by two or more. The app therefore shows 2 stars for any tree others have verified, and adds both stars to the optimistic score. |
+| ...and a different person independently confirms the same tree | +1 | `verifyConfirmed` | Paid to whoever verifies it second or later too: the server pays it to any near verify when a different person's near verify already exists, including trees already confirmed by two or more. The app therefore shows 2 stars for any tree others have verified, and adds both stars to the optimistic score. This is paid even when the tree is in conflict (some people said it is wrong), and its row shows it. |
+| ...and you are the first person to check a tree nobody had checked | +1 | `firstCheck` | Paid once per tree, to the first counted near verify (the earliest counted near verify in the whole history, ties broken by report id, so a repeat by the same person or a later change of mind never moves it). A later verifier, a far report or a problem report never earns it. Because it counts as a star, it also gets ranks reached a little faster. If the first verifier's report is the adventure one it earns this on top of the adventure reward. Points only: the verified and confirmed counts do not change. The check card says "Be the first to check this tree" and promises 2 stars, but the running total only adds the verify star: the server alone knows who was first (the overlay can be an hour old and two walkers can both see a tree unchecked), so the total rises when the server answers and never falls. |
 | Add a missing tree (tag number and an accurate GPS fix, 30 m or better) | 1 | `newTree` | Tag "0" is not valid. |
-| ...and a second person finds the same new tree | +3 | `newTreeSecondFinder` | |
+| ...and a second person finds the same new tree | +3 | `newTreeSecondFinder` | Paid to **both** finders once two different people have found the same tree (matched by tag number), so a pair each end up with 1 + 3 = 4. No extra rank for being first. |
 | Report a problem (not here, different tree, moved...) that others agree with | 2 | `correction` | Two independent people must agree. |
 | Stand at the spot where others say a tree really is, and confirm it is there | 10 | `movedConfirm` | Only counts once two people have reported the tree as moved to that spot (the tree shows as "questioned" at the reported position). You must be within 10 m (`NEAR_METRES`) of that reported spot, not the listed one, with a GPS fix accurate to 30 m or better. Paid once per person per tree, as pending until the server accepts it. The people who reported the move cannot also confirm it; they already earn the correction points. Only the first 2 confirmations per tree (earliest first, `MOVED_CONFIRM_PAID_MAX`) earn the 10 points; later ones still count and show as confirmed but earn nothing. |
 
@@ -22,7 +23,17 @@ Every number below lives in one file: `netlify/functions/lib/community-points.js
 | Feedback or a bug report you sent is fixed | 1 | `fix` | The GitHub issue is closed as completed. |
 | You report a place (pub, cafe, shop...) as wrong and a person confirms it | 3 | `placeConfirmed` | The GitHub issue is closed as completed. |
 
+A register reward needs a report that counts as a check: made within 10 m of the tree (and, for a moved or new tree, with a GPS fix of 30 m or better). A far report, or one with no location, earns nothing from the register.
+
 The first register check only records a baseline, so differences that already exist never pay out. Only reports made at or before the previous check can earn the reward, so waiting for an update and then reporting what it says does not. A report made after a register was first seen cannot claim a reward from it.
+
+## Your Finds rows add up to your total
+
+The server decides what was paid and the app shows it: each row lists the stars the server paid for that report (the verify star, "First to check this tree", "Another person confirmed the same tree", the adventure +10). If you verify a tree and later report a problem on it, the first-check star stays with you and shows on that tree's row. Stars paid to another device on the same account count in the total but have no row on this device yet. If you report a tree as not here and later verify it on the same device, and the register then drops the tree, the not-here report keeps its own row with the register reward, so the rows still add up to your total.
+
+## Scores are recomputed from the whole history
+
+Every score is rebuilt from all reports every hour, so a new or changed rule applies to past reports too. The first-check star was paid this way on 2026-12-10: everyone who had been first to verify a tree was paid for it at once, which is why some totals jumped overnight. Stars already shown are not taken back. A test pins this replay (`test/community-paid-stars.test.js`), so changing it is deliberate.
 
 ## Stars you do not earn
 
