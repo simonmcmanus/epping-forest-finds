@@ -798,6 +798,17 @@ button.settings-toggle.has-update::after {
     height: 18px;
   }
 
+  /* The visible column stays 22px, but the tap target is 44px: 18px more reaches left over the bar's padding, its border
+     and the map margin out to the screen edge, and 4px right across the gap, so the first tab keeps every pixel of its own. */
+  .inspector-actions > .nav-back::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -18px;
+    right: -4px;
+  }
+
   .inspector-actions .nav-label {
     font-size: 0.6rem;
     letter-spacing: -0.6px;

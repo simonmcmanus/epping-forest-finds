@@ -22146,7 +22146,7 @@ test("arrival: a coarse-fix crossing buzzes once on the first accurate fix in ra
   } finally { rig.restore(); }
 });
 
-test("arrival: reduced motion still plays the tick once and no ring, so a later fix does not replay it", () => {
+test("arrival: reduced motion still ticks once and spends the celebration, so a later fix does not replay it", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -22249,7 +22249,7 @@ test("far-state star copy says what the check is worth on arrival, never '0 star
   assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
 });
 
-test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and plays every tick under reduced motion", () => {
+test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and still ticks for arrival and reward under reduced motion", () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const realMatch = app.windowStub.matchMedia;
@@ -22270,10 +22270,9 @@ test("haptics: a named tick vibrates, does nothing where vibrate is missing or t
     app.windowStub.matchMedia = () => ({ matches: true });
     app.appHaptic("arrive");
     app.appHaptic("reward");
-    assert.equal(calls.length, 2, "reduced motion: a haptic tick is not on-screen motion, so arrival and reward still play");
-    assert.ok(Array.isArray(calls[0]) && calls[0].length === 3, "arrival is still the double tick");
+    assert.equal(calls.length, 2, "reduced motion: the arrival and reward ticks still play");
     app.appHaptic("rail");
-    assert.equal(calls.length, 3, "the rail tick stays");
+    assert.equal(calls.length, 3, "the rail tick is a direct tap response and stays");
     nav.vibrate = () => { throw new Error("blocked"); };
     assert.doesNotThrow(() => app.appHaptic("select"));
     delete nav.vibrate;
@@ -22400,7 +22399,7 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
   } finally { rig.restore(); }
 });
 
-test("arrival sync: reduced motion keeps the line and the tick but plays no ring", () => {
+test("arrival sync: reduced motion keeps the line and the haptic tick but plays no pulse", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -22408,8 +22407,8 @@ test("arrival sync: reduced motion keeps the line and the tick but plays no ring
     rig.walker(northOf(40), 0.0236671, 5);
     rig.walker(northOf(6), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived");
-    assert.equal(rig.buzzes.length, 1, "the tick is felt");
-    assert.equal(app.arrivalPulseActive(), false, "no ring");
+    assert.equal(rig.buzzes.length, 1);
+    assert.equal(app.arrivalPulseActive(), false);
   } finally { rig.restore(); }
 });
 

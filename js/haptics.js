@@ -7,8 +7,8 @@
 //   arrive  double   arriving at the find you walked to
 //   reward  one tick a star reward landing on the points total
 //
-// A haptic tick is not on-screen motion, so every tick plays under prefers-reduced-motion too; only the animated
-// things (the arrival settle ring, confetti) are skipped, by their own code.
+// Every tick plays under reduced motion: a tick is not motion. Only the arrival's animated settle ring is skipped
+// there (js/arrival.js).
 const HAPTIC_TICKS = {
   rail: { ms: 8 },
   select: { ms: 6, native: "select" },
