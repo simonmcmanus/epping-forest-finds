@@ -206,8 +206,10 @@ test.describe("Map pin head appearance", () => {
     rec.fillText = () => {};
     drawClusterMarker(rec, 100, 100, 12, [iconPath("tree")], 1);
     const probe = document.createElement("canvas").getContext("2d");
-    const normal = (c) => { probe.fillStyle = c; return probe.fillStyle; };
-    return { head, clusterFace: fills[0], dimmed: normal("#cfd4da"), white: normal("white") };
+    probe.fillStyle = "#cfd4da";
+    const dimmed = probe.fillStyle;
+    probe.fillStyle = "white";
+    return { head, clusterFace: fills[0], dimmed, white: probe.fillStyle };
   });
 
   test("dark draws the pin head dimmed white, and light restores white", async ({ page }) => {
