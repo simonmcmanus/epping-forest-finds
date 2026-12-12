@@ -76,6 +76,7 @@ const APP_SHELL = [
   "./js/collections.js",
   "./js/badge-moment.js",
   "./js/arrival.js",
+  "./js/sunset.js",
   "./js/adventure.js",
   "./js/app.js",
 ];

@@ -18,7 +18,7 @@ const mapImageCache = new Map();
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
-  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
@@ -52,7 +52,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
 const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
-  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
@@ -801,24 +801,46 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   const h = state.canvasLogicalHeight;
   if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
+  // In tilt the disc lies on the ground like the pins and the "You" dot: scaled by the same
+  // tilt pin scale (so it collapses with the pins behind the horizon) and squashed vertically by
+  // the tilt, so it reads as a circle on the tilted ground rather than a sticker facing the screen.
+  let discScale = 1;
+  let foreshorten = 1;
+  if (tilted) {
+    const scale = typeof tiltPinScale === "function"
+      ? tiltPinScale((marker && marker.worldPt) || highlight.item.point)
+      : 1;
+    discScale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 5) : 1;
+    const cam = typeof tiltProjection === "function" ? tiltProjection() : null;
+    if (cam && Number.isFinite(cam.cos) && cam.cos > 0) foreshorten = cam.cos;
+  }
   ctx.save();
+  let cx = p.x;
+  let cy = p.y;
+  if (foreshorten !== 1) {
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, foreshorten);
+    cx = 0;
+    cy = 0;
+  }
+  const r = (v) => v * dpr * discScale;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (17 + 4 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(17 + 4 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.halo;
   ctx.globalAlpha = 0.55 - 0.25 * pulse;
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (10 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(10 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.fill;
   ctx.fill();
-  ctx.lineWidth = 2.5 * dpr;
+  ctx.lineWidth = 2.5 * dpr * discScale;
   ctx.strokeStyle = highlight.ring;
   ctx.stroke();
-  ctx.lineWidth = 1.5 * dpr;
+  ctx.lineWidth = 1.5 * dpr * discScale;
   ctx.strokeStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(12.5 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
   return marker;

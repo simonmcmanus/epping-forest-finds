@@ -572,6 +572,81 @@ test.describe("3D tilt view", () => {
     expect(previous, "at max tilt the edge should be strongly foreshortened").toBeLessThan(0.45);
   });
 
+  test("the veteran tree adventure highlight lies on the ground in tilt: foreshortened like the map, round when flat", async ({ page }) => {
+    // The gold disc used to stay a flat screen-space circle in tilt while the pins and the "You" dot
+    // followed the tilt. Measured on the overlay canvas: below the pin tip (the pin body covers the
+    // disc above it) how far the gold reaches down against how far it reaches sideways.
+    const measure = async () => page.evaluate(async () => {
+      const toScreen = tiltRotateXDeg() > 0 ? worldToScreenForOverlayTilted : worldToScreen;
+      const dpr = pixelRatio();
+      const inView = (p) => p.x > 60 * dpr && p.x < state.canvasLogicalWidth - 60 * dpr
+        && p.y > 80 * dpr && p.y < state.canvasLogicalHeight - 80 * dpr;
+      // A tagged tree (alone or grouped) clear of the edges, kept for the next measurement so both name the same one.
+      if (!window.__highlightTree) {
+        const found = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
+          .find((m) => m.itemType === "tree" && inView(m.screenPt) && tiltPinScale(m.worldPt) > 0.9
+            && m.items.some((item) => item.point && treeAdventureTag(item)));
+        if (found) found.items = found.items.filter((item) => item.point && treeAdventureTag(item));
+        if (!found) return null;
+        window.__highlightTree = found.items[0];
+      }
+      const tree = window.__highlightTree;
+      treeAdventureTargetItem = tree;
+      treeAdventureHighlightStart();
+      draw();
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
+        .find((m) => m.items && m.items.includes(tree));
+      const tip = marker ? marker.screenPt : toScreen(tree.point);
+      const c = els.overlayCanvas;
+      const { width, height } = c;
+      const data = c.getContext("2d").getImageData(0, 0, width, height).data;
+      const gold = (x, y) => {
+        if (x < 0 || y < 0 || x >= width || y >= height) return false;
+        const i = (y * width + x) * 4;
+        return data[i + 3] > 200 && data[i] > data[i + 2] + 60 && data[i + 1] > data[i + 2] + 40;
+      };
+      const cx = Math.round(tip.x);
+      const cy = Math.round(tip.y);
+      const reach = Math.round(40 * dpr);
+      // Contiguous run of gold from the tip outward, so neighbouring warm pixels beyond a gap cannot
+      // inflate the measurement. The pin and the disc's own rim leave hairline gaps of a pixel or
+      // two, so a gap under 2 CSS px does not end the run; a few leading pixels may be unpainted.
+      const lead = Math.round(3 * dpr);
+      const gap = Math.round(2 * dpr);
+      const run = (dx, dy, x0, y0) => {
+        let started = false;
+        let len = 0;
+        for (let k = 0; k < reach; k += 1) {
+          if (gold(x0 + dx * k, y0 + dy * k)) { started = true; len = k; }
+          else if (started ? k - len > gap : k >= lead) break;
+        }
+        return len;
+      };
+      const down = run(0, 1, cx, cy);
+      const row = cy + Math.round(2 * dpr);
+      const left = run(-1, 0, cx, row);
+      const right = run(1, 0, cx, row);
+      return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
+    });
+
+    await expect.poll(() => page.evaluate(() => Boolean(treeAdventureTarget())), { message: "a veteran tree to name" }).toBe(true);
+    // Tilted first: that is where a tree must be well inside the view to be named, and the flat
+    // measurement then names the same one.
+    await tiltToSettled(page, 60);
+    const tilted = await measure();
+    expect(tilted, "a veteran tree in view at tilt to name").not.toBeNull();
+    expect(tilted.tilt, "sanity: the map is tilted").toBeGreaterThan(20);
+    expect(tilted.half, "the tilted disc is painted").toBeGreaterThan(3);
+    expect(tilted.down / tilted.half, "tilted, the disc lies on the ground, flatter than it is wide").toBeLessThan(0.75);
+
+    await tiltToSettled(page, 0);
+    const flat = await measure();
+    expect(flat.tilt).toBe(0);
+    expect(flat.half, "the flat disc is painted").toBeGreaterThan(5);
+    expect(flat.down / flat.half, "flat, the disc is round").toBeGreaterThan(0.85);
+  });
+
   for (const noticeOpen of [false, true]) {
   test(`pitching the phone up and down moves the map and the "You" marker together${noticeOpen ? " with the adventure notice open" : ""}`, async ({ page }) => {
     // Reported from the field as the "You" marker feeling detached from the map: lifting and

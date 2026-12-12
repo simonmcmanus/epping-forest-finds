@@ -151,7 +151,8 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       });
       // Light: the selected tab is a soft wash, not a 3:1 fill (follow-up: light selected nav tab contrast); only dark is held to 3:1.
       const fillRatio = contrastOver(look.navSurface, look.bar);
-      if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(6);
+      // The dark selected tab is a lifted graphite chip (not a bright tile): visibly raised off the bar, with the 4.5:1 ink below and a heavier label.
+      if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(1.3);
       const segRatio = contrastOver(look.segOn, look.segOff.startsWith("rgba(0, 0, 0, 0)") ? look.segTrack : look.segOff);
       // Dark selected tab ink on its fill: 4.5:1 for the label (the icon follows it).
       if (theme === "dark") expect(contrastOver(look.navInk, look.navSurface), `selected nav ink ${look.navInk} on ${look.navSurface}`).toBeGreaterThanOrEqual(4.5);
@@ -253,7 +254,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     }
   });
 
-  test("dark: the nav bar card and the panel share one border colour and width", async ({ page }) => {
+  test("dark: the nav bar card keeps a solid hairline border", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
     await waitForUiToSettle(page);
@@ -264,7 +265,8 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     const panel = await edge("#inspector");
     const nav = await edge(".inspector-actions");
     expect(panel.style).toBe("solid");
-    expect(nav, "nav bar border equals the panel's").toEqual(panel);
+    expect(nav.style).toBe("solid");
+    expect(nav.width, "nav bar hairline width equals the panel's").toBe(panel.width);
   });
 
   test.describe("dark nav focus", () => {

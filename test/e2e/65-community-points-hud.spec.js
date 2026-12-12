@@ -1425,6 +1425,20 @@ test.describe("Earning points with reduced motion", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
+  test("a check still plays one reward tick: a haptic tick is not on-screen motion", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__ticks = [];
+      Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: (pattern) => { window.__ticks.push(pattern); return true; } });
+    });
+    await openApp(page, { path: TREE_PATH, points: 6 });
+    const verify = await readyToVerify(page);
+    await verify.click();
+    await expectPoints(page, "7", "7 stars");
+    await expect.poll(() => page.evaluate(() => window.__ticks.length)).toBe(1);
+    await expectCelebrationOver(page);
+    expect(await page.evaluate(() => window.__ticks.length), "one tick, not one per frame").toBe(1);
+  });
+
   test("two checks less than a second and a half apart leave the pill celebrating no longer than the second one's highlight", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await watchPoints(page);
@@ -1651,6 +1665,43 @@ test.describe("Nav snapshots", () => {
     await expectPoints(page, "7", "7 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-signed-in-face-community.png", { clip: await navClip(page) });
+  });
+
+  // The polished bar's own states: Back collapsed on the first screen (covered above), Back slid in once there is a
+  // screen to go back to, and both again in the dark theme. The stars pill is hidden (0 points) so only the bar shows.
+  const openSettingsWithBack = async (page) => {
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect(page.locator("#inspectorBack")).toBeVisible();
+  };
+
+  test("snapshot: nav, back available", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await openSettingsWithBack(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-back-available.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect(page.locator("#inspectorBack")).toBeDisabled();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-dark.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, dark, back available", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await openSettingsWithBack(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-dark-back-available.png", { clip: await navClip(page) });
   });
 
   test("snapshot: nav, identity pending (neutral)", async ({ page }) => {
