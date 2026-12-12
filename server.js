@@ -128,16 +128,10 @@ function injectLocalServiceWorkerOptIn(source) {
   return `window.__ENABLE_LOCAL_SERVICE_WORKER__ = true;\n${source}`;
 }
 
-// Dev-only fake tree (dev/fake-tree.js, spec/spec-community.md "Dev fake tree"). Only this local server adds it, to
-// the app's own pages, just before js/native.js so the fake geolocation is in place before the app reads it. The
-// flag script is what the dev script requires to do anything; no committed page carries either tag, and the
-// Netlify build deletes the file (scripts/strip-dev-tools.js). A page without the native.js tag is left as it is.
-const NATIVE_SCRIPT_TAG = '<script src="js/native.js"></script>';
-function injectDevTools(html) {
-  if (!html.includes(NATIVE_SCRIPT_TAG)) return html;
-  return html.replace(NATIVE_SCRIPT_TAG, () =>
-    `<script>window.__FF_DEV_TOOLS_ALLOWED__=true</script>\n  <script src="/dev/fake-tree.js"></script>\n  ${NATIVE_SCRIPT_TAG}`);
-}
+// Dev-only fake tree (dev/fake-tree.js, spec/spec-community.md "Dev fake tree"). This local server adds it to the
+// app's own pages with the helper the build shares (scripts/strip-dev-tools.js, which does the same on deploy
+// previews and deletes the file on production). No committed page carries either tag.
+const { injectDevTools } = require("./scripts/strip-dev-tools");
 
 // Serves one of the app's HTML shells (app.html, or the generated Nearby index) with the dev tools injected.
 function sendAppHtml(res, file) {

@@ -112,15 +112,6 @@
   to = "/app.html"
   status = 200
 
-# Developer-only fake GPS tree (dev/fake-tree.js, spec/spec-community.md "Dev fake tree"). The build deletes
-# the file (scripts/strip-dev-tools.js); this rule is the second lock, so the path can never serve it. force = true
-# because a real file at the path would otherwise win. Other /dev/ files (palette-lab) are untouched.
-[[redirects]]
-  from = "/dev/fake-tree.js"
-  to = "/404.html"
-  status = 404
-  force = true
-
 # The beta sign-in page: a standalone page outside the app (beta.html imports no app CSS or JS),
 # deliberately not on the alpha gate's path list. It redeems the code, then sends the person to /nearby.
 [[redirects]]

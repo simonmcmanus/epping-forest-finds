@@ -1,7 +1,7 @@
 "use strict";
 
 // The developer-only fake tree (dev/fake-tree.js): it must work on the local dev server and be
-// impossible to reach in production. Spec: spec/spec-community.md "Dev fake tree".
+// absent from production builds. Spec: spec/spec-community.md "Dev fake tree".
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -30,71 +30,79 @@ test("production-safety guard: no committed page references the fake tree script
   }
 });
 
+const APP_HTML = '<html><body>\n  <script src="js/native.js"></script>\n</body></html>\n';
+
 function makeTree() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ff-strip-"));
   fs.mkdirSync(path.join(tmp, "dev"));
   fs.copyFileSync(SCRIPT, path.join(tmp, "dev", "fake-tree.js"));
   fs.writeFileSync(path.join(tmp, "dev", "palette-lab.html"), "<html></html>");
+  fs.writeFileSync(path.join(tmp, "app.html"), APP_HTML);
+  fs.writeFileSync(path.join(tmp, "nearby-index.html"), APP_HTML);
   return tmp;
 }
-function runStrip(tmp, netlify, extra = []) {
+function runStrip(tmp, vars, extra = []) {
   const env = { ...process.env };
   delete env.NETLIFY;
-  if (netlify !== undefined) env.NETLIFY = netlify;
+  delete env.CONTEXT;
+  Object.assign(env, vars);
   return execFileSync("node", [STRIP, "--root", tmp, ...extra], { env, encoding: "utf8" });
 }
-
-test("the strip step does nothing outside a Netlify deploy, so local and CI builds keep the fake tree", () => {
+function withTree(fn) {
   const tmp = makeTree();
-  try {
-    const out = runStrip(tmp, undefined);
-    assert.match(out, /skipped/);
-    assert.ok(fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
-    runStrip(tmp, "false");
-    assert.ok(fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+  try { fn(tmp); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+const hasScript = (tmp) => fs.existsSync(path.join(tmp, "dev", "fake-tree.js"));
+const page = (tmp, f = "app.html") => fs.readFileSync(path.join(tmp, f), "utf8");
+
+test("the build does nothing outside Netlify, so local and CI builds keep the fake tree", () => {
+  withTree((tmp) => {
+    assert.match(runStrip(tmp, {}), /skipped/);
+    assert.ok(hasScript(tmp));
+    assert.equal(page(tmp), APP_HTML);
+    runStrip(tmp, { NETLIFY: "false" });
+    assert.ok(hasScript(tmp));
+  });
+});
+
+test("production-safety guard: production, unknown and missing contexts on Netlify delete the fake tree and inject nothing", () => {
+  for (const vars of [{ NETLIFY: "true", CONTEXT: "production" }, { NETLIFY: "true", CONTEXT: "mystery" }, { NETLIFY: "true" }, { CONTEXT: "production" }, { CONTEXT: "Deploy-Preview" }]) {
+    withTree((tmp) => {
+      runStrip(tmp, vars);
+      assert.ok(!hasScript(tmp), JSON.stringify(vars));
+      assert.ok(fs.existsSync(path.join(tmp, "dev", "palette-lab.html")), "other dev pages are left alone");
+      for (const f of ["app.html", "nearby-index.html"]) {
+        assert.ok(!page(tmp, f).includes("__FF_DEV_TOOLS_ALLOWED__") && !page(tmp, f).includes("fake-tree"), `${f} ${JSON.stringify(vars)}`);
+      }
+      runStrip(tmp, vars);
+      assert.ok(!hasScript(tmp), "stripping twice is harmless");
+    });
   }
 });
 
-test("production-safety guard: a Netlify deploy strips the fake tree script, and stripping twice is harmless", () => {
-  const tmp = makeTree();
-  try {
-    runStrip(tmp, "true");
-    assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
-    assert.ok(fs.existsSync(path.join(tmp, "dev", "palette-lab.html")), "other dev pages are left alone");
-    runStrip(tmp, "true");
-    assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+test("deploy previews and branch deploys keep the fake tree and inject it once, before native.js", () => {
+  for (const context of ["deploy-preview", "branch-deploy"]) {
+    withTree((tmp) => {
+      const vars = { NETLIFY: "true", CONTEXT: context };
+      runStrip(tmp, vars);
+      runStrip(tmp, vars);
+      assert.ok(hasScript(tmp), context);
+      for (const f of ["app.html", "nearby-index.html"]) {
+        const html = page(tmp, f);
+        assert.equal(html.split("__FF_DEV_TOOLS_ALLOWED__=true").length - 1, 1, `${f} flag once`);
+        assert.equal(html.split('src="/dev/fake-tree.js"').length - 1, 1, `${f} script once`);
+        assert.ok(html.indexOf("__FF_DEV_TOOLS_ALLOWED__") < html.indexOf('src="/dev/fake-tree.js"'));
+        assert.ok(html.indexOf('src="/dev/fake-tree.js"') < html.indexOf('src="js/native.js"'));
+      }
+    });
   }
 });
 
 test("--force strips without NETLIFY", () => {
-  const tmp = makeTree();
-  try {
-    runStrip(tmp, undefined, ["--force"]);
-    assert.ok(!fs.existsSync(path.join(tmp, "dev", "fake-tree.js")));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test("production-safety guard: netlify.toml refuses to serve the fake tree script even if the file is present", () => {
-  const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
-  const blocks = toml.split(/^\[\[redirects\]\]\s*$/m).slice(1).map((chunk) => {
-    const fields = {};
-    for (const line of chunk.split("\n")) {
-      if (/^\s*\[/.test(line)) break;
-      const m = line.match(/^\s*(\w+)\s*=\s*"?([^"#\n]*?)"?\s*(#.*)?$/);
-      if (m) fields[m[1]] = m[2];
-    }
-    return fields;
+  withTree((tmp) => {
+    runStrip(tmp, {}, ["--force"]);
+    assert.ok(!hasScript(tmp));
   });
-  const rule = blocks.find((b) => b.from === "/dev/fake-tree.js");
-  assert.ok(rule, "a redirect rule for /dev/fake-tree.js exists");
-  assert.equal(rule.status, "404");
-  assert.equal(rule.force, "true");
 });
 
 function request(port, urlPath) {
