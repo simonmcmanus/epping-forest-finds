@@ -1108,6 +1108,8 @@ function setupNavHighlightPressFeedback() {
     // A pointer press already pulsed on pointerdown, however long it was held, so its click does not pulse again.
     tab.addEventListener("click", () => {
       if (tab._navPulsedByPointer) { tab._navPulsedByPointer = false; return; }
+      // A click straight after a pointer gesture whose flag was already cleared (late click) must not restart a running pulse.
+      if (tab.classList.contains("nav-pulse")) return;
       navPulseTab(tab);
     });
     // The tabs are real links, but a long press must not open the browser's link preview or context menu.
@@ -1119,6 +1121,9 @@ function setupNavHighlightPressFeedback() {
     // Cleared after the click and any contextmenu of this gesture have run, so a later keyboard use is unaffected.
     const endPointerGesture = () => setTimeout(() => { tab._navPointerType = ""; tab._navPulsedByPointer = false; }, 0);
     tab.addEventListener("pointerup", endPointerGesture);
+    // A mouse press released elsewhere never reaches this tab's pointerup; leaving the tab ends the gesture too.
+    tab.addEventListener("pointerleave", endPointerGesture);
+    tab.addEventListener("lostpointercapture", endPointerGesture);
     tab.addEventListener("pointercancel", () => {
       endPointerGesture();
       tab.classList.remove("nav-pressing");

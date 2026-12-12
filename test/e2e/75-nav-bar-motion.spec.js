@@ -118,12 +118,37 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
     await page.waitForTimeout(800);
     await page.mouse.up();
     await expect(tab).toHaveClass(/screen-active/);
-    await page.waitForTimeout(300);
+    await expect(tab).not.toHaveClass(/nav-pulse/);
     expect(await page.evaluate(() => window.__pulses), "one pulse for a long press").toBe(1);
     await page.evaluate(() => { window.__pulses = 0; });
     await tab.focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => page.evaluate(() => window.__pulses)).toBe(1);
+    await expect(tab).not.toHaveClass(/nav-pulse/);
+    expect(await page.evaluate(() => window.__pulses), "exactly one pulse for Enter").toBe(1);
+  });
+
+  test("a mouse press released off a tab does not stop the next keyboard activation pulsing", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await setup(page, "/nearby");
+    const tab = page.locator("#reportToggle");
+    await tab.evaluate((el) => {
+      window.__pulses = 0;
+      new MutationObserver((records) => {
+        for (const r of records) if (el.classList.contains("nav-pulse") && !(r.oldValue || "").split(" ").includes("nav-pulse")) window.__pulses += 1;
+      }).observe(el, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    });
+    const box = await tab.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, Math.max(2, box.y - 150));
+    await page.mouse.up();
+    await expect(tab).not.toHaveClass(/nav-pulse/);
+    await page.evaluate(() => { window.__pulses = 0; });
+    await tab.focus();
+    await page.keyboard.press("Enter");
+    await expect(tab).not.toHaveClass(/nav-pulse/);
+    expect(await page.evaluate(() => window.__pulses), "exactly one pulse for the Enter").toBe(1);
   });
 });
 
