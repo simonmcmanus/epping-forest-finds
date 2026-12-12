@@ -180,6 +180,7 @@ function badgeMomentMark(moment) {
   if (moment.kind === "patch") collectionsPatchCelebrated(moment);
   else badgeMomentWrite(record);
   // Also held in memory: where storage refuses the write, a card still shows only once per page load.
+  // Guard 2: where storage refuses the write, a card still shows only once per page load.
   badgeMomentState.shown.add(badgeMomentKeyOf(moment));
 }
 
@@ -188,6 +189,7 @@ const badgeMomentKeyOf = (moment) => `${communityScoped(BADGE_MOMENT_KEY)}|${mom
 
 // True when the stored record (re-read now, so another tab's celebration counts) already holds this moment.
 function badgeMomentRecorded(moment) {
+  // Guard 4: the stored patch records, re-read at show time.
   if (moment.kind === "patch") return collectionPatchesRead().includes(String(moment.tree));
   const record = badgeMomentRead();
   if (!record) return false;

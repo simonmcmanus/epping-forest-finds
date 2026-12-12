@@ -90,6 +90,7 @@ function patchClearedDecision({ tree, trees, local, celebrated = [], radius = PA
   if (!tree || !Array.isArray(trees) || !trees.length) return none;
   const recordOf = (t) => { const id = t.recordNumber ?? t.id; return id == null ? null : String(id); };
   const here = recordOf(tree);
+  // Guard 1: the tree that triggered this is already part of a celebrated patch.
   if (here === null || (Array.isArray(celebrated) ? celebrated : []).map(String).includes(here)) return none;
   const lat = Number(tree.latitude);
   const lon = Number(tree.longitude);
@@ -151,6 +152,7 @@ function collectionsEarned() {
   const { ready, sets } = collectionsLoaded();
   const complete = ready ? collectionsComplete(collectionProgress(sets, communityReadLocal())) : [];
   const earned = collectionsSticky(stored && stored.earned, complete);
+  // The write is here (not a separate step) so a collection seen complete is kept the moment it is seen, before a later report can replace its log slot.
   if (stored && earned.length !== stored.earned.length) collectionsWrite({ earned });
   return stored ? earned : [];
 }
@@ -183,7 +185,8 @@ function collectionsProgressHtml() {
 
 // --- Cleared patch ---
 
-// Patches decided but not yet shown (in memory: the card waits for the points celebration and any other card).
+// Patches decided but not yet shown (in memory: the card waits for the points celebration and any other card). Each is
+// tagged with the account scope it was decided for, so another account of the same page load never shows or records it.
 const collectionsPatchPending = [];
 
 // Called after a report is saved on the device. When it is a tree verified from nearby that clears its patch, queues the card.
@@ -196,19 +199,23 @@ function collectionsNoteReport(target, entry) {
     const tree = trees.find((t) => String(t.recordNumber ?? t.id) === rn);
     const decision = patchClearedDecision({ tree, trees, local: communityReadLocal(), celebrated: collectionPatchesRead() });
     if (!decision.cleared) return;
-    if (!collectionsPatchPending.some((p) => p.tree === rn)) collectionsPatchPending.push({ kind: "patch", tree: rn, records: decision.records });
+    const scope = communityScoped(COLLECTIONS_PATCH_KEY);
+    if (!collectionsPatchPending.some((p) => p.tree === rn && p.scope === scope)) collectionsPatchPending.push({ kind: "patch", tree: rn, records: decision.records, scope });
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   } catch {}
 }
 
 // The pending patch moments not yet celebrated, in the order they were cleared.
 function collectionsPendingPatches() {
+  // Guard 3: the records are re-read here, so a patch another tab celebrated meanwhile is not shown again.
   const done = new Set(collectionPatchesRead());
-  return collectionsPatchPending.filter((p) => !done.has(p.tree));
+  const scope = communityScoped(COLLECTIONS_PATCH_KEY);
+  return collectionsPatchPending.filter((p) => p.scope === scope && !done.has(p.tree));
 }
 
 function collectionsPatchCelebrated(moment) {
   collectionPatchesAdd(moment.records);
-  const i = collectionsPatchPending.findIndex((p) => p.tree === moment.tree);
+  const scope = communityScoped(COLLECTIONS_PATCH_KEY);
+  const i = collectionsPatchPending.findIndex((p) => p.tree === moment.tree && p.scope === scope);
   if (i >= 0) collectionsPatchPending.splice(i, 1);
 }

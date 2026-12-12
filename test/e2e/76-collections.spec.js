@@ -80,6 +80,12 @@ async function readyToVerify(page) {
   return verify;
 }
 
+/** Once the report is saved on the device, the page looks for a card right now (as 75-badge-moment does) instead of waiting out a timer. */
+async function noCardAfterLook(page) {
+  await expect.poll(() => page.evaluate(() => Boolean(communityReadLocal()["tree:17338"]))).toBe(true);
+  await page.evaluate(() => badgeMomentCheck());
+}
+
 /** Everything celebrated already, so only the collection (or patch) under test can show a card. */
 const CELEBRATED = { badges: ["first-check", "ten-checks"], rank: 2 };
 const OPTS = { points: 30, record: CELEBRATED };
@@ -168,8 +174,7 @@ test.describe("Plaque collections", () => {
     const keys = (await plaqueSets(page))[COLLECTION_IDS.epping];
     await writeChecks(page, keys.slice(0, -1));
     await writeChecks(page, keys.slice(-1), { far: true });
-    await page.evaluate(() => badgeMomentSchedule());
-    await page.waitForTimeout(1500);
+    await page.evaluate(() => badgeMomentCheck());
     await expect(page.locator(DIALOG)).toHaveCount(0);
     expect(await page.evaluate(() => collectionsEarned())).toEqual([]);
   });
@@ -270,7 +275,7 @@ test.describe("Cleared patch", () => {
     await expect(page.getByRole("dialog", { name: "Patch cleared" })).toBeVisible();
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await page.evaluate(() => communitySubmitReport({ kind: "tree", target: "tree:17338", status: "VERIFIED", targetLat: state.userLocation.latitude, targetLon: state.userLocation.longitude, accuracy: 5 }));
-    await page.waitForTimeout(1500);
+    await noCardAfterLook(page);
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
@@ -278,21 +283,21 @@ test.describe("Cleared patch", () => {
     await patchOf(page, { extra: 3 });
     await (await readyToVerify(page)).click();
     await expect.poll(() => page.evaluate(() => Boolean(communityReadLocal()["tree:17338"]))).toBe(true);
-    await page.waitForTimeout(1500);
+    await noCardAfterLook(page);
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
   test("a tree around you whose own verify was too far away keeps the patch uncleared", async ({ page }) => {
     await patchOf(page, { farOne: true });
     await (await readyToVerify(page)).click();
-    await page.waitForTimeout(1500);
+    await noCardAfterLook(page);
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
   test("verifying from too far away does not clear the patch", async ({ page }) => {
     await patchOf(page);
     await page.evaluate(() => communitySubmitReport({ kind: "tree", target: "tree:17338", status: "VERIFIED", targetLat: state.trees[0].latitude, targetLon: state.trees[0].longitude, accuracy: 5 }));
-    await page.waitForTimeout(1500);
+    await noCardAfterLook(page);
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 

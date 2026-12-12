@@ -1047,6 +1047,16 @@ globalThis.__forestFindsTest = {
   collectionsSticky,
   collectionProgressLines,
   patchClearedDecision,
+  collectionsProgressHtml,
+  collectionsSeed,
+  collectionsNoteReport,
+  collectionsPendingPatches,
+  collectionsPatchCelebrated,
+  collectionsRead,
+  collectionPatchesRead,
+  collectionsEarned,
+  badgeMomentRead,
+  badgeMomentWrite,
   communityWeeksWalked,
   communityWeeksWalkedText,
   communityRefreshAccount,
@@ -22429,6 +22439,80 @@ test("a patch is cleared when the verified tree and every tree within 200 m are 
   assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: { ...log(ids), "tree:103": { id: "x", status: "MOVED" } } }).cleared, false, "the latest entry must be a verify");
   assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: log(ids), celebrated: ["102", "104"] }).cleared, false, "not twice for a tree in a celebrated patch");
   assert.equal(app.patchClearedDecision({ tree: trees[2], trees: [], local: log(ids) }).cleared, false, "no tree data, nothing");
+});
+
+function withCollectionData(fn, { landmarks = [], trees = [] } = {}) {
+  const saved = { landmarks: app.state.landmarks, trees: app.state.trees };
+  const setItem = app.localStorage.setItem;
+  app.state.landmarks = landmarks;
+  app.state.trees = trees;
+  try { return fn(); } finally {
+    app.localStorage.setItem = setItem;
+    app.state.landmarks = saved.landmarks;
+    app.state.trees = saved.trees;
+    for (const key of ["ff-community-collections-v1", "ff-community-patches-v1", "ff-community-celebrated-v1", "ff-community-local-v1"]) app.localStorage.removeItem(key);
+  }
+}
+const plaqueLandmarks = (...towns) => towns.map((town, i) => ({ id: `pq${i}`, address: `${i} High St, ${town}`, folklorePlaque: true, latitude: 51.6, longitude: 0.05 }));
+const patchTrees = () => [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
+const verifiedLog = (trees) => Object.fromEntries(trees.map((t) => [`tree:${t.recordNumber}`, { id: `r${t.recordNumber}`, status: "VERIFIED", ts: 1 }]));
+
+test("with no places or trees loaded, the collection and patch entry points do nothing and do not throw", () => {
+  withCollectionData(() => {
+    assert.equal(app.collectionsProgressHtml(), "");
+    app.collectionsSeed();
+    assert.equal(app.collectionsRead(), null, "no record is written before the plaque data is loaded");
+    app.collectionsNoteReport("tree:100", { id: "r", status: "VERIFIED", ts: 1 });
+    assert.deepEqual(plain(app.collectionsPendingPatches()), []);
+  });
+});
+
+test("a partial plaque set does not complete a collection, and a complete one is kept by the seed silently", () => {
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
+    app.collectionsSeed();
+    assert.deepEqual(plain(app.collectionsRead()), { earned: [] });
+    assert.deepEqual(plain(app.collectionsEarned()), []);
+    assert.match(app.collectionsProgressHtml(), /Loughton plaques 1 of 2/);
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
+    app.badgeMomentWrite({ badges: [], rank: 0 });
+    app.collectionsSeed();
+    assert.deepEqual(plain(app.collectionsRead()), { earned: ["loughton-plaque-hunter", "plaque-completist"] });
+    assert.deepEqual(plain(app.badgeMomentRead().badges), ["loughton-plaque-hunter", "plaque-completist"], "marked celebrated");
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+});
+
+test("a storage that refuses writes does not throw during the seed or a patch celebration, and the card is not repeated in the page", () => {
+  const trees = patchTrees();
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+    app.localStorage.setItem = () => { throw new Error("quota"); };
+    assert.doesNotThrow(() => app.collectionsSeed());
+    app.collectionsNoteReport("tree:102", { id: "r", status: "VERIFIED", ts: 1 });
+    const [moment] = app.collectionsPendingPatches();
+    assert.ok(moment, "the patch is pending even though nothing can be stored");
+    assert.doesNotThrow(() => app.collectionsPatchCelebrated(moment));
+    assert.deepEqual(plain(app.collectionsPendingPatches()), [], "not offered again in this page");
+  }, { landmarks: plaqueLandmarks("Loughton"), trees });
+});
+
+test("a patch decided for one account is not shown or recorded for another account of the same page", () => {
+  const trees = patchTrees();
+  let scope = "";
+  const real = app.swapGlobalFunction("communityScoped", (key) => `${key}${scope}`);
+  try {
+    withCollectionData(() => {
+      app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+      app.collectionsNoteReport("tree:102", { id: "r", status: "VERIFIED", ts: 1 });
+      assert.equal(app.collectionsPendingPatches().length, 1, "shown for the account it was decided for");
+      scope = ":other";
+      assert.deepEqual(plain(app.collectionsPendingPatches()), [], "not for the other account");
+      scope = "";
+      assert.equal(app.collectionsPendingPatches().length, 1);
+    }, { trees });
+  } finally { app.swapGlobalFunction("communityScoped", real); }
 });
 
 test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {
