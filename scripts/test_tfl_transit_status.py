@@ -37,7 +37,7 @@ def good_service_line(line_id, name):
 def soon():
     """A validity period a few days from now, so fixtures stay in the window."""
     from datetime import timedelta
-    day = date.today() + timedelta(days=5)
+    day = tfl_transit_status.london_today() + timedelta(days=5)
     return [{"fromDate": f"{day.isoformat()}T00:30:00Z", "toDate": f"{day.isoformat()}T04:30:00Z"}]
 
 

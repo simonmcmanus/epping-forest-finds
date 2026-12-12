@@ -13,10 +13,11 @@ scripts/report/structured_findings.py produces.
 
 Unlike data/road-closures.json, data/forest-notices.json and
 data/forest-events.json, this needs no hand-researched file: Transport for
-London's own feed *is* the live, authoritative record of what's disrupted
-right now, so this queries it fresh every run instead of keeping a watchlist.
-Most weeks every line returns "Good Service" and no stop has a live
-disruption, which is correct and reported as no findings -- the report's
+London's own feed *is* the authoritative record of planned works and
+strikes, so this queries it fresh every run instead of keeping a watchlist.
+Most weeks the rail lines have no dated planned works or strikes in the next
+LOOKAHEAD_DAYS days and no stop has a live disruption, which is correct and
+reported as no findings -- the report's
 existing empty-section wording covers that, the same as an empty week for
 road closures or events. See spec/spec-weekly-report.md.
 
