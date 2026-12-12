@@ -645,7 +645,8 @@ jobs:
                   if it touches anything under test, then commit (same
                   `git config user.name "Epping Forest Ledger (weekly report)"`,
                   `user.email "weekly-report@local"` as step 4c, scoped to this
-                  checkout only), push, and `gh pr create` for it on its own --
+                  checkout only), push, and `gh pr create` for it on its own
+                  (READY FOR REVIEW, never --draft, same as step 4d) --
                   never fold it into the data-update branch, which stays data
                   and the report only. Then `git checkout main` again before
                   continuing to step 3, so the data changeset still branches
