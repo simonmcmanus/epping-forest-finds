@@ -283,6 +283,7 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
+  surveyCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -2369,6 +2370,7 @@ function zoomAt(factor, screenPoint) {
 
 function zoomAtNow(factor, screenPoint) {
   if (!state.bounds) return;
+  markSurveyCameraMoved();
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
   stopViewportAnimation();
@@ -3485,9 +3487,28 @@ function allEntriesForFilterKey(filterKey) {
 // "All" nearest-first list). It holds only while the filters are still the page's own ephemeral lens;
 // a real fix, an expanded cluster, a filter the reader changed, or any other screen gets the ordinary
 // radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
+let _surveyMemo = null;
 function categoryLandingSurvey() {
-  if (typeof hasRealLocation === "function" && hasRealLocation()) return false;
+  // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
+  const real = typeof hasRealLocation === "function" && hasRealLocation();
+  const filters = state.overviewFilters;
+  const memo = _surveyMemo;
+  if (memo && memo.real === real && memo.filters === filters && memo.length === filters.length
+    && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
+    && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
+  const result = computeCategoryLandingSurvey(real);
+  _surveyMemo = {
+    real, filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
+    expanded: state.clusterExpanded, pathname: window.location.pathname, search: window.location.search, result,
+  };
+  return result;
+}
+
+function computeCategoryLandingSurvey(real) {
+  if (real) return false;
   if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
+  // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
+  if (new URLSearchParams(window.location.search).has("radius")) return false;
   const landing = filterKeysFromFindPath(window.location.pathname);
   return landing.length > 0
     && landing.length === state.overviewFilters.length
@@ -3495,32 +3516,58 @@ function categoryLandingSurvey() {
 }
 
 // The projected position of every located place matching the active filters, for the survey's camera
-// fit. Memoized per filter set and dataset: /nearby/trees (and groups holding trees) is ~25k points,
-// and the fit is asked for more than once per frame while the camera settles.
+// fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
+// (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
+// camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
 let _surveyFitCache = null;
 function categorySurveyFitPoints() {
-  const key = state.overviewFilters.join(",");
+  const filters = state.overviewFilters;
+  const key = filters.join(",");
+  const wantsTrees = filters.includes("trees");
+  const wantsWater = filters.includes("ponds_streams");
+  const wantsPlaces = filters.some((filterKey) => filterKey !== "trees" && filterKey !== "ponds_streams");
+  const trees = wantsTrees ? state.trees : null;
+  const water = wantsWater ? state.waterFeatures : null;
+  const places = wantsPlaces ? state.landmarks : null;
   const cache = _surveyFitCache;
-  if (cache && cache.key === key && cache.trees === state.trees && cache.landmarks === state.landmarks
-    && cache.waterFeatures === state.waterFeatures) return cache.points;
+  if (cache && cache.key === key && cache.trees === trees && cache.landmarks === places
+    && cache.waterFeatures === water) return cache.points;
   const points = [];
-  for (const entry of allEntriesForActiveFilters()) {
-    const { latitude, longitude } = entry.item;
+  const add = (item) => {
+    const { latitude, longitude } = item;
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
+  };
+  for (const filterKey of filters) {
+    if (filterKey === "trees") state.trees.forEach(add);
+    else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
+    else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
   }
-  _surveyFitCache = { key, points, trees: state.trees, landmarks: state.landmarks, waterFeatures: state.waterFeatures };
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
   return points;
+}
+
+// The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
+// free-pan state): late data must not pull the camera back. Keyed on the filter set, like
+// manualCameraOverrideFor is on the selection, so another landing hands the camera back.
+function markSurveyCameraMoved() {
+  if (categoryLandingSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+}
+
+function surveyCameraMovedByReader() {
+  return state.surveyCameraMovedFor != null && state.surveyCameraMovedFor === state.overviewFilters.join(",");
 }
 
 // Trees, water and places arrive after the first reveal and join the map without moving the camera, so
 // a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
-// whatever was there. When more points are in play than the camera last framed, refit once.
+// whatever was there. When more points are in play than the camera last framed, refit once, unless the
+// reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
 let _surveyFramedCount = -1;
 function refitCategorySurveyAfterData() {
-  if (!categoryLandingSurvey()) { _surveyFramedCount = -1; return; }
+  if (!categoryLandingSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
   const count = categorySurveyFitPoints().length;
   if (count === _surveyFramedCount) return;
   _surveyFramedCount = count;
+  if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
   if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
     ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
   }

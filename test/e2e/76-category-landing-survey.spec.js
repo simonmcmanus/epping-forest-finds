@@ -68,6 +68,45 @@ test.describe("Category landing without a real location", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Nearest Pubs and bars around High Beach");
   });
 
+  test("data arriving late does not move a camera the reader has panned", async ({ page }) => {
+    await openLanding(page, "/nearby/pubs/");
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    const framed = await page.evaluate(() => ({ ...state.viewport }));
+    const box = await page.locator("#mapCanvas").boundingBox();
+    // A point on the bare map, clear of the inspector panel that overlays part of the canvas.
+    const from = await page.evaluate((b) => {
+      for (const fy of [0.5, 0.3, 0.7]) for (const fx of [0.9, 0.8, 0.7, 0.6]) {
+        const x = b.x + b.width * fx, y = b.y + b.height * fy;
+        if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+      }
+      return null;
+    }, box);
+    expect(from).not.toBeNull();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + i * 12, from.y + i * 9);
+    await page.mouse.up();
+    await waitForUiToSettle(page);
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    expect(before.tx).not.toBe(framed.tx);
+    // A late dataset adds a place far outside the framed box, as trees or places arriving after boot do.
+    await page.evaluate(() => {
+      const far = { ...state.landmarks.find((place) => matchesPlaceFilter(place, "pubs")), latitude: 51.9, longitude: 0.6 };
+      state.landmarks = state.landmarks.concat([far]);
+      refitCategorySurveyAfterData();
+    });
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
+  });
+
+  test("an explicit ?radius= is the reader's own choice, so no survey", async ({ page }) => {
+    await openLanding(page, "/nearby/pubs/?radius=10");
+    expect(await page.evaluate(() => categoryLandingSurvey())).toBe(false);
+    expect(await page.evaluate(() => walkingRadiusOff())).toBe(false);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(10);
+    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
+  });
+
   test("the plain Nearby screen still uses its radius", async ({ page }) => {
     await openLanding(page, "/nearby");
     expect(await page.evaluate(() => walkingRadiusOff())).toBe(false);

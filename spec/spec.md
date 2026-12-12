@@ -324,12 +324,15 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   a whole group's) is a survey of the whole category while the reader has no real location.**
   `categoryLandingSurvey()` (`js/app.js`) is true on those pages for as long as the position is only
   the High Beach stand-in (`hasRealLocation()` false), no group is expanded, and the active filters
-  are still the page's own ephemeral lens (`state.overviewFiltersEphemeral`, same keys as the path).
+  are still the page's own ephemeral lens (`state.overviewFiltersEphemeral`, same keys as the path). An explicit `?radius=` in the URL is the reader's own choice of radius and wins: such a landing
+  is never a survey and keeps the ordinary radius view and ring (the pill still waits for a real location).
   Then no walking radius applies (`walkingRadiusOff()`): the camera frames the bounding box of every
   located place of the active filters rather than the 30-minute ring, no ring is drawn, the radius pill
   is not shown, and the Nearby list is the "All" list (nearest first, with the usual list cap, so
   `/nearby/trees` with ~25k points stays cheap; the fit points are cached per filter set). Datasets that
-  arrive after the first reveal (trees, water, places) refit the camera once when they add points. A
+  arrive after the first reveal (trees, water, places) refit the camera once when they add points,
+  unless the reader has already panned or zoomed it (or a free pan or manual override holds it); the
+  late data never moves a camera the reader has taken. A
   category with nothing located falls back to the ring. The static heading the generator writes for
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
   selected filters around High Beach"), never a within-radius count. Once the reader shares a real

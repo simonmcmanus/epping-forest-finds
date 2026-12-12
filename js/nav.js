@@ -3525,6 +3525,7 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
+      markSurveyCameraMoved();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
