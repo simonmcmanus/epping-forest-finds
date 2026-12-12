@@ -171,7 +171,7 @@ test.describe("How to identify card", () => {
     await expect(summary).toContainText("How to identify");
     await expect(summary).toContainText("Common Beech");
     await expect(summary).toContainText("elephant");
-    await expect(summary).toHaveAccessibleName(/^How to identify\s*Common Beech/);
+    await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech/);
     await expect(toggleWord(guide)).toHaveText("Explore");
     await expect(guide.getByText(BARK_TEXT)).toBeHidden();
     await expect(guide.getByRole("link")).toHaveCount(0);
@@ -307,7 +307,7 @@ test.describe("How to identify card", () => {
     await expect(stack).toHaveAttribute("aria-hidden", "true");
     const cursors = await guide.evaluate((card) => [...card.querySelectorAll(".tree-guide-stack-photo")].map((img) => getComputedStyle(img).cursor));
     expect(cursors, "a photo does not promise zoom").toEqual(["pointer", "pointer"]);
-    await expect(guide.locator("> summary")).toHaveAccessibleName(/^How to identify\s*Common Beech\s*Explore\s*Smooth, silver-grey bark, like an elephant's skin\.$/);
+    await expect(guide.locator("> summary")).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark, like an elephant's skin\.$/);
     await expect(guide.locator("> summary")).not.toHaveAccessibleName(/enlarge/i);
     await guide.locator("> summary").focus();
     await page.keyboard.press("Enter");
@@ -323,16 +323,16 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     const summary = guide.locator("> summary");
     await expect(toggleWord(guide)).toHaveText("Explore");
-    await expect(summary).toHaveAccessibleName(/^How to identify\s*Common Beech\s*Explore\s*Smooth, silver-grey bark/);
+    await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark/);
     await expect(summary).not.toHaveAccessibleName(/Close/);
     await summary.click();
     await expect(guide).toHaveJSProperty("open", true);
     await expect(toggleWord(guide)).toHaveText("Close");
-    await expect(summary).toHaveAccessibleName(/^How to identify\s*Common Beech\s*Close\s*Smooth, silver-grey bark/);
+    await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Close\s+Smooth, silver-grey bark/);
     await expect(summary).not.toHaveAccessibleName(/Explore/);
     await summary.click();
     await expect(guide).toHaveJSProperty("open", false);
-    await expect(summary).toHaveAccessibleName(/^How to identify\s*Common Beech\s*Explore\s*Smooth, silver-grey bark/);
+    await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark/);
   });
 
   // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a pointer press leaves no outline.
@@ -1870,7 +1870,7 @@ test.describe("How to identify card", () => {
     expect(longest).toBeLessThan(5);
   });
 
-  test("the stack entrance does not replay once the card has been opened and closed, or a photo viewed", async ({ page }) => {
+  test("the stack entrance does not replay once the card has been opened and closed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
