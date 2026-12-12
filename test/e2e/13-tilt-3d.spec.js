@@ -609,13 +609,24 @@ test.describe("3D tilt view", () => {
       const cx = Math.round(tip.x);
       const cy = Math.round(tip.y);
       const reach = Math.round(40 * dpr);
-      let down = 0;
-      for (let y = cy; y < cy + reach; y += 1) if (gold(cx, y)) down = y - cy;
-      let left = 0;
-      let right = 0;
+      // Contiguous run of gold from the tip outward, so neighbouring warm pixels beyond a gap cannot
+      // inflate the measurement. The pin and the disc's own rim leave hairline gaps of a pixel or
+      // two, so a gap under 2 CSS px does not end the run; a few leading pixels may be unpainted.
+      const lead = Math.round(3 * dpr);
+      const gap = Math.round(2 * dpr);
+      const run = (dx, dy, x0, y0) => {
+        let started = false;
+        let len = 0;
+        for (let k = 0; k < reach; k += 1) {
+          if (gold(x0 + dx * k, y0 + dy * k)) { started = true; len = k; }
+          else if (started ? k - len > gap : k >= lead) break;
+        }
+        return len;
+      };
+      const down = run(0, 1, cx, cy);
       const row = cy + Math.round(2 * dpr);
-      for (let x = cx; x > cx - reach; x -= 1) if (gold(x, row)) left = cx - x;
-      for (let x = cx; x < cx + reach; x += 1) if (gold(x, row)) right = x - cx;
+      const left = run(-1, 0, cx, row);
+      const right = run(1, 0, cx, row);
       return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
     });
 
