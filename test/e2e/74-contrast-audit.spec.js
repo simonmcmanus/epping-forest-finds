@@ -268,59 +268,59 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
   });
 
   test.describe("dark nav focus", () => {
-  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-  test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
-    await prepare(page, "dark");
-    await openNearby(page);
-    const checkRing = async (id) => {
-      const tab = page.locator(`.inspector-actions > ${id}`);
-      await tab.focus();
-      await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
-      const look = await tab.evaluate((el) => {
-        const s = getComputedStyle(el);
-        const after = getComputedStyle(el, "::after");
-        const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
-        const afterRing = after.content !== "none" && after.content !== "normal" && after.borderTopStyle !== "none" && parseFloat(after.borderTopWidth) > 0;
-        const bar = el.parentElement;
-        const surfaceEl = bar.querySelector(".screen-active") && (bar.querySelector(".nav-highlight") && getComputedStyle(bar.querySelector(".nav-highlight")).opacity !== "0" ? bar.querySelector(".nav-highlight") : bar.querySelector(".screen-active"));
-        return {
-          indicators: Number(outline) + Number(afterRing),
-          isSelected: el.classList.contains("screen-active"),
-          colour: afterRing && !outline ? after.borderTopColor : s.outlineColor,
-          bar: getComputedStyle(bar).backgroundColor,
-          selected: surfaceEl ? getComputedStyle(surfaceEl).backgroundColor : null,
-        };
-      });
-      expect(look.indicators, `${id}: exactly one visible focus indicator`).toBe(1);
-      // A ring on the selected tile sits on the bright fill (dark ring); on any other tab it sits on the bar (white ring).
-      const background = look.isSelected ? look.selected : look.bar;
-      expect(contrastOver(look.colour, background), `${id} focus ${look.colour} on ${look.isSelected ? "selected fill" : "bar"} ${background}`).toBeGreaterThanOrEqual(3);
-      return look;
-    };
-    // Nearby is the selected tab here: its ring must clear the bright selected fill, the others' the bar.
-    for (const id of ["#nearbyToggle", "#searchToggle", "#settingsToggle", "#reportToggle"]) {
-      const look = await checkRing(id);
-      expect(look.selected, "a tab is selected").not.toBeNull();
-      expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
-    }
-    // Community selected: its pseudo-element ring (not an outline) sits on the bright fill and must clear it too.
-    await page.locator("#reportToggle").click();
-    await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
-    await waitForUiToSettle(page);
-    const community = await checkRing("#reportToggle");
-    expect(community.isSelected, "Community is now the selected tab").toBe(true);
-    expect(community.selected, "a selected fill").not.toBeNull();
-    // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
-    const aligned = await auditPageContrast(page, { theme: "dark" });
-    expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
-    await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
-    await waitForUiToSettle(page);
-    // Opening a place enables Back, the fifth control in the bar.
-    await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();
-    await checkRing(".nav-back");
-  });
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("dark: each nav tab shows exactly one keyboard focus ring, visible on the bar and on the selected fill (3:1)", async ({ page }) => {
+      await prepare(page, "dark");
+      await openNearby(page);
+      const checkRing = async (id) => {
+        const tab = page.locator(`.inspector-actions > ${id}`);
+        await tab.focus();
+        await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
+        const look = await tab.evaluate((el) => {
+          const s = getComputedStyle(el);
+          const after = getComputedStyle(el, "::after");
+          const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
+          const afterRing = after.content !== "none" && after.content !== "normal" && after.borderTopStyle !== "none" && parseFloat(after.borderTopWidth) > 0;
+          const bar = el.parentElement;
+          const surfaceEl = bar.querySelector(".screen-active") && (bar.querySelector(".nav-highlight") && getComputedStyle(bar.querySelector(".nav-highlight")).opacity !== "0" ? bar.querySelector(".nav-highlight") : bar.querySelector(".screen-active"));
+          return {
+            indicators: Number(outline) + Number(afterRing),
+            isSelected: el.classList.contains("screen-active"),
+            colour: afterRing && !outline ? after.borderTopColor : s.outlineColor,
+            bar: getComputedStyle(bar).backgroundColor,
+            selected: surfaceEl ? getComputedStyle(surfaceEl).backgroundColor : null,
+          };
+        });
+        expect(look.indicators, `${id}: exactly one visible focus indicator`).toBe(1);
+        // A ring on the selected tile sits on the bright fill (dark ring); on any other tab it sits on the bar (white ring).
+        const background = look.isSelected ? look.selected : look.bar;
+        expect(contrastOver(look.colour, background), `${id} focus ${look.colour} on ${look.isSelected ? "selected fill" : "bar"} ${background}`).toBeGreaterThanOrEqual(3);
+        return look;
+      };
+      // Nearby is the selected tab here: its ring must clear the bright selected fill, the others' the bar.
+      for (const id of ["#nearbyToggle", "#searchToggle", "#settingsToggle", "#reportToggle"]) {
+        const look = await checkRing(id);
+        expect(look.selected, "a tab is selected").not.toBeNull();
+        expect(look.isSelected, `${id} is the selected tab`).toBe(id === "#nearbyToggle");
+      }
+      // Community selected: its pseudo-element ring (not an outline) sits on the bright fill and must clear it too.
+      await page.locator("#reportToggle").click();
+      await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
+      await waitForUiToSettle(page);
+      const community = await checkRing("#reportToggle");
+      expect(community.isSelected, "Community is now the selected tab").toBe(true);
+      expect(community.selected, "a selected fill").not.toBeNull();
+      // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
+      const aligned = await auditPageContrast(page, { theme: "dark" });
+      expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
+      await page.locator("#nearbyToggle").click();
+      await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
+      await waitForUiToSettle(page);
+      // Opening a place enables Back, the fifth control in the bar.
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect(page.locator(".inspector-actions > .nav-back")).toBeEnabled();
+      await checkRing(".nav-back");
+    });
   });
 });
 
@@ -445,18 +445,36 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
   });
 });
 
+// The Nearby loading skeleton's fold chevron is a placeholder dot: in dark it must be a dark surface tint, not a pale dot on the dark panel.
+test.describe("Nearby loading skeleton in dark", () => {
+  test("dark: the fold chevron placeholder is a dark tint on the panel, not the pale light-theme dot", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    const chevron = await page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      const html = body.innerHTML;
+      body.innerHTML = nearbySkeletonHtml();
+      const fill = getComputedStyle(document.querySelector(".nearby-skel-chevron")).backgroundColor;
+      body.innerHTML = html;
+      return fill;
+    });
+    expect(contrastOver(chevron, "rgb(255, 255, 255)"), `the placeholder ${chevron} is dark, not a pale dot`).toBeGreaterThanOrEqual(8);
+  });
+});
+
 // The canvas is not DOM text, so its palette is audited directly: each palette's labels against both stops of its ground
 // gradient, and the lines that carry information (paths, water, route, "moved" lines, anchor) at 3:1.
 // Faint by design (listed, not skipped silently): minor roads recede on purpose so the paths read first.
-// Each exempt key is pinned to a floor (its measured minimum over both ground stops, less a 0.05 tolerance), so a palette edit
+// Each exempt key is pinned to a floor (its measured minimum over both ground stops, less a 0.02 tolerance, re-measured when the palette changes), so a palette edit
 // cannot degrade a faint-by-design entry silently: exempt from the 3:1 target, never from "no worse than today".
 const FAINT_BY_DESIGN = {
   dark: { roadPrimary: 2.67, roadSecondary: 2.05, roadTertiary: 1.59, roadResidential: 1.33, roadService: 1.19, roadAlley: 1.11, roadDefault: 1.33 },
-  light: { waterAreaStroke: 2.06, anchor: 2.69, roadMotorway: 1.85, roadTrunk: 1.27, roadPrimary: 0.95, roadSecondary: 0.97, roadTertiary: 1.02, roadResidential: 1.01, roadService: 1.0, roadAlley: 0.98, roadDefault: 1.0, waterLine: 2.36, pastureStroke: 1.41 },
+  light: { waterAreaStroke: 2.05, roadMotorway: 2.06, roadTrunk: 1.65, roadPrimary: 1.09, roadSecondary: 0.99, roadTertiary: 1.06, roadResidential: 1.06, roadService: 1.05, roadAlley: 1.04, roadDefault: 1.05, waterLine: 2.37, pastureStroke: 1.51 },
 };
 const FAINT_REASON = {
   dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
-  light: "the light palette is a soft cool-mist map; its roads are pale casings and its water and rail lines are soft",
+  light: "the light palette is a soft cool-mist map; its roads are soft, pale strokes (still above their pinned floors, which sit just under today's measured values) and its water and pasture lines are soft. The anchor now clears 3:1 and is no longer exempt",
 };
 const LABELS = ["labelInk", "labelGreen", "labelWater", "movedLabelInk", "loadingText"];
 const LINES = ["pathBridleway", "pathByway", "pathPermissive", "pathTrail", "pathDefault", "roadMotorway", "roadTrunk", "roadPrimary", "roadSecondary", "roadTertiary", "roadResidential", "roadService", "roadAlley", "roadDefault", "waterAreaStroke", "waterLine", "pastureStroke", "railStroke", "movedLine", "routeLine", "anchor", "footprint"];
@@ -492,6 +510,49 @@ test.describe("Map canvas palette contrast", () => {
           if (theme === "dark") expect(r, `${key} on ${ground}`).toBeGreaterThanOrEqual(3);
         }
       }
+    });
+  }
+});
+
+// What a label or a path is really drawn on: the ground gradient, then a fill (woodland, water, the selected layer or its buffer), then
+// the label's halo or the path's casing. Each label colour must hold 4.5:1 over its halo and each path colour 3:1 over its casing,
+// on every fill and both ground stops, so softening a halo, a casing or a fill cannot pass CI unnoticed.
+test.describe("Map canvas palette contrast over fills", () => {
+  const FILLS = ["natureFill", "waterAreaFill", "layerMain", "layerBuffer"];
+  const HALOS = ["labelHalo", "labelHaloSoft"];
+  const PATHS = ["pathBridleway", "pathByway", "pathPermissive", "pathTrail", "pathDefault"];
+  const stack = (ground, ...layers) => {
+    let under = parseColour(ground);
+    for (const layer of layers) {
+      const f = parseColour(layer);
+      under = [0, 1, 2].map((i) => f[i] * f[3] + under[i] * (1 - f[3])).concat(1);
+    }
+    return `rgb(${under.slice(0, 3).join(", ")})`;
+  };
+  for (const theme of THEMES) {
+    test(`${theme}: labels 4.5:1 over their halo and paths 3:1 over their casing on every fill and both ground stops`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page);
+      const palette = await page.evaluate((t) => JSON.parse(JSON.stringify(t === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT)), theme);
+      const fillColour = (key) => (typeof palette[key] === "string" ? palette[key] : palette[key].fill);
+      const failures = [];
+      for (const ground of [palette.baseFrom, palette.baseTo]) {
+        for (const fill of FILLS) {
+          for (const halo of HALOS) {
+            const back = stack(ground, fillColour(fill), palette[halo]);
+            for (const key of LABELS) {
+              const r = contrastOver(palette[key], back);
+              if (r < 4.5) failures.push(`${key} over ${halo} over ${fill} on ${ground}: ${r.toFixed(2)}:1 < 4.5`);
+            }
+          }
+          const casing = stack(ground, fillColour(fill), palette.pathCasing);
+          for (const key of PATHS) {
+            const r = contrastOver(palette[key], casing);
+            if (r < 3) failures.push(`${key} over pathCasing over ${fill} on ${ground}: ${r.toFixed(2)}:1 < 3`);
+          }
+        }
+      }
+      expect(failures, `${theme} labels and paths over their halo and casing`).toEqual([]);
     });
   }
 });
