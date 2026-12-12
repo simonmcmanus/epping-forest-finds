@@ -1040,6 +1040,13 @@ globalThis.__forestFindsTest = {
   badgeMomentStep,
   badgeMomentList,
   badgeMomentContent,
+  collectionAreaOf,
+  collectionSets,
+  collectionProgress,
+  collectionsComplete,
+  collectionsSticky,
+  collectionProgressLines,
+  patchClearedDecision,
   communityWeeksWalked,
   communityWeeksWalkedText,
   communityRefreshAccount,
@@ -1117,7 +1124,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -22361,6 +22368,67 @@ test("haptics: in the native shell a tick with no native mapping falls through t
     if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
     if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
   }
+});
+
+// --- Plaque collections and cleared patches (js/collections.js) ---
+
+const plaquePlace = (id, address, extra = {}) => ({ id, address, folklorePlaque: true, ...extra });
+const plaqueKeyOf = (p) => `place:id:${p.id}`;
+const placeVerified = (extra = {}) => ({ id: "r", status: "OPEN_CONFIRMED", ts: 1, kind: "place", ...extra });
+
+test("a plaque belongs to Loughton or Epping by the town its address ends in, and to neither when it names another", () => {
+  assert.equal(app.collectionAreaOf("Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF"), "loughton");
+  assert.equal(app.collectionAreaOf(" High Street, Epping"), "epping");
+  assert.equal(app.collectionAreaOf("Epping Forest Road, Waltham Forest"), null);
+  assert.equal(app.collectionAreaOf("Buckhurst Hill"), null);
+  assert.equal(app.collectionAreaOf(null), null);
+});
+
+test("collection progress counts only plaques this walker verified near, and the sets come from the places given", () => {
+  const places = [plaquePlace("a", "1 High Rd, Loughton IG10 4JB"), plaquePlace("b", "2 High Rd, Loughton IG10 4JB"), plaquePlace("c", "High Street, Epping"), plaquePlace("d", "Waltham Forest"), { id: "pub", address: "Loughton" }];
+  const sets = app.collectionSets(places, plaqueKeyOf);
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.length]))), { "loughton-plaque-hunter": 2, "epping-plaque-hunter": 1, "plaque-completist": 4 });
+  const progress = app.collectionProgress(sets, { "place:id:a": placeVerified(), "place:id:b": placeVerified({ far: true }), "place:id:c": placeVerified({ status: "CLOSED" }), "place:id:pub": placeVerified() });
+  assert.deepEqual(plain(progress["loughton-plaque-hunter"]), { done: 1, total: 2 });
+  assert.deepEqual(plain(progress["epping-plaque-hunter"]), { done: 0, total: 1 });
+  assert.deepEqual(plain(progress["plaque-completist"]), { done: 1, total: 4 });
+  assert.deepEqual(plain(app.collectionsComplete(progress)), []);
+  const all = app.collectionProgress(sets, Object.fromEntries(["a", "b", "c", "d"].map((id) => [`place:id:${id}`, placeVerified()])));
+  assert.deepEqual(plain(app.collectionsComplete(all)), ["loughton-plaque-hunter", "epping-plaque-hunter", "plaque-completist"]);
+  assert.deepEqual(plain(app.collectionsComplete(app.collectionProgress(app.collectionSets([], plaqueKeyOf), {}))), [], "an empty collection is never complete");
+});
+
+test("a plaque merged from another id still counts when it was verified under the old id", () => {
+  const sets = app.collectionSets([plaquePlace("node/1", "Loughton", { aliasIds: ["folklore-3"] })], plaqueKeyOf);
+  assert.deepEqual(plain(app.collectionProgress(sets, { "place:id:folklore-3": placeVerified() })["loughton-plaque-hunter"]), { done: 1, total: 1 });
+});
+
+test("an earned collection stays earned when the set grows or the log slot is replaced", () => {
+  assert.deepEqual(plain(app.collectionsSticky(["loughton-plaque-hunter"], [])), ["loughton-plaque-hunter"]);
+  assert.deepEqual(plain(app.collectionsSticky(["plaque-completist"], ["loughton-plaque-hunter"])), ["loughton-plaque-hunter", "plaque-completist"]);
+  assert.deepEqual(plain(app.collectionsSticky(null, [])), []);
+});
+
+test("the Community progress lines show per collection and stay hidden until a plaque is checked", () => {
+  assert.deepEqual(plain(app.collectionProgressLines({ "loughton-plaque-hunter": { done: 0, total: 52 }, "epping-plaque-hunter": { done: 0, total: 11 }, "plaque-completist": { done: 0, total: 66 } })), []);
+  const lines = app.collectionProgressLines({ "loughton-plaque-hunter": { done: 12, total: 52 }, "epping-plaque-hunter": { done: 3, total: 11 }, "plaque-completist": { done: 15, total: 66 } });
+  assert.deepEqual(plain(lines.map((l) => l.text)), ["Loughton plaques 12 of 52", "Epping plaques 3 of 11", "Forest plaques 15 of 66"]);
+});
+
+test("a patch is cleared when the verified tree and every tree within 200 m are verified from nearby, with at least five", () => {
+  const trees = [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
+  const far = { recordNumber: 999, latitude: 51.7, longitude: 0.05 };
+  const log = (ids, extra = {}) => Object.fromEntries(ids.map((id) => [`tree:${id}`, { id: `r${id}`, status: "VERIFIED", ts: 1, ...extra }]));
+  const ids = trees.map((t) => t.recordNumber);
+  const done = app.patchClearedDecision({ tree: trees[2], trees: [...trees, far], local: log(ids) });
+  assert.equal(done.cleared, true, "a distant unverified tree is not part of the patch");
+  assert.deepEqual(plain(done.records.sort()), ["100", "101", "102", "103", "104"]);
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: log(ids.slice(0, 4)) }).cleared, false, "one tree still unverified");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees: trees.slice(0, 4), local: log(ids.slice(0, 4)) }).cleared, false, "fewer than five trees");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: { ...log(ids), "tree:103": { id: "x", status: "VERIFIED", far: true } } }).cleared, false, "a far verify does not count");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: { ...log(ids), "tree:103": { id: "x", status: "MOVED" } } }).cleared, false, "the latest entry must be a verify");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: log(ids), celebrated: ["102", "104"] }).cleared, false, "not twice for a tree in a celebrated patch");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees: [], local: log(ids) }).cleared, false, "no tree data, nothing");
 });
 
 test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {
