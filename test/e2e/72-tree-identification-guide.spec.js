@@ -121,6 +121,16 @@ async function expectScrollerReleased(page) {
   expect(moved, "the scroller still scrolls").toBeGreaterThan(0);
 }
 
+// The glyph's and one photo's boxes read in the same frame, once the UI has stopped moving. Two separate boundingBox() calls are two
+// round trips: the bottom sheet is still settling after a tree opens, so the photo and the glyph could be read a few pixels apart.
+async function glyphAndPhotoBoxes(page, guide, kind) {
+  await waitForUiToSettle(page);
+  return guide.evaluate((card, photoKind) => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+    return [box(card.querySelector("summary .tree-guide-stack svg")), box(card.querySelector(`summary .tree-guide-stack-photo[data-photo="${photoKind}"]`))];
+  }, kind);
+}
+
 async function viewerShows(page, title, text) {
   const viewer = viewerOf(page);
   await expect(viewer).toBeVisible();
@@ -1412,7 +1422,7 @@ test.describe("How to identify card", () => {
       await expect(stackPhoto(guide, failing)).toBeHidden();
       await waitForGuidePhotos(guide.locator("> summary"));
       await expect(glyph).toBeVisible();
-      const [g, photo] = await Promise.all([glyph.boundingBox(), stackPhoto(guide, remaining).boundingBox()]);
+      const [g, photo] = await glyphAndPhotoBoxes(page, guide, remaining);
       expect((g?.x ?? 0) + (g?.width ?? 0), "inside the photo").toBeLessThanOrEqual((photo?.x ?? 0) + (photo?.width ?? 0) + 1);
       expect((g?.y ?? 0) + (g?.height ?? 0)).toBeLessThanOrEqual((photo?.y ?? 0) + (photo?.height ?? 0) + 1);
       expect(g?.x ?? 0).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0) / 2);
@@ -1434,7 +1444,7 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     const glyph = guide.locator("> summary .tree-guide-stack svg");
     await expect(glyph).toBeVisible();
-    const [g, photo] = await Promise.all([glyph.boundingBox(), stackPhoto(guide, "leaf").boundingBox()]);
+    const [g, photo] = await glyphAndPhotoBoxes(page, guide, "leaf");
     expect((g?.x ?? 0) + (g?.width ?? 0)).toBeLessThanOrEqual((photo?.x ?? 0) + (photo?.width ?? 0) + 1);
     expect((g?.y ?? 0) + (g?.height ?? 0)).toBeLessThanOrEqual((photo?.y ?? 0) + (photo?.height ?? 0) + 1);
     expect(g?.x ?? 0).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0) / 2);
