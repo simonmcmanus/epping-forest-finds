@@ -808,7 +808,19 @@
 .badge-moment-actions button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; }
 /* Confetti sits behind the card; the pieces are the points HUD's (.nav-points-piece), placed by their animation alone. */
 .badge-moment-confetti { position: absolute; width: 0; height: 0; pointer-events: none; }
+/* The entrance: the backdrop fades up, the card springs in from a little below with a small overshoot, then the badge
+   pops and the words rise one after another. Reduced motion has none of it: the card simply appears. */
 @media (prefers-reduced-motion: no-preference) {
-  .badge-moment-visual { animation: badge-moment-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+  .badge-moment-overlay { animation: badge-moment-backdrop 300ms ease-out both; }
+  .badge-moment-card { animation: badge-moment-card-in 560ms cubic-bezier(0.18, 1.1, 0.3, 1.18) both; }
+  .badge-moment-visual { animation: badge-moment-pop 640ms cubic-bezier(0.2, 0.9, 0.3, 1.4) 180ms both; }
+  .badge-moment-eyebrow, .badge-moment-title, .badge-moment-body { animation: badge-moment-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .badge-moment-eyebrow { animation-delay: 120ms; }
+  .badge-moment-title { animation-delay: 300ms; }
+  .badge-moment-body { animation-delay: 380ms; }
+  .badge-moment-actions { animation: badge-moment-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both; }
 }
-@keyframes badge-moment-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes badge-moment-backdrop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes badge-moment-card-in { from { opacity: 0; transform: translateY(36px) scale(0.82); } 55% { opacity: 1; } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes badge-moment-pop { from { opacity: 0; transform: scale(0.4) rotate(-14deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes badge-moment-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
