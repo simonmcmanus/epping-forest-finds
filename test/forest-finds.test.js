@@ -1037,6 +1037,11 @@ globalThis.__forestFindsTest = {
   pointsHudInit,
   pointsHudResolveIdentity,
   pointsHudRingScale,
+  badgeMomentStep,
+  badgeMomentList,
+  badgeMomentContent,
+  communityWeeksWalked,
+  communityWeeksWalkedText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -1112,7 +1117,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -11862,6 +11867,24 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
+test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+  // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
+  // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
+  const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0000);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a route should exist");
+  assert.equal(route[0], from);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
+  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+});
+
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
   const road = routingFeature("residential", [[51.6500, -0.0010], [51.6500, 0.0040], [51.6600, 0.0200]]);
   const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
@@ -11885,6 +11908,13 @@ test("a node slightly farther ahead beats a nearer node that is directly behind"
   const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 1 }], componentId: [0, 0] };
   const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
   assert.equal(pick.point.x, 6);
+});
+
+test("a node about twice as far straight ahead still beats a nearer node directly behind", () => {
+  // Nearest node is 3 m behind; the node straight toward the destination is 6 m away (2x the nearest).
+  const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 0 }], componentId: [0, 0] };
+  const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
+  assert.equal(pick.point.x, 6, "direction still decides between nodes within the snap cap");
 });
 
 test("a node exactly under the walker is chosen, not skipped as an undefined score", () => {
@@ -13719,6 +13749,42 @@ test("a routed line that runs behind you anchors you at the top of the map, with
     `an all-behind route should put the walker near the top, got ${anchored.toFixed(0)} of ${rect.height.toFixed(0)}`
   );
   assert.ok(anchored >= top - 1e-9, "and never above the fit's own top margin, which would collapse the scale");
+});
+
+test("a route with a long way ahead and some behind is not reframed by a hair of tilt", () => {
+  // The tilt branch of balancedNavigationAnchorY reserves room for the part of the route behind
+  // the walker. Just past the tilt threshold it has to agree with the flat split, not step away
+  // from it: an over-reserving solve handed the ahead side a fraction of its room and cut the zoom.
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  const destination = makePoint(app, 0.004, 0);
+  app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.state.selectedRouteCache = {
+    target: app.state.trees[0],
+    fromLatitude: 0,
+    fromLongitude: 0,
+    tail: [makePoint(app, -0.002, 0).point, makePoint(app, 0.002, 0).point, destination.point],
+    routed: true,
+  };
+  const rect = app.bestVisibleCanvasRect();
+  const fraction = app.headingUpAnchorFraction(true);
+
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaTarget = 0;
+  const flat = app.balancedNavigationAnchorY(rect, fraction);
+  app.state.tiltBetaSmoothed = 12.5;
+  app.state.tiltBetaTarget = 12.5;
+  assert.ok(app.headingUpFitTiltCamera(), "a tilt camera exists just past the threshold");
+  const tilted = app.balancedNavigationAnchorY(rect, fraction);
+
+  assert.ok(
+    Math.abs(tilted - flat) < rect.height * 0.03,
+    `a hair of tilt should barely move the anchor, moved ${Math.abs(tilted - flat).toFixed(0)}px of ${rect.height.toFixed(0)}`
+  );
 });
 
 test("walking past the last route junction ahead of you does not reframe the map", () => {
@@ -21854,6 +21920,126 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
     assert.equal(fx.shown(), "9");
     assert.equal(hudFace(fx).src, HUD_FACE_A);
   });
+});
+
+// --- New badge and rank-up moments (js/badge-moment.js) and weeks walked (js/community.js) ---
+
+// The app runs in its own vm realm: compare what it returns as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("a device with no record of celebrated badges takes what it has silently, and celebrates nothing", () => {
+  const step = app.badgeMomentStep(null, ["first-check", "ten-checks"], 2);
+  assert.deepEqual(plain(step.newBadges), []);
+  assert.equal(step.rankUp, null);
+  assert.deepEqual(plain(step.record), { badges: ["first-check", "ten-checks"], rank: 2 });
+  assert.deepEqual(plain(app.badgeMomentList(step)), []);
+});
+
+test("a newly earned badge is celebrated once, then recorded", () => {
+  const first = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0);
+  assert.deepEqual(plain(first.newBadges), ["first-check"]);
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check"], 0).newBadges), [], "not again");
+});
+
+test("a badge that stops being earned stays recorded, so it is not celebrated again if it returns", () => {
+  const away = app.badgeMomentStep({ badges: ["first-check", "ten-checks"], rank: 1 }, ["first-check"], 1);
+  assert.deepEqual(plain(away.newBadges), []);
+  assert.deepEqual(plain(app.badgeMomentStep(away.record, ["first-check", "ten-checks"], 1).newBadges), []);
+});
+
+test("several new moments queue one at a time, badges in the order earned and the rank-up last", () => {
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check", "tree-finder"], 1);
+  assert.deepEqual(plain((app.badgeMomentList(step))), [{ kind: "badge", id: "first-check" }, { kind: "badge", id: "tree-finder" }, { kind: "rank", index: 1 }]);
+});
+
+test("a higher rank is one rank-up moment, and a rank already celebrated is not celebrated again", () => {
+  const up = app.badgeMomentStep({ badges: [], rank: 0 }, [], 2);
+  assert.equal(up.rankUp, 2);
+  assert.equal(app.badgeMomentStep(up.record, [], 2).rankUp, null);
+});
+
+test("a rank that falls is recorded silently, and climbing back to a celebrated rank does not celebrate it again", () => {
+  const down = app.badgeMomentStep({ badges: [], rank: 2 }, [], 1);
+  assert.equal(down.rankUp, null);
+  assert.deepEqual(plain(app.badgeMomentList(down)), []);
+  assert.equal(app.badgeMomentStep(down.record, [], 2).rankUp, null, "back at Woodward: already celebrated");
+  assert.equal(app.badgeMomentStep(down.record, [], 3).rankUp, 3, "a genuinely higher rank still is");
+});
+
+test("a record seeded before any score had loaded takes the first score silently, once; a record seeded with a score celebrates normally", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false);
+  assert.deepEqual(plain(seeded.record), { badges: [], rank: 0, noScore: true });
+  // The first score arrives holding history (twelve checks, Sapling): nothing is celebrated and the marker goes.
+  const first = app.badgeMomentStep(seeded.record, ["first-check", "ten-checks"], 1, true);
+  assert.deepEqual(plain(app.badgeMomentList(first)), []);
+  assert.deepEqual(plain(first.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // Once: after that the ordinary rules apply.
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check", "ten-checks", "fifty-checks"], 1, true).newBadges), ["fifty-checks"]);
+  // Before the score arrives, a badge the walker's own report earned still shows, and stays recorded when the score lands.
+  const own = app.badgeMomentStep(seeded.record, ["first-check"], 0, false);
+  assert.deepEqual(plain(own.newBadges), ["first-check"]);
+  assert.equal(own.record.noScore, true);
+  assert.deepEqual(plain(app.badgeMomentStep(own.record, ["first-check", "ten-checks"], 1, true).record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // A record seeded with a score never carries the marker, and records from before it existed stay valid.
+  assert.deepEqual(plain(app.badgeMomentStep(null, [], 0, true).record), { badges: [], rank: 0 });
+  assert.deepEqual(plain(app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0, true).newBadges), ["first-check"]);
+});
+
+test("the first score on a score-less device is taken silently only for what the server holds, not for the walker's own report", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false).record;
+  // The server holds twelve checks (Sapling); the walker's own just-made report adds the "fifty-checks"-style extra badge and rank.
+  const server = { earned: ["first-check", "ten-checks"], rank: 1 };
+  const quiet = app.badgeMomentStep(seeded, ["first-check", "ten-checks"], 1, true, server);
+  assert.deepEqual(plain(app.badgeMomentList(quiet)), [], "history alone: nothing");
+  assert.deepEqual(plain(quiet.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  const own = app.badgeMomentStep(seeded, ["first-check", "ten-checks", "fifty-checks"], 2, true, server);
+  assert.deepEqual(plain(own.newBadges), ["fifty-checks"], "the report's own badge still shows");
+  assert.equal(own.rankUp, 2, "and its rank-up");
+  assert.deepEqual(plain(own.record), { badges: ["first-check", "ten-checks"], rank: 1 }, "history absorbed, own moments left to be marked");
+});
+
+test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  assert.equal(sapling.title, "You're now a Sapling");
+  assert.equal(sapling.body, "13 more stars to reach Woodward.");
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.shareText, "I'm now a Warden on Epping Forest Finds");
+});
+
+test("the badge card names the badge, says how it is earned and shares it by name", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "first-check" }, 1);
+  assert.equal(card.title, "First check");
+  assert.equal(card.body, "Verify a tree from within 10m.");
+  assert.equal(card.shareText, 'I earned the "First check" badge on Epping Forest Finds');
+  assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  const log = (...stamps) => Object.fromEntries(stamps.map((ts, i) => [`t${i}`, { id: `r${i}`, status: "VERIFIED", ts }]));
+  assert.equal(app.communityWeeksWalked({}), 0);
+  assert.equal(app.communityWeeksWalked(null), 0);
+  // 2026-10-05 is a Monday: Sunday the 4th is the week before.
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 4, 23), at(2026, 10, 5, 0))), 2, "Sunday night and Monday morning are different weeks");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 7), at(2026, 10, 11, 23))), 1, "Monday to Sunday is one week");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 19), at(2026, 10, 20))), 2, "a week with nothing in it is not counted");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 12, 28), at(2027, 1, 4))), 2, "across the new year");
+});
+
+test("weeks walked ignores counted-only entries, feedback and entries with no time", () => {
+  const ts = new Date(2026, 9, 6, 12).getTime();
+  const local = {
+    a: { id: "a", status: "VERIFIED", ts, counted: true },
+    b: { id: "b", status: "FEEDBACK", kind: "feedback", ts },
+    c: { id: "c", status: "VERIFIED" },
+    d: null,
+  };
+  assert.equal(app.communityWeeksWalked(local), 0);
+  assert.equal(app.communityWeeksWalkedText(0), "");
+  assert.equal(app.communityWeeksWalkedText(1), "You've walked 1 week in the Forest");
+  assert.equal(app.communityWeeksWalkedText(3), "You've walked 3 weeks in the Forest");
 });
 
 // --- Arrival moment, history line, star-preview copy and haptics ---

@@ -855,6 +855,7 @@ async function boot() {
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
+  try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -5769,7 +5770,47 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
     ? clamp((span * usableWidth) / (2 * side * usable), 0, 1)
     : 1;
   const aheadRatio = 0.5 + (ahead / span - 0.5) * fillRatio;
-  return top + usable * aheadRatio;
+  const balancedY = top + usable * aheadRatio;
+
+  // The split above is proportional in flat distance, which is only right while the view is
+  // flat. Under tilt the camera compresses what is ahead and magnifies what is behind, so a
+  // route that runs a long way ahead but doubles back a few metres behind the walker (the
+  // spur a start snapped onto the nearest path node leaves) is handed a sliver of room
+  // below the user, and that sliver caps the whole fit: measured on the route fixture at
+  // beta 45 it is under 2px, and the route filled 0.73 of its binding axis instead of 0.95.
+  // Reserve what the behind extent will actually project to at the largest scale the other
+  // axes allow, so it is never the axis that binds. Capped at half the band, so a route that
+  // really does run far behind still keeps the split above.
+  const tilt = headingUpFitTiltCamera();
+  if (tilt && behind > 0) {
+    const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
+    // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
+    // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
+    // Solve for the r at which both allow the same scale (bisection: more room behind raises the
+    // behind cap and lowers the ahead cap), so neither axis binds before the other.
+    const behindCap = (r) => r / (behind * (tilt.tiltCos + r * tilt.k));
+    const aheadCap = (r) => {
+      const up = usable - r;
+      const denom = ahead * (tilt.tiltCos - up * tilt.k);
+      return ahead > 0 && denom > 0 ? up / denom : Infinity;
+    };
+    let lo = 0;
+    let hi = usable / 2;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (behindCap(mid) < aheadCap(mid)) lo = mid; else hi = mid;
+    }
+    const jointScale = Math.min(behindCap(hi), aheadCap(hi));
+    const scale = Math.min(widthScale, jointScale);
+    if (Number.isFinite(scale)) {
+      const behindDenom = 1 - scale * behind * tilt.k;
+      const needed = behindDenom > 0
+        ? (scale * behind * tilt.tiltCos) / behindDenom
+        : usable / 2;
+      return Math.min(balancedY, top + usable - Math.min(needed, usable / 2));
+    }
+  }
+  return balancedY;
 }
 
 // A routed line (three or more points) is balanced by its ahead/behind extents, which for a route lying

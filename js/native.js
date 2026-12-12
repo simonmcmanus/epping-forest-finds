@@ -382,6 +382,8 @@
     share,
     canShare,
     websiteUrl,
+    // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
+    productionOrigin: PRODUCTION_ORIGIN,
     appInfo,
     // null on the web, where the service worker keeps data fresh instead.
     data,
