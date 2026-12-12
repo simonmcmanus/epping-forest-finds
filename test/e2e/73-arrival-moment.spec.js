@@ -235,8 +235,8 @@ async function expectHistoryIcon(page, name) {
   await expectHistoryIconLoaded(page, name);
   await expect(icon).toHaveAttribute("alt", "");
   const iconBox = await icon.boundingBox();
-  expect(iconBox.width).toBeGreaterThanOrEqual(72);
-  expect(iconBox.width).toBeLessThanOrEqual(96);
+  expect(iconBox.width).toBeGreaterThanOrEqual(56);
+  expect(iconBox.width).toBeLessThanOrEqual(72);
   expect(iconBox.height).toBeCloseTo(iconBox.width, 0);
   await expectHistoryStoryLayout(page);
 }

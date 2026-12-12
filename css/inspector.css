@@ -4307,14 +4307,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px;
-  margin: var(--tree-inset) 0 0; padding: var(--tree-inset) 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
 }
-.tree-measurement-story .tree-history p { align-self: start; }
-.tree-measurement-story .tree-history-icon { width: 88px; height: 88px; }
+.tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
-  .tree-measurement-story .tree-history-icon { width: 72px; height: 72px; }
+  .tree-measurement-story .tree-history-icon { width: 56px; height: 56px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
 }
