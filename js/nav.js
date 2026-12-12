@@ -3541,9 +3541,12 @@ function setupMapCanvasHandlers() {
     // satisfied so most moves did nothing, and the rest restarted a 300ms animation every few
     // milliseconds, which crawled and then snapped back. It read as the map going dead.
     if (shouldAutoRepositionSelection()) markManualCameraOverride();
-    state.viewport.tx = state.dragStart.tx + dx;
-    state.viewport.ty = state.dragStart.ty + dy;
-    state.dragApplied = { dx, dy };
+    // The viewport translation is in canvas device pixels; the pointer moved in CSS pixels.
+    // Scale so the map follows the finger one-to-one on high-density screens.
+    const ratio = pixelRatio();
+    state.viewport.tx = state.dragStart.tx + dx * ratio;
+    state.viewport.ty = state.dragStart.ty + dy * ratio;
+    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
     requestDraw();
   });
 

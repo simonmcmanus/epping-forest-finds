@@ -1182,8 +1182,10 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await touch(page, [["pointermove", 6902, 110, 0], ["pointermove", 6902, 160, 0], ["pointermove", 6902, 200, 0]]);
     const panned = await viewportNow(page);
     expect(panned.scale).toBe(zoomed.scale);
-    expect(panned.tx - zoomed.tx, "the map follows the finger").toBeGreaterThan(20);
-    expect(Math.abs(panned.tx - zoomed.tx), "and no further than it travelled").toBeLessThanOrEqual(130);
+    // tx is in canvas device pixels; the finger moved in CSS pixels.
+    const dpr = await page.evaluate(() => pixelRatio());
+    expect((panned.tx - zoomed.tx) / dpr, "the map follows the finger").toBeGreaterThan(20);
+    expect(Math.abs(panned.tx - zoomed.tx) / dpr, "and no further than it travelled").toBeLessThanOrEqual(130);
     await touch(page, [["pointerup", 6902, 200, 0]]);
   });
 
