@@ -1898,6 +1898,11 @@ The full routing model — the URL for each screen, history entries, back/forwar
     with no card open shortens the rail by about 16px (the list moves up or down in one step). Tab order: seven icons, then the fold button;
     Enter or Space folds and unfolds. GPS refreshes, filter saves and Map setup closing keep the folded state and the
     focus on the fold button (the rail node is patched, never rebuilt).
+  - **Changing panel folds it.** Leaving Nearby for any other panel (a place, Search, Settings, Community) folds the
+    rail and closes its card (`foldRailOnLeavingNearby()`, called from `setInspectorSelectionChrome`, `js/inspector.js`),
+    so coming back to Nearby, by Back or the tab, gives the list the most room. A `/nearby/<group>/` arrival still opens
+    its own card. This changes only the session's view: the remembered choice below is not rewritten, so it still sets
+    how the rail opens on the next launch. Test: `71-nearby-category-strip.spec.js` "changing panel folds the rail…".
   - **Starts folded; an unfold is remembered on the device.** A first visit shows the slim bar. The choice is written to `localStorage` key `forest-finds-rail-collapsed-v2`
     (`"0"` the reader unfolded it, `"1"` or nothing stored folded; v2 so the `"0"` the old unfolded default wrote under
     `-v1` is not read as a choice; `loadRailCollapsed()`/`saveRailCollapsed()` in `js/app.js`, every access in

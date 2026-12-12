@@ -2050,6 +2050,30 @@ test.describe("Nearby category rail fold", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
+  test("changing panel folds the rail and closes its card, so Nearby comes back with the most room", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await openCardSettled(page, "food");
+    // A place panel, then Back.
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(card(page)).toHaveCount(0);
+    // Unfold again, then Settings and back through the Nearby tab.
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
+    await page.locator("#nearbyToggle").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    // The device's remembered choice is untouched: the next launch opens the rail as the reader last left it.
+    expect(await page.evaluate((key) => localStorage.getItem(key), FOLD_KEY)).toBe("0");
+  });
+
   test("the folded summary shows group names only (no digits, no slash) with one hidden icon per chosen group", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");

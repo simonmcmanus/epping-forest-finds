@@ -2151,6 +2151,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
     _transitionSnapshot = null;
   }
 
+  // Every other panel comes through here without preserveHeaderAction (selectOverview is the one caller with it).
+  if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
   // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
   if (!preserveHeaderAction) syncHeaderRadiusPill("");

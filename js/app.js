@@ -3580,6 +3580,15 @@ function resetRailVisit({ closeCard = false } = {}) {
   state.railVisitUnfold = false;
 }
 
+// Leaving Nearby for any other panel (a place, Search, Settings, Community) folds the rail and closes its card, so
+// coming back gives the list the most room. Only this session's view changes: the remembered choice on the device
+// (RAIL_COLLAPSED_KEY) is left alone, so it still sets how the rail opens on the next launch.
+function foldRailOnLeavingNearby() {
+  state.railCollapsed = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+}
+
 // Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
 function pinRailGroup() {
   const group = nearbyRailGroup();
