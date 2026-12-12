@@ -20986,6 +20986,27 @@ test("with reduced motion the total updates at once with a brief highlight, no c
   });
 });
 
+test("with reduced motion a star reward still plays one reward tick, and an earn that adds nothing plays none", async () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const buzzes = [];
+  nav.vibrate = (pattern) => { buzzes.push(pattern); return true; };
+  try {
+    await withPointsHud({ reducedMotion: true }, async (fx) => {
+      fx.setScore(4);
+      app.pointsHudSync();
+      await fx.submit({ target: "tree:1", status: "VERIFIED" });
+      assert.equal(fx.shown(), "5");
+      assert.equal(fx.chips().length + fx.pieces().length + fx.animations.length, 0, "still nothing animated");
+      assert.deepEqual(buzzes, [12], "one reward tick");
+      assert.equal(app.pointsHudCelebrate({ points: 0 }), false);
+      assert.equal(buzzes.length, 1, "no tick when nothing was earned");
+    });
+  } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+  }
+});
+
 const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-star");
 const starAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-star");
 

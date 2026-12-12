@@ -1425,6 +1425,20 @@ test.describe("Earning points with reduced motion", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
+  test("a check still plays one reward tick: a haptic tick is not on-screen motion", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__ticks = [];
+      Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: (pattern) => { window.__ticks.push(pattern); return true; } });
+    });
+    await openApp(page, { path: TREE_PATH, points: 6 });
+    const verify = await readyToVerify(page);
+    await verify.click();
+    await expectPoints(page, "7", "7 stars");
+    await expect.poll(() => page.evaluate(() => window.__ticks.length)).toBe(1);
+    await expectCelebrationOver(page);
+    expect(await page.evaluate(() => window.__ticks.length), "one tick, not one per frame").toBe(1);
+  });
+
   test("two checks less than a second and a half apart leave the pill celebrating no longer than the second one's highlight", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await watchPoints(page);
