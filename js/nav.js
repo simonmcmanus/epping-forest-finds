@@ -1019,41 +1019,20 @@ function setupPwa() {
     });
   }
 
-  // The button shows only while the browser is offering installation: beforeinstallprompt has
-  // fired, the prompt is unused, and this is an ordinary browser tab (not an installed or native app).
-  const runsAsApp = () => Native.isNative
-    || (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
-    || window.navigator.standalone === true;
-  const syncInstallButton = () => {
-    // Hiding the focused button would drop a keyboard user's focus to the page: park it on the Nearby heading.
-    if (els.installButton && document.activeElement === els.installButton && (!state.installPrompt || runsAsApp()) && els.inspectorTitle) {
-      els.inspectorTitle.setAttribute("tabindex", "-1");
-      els.inspectorTitle.focus({ preventScroll: true });
-    }
-    if (els.installButton) els.installButton.hidden = !state.installPrompt || runsAsApp();
-    syncInspectorToolsVisibility();
-  };
-  syncInstallButton();
+  if (els.installButton) {
+    els.installButton.hidden = true;
+  }
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     state.installPrompt = event;
-    syncInstallButton();
-  });
-
-  window.addEventListener("appinstalled", () => {
-    state.installPrompt = null;
-    syncInstallButton();
   });
 
   if (els.installButton) els.installButton.addEventListener("click", async () => {
-    const prompt = state.installPrompt;
-    if (!prompt) return;
-    // A browser prompt can be used once, whatever the visitor answers.
+    if (!state.installPrompt) return;
+    state.installPrompt.prompt();
+    await state.installPrompt.userChoice;
     state.installPrompt = null;
-    syncInstallButton();
-    prompt.prompt();
-    try { await prompt.userChoice; } catch (error) { /* dismissed or unsupported: nothing to report */ }
   });
 }
 

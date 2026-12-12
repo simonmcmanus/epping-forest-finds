@@ -289,12 +289,8 @@ textarea:focus-visible,
   transform: translateY(0) scale(0.985);
 }
 
-.install[hidden] {
-  display: none;
-}
-
 .install {
-  min-height: 44px;
+  display: none;
   background: #f3d36b;
   color: #1f271f;
 }
