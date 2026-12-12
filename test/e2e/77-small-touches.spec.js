@@ -5,7 +5,9 @@
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle } = require("./helpers");
 
-test.use({ timezoneId: "Europe/London" });
+const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+
+test.use({ timezoneId: "Europe/London", geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
 // Sunset at the Forest on 21 December is 3:52pm GMT.
 const AFTERNOON = (/** @type {string} */ hhmm) => new Date(`2026-12-21T${hhmm}:00Z`);
@@ -21,12 +23,10 @@ async function openAt(page, time, { theme = null, install = false } = {}) {
 async function openCow(page) {
   await page.clock.setFixedTime(AFTERNOON("10:00"));
   await setup(page, "/nearby");
-  await page.waitForFunction(() => typeof state !== "undefined" && state.cows && state.cows.length > 0);
-  await page.evaluate(() => {
-    const cow = state.cows[0];
-    state.selected = { type: "cow", item: cow };
-    showCowDetails(cow, null);
-  });
+  await page.waitForFunction(() => state.dataLoaded === true && state.cows.length > 0);
+  // A cow's address is derived from the live herd; opening it is the same navigation a shared link makes.
+  const key = await page.evaluate(() => cowKey(state.cows[0]));
+  await page.evaluate((hash) => { location.hash = hash; }, `cow=${encodeURIComponent(key)}`);
   const card = page.locator("#inspectorBody .place-detail--cow");
   await expect(card).toBeVisible();
   return card;
@@ -64,11 +64,6 @@ test.describe("Nearby sunset line", () => {
 
   test("the line sits after the list, so the first results are not pushed down", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"));
-    await page.evaluate(() => {
-      const spot = projectLonLat(0.0637, 51.656);
-      state.userLocation = { latitude: 51.656, longitude: 0.0637, accuracy: 5, isDefault: false, point: spot };
-      selectOverview();
-    });
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator(SUNSET_LINE)).toBeVisible();
     const order = await page.evaluate(() => {
@@ -91,6 +86,57 @@ test.describe("Nearby sunset line", () => {
     await openAt(page, AFTERNOON("16:10"));
     await expect(page.locator("#inspectorBody .nearby-missing-footer")).toBeVisible();
     await expect(page.locator(SUNSET_LINE)).toHaveCount(0);
+  });
+
+  test("in British Summer Time the line reads the local clock", async ({ page }) => {
+    await openAt(page, new Date("2026-06-21T19:01:00Z"));
+    await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 9:21pm. About 1 hour 20 minutes of light left.");
+  });
+
+  test.describe("on a device in another time zone", () => {
+    test.use({ timezoneId: "America/New_York" });
+    test("the window is the same moment and the clock text is the device's own", async ({ page }) => {
+      await openAt(page, AFTERNOON("14:32"));
+      await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 10:52am. About 1 hour 20 minutes of light left.");
+    });
+  });
+
+  test("coming back to the app brings the line up to date at once", async ({ page }) => {
+    await openAt(page, AFTERNOON("14:32"), { install: true });
+    await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 1 hour 20 minutes of light left.");
+    const setVisibility = (state) => page.evaluate((v) => {
+      Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+    await setVisibility("hidden");
+    await page.clock.fastForward(50 * 60_000);
+    await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 20 minutes");
+    await setVisibility("visible");
+    await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 30 minutes of light left.");
+  });
+
+  test("the minute update leaves an open filter card and the scroll position alone", async ({ page }) => {
+    await openAt(page, AFTERNOON("14:32"), { install: true });
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    const scrolled = await page.evaluate(() => { const b = document.getElementById("inspectorBody"); b.scrollTop = 40; return b.scrollTop; });
+    await page.clock.runFor(5 * 60_000);
+    await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 15 minutes");
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
+  });
+
+  test("the minute update does not restart the Nearby skeleton while it is held", async ({ page }) => {
+    await openAt(page, AFTERNOON("14:32"), { install: true });
+    await expect(page.locator(SUNSET_LINE)).toBeVisible();
+    await page.evaluate(() => {
+      beginNearbySkeleton("skeleton");
+      clearTimeout(_nearbySkeletonTimer); // a hold that is still on a minute later
+      window.__skeleton = document.querySelector("#inspectorBody .nearby-skeleton");
+    });
+    await page.clock.runFor(61_000);
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearby-skeleton") === window.__skeleton)).toBe(true);
   });
 
   test("the line appears, counts down and goes as the minutes pass", async ({ page }) => {

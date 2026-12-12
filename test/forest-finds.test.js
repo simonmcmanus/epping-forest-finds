@@ -25127,6 +25127,21 @@ test("sunset at the Forest's centre matches the published times to within a few 
   }
 });
 
+// The line's clock text is the device's own time; pin the zone so the exact words can be asserted.
+function inZone(zone, run) {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  try { run(); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+}
+
+test("the sunset line reads in British Summer Time in summer and in the device's own zone elsewhere", () => {
+  const summer = new Date("2026-06-21T19:01:00Z"); // 80 minutes before an 8:21pm UTC sunset
+  inZone("Europe/London", () => assert.equal(app.sunsetLineText(summer), "Sunset is at 9:21pm. About 1 hour 20 minutes of light left."));
+  inZone("America/New_York", () => assert.equal(app.sunsetLineText(summer), "Sunset is at 4:21pm. About 1 hour 20 minutes of light left."));
+  const winter = new Date("2026-12-21T14:32:00Z");
+  inZone("Europe/London", () => assert.equal(app.sunsetLineText(winter), "Sunset is at 3:52pm. About 1 hour 20 minutes of light left."));
+});
+
 test("the sunset line appears in the last two hours of light, counts down in fives, and is gone before and after", () => {
   const sunset = app.sunsetTime(new Date("2026-12-21T12:00:00Z")).getTime();
   const at = (minutesBefore) => app.sunsetLineText(new Date(sunset - minutesBefore * 60000));

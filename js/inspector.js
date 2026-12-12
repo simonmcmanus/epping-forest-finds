@@ -1122,7 +1122,7 @@ function selectOverview(animate = false) {
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
 function nearbySunsetLineHtml(now = new Date()) {
   const text = sunsetLineText(now);
-  return text ? `<p class="source-note nearby-sunset" role="status">${escapeHtml(text)}</p>` : "";
+  return text ? `<p class="source-note nearby-sunset">${escapeHtml(text)}</p>` : "";
 }
 
 // The list's identity for "did anything change".

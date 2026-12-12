@@ -10,6 +10,7 @@ const SUNSET_FOREST_CENTRE = { latitude: 51.656022523996725, longitude: 0.063714
 // `date`, or null where the sun does not set that day (not the case in the UK).
 function sunsetTime(date, latitude = SUNSET_FOREST_CENTRE.latitude, longitude = SUNSET_FOREST_CENTRE.longitude) {
   if (!date || typeof date.getTime !== "function" || Number.isNaN(date.getTime())) return null;
+  // The UTC calendar day is safe here: the Forest's sunset is always between about 15:40 and 20:25 UTC, never near midnight.
   const dayStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   const dayOfYear = Math.round((dayStart - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1;
   const g = (2 * Math.PI / 365) * (dayOfYear - 1);
