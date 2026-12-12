@@ -862,10 +862,10 @@ button.settings-toggle.has-update::after {
   white-space: nowrap;
 }
 
-/* On the narrowest phones the open Back column is narrower (22px) so the four tabs keep their room. */
+/* On the narrowest phones the open Back column is narrower (26px) so the four tabs keep their room. */
 @media (max-width: 320px) {
   .inspector-actions:has(> .nav-back:not(:disabled)) {
-    grid-template-columns: 22px repeat(4, minmax(0, 1fr));
+    grid-template-columns: 26px repeat(4, minmax(0, 1fr));
   }
 
   .inspector-actions > .nav-back .nav-icon {
@@ -873,15 +873,21 @@ button.settings-toggle.has-update::after {
     height: 18px;
   }
 
-  /* The visible column stays 22px, but the tap target is 44px: 18px more reaches left over the bar's padding, its border
-     and the map margin out to the screen edge, and 4px right across the gap, so the first tab keeps every pixel of its own. */
-  .inspector-actions > .nav-back::before {
+  /* The column is 26px, but the tap target is 44px: the cell's overflow clip would cut a bigger hit area, so an open
+     Back lets it through, and 18px more reaches left over the bar's padding, its border and the map margin to the
+     screen edge. The bar's gap is 0, so the area ends exactly where the first tab begins. A disabled Back keeps its clip and is
+     not drawn, so it has no hit area. */
+  .inspector-actions > .nav-back:not(:disabled) {
+    overflow: visible;
+  }
+
+  .inspector-actions > .nav-back:not(:disabled)::before {
     content: "";
     position: absolute;
     top: 0;
     bottom: 0;
     left: -18px;
-    right: -4px;
+    right: 0;
   }
 
 }

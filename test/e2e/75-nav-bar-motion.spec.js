@@ -31,6 +31,7 @@ async function driveAndSample(page) {
     let lastTarget = null;
     let lastFrame = 0;
     let sinceChange = 0;
+    let lastK = null;
     const frame = () => {
       // The page's own clock at the moment of sampling, the same clock the highlight's eased travel runs on.
       const t = performance.now();
@@ -41,7 +42,13 @@ async function driveAndSample(page) {
       lastFrame = t;
       const h = centre(highlight.getBoundingClientRect());
       const k = centre(target.getBoundingClientRect());
-      samples.push({ t, hx: h.x, hy: h.y, err: Math.max(Math.abs(h.x - k.x), Math.abs(h.y - k.y)), sinceChange });
+      // The app places the chip in its own frame callback, which may run before or after this one in the same frame (it
+      // depends on which registered first), and what paints is always the app's. So a chip that sits where its tab was
+      // one frame ago is the app's callback still to come, not a lag the person sees: measure against either position.
+      const distance = (a, b) => Math.max(Math.abs(h.x - a.x), Math.abs(h.y - a.y));
+      const err = lastK && sinceChange > 0 ? Math.min(distance(k), distance(lastK)) : distance(k);
+      lastK = k;
+      samples.push({ t, hx: h.x, hy: h.y, err, sinceChange });
       if (running) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -118,7 +125,7 @@ test.describe("Bottom nav bar highlight while Back opens and closes", () => {
 });
 
 test.describe("Bottom nav bar labels on the narrowest phones", () => {
-  for (const width of [321, 330, 340, 341, 350, 360]) {
+  for (const width of [320, 321, 330, 340, 341, 350, 360]) {
     test(`${width}px wide: with Back open and Community active, each label sits inside its tab`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       await setup(page, "/community");
