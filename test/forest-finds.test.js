@@ -516,6 +516,7 @@ globalThis.__forestFindsTest = {
   overviewRadiusChipHtml,
   walkingRadiusOff,
   radiusOffSurvey,
+  categoryLandingSurvey,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -4544,6 +4545,24 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
   assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
+});
+
+test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/plaques/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+  assert.equal(app.categoryLandingSurvey(), true, "the bare landing surveys the category");
+  app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
+  assert.equal(app.categoryLandingSurvey(), false, "a browse-point anchor ends the survey");
+  assert.equal(app.radiusOffSurvey(), false, "and the radius camera applies");
+  app.state.nearbyAnchor = null;
 });
 
 test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {

@@ -3494,17 +3494,20 @@ function categoryLandingSurvey() {
   const memo = _surveyMemo;
   if (memo && memo.filters === filters && memo.length === filters.length
     && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
+    && memo.anchored === Boolean(state.nearbyAnchor)
     && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
   const result = computeCategoryLandingSurvey();
   _surveyMemo = {
     filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
-    expanded: state.clusterExpanded, pathname: window.location.pathname, search: window.location.search, result,
+    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), pathname: window.location.pathname, search: window.location.search, result,
   };
   return result;
 }
 
 function computeCategoryLandingSurvey() {
   if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
+  // A landing browsing a tapped spot (#near=) is "places around there": the ring around that spot, not the survey.
+  if (state.nearbyAnchor) return false;
   // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
   if (new URLSearchParams(window.location.search).has("radius")) return false;
   const landing = filterKeysFromFindPath(window.location.pathname);
