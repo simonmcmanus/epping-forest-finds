@@ -796,9 +796,14 @@ jobs:
                     short "Updated <date>" line so what was added when stays
                     visible, and fold tonight's findings into the same
                     Applied/Reported/Still watching/Data quality lists rather
-                    than appending a second copy of them.
+                    than appending a second copy of them. If that PR is
+                    currently a draft, run `gh pr ready <number>` so CI runs.
                   - No OPEN LEDGER PR: gh pr create --title "..." --body
-                    "..." as above.
+                    "..." as above. NEVER pass --draft: open it READY FOR
+                    REVIEW. ci.yml skips draft PRs, so a draft gets no CI,
+                    and the repo CLAUDE.md rule about opening drafts does not
+                    apply to this unattended workflow (no lead session will
+                    mark it ready later).
 
                   The second list is what makes the first trustworthy, and it
                   is how a reviewer sees a real closure sitting one week short
@@ -829,7 +834,10 @@ jobs:
                f. Do NOT start CI yourself -- there is nothing to start.
                   This job pushes and opens/updates PRs as a real user
                   credential (WEEKLY_LEDGER_PAT), so ci.yml's normal
-                  pull_request event fires the instant the PR opens, and
+                  pull_request event fires the instant the PR is open AND
+                  ready for review (ci.yml skips drafts, so never open the
+                  PR with --draft; `gh pr ready <number>` an existing
+                  draft), and
                   again (as `synchronize`) the instant you push a new commit
                   to an already-open PR's branch: unit and e2e are already
                   queued before you finish either way. Never run `gh workflow
@@ -840,7 +848,7 @@ jobs:
                   workflow opens or updates, this one included; when
                   continuing an OPEN LEDGER PR, point it at tonight's new
                   report file, not the previous run's. Also mention in the
-                  PR body that CI starts automatically and that Simon should
+                  PR body that CI starts once the PR is open and ready for review, and that Simon should
                   wait for those checks to go green before merging.
                h. Do NOT merge the PR. Auto-merge is temporarily
                   disabled while this workflow is being tested -- leave it
@@ -858,8 +866,8 @@ jobs:
                  duplicate-PR situation this step exists to prevent.
                - No OPEN LEDGER PR: skip the data branch/PR/merge entirely
                  and say so in the report -- but still open the small
-                 standalone report-only PR described in step 6 (CI attaches
-                 to that PR automatically too, same as step 4e), and it
+                 standalone report-only PR described in step 6, opened READY
+                 FOR REVIEW (no --draft, same as step 4d, so CI runs), and it
                  still needs the REPORT PREVIEW LINK below.
 
                data/business-watch.json still gets committed either way. It
@@ -955,7 +963,7 @@ jobs:
           # below -- auto-merge is disabled while Simon tests this workflow.
           # Add it back (and flip the prompt language above) once he is happy.
           claude_args: |
-            --allowedTools "Read,Write,Glob,Grep,WebSearch,WebFetch,Bash(git checkout:*),Bash(git fetch:*),Bash(git merge:*),Bash(git branch:*),Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git push:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rev-parse:*),Bash(npm ci:*),Bash(node:*),Bash(python3:*),Bash(curl:*),Bash(date:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr close:*),Bash(gh pr edit:*),Bash(gh pr view:*),Bash(gh issue create:*)"
+            --allowedTools "Read,Write,Glob,Grep,WebSearch,WebFetch,Bash(git checkout:*),Bash(git fetch:*),Bash(git merge:*),Bash(git branch:*),Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git push:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rev-parse:*),Bash(npm ci:*),Bash(node:*),Bash(python3:*),Bash(curl:*),Bash(date:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr close:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr view:*),Bash(gh issue create:*)"
 
       - name: Explain a failed attempt
         if: failure()
