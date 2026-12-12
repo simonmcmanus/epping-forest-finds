@@ -2025,6 +2025,7 @@ function applyScreenTransition(direction, onDone) {
   const ghost = snapshot;
   ghost.classList.add("inspector-screen-ghost");
   ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
   ghost.style.cssText = "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
 
   // Lock height so the panel doesn't jump as content height changes

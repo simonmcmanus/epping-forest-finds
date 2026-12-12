@@ -90,6 +90,9 @@ A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previ
 **Stars**
 What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
 
+**Badge moment**
+The one-time card that celebrates a newly earned community badge or a newly reached rank, with a Share button. Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
+
 ---
 
 ## Map Elements
@@ -105,6 +108,12 @@ The directional indicator around the user dot. Points in the direction the devic
 
 **Cluster**
 Nearby pins of any category whose collision boxes overlap, grouped into one compact pin anchored at the densest member's own point. Shows a count chip when more than one item. Tapping expands to exactly that group's members.
+
+**Plaque collection**
+A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
+
+**Patch cleared**
+The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
 
 **Cluster badge**
 The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.

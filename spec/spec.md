@@ -159,7 +159,7 @@ calendar icon.
 - App title: `Forest Finds`.
 - Inspector supports overview mode and selected-detail mode.
 - Install button stays hidden for now (issue #1064); the `beforeinstallprompt` wiring is kept for when it ships.
-- The installed app is named "Epping Forest Finds" on the home screen (manifest `name` and `short_name`; `apple-mobile-web-app-title` for iOS, whose Add to Home Screen otherwise defaults to the page title). Its icon is the homepage's oak leaf on a gold tile (see "Generated app icon assets" in `spec-icons.md`).
+- The installed app is named "Forest Finds" on the home screen (manifest `name` and `short_name`; `apple-mobile-web-app-title` and `application-name`; the native apps' `appName`, Android `app_name` and iOS `CFBundleDisplayName`; in-app copy and page titles keep "Epping Forest Finds"; iOS's Add to Home Screen otherwise defaults to the page title). Its icon is the homepage's oak leaf on a gold tile (see "Generated app icon assets" in `spec-icons.md`).
 - Search is available from the inspector's main navigation (see "Search Screen").
 - Mobile layout keeps controls compact and avoids overflow.
 - On mobile, the modal navigation controls sit below the fixed-height inspector panel with a clear gap so the two cards remain visually distinct and easy to use.
@@ -723,7 +723,7 @@ The Search, Filter, Settings, and Feedback screens all display the same fixed ma
 
 ### Tree details
 
-Walking up to a selected tree or place shows "You've arrived" (or "You're here" if already there), with a brief settle ring and haptic on arrival; a tree with an age estimate adds one sentence under its measurements saying whose reign it probably took root in and, where one qualifies, the event it was already growing for. See Selected Detail Content, Tree Details.
+Walking up to a selected tree or place shows "You've arrived" (or "You're here" if already there), with a brief settle ring (skipped under reduced motion) and a haptic tick on arrival (which still plays under reduced motion); a tree with an age estimate adds one sentence under its measurements saying whose reign it probably took root in and, where one qualifies, the event it was already growing for. See Selected Detail Content, Tree Details.
 
 Show register fields where present (IDs, taxonomy, status, girth, metadata, comments, grid refs).
 

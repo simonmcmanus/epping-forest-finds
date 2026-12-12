@@ -1037,6 +1037,28 @@ globalThis.__forestFindsTest = {
   pointsHudInit,
   pointsHudResolveIdentity,
   pointsHudRingScale,
+  badgeMomentStep,
+  badgeMomentList,
+  badgeMomentContent,
+  collectionAreaOf,
+  collectionSets,
+  collectionProgress,
+  collectionsComplete,
+  collectionsSticky,
+  collectionProgressLines,
+  patchClearedDecision,
+  collectionsProgressHtml,
+  collectionsSeed,
+  collectionsNoteReport,
+  collectionsPendingPatches,
+  collectionsPatchCelebrated,
+  collectionsRead,
+  collectionPatchesRead,
+  collectionsEarned,
+  badgeMomentRead,
+  badgeMomentWrite,
+  communityWeeksWalked,
+  communityWeeksWalkedText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -1112,7 +1134,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -11862,6 +11884,24 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
+test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+  // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
+  // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
+  const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0000);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a route should exist");
+  assert.equal(route[0], from);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
+  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+});
+
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
   const road = routingFeature("residential", [[51.6500, -0.0010], [51.6500, 0.0040], [51.6600, 0.0200]]);
   const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
@@ -11885,6 +11925,13 @@ test("a node slightly farther ahead beats a nearer node that is directly behind"
   const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 1 }], componentId: [0, 0] };
   const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
   assert.equal(pick.point.x, 6);
+});
+
+test("a node about twice as far straight ahead still beats a nearer node directly behind", () => {
+  // Nearest node is 3 m behind; the node straight toward the destination is 6 m away (2x the nearest).
+  const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 0 }], componentId: [0, 0] };
+  const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
+  assert.equal(pick.point.x, 6, "direction still decides between nodes within the snap cap");
 });
 
 test("a node exactly under the walker is chosen, not skipped as an undefined score", () => {
@@ -13719,6 +13766,42 @@ test("a routed line that runs behind you anchors you at the top of the map, with
     `an all-behind route should put the walker near the top, got ${anchored.toFixed(0)} of ${rect.height.toFixed(0)}`
   );
   assert.ok(anchored >= top - 1e-9, "and never above the fit's own top margin, which would collapse the scale");
+});
+
+test("a route with a long way ahead and some behind is not reframed by a hair of tilt", () => {
+  // The tilt branch of balancedNavigationAnchorY reserves room for the part of the route behind
+  // the walker. Just past the tilt threshold it has to agree with the flat split, not step away
+  // from it: an over-reserving solve handed the ahead side a fraction of its room and cut the zoom.
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  const destination = makePoint(app, 0.004, 0);
+  app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.state.selectedRouteCache = {
+    target: app.state.trees[0],
+    fromLatitude: 0,
+    fromLongitude: 0,
+    tail: [makePoint(app, -0.002, 0).point, makePoint(app, 0.002, 0).point, destination.point],
+    routed: true,
+  };
+  const rect = app.bestVisibleCanvasRect();
+  const fraction = app.headingUpAnchorFraction(true);
+
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaTarget = 0;
+  const flat = app.balancedNavigationAnchorY(rect, fraction);
+  app.state.tiltBetaSmoothed = 12.5;
+  app.state.tiltBetaTarget = 12.5;
+  assert.ok(app.headingUpFitTiltCamera(), "a tilt camera exists just past the threshold");
+  const tilted = app.balancedNavigationAnchorY(rect, fraction);
+
+  assert.ok(
+    Math.abs(tilted - flat) < rect.height * 0.03,
+    `a hair of tilt should barely move the anchor, moved ${Math.abs(tilted - flat).toFixed(0)}px of ${rect.height.toFixed(0)}`
+  );
 });
 
 test("walking past the last route junction ahead of you does not reframe the map", () => {
@@ -21880,6 +21963,126 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
   });
 });
 
+// --- New badge and rank-up moments (js/badge-moment.js) and weeks walked (js/community.js) ---
+
+// The app runs in its own vm realm: compare what it returns as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("a device with no record of celebrated badges takes what it has silently, and celebrates nothing", () => {
+  const step = app.badgeMomentStep(null, ["first-check", "ten-checks"], 2);
+  assert.deepEqual(plain(step.newBadges), []);
+  assert.equal(step.rankUp, null);
+  assert.deepEqual(plain(step.record), { badges: ["first-check", "ten-checks"], rank: 2 });
+  assert.deepEqual(plain(app.badgeMomentList(step)), []);
+});
+
+test("a newly earned badge is celebrated once, then recorded", () => {
+  const first = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0);
+  assert.deepEqual(plain(first.newBadges), ["first-check"]);
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check"], 0).newBadges), [], "not again");
+});
+
+test("a badge that stops being earned stays recorded, so it is not celebrated again if it returns", () => {
+  const away = app.badgeMomentStep({ badges: ["first-check", "ten-checks"], rank: 1 }, ["first-check"], 1);
+  assert.deepEqual(plain(away.newBadges), []);
+  assert.deepEqual(plain(app.badgeMomentStep(away.record, ["first-check", "ten-checks"], 1).newBadges), []);
+});
+
+test("several new moments queue one at a time, badges in the order earned and the rank-up last", () => {
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check", "tree-finder"], 1);
+  assert.deepEqual(plain((app.badgeMomentList(step))), [{ kind: "badge", id: "first-check" }, { kind: "badge", id: "tree-finder" }, { kind: "rank", index: 1 }]);
+});
+
+test("a higher rank is one rank-up moment, and a rank already celebrated is not celebrated again", () => {
+  const up = app.badgeMomentStep({ badges: [], rank: 0 }, [], 2);
+  assert.equal(up.rankUp, 2);
+  assert.equal(app.badgeMomentStep(up.record, [], 2).rankUp, null);
+});
+
+test("a rank that falls is recorded silently, and climbing back to a celebrated rank does not celebrate it again", () => {
+  const down = app.badgeMomentStep({ badges: [], rank: 2 }, [], 1);
+  assert.equal(down.rankUp, null);
+  assert.deepEqual(plain(app.badgeMomentList(down)), []);
+  assert.equal(app.badgeMomentStep(down.record, [], 2).rankUp, null, "back at Woodward: already celebrated");
+  assert.equal(app.badgeMomentStep(down.record, [], 3).rankUp, 3, "a genuinely higher rank still is");
+});
+
+test("a record seeded before any score had loaded takes the first score silently, once; a record seeded with a score celebrates normally", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false);
+  assert.deepEqual(plain(seeded.record), { badges: [], rank: 0, noScore: true });
+  // The first score arrives holding history (twelve checks, Sapling): nothing is celebrated and the marker goes.
+  const first = app.badgeMomentStep(seeded.record, ["first-check", "ten-checks"], 1, true);
+  assert.deepEqual(plain(app.badgeMomentList(first)), []);
+  assert.deepEqual(plain(first.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // Once: after that the ordinary rules apply.
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check", "ten-checks", "fifty-checks"], 1, true).newBadges), ["fifty-checks"]);
+  // Before the score arrives, a badge the walker's own report earned still shows, and stays recorded when the score lands.
+  const own = app.badgeMomentStep(seeded.record, ["first-check"], 0, false);
+  assert.deepEqual(plain(own.newBadges), ["first-check"]);
+  assert.equal(own.record.noScore, true);
+  assert.deepEqual(plain(app.badgeMomentStep(own.record, ["first-check", "ten-checks"], 1, true).record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // A record seeded with a score never carries the marker, and records from before it existed stay valid.
+  assert.deepEqual(plain(app.badgeMomentStep(null, [], 0, true).record), { badges: [], rank: 0 });
+  assert.deepEqual(plain(app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0, true).newBadges), ["first-check"]);
+});
+
+test("the first score on a score-less device is taken silently only for what the server holds, not for the walker's own report", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false).record;
+  // The server holds twelve checks (Sapling); the walker's own just-made report adds the "fifty-checks"-style extra badge and rank.
+  const server = { earned: ["first-check", "ten-checks"], rank: 1 };
+  const quiet = app.badgeMomentStep(seeded, ["first-check", "ten-checks"], 1, true, server);
+  assert.deepEqual(plain(app.badgeMomentList(quiet)), [], "history alone: nothing");
+  assert.deepEqual(plain(quiet.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  const own = app.badgeMomentStep(seeded, ["first-check", "ten-checks", "fifty-checks"], 2, true, server);
+  assert.deepEqual(plain(own.newBadges), ["fifty-checks"], "the report's own badge still shows");
+  assert.equal(own.rankUp, 2, "and its rank-up");
+  assert.deepEqual(plain(own.record), { badges: ["first-check", "ten-checks"], rank: 1 }, "history absorbed, own moments left to be marked");
+});
+
+test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  assert.equal(sapling.title, "You're now a Sapling");
+  assert.equal(sapling.body, "13 more stars to reach Woodward.");
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.shareText, "I'm now a Warden on Epping Forest Finds");
+});
+
+test("the badge card names the badge, says how it is earned and shares it by name", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "first-check" }, 1);
+  assert.equal(card.title, "First check");
+  assert.equal(card.body, "Verify a tree from within 10m.");
+  assert.equal(card.shareText, 'I earned the "First check" badge on Epping Forest Finds');
+  assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  const log = (...stamps) => Object.fromEntries(stamps.map((ts, i) => [`t${i}`, { id: `r${i}`, status: "VERIFIED", ts }]));
+  assert.equal(app.communityWeeksWalked({}), 0);
+  assert.equal(app.communityWeeksWalked(null), 0);
+  // 2026-10-05 is a Monday: Sunday the 4th is the week before.
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 4, 23), at(2026, 10, 5, 0))), 2, "Sunday night and Monday morning are different weeks");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 7), at(2026, 10, 11, 23))), 1, "Monday to Sunday is one week");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 19), at(2026, 10, 20))), 2, "a week with nothing in it is not counted");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 12, 28), at(2027, 1, 4))), 2, "across the new year");
+});
+
+test("weeks walked ignores counted-only entries, feedback and entries with no time", () => {
+  const ts = new Date(2026, 9, 6, 12).getTime();
+  const local = {
+    a: { id: "a", status: "VERIFIED", ts, counted: true },
+    b: { id: "b", status: "FEEDBACK", kind: "feedback", ts },
+    c: { id: "c", status: "VERIFIED" },
+    d: null,
+  };
+  assert.equal(app.communityWeeksWalked(local), 0);
+  assert.equal(app.communityWeeksWalkedText(0), "");
+  assert.equal(app.communityWeeksWalkedText(1), "You've walked 1 week in the Forest");
+  assert.equal(app.communityWeeksWalkedText(3), "You've walked 3 weeks in the Forest");
+});
+
 // --- Arrival moment, history line, star-preview copy and haptics ---
 test("arrival: walking in from outside a tree's 10m radius says 'You've arrived' once, with the settle moment", () => {
   let step = app.arrivalStep(null, 40, "tree");
@@ -21946,7 +22149,7 @@ test("arrival: a coarse-fix crossing buzzes once on the first accurate fix in ra
   } finally { rig.restore(); }
 });
 
-test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+test("arrival: reduced motion still ticks once and spends the celebration, so a later fix does not replay it", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -21955,12 +22158,12 @@ test("arrival: reduced motion still spends the celebration silently, so a later 
     rig.walker(northOf(40), 0.0236671, 5);
     rig.walker(northOf(6), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived", "the arrival line still shows");
-    assert.equal(rig.buzzes.length, 0, "no haptic under reduced motion");
+    assert.equal(rig.buzzes.length, 1, "the arrival tick still plays under reduced motion");
     assert.equal(app.arrivalPulseActive(), false, "no pulse under reduced motion");
     app.windowStub.matchMedia = () => ({ matches: false });
     rig.walker(northOf(5), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived");
-    assert.equal(rig.buzzes.length, 0, "the celebration was spent, so turning motion back on does not replay it");
+    assert.equal(rig.buzzes.length, 1, "the celebration was spent, so turning motion back on does not replay it");
     assert.equal(app.arrivalPulseActive(), false, "and no pulse starts");
   } finally { rig.restore(); }
 });
@@ -22049,7 +22252,7 @@ test("far-state star copy says what the check is worth on arrival, never '0 star
   assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
 });
 
-test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and skips reduced motion for arrival and reward", () => {
+test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and still ticks for arrival and reward under reduced motion", () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const realMatch = app.windowStub.matchMedia;
@@ -22070,9 +22273,9 @@ test("haptics: a named tick vibrates, does nothing where vibrate is missing or t
     app.windowStub.matchMedia = () => ({ matches: true });
     app.appHaptic("arrive");
     app.appHaptic("reward");
-    assert.equal(calls.length, 0, "reduced motion: no arrival or reward haptic");
+    assert.equal(calls.length, 2, "reduced motion: the arrival and reward ticks still play");
     app.appHaptic("rail");
-    assert.equal(calls.length, 1, "the rail tick is a direct tap response and stays");
+    assert.equal(calls.length, 3, "the rail tick is a direct tap response and stays");
     nav.vibrate = () => { throw new Error("blocked"); };
     assert.doesNotThrow(() => app.appHaptic("select"));
     delete nav.vibrate;
@@ -22199,7 +22402,7 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
   } finally { rig.restore(); }
 });
 
-test("arrival sync: reduced motion keeps the line but plays no pulse or haptic", () => {
+test("arrival sync: reduced motion keeps the line and the haptic tick but plays no pulse", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -22207,7 +22410,7 @@ test("arrival sync: reduced motion keeps the line but plays no pulse or haptic",
     rig.walker(northOf(40), 0.0236671, 5);
     rig.walker(northOf(6), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived");
-    assert.equal(rig.buzzes.length, 0);
+    assert.equal(rig.buzzes.length, 1);
     assert.equal(app.arrivalPulseActive(), false);
   } finally { rig.restore(); }
 });
@@ -22260,6 +22463,141 @@ test("haptics: in the native shell a tick with no native mapping falls through t
     if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
     if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
   }
+});
+
+// --- Plaque collections and cleared patches (js/collections.js) ---
+
+const plaquePlace = (id, address, extra = {}) => ({ id, address, folklorePlaque: true, ...extra });
+const plaqueKeyOf = (p) => `place:id:${p.id}`;
+const placeVerified = (extra = {}) => ({ id: "r", status: "OPEN_CONFIRMED", ts: 1, kind: "place", ...extra });
+
+test("a plaque belongs to Loughton or Epping by the town its address ends in, and to neither when it names another", () => {
+  assert.equal(app.collectionAreaOf("Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF"), "loughton");
+  assert.equal(app.collectionAreaOf(" High Street, Epping"), "epping");
+  assert.equal(app.collectionAreaOf("Epping Forest Road, Waltham Forest"), null);
+  assert.equal(app.collectionAreaOf("Buckhurst Hill"), null);
+  assert.equal(app.collectionAreaOf(null), null);
+});
+
+test("collection progress counts only plaques this walker verified near, and the sets come from the places given", () => {
+  const places = [plaquePlace("a", "1 High Rd, Loughton IG10 4JB"), plaquePlace("b", "2 High Rd, Loughton IG10 4JB"), plaquePlace("c", "High Street, Epping"), plaquePlace("d", "Waltham Forest"), { id: "pub", address: "Loughton" }];
+  const sets = app.collectionSets(places, plaqueKeyOf);
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.length]))), { "loughton-plaque-hunter": 2, "epping-plaque-hunter": 1, "plaque-completist": 4 });
+  const progress = app.collectionProgress(sets, { "place:id:a": placeVerified(), "place:id:b": placeVerified({ far: true }), "place:id:c": placeVerified({ status: "CLOSED" }), "place:id:pub": placeVerified() });
+  assert.deepEqual(plain(progress["loughton-plaque-hunter"]), { done: 1, total: 2 });
+  assert.deepEqual(plain(progress["epping-plaque-hunter"]), { done: 0, total: 1 });
+  assert.deepEqual(plain(progress["plaque-completist"]), { done: 1, total: 4 });
+  assert.deepEqual(plain(app.collectionsComplete(progress)), []);
+  const all = app.collectionProgress(sets, Object.fromEntries(["a", "b", "c", "d"].map((id) => [`place:id:${id}`, placeVerified()])));
+  assert.deepEqual(plain(app.collectionsComplete(all)), ["loughton-plaque-hunter", "epping-plaque-hunter", "plaque-completist"]);
+  assert.deepEqual(plain(app.collectionsComplete(app.collectionProgress(app.collectionSets([], plaqueKeyOf), {}))), [], "an empty collection is never complete");
+});
+
+test("a plaque merged from another id still counts when it was verified under the old id", () => {
+  const sets = app.collectionSets([plaquePlace("node/1", "Loughton", { aliasIds: ["folklore-3"] })], plaqueKeyOf);
+  assert.deepEqual(plain(app.collectionProgress(sets, { "place:id:folklore-3": placeVerified() })["loughton-plaque-hunter"]), { done: 1, total: 1 });
+});
+
+test("an earned collection stays earned when the set grows or the log slot is replaced", () => {
+  assert.deepEqual(plain(app.collectionsSticky(["loughton-plaque-hunter"], [])), ["loughton-plaque-hunter"]);
+  assert.deepEqual(plain(app.collectionsSticky(["plaque-completist"], ["loughton-plaque-hunter"])), ["loughton-plaque-hunter", "plaque-completist"]);
+  assert.deepEqual(plain(app.collectionsSticky(null, [])), []);
+});
+
+test("the Community progress lines show per collection and stay hidden until a plaque is checked", () => {
+  assert.deepEqual(plain(app.collectionProgressLines({ "loughton-plaque-hunter": { done: 0, total: 52 }, "epping-plaque-hunter": { done: 0, total: 11 }, "plaque-completist": { done: 0, total: 66 } })), []);
+  const lines = app.collectionProgressLines({ "loughton-plaque-hunter": { done: 12, total: 52 }, "epping-plaque-hunter": { done: 3, total: 11 }, "plaque-completist": { done: 15, total: 66 } });
+  assert.deepEqual(plain(lines.map((l) => l.text)), ["Loughton plaques 12 of 52", "Epping plaques 3 of 11", "Forest plaques 15 of 66"]);
+});
+
+test("a patch is cleared when the verified tree and every tree within 200 m are verified from nearby, with at least five", () => {
+  const trees = [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
+  const far = { recordNumber: 999, latitude: 51.7, longitude: 0.05 };
+  const log = (ids, extra = {}) => Object.fromEntries(ids.map((id) => [`tree:${id}`, { id: `r${id}`, status: "VERIFIED", ts: 1, ...extra }]));
+  const ids = trees.map((t) => t.recordNumber);
+  const done = app.patchClearedDecision({ tree: trees[2], trees: [...trees, far], local: log(ids) });
+  assert.equal(done.cleared, true, "a distant unverified tree is not part of the patch");
+  assert.deepEqual(plain(done.records.sort()), ["100", "101", "102", "103", "104"]);
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: log(ids.slice(0, 4)) }).cleared, false, "one tree still unverified");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees: trees.slice(0, 4), local: log(ids.slice(0, 4)) }).cleared, false, "fewer than five trees");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: { ...log(ids), "tree:103": { id: "x", status: "VERIFIED", far: true } } }).cleared, false, "a far verify does not count");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: { ...log(ids), "tree:103": { id: "x", status: "MOVED" } } }).cleared, false, "the latest entry must be a verify");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees, local: log(ids), celebrated: ["102", "104"] }).cleared, false, "not twice for a tree in a celebrated patch");
+  assert.equal(app.patchClearedDecision({ tree: trees[2], trees: [], local: log(ids) }).cleared, false, "no tree data, nothing");
+});
+
+function withCollectionData(fn, { landmarks = [], trees = [] } = {}) {
+  const saved = { landmarks: app.state.landmarks, trees: app.state.trees };
+  const setItem = app.localStorage.setItem;
+  app.state.landmarks = landmarks;
+  app.state.trees = trees;
+  try { return fn(); } finally {
+    app.localStorage.setItem = setItem;
+    app.state.landmarks = saved.landmarks;
+    app.state.trees = saved.trees;
+    for (const key of ["ff-community-collections-v1", "ff-community-patches-v1", "ff-community-celebrated-v1", "ff-community-local-v1"]) app.localStorage.removeItem(key);
+  }
+}
+const plaqueLandmarks = (...towns) => towns.map((town, i) => ({ id: `pq${i}`, address: `${i} High St, ${town}`, folklorePlaque: true, latitude: 51.6, longitude: 0.05 }));
+const patchTrees = () => [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
+const verifiedLog = (trees) => Object.fromEntries(trees.map((t) => [`tree:${t.recordNumber}`, { id: `r${t.recordNumber}`, status: "VERIFIED", ts: 1 }]));
+
+test("with no places or trees loaded, the collection and patch entry points do nothing and do not throw", () => {
+  withCollectionData(() => {
+    assert.equal(app.collectionsProgressHtml(), "");
+    app.collectionsSeed();
+    assert.equal(app.collectionsRead(), null, "no record is written before the plaque data is loaded");
+    app.collectionsNoteReport("tree:100", { id: "r", status: "VERIFIED", ts: 1 });
+    assert.deepEqual(plain(app.collectionsPendingPatches()), []);
+  });
+});
+
+test("a partial plaque set does not complete a collection, and a complete one is kept by the seed silently", () => {
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
+    app.collectionsSeed();
+    assert.deepEqual(plain(app.collectionsRead()), { earned: [] });
+    assert.deepEqual(plain(app.collectionsEarned()), []);
+    assert.match(app.collectionsProgressHtml(), /Loughton plaques 1 of 2/);
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
+    app.badgeMomentWrite({ badges: [], rank: 0 });
+    app.collectionsSeed();
+    assert.deepEqual(plain(app.collectionsRead()), { earned: ["loughton-plaque-hunter", "plaque-completist"] });
+    assert.deepEqual(plain(app.badgeMomentRead().badges), ["loughton-plaque-hunter", "plaque-completist"], "marked celebrated");
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+});
+
+test("a storage that refuses writes does not throw during the seed or a patch celebration, and the card is not repeated in the page", () => {
+  const trees = patchTrees();
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+    app.localStorage.setItem = () => { throw new Error("quota"); };
+    assert.doesNotThrow(() => app.collectionsSeed());
+    app.collectionsNoteReport("tree:102", { id: "r", status: "VERIFIED", ts: 1 });
+    const [moment] = app.collectionsPendingPatches();
+    assert.ok(moment, "the patch is pending even though nothing can be stored");
+    assert.doesNotThrow(() => app.collectionsPatchCelebrated(moment));
+    assert.deepEqual(plain(app.collectionsPendingPatches()), [], "not offered again in this page");
+  }, { landmarks: plaqueLandmarks("Loughton"), trees });
+});
+
+test("a patch decided for one account is not shown or recorded for another account of the same page", () => {
+  const trees = patchTrees();
+  let scope = "";
+  const real = app.swapGlobalFunction("communityScoped", (key) => `${key}${scope}`);
+  try {
+    withCollectionData(() => {
+      app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+      app.collectionsNoteReport("tree:102", { id: "r", status: "VERIFIED", ts: 1 });
+      assert.equal(app.collectionsPendingPatches().length, 1, "shown for the account it was decided for");
+      scope = ":other";
+      assert.deepEqual(plain(app.collectionsPendingPatches()), [], "not for the other account");
+      scope = "";
+      assert.equal(app.collectionsPendingPatches().length, 1);
+    }, { trees });
+  } finally { app.swapGlobalFunction("communityScoped", real); }
 });
 
 test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {

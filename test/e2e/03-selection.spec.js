@@ -359,5 +359,27 @@ test.describe("Selection and Inspector", () => {
     test("inspector back button is visible in selected-detail mode", async ({ page }) => {
       await expect(page.locator("#inspectorBack")).toBeVisible();
     });
+
+    test("on a 320px phone Back can be tapped anywhere in its widened tap area, without taking taps from the first tab", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await waitForUiToSettle(page);
+      await expect(page.locator("#inspectorBack")).toBeEnabled();
+      const box = await page.locator("#inspectorBack").boundingBox();
+      const tab = await page.locator(".inspector-actions > #nearbyToggle").boundingBox();
+      const y = box.y + box.height / 2;
+      const hits = await page.evaluate(({ from, y }) => {
+        const out = [];
+        for (let x = from; x < from + 43; x += 2) {
+          const el = document.elementFromPoint(x, y);
+          out.push(!!el && !!el.closest("#inspectorBack") ? true : `x=${x} hit ${el ? el.id || el.className || el.tagName : "nothing"}`);
+        }
+        return out;
+      }, { from: tab.x - 44 + 0.5, y });
+      expect(hits.filter((h) => h !== true), "every point in the Back tap area, from the screen edge to where the first tab begins, lands on Back").toEqual([]);
+      const onTab = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#nearbyToggle"), { x: tab.x + 1, y });
+      expect(onTab, "the first tab's left edge still lands on the tab").toBe(true);
+      await page.mouse.click(box.x + box.width - 40, y);
+      await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
+    });
   });
 });

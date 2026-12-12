@@ -221,8 +221,8 @@ test.describe("the native app shell", () => {
   });
 
   test("walking to a find keeps the screen awake, arriving is felt once, and leaving lets the screen sleep", async ({ page }) => {
-    // The suite runs under reduced motion, which keeps the arrival celebration quiet; this is the walker who allows it.
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The suite runs under reduced motion: the arrival tick still plays (only the settle ring is skipped).
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);

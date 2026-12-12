@@ -707,6 +707,7 @@ function pointsHudBegin() {
   try {
     if (!communityEnabled() || pointsHudIdentityHeld() || pointsHudAccountPending()) return null;
     pointsHudSync();
+    if (typeof badgeMomentSeed === "function") badgeMomentSeed();
     return pointsHudTotal();
   } catch { return null; }
 }
@@ -721,6 +722,8 @@ function pointsHudReported({ before, id, sourceEl = null } = {}) {
     const points = pointsHudDelta(before, pointsHudTotal());
     if (points > 0) pointsHudCelebrate({ points, sourceEl });
     else pointsHudSync();
+    // A badge or a rank may have come with this report (also one that earns no stars, such as a place report).
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   } catch {}
 }
 

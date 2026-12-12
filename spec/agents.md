@@ -77,6 +77,9 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `snapshot-reviewer` whenever a change adds or alters a screen or a screen state (loading, empty,
   error, success, signed in/out and the like), to confirm each one has a `"snapshot: ..."` test that
   reaches it on both projects;
+  `seo-reviewer` for search optimisation of the public landing pages (titles, descriptions,
+  canonicals, headings, structured data, social tags, sitemap/robots and crawl paths), read-only and
+  static, leaving ranking claims `needs-verification`;
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -139,6 +142,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
+- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (reusing the points HUD burst plan). Loaded after `points-hud.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities

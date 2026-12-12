@@ -73,6 +73,8 @@ const APP_SHELL = [
   "./js/haptics.js",
   "./js/community.js",
   "./js/points-hud.js",
+  "./js/collections.js",
+  "./js/badge-moment.js",
   "./js/arrival.js",
   "./js/adventure.js",
   "./js/app.js",

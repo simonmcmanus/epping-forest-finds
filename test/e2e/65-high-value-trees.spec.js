@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { expectDimmedPinHeads, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -32,10 +32,17 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 // slow, failing); otherwise it fails until a test sets `available`, so a scene can be measured before the overlay
 // reaches it. Entries are read at request time, so a test can change what the next fetch answers.
 async function mockOverlay(page, { loads = true } = {}) {
-  const overlay = { entries: {}, available: false };
-  await page.route(OVERLAY_URL, (route) => (loads && overlay.available
-    ? route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }))
-    : route.abort("failed")));
+  // While the overlay is not available a request is held, not failed: the app's own load a second after the page
+  // opens can land before or after the test flips `available`, and a failed one still in flight would be the one
+  // a later communityLoadOverlay() joins (it reuses the load in progress), so the overlay would never be applied.
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const overlay = { entries: {}, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
+  await page.route(OVERLAY_URL, async (route) => {
+    if (!loads) { await route.abort("failed"); return; }
+    await gate;
+    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }));
+  });
   await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
   return overlay;
 }
@@ -1084,6 +1091,41 @@ test.describe("High-value trees in the Nearby list", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
+  });
+
+  // Dark twins of the two map scenes above: the same framed trees and overlay, on the dark map with its dimmed-white pin heads. The
+  // gold gain is a light-ground measure, so the scene is judged by what is framed and by the pins being drawn.
+  test.describe("dark", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    });
+    const expectFramed = async (page, picks) => {
+      expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+      expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    };
+
+    test("snapshot: dark, map, high-value and confirmed tree pins", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      // The overlay has reached the map: the second pin is verified once and the third is community-confirmed.
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the lone tree pins are drawn on the dark map");
+      await expect(page).toHaveScreenshot("dark-map-high-value-glow.png", { fullPage: false });
+    });
+
+    test("snapshot: dark, map, high-value cluster glow", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the pins and the group are drawn on the dark map");
+      await expect(page).toHaveScreenshot("dark-map-high-value-cluster-glow.png", { fullPage: false });
+    });
   });
 
   const verifyEdge = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
