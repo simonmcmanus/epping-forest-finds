@@ -692,14 +692,14 @@
         "fhrsId": 1941605,
         "lat": 51.6150043,
         "lon": 0.0242832,
-        "name": "n/a \u2013 Scout leaders will run",
+        "name": "n/a – Scout leaders will run",
         "ratingDate": "1901-01-01T00:00:00"
       },
       "dismissed": true,
       "dismissedReason": "Register entry is a placeholder (\"n/a - Scout leaders will run\"), not a public food business.",
       "firstSeen": "2026-09-21",
       "lastSeen": "2026-10-11",
-      "name": "n/a \u2013 Scout leaders will run",
+      "name": "n/a – Scout leaders will run",
       "runs": 10,
       "signal": "new",
       "source": "fsa"
@@ -744,6 +744,128 @@
       "firstSeen": "2026-11-19",
       "lastSeen": "2026-11-19",
       "name": "CDZ INNS LTD TA THE OWL",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2022524": {
+      "confident": true,
+      "detail": {
+        "address": "171 Shernhall Street, Walthamstow, London, E17 9HX",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2022524,
+        "lat": 51.5828672,
+        "lon": -0.0045329,
+        "name": "Crumbs",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Crumbs",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2022525": {
+      "confident": true,
+      "detail": {
+        "address": "Arch 360 Winchelsea Road, Forest Gate, London, E7 0AQ",
+        "authority": "Waltham Forest",
+        "businessType": "Takeaway/sandwich shop",
+        "category": "restaurant",
+        "fhrsId": 2022525,
+        "lat": 51.5548926,
+        "lon": 0.019473,
+        "name": "The Steak Co",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "The Steak Co",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2022526": {
+      "confident": true,
+      "detail": {
+        "address": "224 High Road Leytonstone, Leytonstone, London, E11 3HU",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2022526,
+        "lat": 51.5542005,
+        "lon": 0.0053921,
+        "name": "Moggi’s",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Moggi’s",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2022531": {
+      "confident": true,
+      "detail": {
+        "address": "670 Lea Bridge Road, Leyton, London, E10 6AP",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2022531,
+        "lat": 51.5763902,
+        "lon": -0.0112675,
+        "name": "Chicken & Shawarma",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Chicken & Shawarma",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2023069": {
+      "confident": true,
+      "detail": {
+        "address": "Office 11, North Wing, Horseshoe Hill, Waltham Abbey, EN9 3SL",
+        "authority": "Epping Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 2023069,
+        "lat": 51.6926901,
+        "lon": 0.0448877,
+        "name": "Piril Sideras Aesthetics & Skin Sanctuary",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Piril Sideras Aesthetics & Skin Sanctuary",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa",
+      "dismissed": true,
+      "dismissedReason": "Aesthetics clinic on the food-hygiene register (\"Retailers - other\"), not a food or convenience shop."
+    },
+    "fsa/2023070": {
+      "confident": true,
+      "detail": {
+        "address": "18 Piercing Hill, Theydon Bois, Epping, Essex, CM16 7JN",
+        "authority": "Epping Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 2023070,
+        "lat": 51.6754473,
+        "lon": 0.0935773,
+        "name": "Rippl",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Rippl",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -1550,14 +1672,14 @@
         "fhrsId": 918676,
         "lat": 51.576711,
         "lon": 0.027673,
-        "name": "Cafe Chicchi Trading as Sensei burgers/N\u2019Zalad/Maki Kazzo",
+        "name": "Cafe Chicchi Trading as Sensei burgers/N’Zalad/Maki Kazzo",
         "ratingDate": "2026-01-06T00:00:00"
       },
       "dismissed": true,
       "dismissedReason": "Already represented on the map by the canonical place; do not re-add a merged duplicate.",
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
-      "name": "Cafe Chicchi Trading as Sensei burgers/N\u2019Zalad/Maki Kazzo",
+      "name": "Cafe Chicchi Trading as Sensei burgers/N’Zalad/Maki Kazzo",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -1685,9 +1807,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Baden-Powell Bust",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -1699,14 +1821,14 @@
         "id": "node/10005216811",
         "lat": 51.6501691,
         "lon": 0.0014846,
-        "name": "The Chief\u2019s Drum",
+        "name": "The Chief’s Drum",
         "osmId": 10005216811,
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
-      "name": "The Chief\u2019s Drum",
-      "runs": 26,
+      "lastSeen": "2026-12-12",
+      "name": "The Chief’s Drum",
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -1723,9 +1845,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Baden-Powell Statue",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -1742,9 +1864,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -1761,9 +1883,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-16",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Shake a Shake",
-      "runs": 17,
+      "runs": 18,
       "signal": "missing",
       "source": "osm"
     },
@@ -1780,11 +1902,35 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
+    },
+    "node/1216059065": {
+      "confident": false,
+      "detail": {
+        "address": "15 York Hill",
+        "category": "pub",
+        "lat": 51.6512355,
+        "lon": 0.0578517,
+        "name": "Fifteen York Hill",
+        "openingHours": null,
+        "osmId": 1216059065,
+        "osmType": "node",
+        "phone": null,
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Fifteen York Hill",
+      "runs": 1,
+      "signal": "new",
+      "source": "osm",
+      "dismissed": true,
+      "dismissedReason": "Old OpenStreetMap name for 15 York Hill; the map already carries it as Hair Of The Dog (reader report #633)."
     },
     "node/12232978047": {
       "confident": false,
@@ -1827,9 +1973,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-31",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Gjana Bakery",
-      "runs": 9,
+      "runs": 10,
       "signal": "missing",
       "source": "osm"
     },
@@ -1874,9 +2020,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -1893,9 +2039,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-11-14",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Capital Fruit Market",
-      "runs": 7,
+      "runs": 8,
       "signal": "missing",
       "source": "osm"
     },
@@ -1960,9 +2106,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2035,9 +2181,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2054,9 +2200,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2097,9 +2243,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2116,9 +2262,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Tesco Express",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2163,9 +2309,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-08",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Mr Bakery",
-      "runs": 20,
+      "runs": 21,
       "signal": "missing",
       "source": "osm"
     },
@@ -2182,9 +2328,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Loughton BBQ",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2229,22 +2375,22 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Bishops",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
     "node/7168896391": {
       "confident": false,
       "detail": {
-        "name": "Green\u2019s Steakhouse"
+        "name": "Green’s Steakhouse"
       },
       "dismissed": true,
       "dismissedReason": "Closed. Checked on the ground in Loughton, September 2026. Removed from the map by hand; parked so an automatic check cannot put it back.",
       "firstSeen": "2026-09-20",
       "lastSeen": "2026-09-20",
-      "name": "Green\u2019s Steakhouse",
+      "name": "Green’s Steakhouse",
       "runs": 1,
       "signal": "closed",
       "source": "manual"
@@ -2276,9 +2422,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "El Cafecito/Belle Juin",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2295,9 +2441,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2314,9 +2460,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2333,9 +2479,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "High Beech Kiosk",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2380,9 +2526,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2399,9 +2545,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Ripley Grange",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2418,9 +2564,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2451,9 +2597,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2470,9 +2616,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2489,9 +2635,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Drinking Fountain",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2508,9 +2654,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Pigsty",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2522,14 +2668,14 @@
         "id": "way/1092472354",
         "lat": 51.650621,
         "lon": 0.0018897,
-        "name": "Eccles (Baden-Powell\u2019s Caravan)",
+        "name": "Eccles (Baden-Powell’s Caravan)",
         "osmId": 1092472354,
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
-      "name": "Eccles (Baden-Powell\u2019s Caravan)",
-      "runs": 26,
+      "lastSeen": "2026-12-12",
+      "name": "Eccles (Baden-Powell’s Caravan)",
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2546,9 +2692,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Columbarium",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2565,9 +2711,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Promise Path",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2599,6 +2745,28 @@
       "signal": "changed",
       "source": "osm"
     },
+    "way/1592323749": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "place_of_worship",
+        "lat": 51.654218,
+        "lon": 0.0059175,
+        "name": "Sewardstone Park Credmatorium",
+        "openingHours": null,
+        "osmId": 1592323749,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Sewardstone Park Credmatorium",
+      "runs": 1,
+      "signal": "new",
+      "source": "osm"
+    },
     "way/219244505": {
       "confident": true,
       "detail": {
@@ -2612,9 +2780,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2631,9 +2799,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2650,9 +2818,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2693,9 +2861,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Larder at the Butler's Retreat",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2712,9 +2880,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Manor House",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2731,9 +2899,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Dower House",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2750,9 +2918,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Arabin House",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2812,6 +2980,25 @@
       "signal": "changed",
       "source": "osm"
     },
+    "way/460135884": {
+      "confident": false,
+      "detail": {
+        "address": "764 Lea Bridge Road, London E17 9DN",
+        "category": "restaurant",
+        "id": "way/460135884",
+        "lat": 51.5782569,
+        "lon": -0.0066076,
+        "name": "Nan Thai",
+        "osmId": 460135884,
+        "osmType": "way"
+      },
+      "firstSeen": "2026-12-12",
+      "lastSeen": "2026-12-12",
+      "name": "Nan Thai",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
     "way/492182373": {
       "confident": true,
       "detail": {
@@ -2825,9 +3012,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Black Cottage",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2844,9 +3031,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "City of London Cemetery and Crematorium",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2891,9 +3078,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2910,9 +3097,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2957,9 +3144,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "St Nicholas' Chapel",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2976,9 +3163,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Copped Hall Temple",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -2995,9 +3182,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Double Bubble",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3042,9 +3229,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3089,9 +3276,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3108,9 +3295,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Warren",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3127,9 +3314,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3146,9 +3333,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Farm",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3261,9 +3448,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3280,9 +3467,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Royal Regency",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3299,9 +3486,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3318,9 +3505,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Ladderstile Farmhouse",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3337,9 +3524,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3356,9 +3543,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Park Cottage",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3375,9 +3562,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3394,9 +3581,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3413,9 +3600,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Pakes Farmhouse",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3432,9 +3619,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "The Cottage",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3451,9 +3638,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Heathfield Cottage",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3470,9 +3657,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": "Baldocks",
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     },
@@ -3484,13 +3671,13 @@
         "id": "way/913318929",
         "lat": 51.6077611,
         "lon": -0.0016624,
-        "name": "Ziggy\u2019s Gift Shop",
+        "name": "Ziggy’s Gift Shop",
         "openingHours": null,
         "osmId": 913318929,
         "osmType": "way",
         "phone": null,
         "previousCategory": "chemist",
-        "previousName": "Ziggy\u2019s Gift Shop",
+        "previousName": "Ziggy’s Gift Shop",
         "reason": "listed under a different type now",
         "status": "open",
         "website": null
@@ -3499,7 +3686,7 @@
       "dismissedReason": "Proposed addition was skipped as a duplicate: this place is already on the map (name spelled slightly differently, or the same record).",
       "firstSeen": "2026-09-21",
       "lastSeen": "2026-10-15",
-      "name": "Ziggy\u2019s Gift Shop",
+      "name": "Ziggy’s Gift Shop",
       "runs": 9,
       "signal": "changed",
       "source": "osm"
@@ -3517,9 +3704,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-06",
+      "lastSeen": "2026-12-12",
       "name": null,
-      "runs": 26,
+      "runs": 27,
       "signal": "missing",
       "source": "osm"
     }
@@ -3539,7 +3726,7 @@
     {
       "issue": 157,
       "name": "Location issue: Hangman's Hill Haunted Road Cluster: this is not where hangman's hill is",
-      "note": "**Describe the bug**\nThe \"Hangman's Hill Haunted Road Cluster\" folklore legend is pinned at 51.6545, 0.0565, which is not where Hangman's Hill is.\n\n**To Reproduce**\n1. Open https://www.eppingforestfinds.uk/app#filters and enable the Folklore \u00b7 Legend places.\n2. Find \"Hangman's Hill Haunted Road Cluster\".\n3. Compare its pin with the real Hangman's Hill (https://maps.google.com/?q=51.6545,0.0565 is the reported, wrong, location).\n\n**Expected behavior**\n- A single pin at **51.666227, 0.025257**, per https://www.atlasobscura.com/places/hangmans-hill-essex.\n- The legend text, name and description stay the same; only the position changes.\n- The correction must survive data regeneration and the weekly ledger (cite the Atlas Obscura source wherever the data is produced, so it isn't overwritten).\n- Also audit the other folklore/legend pins for wrong positions and report or fix any found.\n\n**Screenshots**\nn/a\n\n**Desktop / Smartphone**\n - Safari 26.6.2 on macOS (Macintosh; Intel Mac OS X 10_15_7)\n - App version: app v62, data v15\n\n**Additional context**\n- Reported item: Folklore \u00b7 Legend \u2014 Hangman's Hill Haunted Road Cluster\n- Request ID: request-id:adf61353-fb95-4c28-9629-946bc95f65de\n- Source for the correct position: https://www.atlasobscura.com/places/hangmans-hill-essex\n- This is a data-only fix: it touches `data/**`, so CI bumps `DATA_CACHE_NAME`. The homepage dataset count is unchanged (no pins added or removed).",
+      "note": "**Describe the bug**\nThe \"Hangman's Hill Haunted Road Cluster\" folklore legend is pinned at 51.6545, 0.0565, which is not where Hangman's Hill is.\n\n**To Reproduce**\n1. Open https://www.eppingforestfinds.uk/app#filters and enable the Folklore · Legend places.\n2. Find \"Hangman's Hill Haunted Road Cluster\".\n3. Compare its pin with the real Hangman's Hill (https://maps.google.com/?q=51.6545,0.0565 is the reported, wrong, location).\n\n**Expected behavior**\n- A single pin at **51.666227, 0.025257**, per https://www.atlasobscura.com/places/hangmans-hill-essex.\n- The legend text, name and description stay the same; only the position changes.\n- The correction must survive data regeneration and the weekly ledger (cite the Atlas Obscura source wherever the data is produced, so it isn't overwritten).\n- Also audit the other folklore/legend pins for wrong positions and report or fix any found.\n\n**Screenshots**\nn/a\n\n**Desktop / Smartphone**\n - Safari 26.6.2 on macOS (Macintosh; Intel Mac OS X 10_15_7)\n - App version: app v62, data v15\n\n**Additional context**\n- Reported item: Folklore · Legend — Hangman's Hill Haunted Road Cluster\n- Request ID: request-id:adf61353-fb95-4c28-9629-946bc95f65de\n- Source for the correct position: https://www.atlasobscura.com/places/hangmans-hill-essex\n- This is a data-only fix: it touches `data/**`, so CI bumps `DATA_CACHE_NAME`. The homepage dataset count is unchanged (no pins added or removed).",
       "reportedOn": "2026-10-01",
       "source": "report",
       "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/157"
@@ -3667,14 +3854,14 @@
   ],
   "sources": {
     "fsa": {
-      "checkedAt": "2026-12-06",
-      "population": 930
+      "checkedAt": "2026-12-12",
+      "population": 938
     },
     "osm": {
-      "checkedAt": "2026-12-06",
-      "population": 2582
+      "checkedAt": "2026-12-12",
+      "population": 2588
     }
   },
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-12",
   "version": 1
 }
