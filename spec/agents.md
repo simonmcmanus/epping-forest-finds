@@ -77,6 +77,9 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `snapshot-reviewer` whenever a change adds or alters a screen or a screen state (loading, empty,
   error, success, signed in/out and the like), to confirm each one has a `"snapshot: ..."` test that
   reaches it on both projects;
+  `seo-reviewer` for search optimisation of the public landing pages (titles, descriptions,
+  canonicals, headings, structured data, social tags, sitemap/robots and crawl paths), read-only and
+  static, leaving ranking claims `needs-verification`;
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
