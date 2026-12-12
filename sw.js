@@ -210,8 +210,6 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/tree.png",
   "./data/icons/tree-dead.png",
   "./data/icons/history-castle.png",
-  "./data/icons/history-mace.png",
-  "./data/icons/history-queen-victoria.png",
   "./data/icons/history-tricorn.png",
   "./data/icons/history-tudor-rose.png",
   "./data/icons/monarchs/william-i.png",

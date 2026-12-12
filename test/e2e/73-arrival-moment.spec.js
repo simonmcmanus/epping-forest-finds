@@ -198,7 +198,7 @@ async function openTreeStartedAround(page, year) {
 async function expectHistoryIconLoaded(page, name) {
   const icon = page.locator("#inspectorBody .tree-history img");
   await expect(icon).toHaveCount(1);
-  await expect(icon).toHaveAttribute("src", `data/icons/${name}.png`);
+  await expect(icon).toHaveAttribute("src", name.startsWith("monarch-") ? `data/icons/monarchs/${name.slice(8)}.png` : `data/icons/${name}.png`);
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
@@ -255,8 +255,14 @@ test.describe("a tree old enough for a line of history", () => {
     await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
   });
 
-  test("shows the crown on the right of the line for a tree that took root under Charles II", async ({ page }) => {
+  test("shows Charles II's portrait on the right of the line for a tree that took root under him", async ({ page }) => {
     await openOldTree(page);
+    await expectHistoryIcon(page, "monarch-charles-ii");
+  });
+
+  test("falls back to the crown beside a tree that took root under a monarch without a portrait", async ({ page }) => {
+    await openTreeStartedAround(page, 1610);
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText("James I's reign");
     await expectHistoryIcon(page, "crown");
   });
 
@@ -283,7 +289,7 @@ test.describe("a tree old enough for a line of history", () => {
   test("snapshot: tree detail, with a line of history", async ({ page }) => {
     await openOldTree(page);
     await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
-    await settleHistorySnapshot(page, "crown");
+    await settleHistorySnapshot(page, "monarch-charles-ii");
     await expect(page).toHaveScreenshot("tree-detail-history-line.png", { fullPage: false });
   });
 
@@ -292,16 +298,19 @@ test.describe("a tree old enough for a line of history", () => {
     await openOldTree(page);
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
     await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
-    await settleHistorySnapshot(page, "crown");
+    await settleHistorySnapshot(page, "monarch-charles-ii");
     await expect(page).toHaveScreenshot("tree-detail-history-line-dark.png", { fullPage: false });
   });
 
-  // One snapshot per illustrated era other than the crown above.
+  // One snapshot per icon family (castle, Tudor rose, tricorn, crown, scroll) and for a few portraits, beside the Charles II ones above.
   for (const [era, year, icon, file] of [
     ["Queen Victoria", 1863, "monarch-queen-victoria", "tree-detail-history-line-victoria.png"],
     ["castle", 1100, "history-castle", "tree-detail-history-line-castle.png"],
     ["Tudor rose", 1500, "history-tudor-rose", "tree-detail-history-line-tudor-rose.png"],
-    ["mace", 1650, "monarch-oliver-cromwell", "tree-detail-history-line-mace.png"],
+    ["Oliver Cromwell", 1650, "monarch-oliver-cromwell", "tree-detail-history-line-cromwell.png"],
+    ["Henry VIII", 1520, "monarch-henry-viii", "tree-detail-history-line-henry-viii.png"],
+    ["Elizabeth I", 1580, "monarch-elizabeth-i", "tree-detail-history-line-elizabeth-i.png"],
+    ["crown", 1610, "crown", "tree-detail-history-line-crown.png"],
     ["tricorn", 1720, "history-tricorn", "tree-detail-history-line-tricorn.png"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png"],
   ]) {
