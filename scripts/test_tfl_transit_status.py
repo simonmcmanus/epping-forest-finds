@@ -10,6 +10,7 @@ import socket
 import unittest
 import urllib.error
 from pathlib import Path
+from datetime import date
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -65,7 +66,7 @@ class LineStatusFindingsTests(unittest.TestCase):
                 ],
             ),
         ]
-        findings = line_status_findings(lines_json, TEST_LINES)
+        findings = line_status_findings(lines_json, TEST_LINES, today=date(2026, 12, 12))
         self.assertEqual(len(findings), 1)
         finding = findings[0]
         self.assertEqual(finding["category"], "road")
@@ -88,7 +89,7 @@ class LineStatusFindingsTests(unittest.TestCase):
             description="No service on the Central line because of strike action.",
             validityPeriods=[{"fromDate": "2027-02-02T00:00:00Z", "toDate": "2027-02-04T23:59:00Z"}],
         )]
-        finding = line_status_findings(lines_json, TEST_LINES)[0]
+        finding = line_status_findings(lines_json, TEST_LINES, today=date(2027, 1, 20))[0]
         self.assertEqual(finding["status_label"], "Strike")
         self.assertIn("Dates: 2 Feb 2027 to 4 Feb 2027.", finding["body"])
 
@@ -100,16 +101,48 @@ class LineStatusFindingsTests(unittest.TestCase):
         periods = [{"fromDate": f"2027-03-{d:02d}T00:00:00Z", "toDate": f"2027-03-{d:02d}T04:00:00Z"} for d in (1, 2)]
         periods += [{"fromDate": f"2027-04-{d:02d}T00:00:00Z", "toDate": f"2027-04-{d:02d}T04:00:00Z"} for d in range(3, 30, 3)]
         lines_json = [disrupted_line("central", "Central", 4, "Planned Closure", description="Works.", validityPeriods=periods)]
-        body = line_status_findings(lines_json, TEST_LINES)[0]["body"]
+        body = line_status_findings(lines_json, TEST_LINES, today=date(2027, 2, 25))[0]["body"]
         self.assertIn("1 Mar 2027 to 2 Mar 2027;", body)
-        self.assertIn("and 4 more.", body)
+        self.assertIn("and 3 more.", body)
 
     def test_no_day_relative_wording(self):
         lines_json = [disrupted_line("central", "Central", 4, "Planned Closure", description="Works.",
                                      validityPeriods=[{"fromDate": "2027-03-01T00:00:00Z", "toDate": "2027-03-01T04:00:00Z"}])]
-        body = line_status_findings(lines_json, TEST_LINES)[0]["body"].lower()
+        body = line_status_findings(lines_json, TEST_LINES, today=date(2027, 2, 20))[0]["body"].lower()
         self.assertNotIn("today", body)
         self.assertNotIn("tomorrow", body)
+
+    def test_live_suspension_is_not_reported(self):
+        lines_json = [disrupted_line("central", "Central", 3, "Part Suspended", description="Person on the track at Debden.")]
+        self.assertEqual(line_status_findings(lines_json, TEST_LINES), [])
+
+    def test_bird_strike_is_not_a_strike(self):
+        lines_json = [disrupted_line("central", "Central", 6, "Severe Delays", reason="Bird strike on a train at Loughton.")]
+        self.assertEqual(line_status_findings(lines_json, TEST_LINES), [])
+
+    def test_open_ended_and_finished_periods_are_dropped(self):
+        lines_json = [disrupted_line("central", "Central", 5, "Part Closure", description="Works.", validityPeriods=[
+            {"fromDate": "2027-01-09T00:30:00Z"},
+            {"fromDate": "2026-12-01T00:30:00Z", "toDate": "2026-12-02T04:30:00Z"},
+            {"fromDate": "2027-01-16T00:30:00Z", "toDate": "2027-01-16T04:30:00Z"},
+        ])]
+        body = line_status_findings(lines_json, TEST_LINES, today=date(2026, 12, 12))[0]["body"]
+        self.assertEqual(body, "Works. Dates: 16 Jan 2027.")
+
+    def test_summer_time_end_date_uses_london_day(self):
+        lines_json = [disrupted_line("central", "Central", 5, "Part Closure", description="Works.", validityPeriods=[
+            {"fromDate": "2027-07-03T23:30:00Z", "toDate": "2027-07-04T23:00:00Z"},
+        ])]
+        # Both timestamps are already the next London day in BST.
+        body = line_status_findings(lines_json, TEST_LINES, today=date(2027, 6, 20))[0]["body"]
+        self.assertIn("Dates: 4 Jul 2027 to 5 Jul 2027.", body)
+
+    def test_tfl_day_relative_wording_is_replaced(self):
+        lines_json = [disrupted_line("central", "Central", 5, "Part Closure", description="No service from tomorrow evening.",
+                                     validityPeriods=[{"fromDate": "2027-03-01T00:00:00Z", "toDate": "2027-03-01T04:00:00Z"}])]
+        body = line_status_findings(lines_json, TEST_LINES, today=date(2027, 2, 20))[0]["body"].lower()
+        self.assertNotIn("tomorrow", body)
+        self.assertIn("1 mar 2027", body)
 
     def test_falls_back_to_reason_when_no_disruption_description(self):
         lines_json = [disrupted_line("weaver", "Weaver", 6, "Part Closure", reason="Planned engineering works.")]
@@ -134,7 +167,6 @@ class LineStatusFindingsTests(unittest.TestCase):
         self.assertEqual(len(findings), 2)
 
     def test_line_status_request_looks_ahead_not_at_the_live_board(self):
-        from datetime import date
         with mock.patch.object(tfl_transit_status, "_get_json", return_value=[]) as get_json:
             tfl_transit_status.fetch_line_statuses(today=date(2027, 1, 1))
         self.assertTrue(get_json.call_args[0][0].endswith("/Status/2027-01-01/to/2027-03-02?detail=true"))

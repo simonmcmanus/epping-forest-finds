@@ -47,8 +47,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -79,13 +80,17 @@ GOOD_SERVICE_SEVERITY = 10
 # report uses for dated events.
 LOOKAHEAD_DAYS = 60
 
-# TfL severity codes that mean planned (not live) disruption: Closed, Suspended,
-# Part Suspended, Planned Closure, Part Closure, Part Closed, Not Running,
-# Service Closed. Anything else (delays, reduced service) is a live reading and
-# only counts when its text says it is planned works or a strike.
-PLANNED_SEVERITIES = frozenset({1, 2, 3, 4, 5, 11, 16, 20})
-STRIKE_WORDS = re.compile(r"\b(strikes?|industrial action)\b", re.I)
-PLANNED_WORDS = re.compile(r"\b(planned|engineering works?|track(?:work| renewal)|maintenance)\b", re.I)
+# TfL severity codes that mean planned (not live) disruption on their own:
+# Closed, Planned Closure, Part Closure, Part Closed, Not Running. Suspended (2),
+# Part Suspended (3) and Service Closed (20) are also used for live incidents
+# and out-of-hours status, and delays (6, 7, 9) are live readings, so those only
+# count when the text says planned works or a strike.
+PLANNED_SEVERITIES = frozenset({1, 4, 5, 11, 16})
+DELAY_SEVERITIES = frozenset({6, 7, 9})
+STRIKE_WORDS = re.compile(r"\b(strike action|industrial action|walk-?outs?)\b", re.I)
+PLANNED_WORDS = re.compile(r"\b(planned (?:closure|works?|engineering)|engineering works?|track(?:work| renewal))\b", re.I)
+DAY_RELATIVE = re.compile(r"\b(today|tomorrow|tonight|yesterday|this (?:morning|afternoon|evening))\b", re.I)
+LONDON = ZoneInfo("Europe/London")
 
 # /StopPoint/{ids}/Disruption itself rejects the request (HTTP 400) past a
 # certain number of comma-joined ids -- confirmed live on 2026-10-11: 22 ids
@@ -246,18 +251,25 @@ def classify_status(status):
     text = _status_text(status)
     if STRIKE_WORDS.search(text):
         return "strike"
-    if status.get("statusSeverity") in PLANNED_SEVERITIES or PLANNED_WORDS.search(text):
+    severity = status.get("statusSeverity")
+    if severity in PLANNED_SEVERITIES:
+        return "planned"
+    if PLANNED_WORDS.search(text):
         return "planned"
     return None
 
 
 def _day(value):
-    """A TfL timestamp ("2027-01-09T00:30:00Z") as a date, or None. Only the
-    calendar date is used; no time zone conversion is guessed."""
+    """A TfL timestamp ("2027-01-09T00:30:00Z") as its London calendar date, or
+    None. A timestamp with no zone is read as London time already."""
+    text = str(value or "")
     try:
-        return date.fromisoformat(str(value)[:10])
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(LONDON)
+    return moment.date()
 
 
 def _fmt(day):
@@ -267,17 +279,19 @@ def _fmt(day):
 MAX_LISTED_PERIODS = 6
 
 
-def validity_periods(status):
-    """Sorted, merged (start, end) dates from the status's validityPeriods."""
+def validity_periods(status, today=None):
+    """Sorted, merged (start, end) London dates from the status's
+    validityPeriods, inside the look-ahead window. A period with no end date is
+    dropped (an open-ended reading is not a planned date), as is one already
+    over."""
+    today = today or date.today()
     periods = []
     for period in status.get("validityPeriods") or []:
         if not isinstance(period, dict):
             continue
         start, end = _day(period.get("fromDate")), _day(period.get("toDate"))
-        if start and end and end >= start:
+        if start and end and end >= start and end >= today and start <= today + timedelta(days=LOOKAHEAD_DAYS):
             periods.append((start, end))
-        elif start and not end:
-            periods.append((start, start))
     periods.sort()
     merged = []
     for start, end in periods:
@@ -298,7 +312,7 @@ def describe_dates(periods):
     return f"Dates: {text}."
 
 
-def line_status_findings(lines_json, lines=LINES):
+def line_status_findings(lines_json, lines=LINES, today=None):
     """`lines_json` is the /Line/{ids}/Status/{from}/to/{to} response. Only
     planned engineering works and strikes are reported, each with its dates.
     Good service and live delays produce no finding -- most weeks that is
@@ -318,9 +332,14 @@ def line_status_findings(lines_json, lines=LINES):
                 disruption.get("description")
                 or disruption.get("summary")
                 or status.get("reason")
-                or f"{label}: {severity_label.lower()}."
+                or ""
             )
-            dates = describe_dates(validity_periods(status))
+            # TfL's own wording is relative to the day it was written ("from
+            # tomorrow"); the dates below say it properly, so drop that text.
+            if not body or DAY_RELATIVE.search(body):
+                body = f"{label}: {'strike action' if kind == 'strike' else 'planned engineering works'}."
+            periods = validity_periods(status, today)
+            dates = describe_dates(periods)
             if dates:
                 body = f"{body.rstrip()} {dates}"
             finding = {
