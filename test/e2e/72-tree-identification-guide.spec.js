@@ -113,7 +113,6 @@ async function openAtScrollEnd(page, { summaryAtTop = false } = {}) {
 async function expectScrollerReleased(page) {
   await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
   expect(await page.evaluate(() => window.__scroller.style.overflowAnchor), "inline overflow-anchor is back to what it was").toBe("auto");
-  expect(await page.evaluate(() => window.__scroller.isConnected && !!document.querySelector(".tree-detail")), "the detail is still open under the scroller").toBe(true);
   const moved = await page.evaluate(async () => {
     const el = window.__scroller; el.scrollTop = 0; await new Promise((r) => requestAnimationFrame(r));
     el.scrollTop = 40; await new Promise((r) => requestAnimationFrame(r));
@@ -1047,6 +1046,7 @@ test.describe("How to identify card", () => {
       await frames(page, 12);
       expect(await spacerCount(page), "the hold stays while the finger on the scroller is down").toBe(1);
       await touch("touchEnd", []);
+      expect(await page.evaluate(() => window.__scroller.isConnected && !!document.querySelector(".tree-detail")), "the detail is still open under the scroller").toBe(true);
       await expectScrollerReleased(page);
     });
 
