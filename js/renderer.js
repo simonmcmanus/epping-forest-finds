@@ -4230,6 +4230,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
+      if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedTree);
     }
     ctx.restore();
     return;
@@ -4275,6 +4276,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, point.y,
         MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     }
+    if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedPlace);
   }
   ctx.restore();
 }

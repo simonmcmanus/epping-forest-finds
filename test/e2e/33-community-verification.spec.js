@@ -1507,11 +1507,12 @@ test.describe("Reporting from too far away", () => {
   test.describe("with location shared but not at the tree", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 8 }, permissions: ["geolocation"] });
 
-    test("an ordinary tree says how far away you are and that this check earns 0 stars", async ({ page }) => {
+    test("an ordinary tree says how far away you are and what this check is worth once you are close", async ({ page }) => {
       await page.route(OVERLAY_URL, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-      await expect(page.locator(".community-range")).toContainText("You'll get 0 stars from this check");
+      await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
+      await expect(page.locator(".community-range")).not.toContainText("0 stars");
     });
 
     test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
@@ -1528,11 +1529,12 @@ test.describe("Reporting from too far away", () => {
     });
   });
 
-  test("with no location an ordinary tree shows zero points until location is available", async ({ page }) => {
+  test("with no location an ordinary tree says what a check is worth once you are within 10m", async ({ page }) => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("You'll get 0 stars from this check");
+    await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
+    await expect(page.locator(".community-range")).not.toContainText("0 stars");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.

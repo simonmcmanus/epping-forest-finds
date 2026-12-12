@@ -1559,9 +1559,17 @@ function communityCardNoteKind(target, adventure, local, highValue) {
 // `payout` is what communityPayoutKind says the verify earns; it defaults to the high-value kind, which agrees with it
 // except for a tree others have already confirmed (it pays two but carries no cue).
 function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
-  if (rangeState !== "near") return `You'll get ${pointsCurrencyPhrase(0)} from this check`;
-  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))} from this adventure`;
-  if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
+  const paysAdventure = adventure && (!status || status === "VERIFIED");
+  const paysVerify = !status || status === "VERIFIED";
+  if (rangeState !== "near") {
+    // Out of range a check earns nothing yet, which reads as a put-down; say what arriving is worth instead.
+    const worth = paysAdventure ? communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))
+      : paysVerify ? communityPointsPhrase(communityVerifyPoints(payout))
+      : `up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)}`;
+    return `Worth ${worth} when you're within ${COMMUNITY_NEAR_METRES}m`;
+  }
+  if (paysAdventure) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))} from this adventure`;
+  if (paysVerify) return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
   return `You'll get up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)} from this check`;
 }
 
@@ -1588,17 +1596,25 @@ function communityRangeFor(lat, lon, status) {
   return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
 }
 
+// True while the selected tree's arrival line (js/arrival.js) is on screen and the walker is within range.
+function communityArrivalLineShowing(rangeState) {
+  return rangeState === "near" && typeof arrivalLineShowingForTree === "function" && arrivalLineShowingForTree();
+}
+
 function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "", payout = highValue) {
   const range = communityRangeFor(lat, lon, status);
-  const key = `${range.state}|${status || ""}|${highValue}|${payout}`;
-  const text = communityRangeNoteText(status, range.state, adventure, highValue, payout);
+  const arrived = communityArrivalLineShowing(range.state);
+  const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}`;
+  // The arrival line already says "You've arrived": the card does not repeat "you're within 10m" under it.
+  const text = arrived && highValue && !adventure && (!status || status === "VERIFIED") && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
-  const showsDistance = range.state === "far" || (range.state === "near" && !highValue && Number.isFinite(range.metres));
+  const showsDistance = range.state === "far" || (range.state === "near" && !highValue && !arrived && Number.isFinite(range.metres));
   // A high-value far note has no sentence of its own: the distance and the walking line (with the locate icon) are all it holds,
   // and the quiet row says the same while the card is far, so it is hidden then (css/inspector.css).
   const walkOnly = range.state === "far" && !text;
   const distance = showsDistance ? `<span class="community-range-distance" data-community-distance="tree"${walkOnly ? ' data-lines-icon="1"' : ""} data-lines-text="${escapeHtml(communityDistanceText(range.metres, "tree"))}">${communityLinesHtml(communityDistanceText(range.metres, "tree"), walkOnly)}</span>` : "";
+  if (!text && !distance && !walkOnly) return `<div class="community-range community-range-${range.state}" data-range-key="${key}" hidden></div>`;
   if (walkOnly) return `<div class="community-range community-range-far community-range-walk" data-range-key="${key}"><div>${distance}</div></div>`;
   return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityStarPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
 }
@@ -1617,7 +1633,8 @@ function communityUpdateRangeNotes() {
     const status = chosen ? chosen.dataset.status : null;
     const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
-    const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}|${payout}`;
+    const rangeState = communityRangeFor(lat, lon, status).state;
+    const key = `${rangeState}|${status || ""}|${highValue}|${payout}|${communityArrivalLineShowing(rangeState) ? "arrived" : ""}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
   });
 }

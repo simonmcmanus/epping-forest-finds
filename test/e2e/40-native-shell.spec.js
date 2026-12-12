@@ -221,6 +221,8 @@ test.describe("the native app shell", () => {
   });
 
   test("walking to a find keeps the screen awake, arriving is felt once, and leaving lets the screen sleep", async ({ page }) => {
+    // The suite runs under reduced motion, which keeps the arrival celebration quiet; this is the walker who allows it.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -229,6 +231,10 @@ test.describe("the native app shell", () => {
     await expect.poll(async () => (await calls(page)).keepAwake.at(-1)).toBe("awake");
 
     const tree = await page.evaluate(() => ({ latitude: state.selected.item.latitude, longitude: state.selected.item.longitude }));
+    // Walk in: the first fix is about 60 m away (outside the 10 m reach), then the fix at the tree.
+    await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude + 0.00054, longitude), tree);
+    await waitForFrames(page, 5);
+    expect((await calls(page)).haptics.filter((h) => h === "arrive").length, "no tick while still walking up").toBe(0);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     await expect.poll(async () => (await calls(page)).haptics.filter((h) => h === "arrive").length).toBe(1);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);

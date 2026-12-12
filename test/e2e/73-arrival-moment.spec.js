@@ -1,0 +1,264 @@
+// Walking to a selected tree or place is rewarded: "You've arrived" appears once the real fix is within
+// reach (a tree's 10m, the same reach as verifying it), "You're here" when the walker was already standing
+// there, and it stays through GPS wobble. The check card stops saying "you're near" under it and, before
+// arrival, says what the check is worth rather than "0 stars". A tree old enough carries one line of history
+// (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
+// @ts-check
+const { test, expect } = require("@playwright/test");
+const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const businessIndex = require("../../data/business-slugs.json");
+
+const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
+const PLACE_HASH = `/nearby#place=id:${PLACE.id}`;
+const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
+const ANNOUNCER = "#arrivalAnnounce";
+
+const OVERLAY_URL = "**/api/community/overlay";
+const TREE_HASH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
+const TREE_SPOT = { latitude: 51.6437884, longitude: 0.0236671 };
+const LINE = "#inspectorBody .arrival-line";
+const FAR_FIX = { latitude: TREE_SPOT.latitude + 150 / 111320, longitude: TREE_SPOT.longitude, accuracy: 5 };
+
+test.beforeEach(async ({ page }) => {
+  // The next-to-a-tree nudge has its own snapshot and would cover the card.
+  await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+  await page.route(OVERLAY_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
+  await page.route("**/api/community/report", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+});
+
+// Puts the walker `metres` due north of the tree and waits for the app to take the fix.
+async function walkTo(page, context, metres, accuracy = 5) {
+  const spot = { latitude: TREE_SPOT.latitude + metres / 111320, longitude: TREE_SPOT.longitude, accuracy };
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
+}
+
+// Snapshot preconditions: a fixed clock, and nothing on the map still moving. These specs run with reduced motion
+// (playwright.config.js contextOptions), so the 700ms settle ring is never started; the state is asserted, not waited out.
+async function freezeForSnapshot(page) {
+  await page.clock.setFixedTime(SNAPSHOT_NOW);
+}
+async function expectNoPulse(page) {
+  expect(await page.evaluate(() => arrivalPulseActive())).toBe(false);
+}
+// A walker who already reported this tree as a problem, far from it: the saved local report is seeded, then the
+// card's Change button brings the choices back (the way a user changes an answer).
+async function openChangeReport(page) {
+  await page.addInitScript((key) => {
+    localStorage.setItem("ff-community-local-v1", JSON.stringify({ [key]: { id: "a", status: "NOT_HERE", ts: Date.now() } }));
+  }, `tree:${FIXTURE_TREE.recordNumber}`);
+  await setup(page, TREE_HASH);
+  await page.click("[data-action='community-change']");
+  await expect(page.locator("#inspectorBody .community-choices")).toBeVisible();
+}
+async function walkToPlace(page, context, metres, accuracy = 5) {
+  const spot = { latitude: PLACE.lat + metres / 111320, longitude: PLACE.lon, accuracy };
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
+}
+
+test.describe("walking up to a selected tree", () => {
+  test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
+
+  test("walking to a selected tree shows 'You've arrived' once you are within 10m", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await expect(page.locator(LINE)).toBeHidden();
+    await walkTo(page, context, 12);
+    await expect(page.locator(LINE)).toBeHidden();
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+  });
+
+  test("the announcer is in the page, empty, before arrival; it is written once on arrival and not rewritten by a later fix or a re-render", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await expect(page.locator(LINE)).toHaveCount(1);
+    await expect(page.locator(LINE)).not.toHaveAttribute("role", /.*/);
+    await expect(page.locator(ANNOUNCER)).toHaveAttribute("role", "status");
+    await expect(page.locator(ANNOUNCER)).toHaveAttribute("aria-live", "polite");
+    await expect(page.locator(ANNOUNCER)).toHaveText("");
+    await expect(page.locator(ANNOUNCER)).not.toHaveCSS("display", "none");
+    await page.evaluate(() => {
+      window.__announceWrites = [];
+      new MutationObserver(() => window.__announceWrites.push(document.getElementById("arrivalAnnounce").textContent))
+        .observe(document.getElementById("arrivalAnnounce"), { childList: true, characterData: true, subtree: true });
+    });
+    await walkTo(page, context, 6);
+    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+    await walkTo(page, context, 5);
+    await page.evaluate(() => showTreeDetails(state.selected.item, null, "Tree record")); // a re-render of the same selection
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await walkTo(page, context, 4);
+    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+    expect(await page.evaluate(() => window.__announceWrites)).toEqual(["You've arrived"]);
+  });
+
+  test("the check card is ready to verify at that moment without repeating 'you're near' beneath the line", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+    await expect(page.locator("#inspectorBody .community-range")).not.toContainText(/within 10m of this tree|Within 10m/);
+    await expect(page.locator("#inspectorBody .community-verify:visible")).toBeVisible();
+  });
+
+  test("the line stays through GPS wobble and goes once you walk well away", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await walkTo(page, context, 13);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await walkTo(page, context, 20);
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("a tree you are still far from says what the check is worth, never 0 stars", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    const range = page.locator("#inspectorBody .community-range");
+    await expect(range).toContainText("Worth 2 stars when you're within 10m");
+    await expect(range).not.toContainText("0 stars");
+    await expect(range).toContainText("Walk within 10m to verify");
+  });
+
+  test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 stars when you're within 10m");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
+  });
+
+  test("changing a 'no tree' report says the report is worth up to 2 stars when you are within 10m", async ({ page }) => {
+    await openChangeReport(page);
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+  });
+
+  test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await openChangeReport(page);
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-check-far-worth-up-to.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, you've arrived", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-arrived.png", { fullPage: false });
+  });
+});
+
+test.describe("selecting a tree you already stand at", () => {
+  test.use({ geolocation: { ...TREE_SPOT, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("shows 'You're here'", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    await expect(page.locator(LINE)).toHaveText("You're here");
+  });
+
+  test("snapshot: tree detail, you're here", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await expect(page.locator(LINE)).toHaveText("You're here");
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-youre-here.png", { fullPage: false });
+  });
+});
+
+test.describe("a tree old enough for a line of history", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+
+  async function openOldTree(page) {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 8 }, null, "Tree record"));
+  }
+
+  test("names the nearest event after it began growing", async ({ page }) => {
+    await openOldTree(page);
+    await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+  });
+
+  test("a tree with no age estimate has no history line", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator("#inspectorBody .tree-history")).toHaveCount(0);
+  });
+
+  test("snapshot: tree detail, with a line of history", async ({ page }) => {
+    await openOldTree(page);
+    await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-history-line.png", { fullPage: false });
+  });
+});
+
+test.describe("arriving at a tree with Community off", () => {
+  test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
+
+  test("snapshot: tree detail, you've arrived, with Community gated off", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await setup(page, TREE_HASH);
+    await expect(page.locator(".community-check")).toHaveCount(0);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-arrived-community-off.png", { fullPage: false });
+  });
+});
+
+test.describe("walking up to a selected place", () => {
+  test.use({ geolocation: { latitude: PLACE.lat + 150 / 111320, longitude: PLACE.lon, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("a place says 'You've arrived' within its 40m reach, not before", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toBeHidden();
+    await walkToPlace(page, context, 45);
+    await expect(page.locator(LINE)).toBeHidden();
+    await walkToPlace(page, context, 35);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+  });
+
+  test("snapshot: place detail, you've arrived", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await walkToPlace(page, context, 30);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("place-detail-arrived.png", { fullPage: false });
+  });
+});
+
+test.describe("selecting a place you already stand at", () => {
+  test.use({ geolocation: { latitude: PLACE.lat, longitude: PLACE.lon, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("snapshot: place detail, you're here", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect(page.locator(LINE)).toHaveText("You're here");
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("place-detail-youre-here.png", { fullPage: false });
+  });
+});
