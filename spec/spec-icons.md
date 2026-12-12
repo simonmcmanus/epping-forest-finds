@@ -298,7 +298,7 @@ visible artwork to a consistent 0.48 content radius while preserving alpha.
 256x256 through headless Chromium, and takes a name fragment to do one at a
 time. `data/icons/src/_palette.md` holds the house palette, sampled from the
 original set: deep forest `#284830` for every outline, cream `#f8f0d0`, sage
-`#80a068`, warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
+`#80a068` (and its shaded `#5f8a55`), warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
 poppy red `#b23a2e`.
 
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and

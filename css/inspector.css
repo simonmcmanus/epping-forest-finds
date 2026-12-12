@@ -4052,13 +4052,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
 .place-detail > .arrival-line { margin-bottom: -4px; }
 .arrival-line-icon { flex: none; width: 18px; height: 18px; }
-/* One quiet line of history under the measurements, in a card like the rows above it, with the era's illustration on the right. */
-.tree-history {
-  display: flex; align-items: center; gap: 12px; box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset);
-  border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card);
-}
+/* The history line's sentence and picture; the line itself is laid out inside the tree story card (see .tree-measurement-story below). */
 .tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
-.tree-history-icon { flex: none; width: 48px; height: 48px; object-fit: contain; }
+.tree-history-icon { flex: none; object-fit: contain; }
 .tree-measurements dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -4307,7 +4303,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
   margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
