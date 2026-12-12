@@ -929,6 +929,7 @@ function pointsHudLand({ n, add, big }) {
   state.owed = Math.max(0, state.owed - add);
   const parts = pointsHudParts();
   if (!parts || parts.root.hidden) { pointsHudSync(); return; }
+  if (typeof appHaptic === "function") appHaptic("reward");
   pointsHudBump(parts);
   pointsHudPulse(parts);
   pointsHudRing(parts);

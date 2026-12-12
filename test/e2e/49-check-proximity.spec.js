@@ -327,8 +327,9 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
-    await expect(card.locator(".community-range")).toBeVisible();
+    // Walking in from outside shows the arrival line; the card does not repeat "within 10m" beneath it.
+    await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You've arrived");
+    await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
   });
 
   for (const width of [320, 390]) {
@@ -367,7 +368,7 @@ test.describe("Check card while walking up to a tree", () => {
     });
   }
 
-  test("the distance line says why it matters: walk within 10 m when far, and you can verify now when near", async ({ page, context }) => {
+  test("the distance line says why it matters: walk within 10 m when far, and the arrival line takes over when near", async ({ page, context }) => {
     await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
@@ -375,7 +376,10 @@ test.describe("Check card while walking up to a tree", () => {
     await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^\d+m away$/);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(card.locator("[data-community-distance]:visible")).toHaveText("Within 10m. You can verify it now.");
+    // The arrival line says the walker is there, so the card does not repeat "Within 10m" beneath it.
+    await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You've arrived");
+    await expect(card.locator("[data-community-distance]:visible")).toHaveCount(0);
+    await expect(card.locator(".community-verify")).toBeVisible();
   });
 
   test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
@@ -1104,7 +1108,7 @@ test.describe("Check card layout across phone widths", () => {
       const card = document.querySelector("#inspectorBody .community-check").getBoundingClientRect();
       const article = document.querySelector("#inspectorBody .tree-detail, #inspectorBody .place-detail");
       // From the top row's own content (its bottom padding differs between trees and places) to the card.
-      const rowContent = [...document.querySelectorAll("#inspectorBody .detail-top-row *")]
+      const rowContent = [...document.querySelectorAll("#inspectorBody .detail-top-row *, #inspectorBody .arrival-line")]
         .filter((el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== "hidden")
         .reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
       const before = card.top - rowContent;
@@ -1118,6 +1122,7 @@ test.describe("Check card layout across phone widths", () => {
     expect(treeFar.top).toBeLessThanOrEqual(0.5);
     await walkTo(page, context, 5);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
+    await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
     const tree = await heights();
     await walkTo(page, context, 120);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
@@ -1132,6 +1137,7 @@ test.describe("Check card layout across phone widths", () => {
     expect(placeFar.top).toBeLessThanOrEqual(0.5);
     await walkTo(page, context, 20);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
+    await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
     const place = await heights();
     await walkTo(page, context, 100);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");

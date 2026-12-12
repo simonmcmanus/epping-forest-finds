@@ -955,7 +955,10 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveClass(/community-check-high-value/);
       await expect(card).toContainText(words);
       await expect(card).toHaveAttribute("data-tier", "near");
-      await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
+      // The arrival line says it, so the card does not repeat "You're within 10m of this tree" beneath it.
+      await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
+      await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You're here");
+      await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(name, { fullPage: false });
@@ -997,8 +1000,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toHaveAttribute("data-adventure", "1");
     await expect(card.locator(".community-high-value-note")).toHaveCount(0);
     await expect(card.locator(".community-high-value-lead")).toHaveCount(0);
-    // Far from the tree the one points figure is the range note's zero; it must survive the refresh.
-    await expect(card).toContainText(/You'll get .* from this (adventure|check)/);
+    // Far from the tree the one points figure is the range note's "Worth ..." line; it must survive the refresh.
+    await expect(card).toContainText(/Worth .* when you're within 10m/);
   });
 
   test("at 200% text on a 360 px phone the sentence is never cut and Verify can be reached", async ({ page }) => {

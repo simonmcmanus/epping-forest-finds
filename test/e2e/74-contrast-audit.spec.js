@@ -212,7 +212,9 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     await expect(page.locator("#searchToggle")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
-    await waitForUiToSettle(page);
+    // The recorder keeps running from before the key press; wait for it to hold several frames with
+    // Search selected (waitForUiToSettle's calm-frame counter is never reset, so it can return at once).
+    await page.waitForFunction(() => window.__navFrames.filter((f) => f.active).length >= 5);
     const frames = (await page.evaluate(() => window.__navFrames)).filter((f) => f.active);
     expect(frames.length, "frames recorded while Search was the selected tab").toBeGreaterThan(2);
     const worst = Math.min(...frames.map((f) => contrastOver(f.ink, f.fill)));

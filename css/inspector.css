@@ -3912,6 +3912,19 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip::after { content: ""; position: absolute; inset: -4px; }
 .tree-detail .walk-chip .walk-icon { width: calc(20px * var(--icon-scale)); height: calc(20px * var(--icon-scale)); }
+/* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
+.arrival-line {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
+  border-radius: 8px; background: var(--gold-tint); color: var(--gold-ink);
+  font-size: 0.9rem; font-weight: 700; line-height: 1.25;
+}
+/* Empty until arrival: collapsed to nothing but still rendered (never display:none), so nothing shifts when it fills. */
+.arrival-line:empty, .place-detail > .arrival-line:empty { margin: 0; padding: 0; min-height: 0; height: 0; overflow: hidden; }
+/* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
+.place-detail > .arrival-line { margin-bottom: -4px; }
+.arrival-line-icon { flex: none; width: 18px; height: 18px; }
+/* One quiet line of history under the measurements. */
+.tree-history { margin: 0 0 12px; font-size: 0.85rem; line-height: 1.35; color: #6a7764; font-style: italic; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
