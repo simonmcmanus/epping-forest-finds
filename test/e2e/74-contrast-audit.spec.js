@@ -6,7 +6,7 @@
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
 const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
-const { auditPageContrast, contrastOver } = require("./contrast-audit");
+const { auditPageContrast, contrastOver, parseColour } = require("./contrast-audit");
 
 /**
  * Failures that exist today in rules this change did not touch. Each is a real finding kept visible here, with its reason,
@@ -378,6 +378,16 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
+    // The enlarge glyph on each row thumbnail is a non-text graphic (3:1): its colour against its translucent backing, composited over the card.
+    const enlarge = guide.locator(".tree-guide-row-btn .tree-guide-enlarge:visible");
+    expect(await enlarge.count(), "the open card shows an enlarge glyph on its photo thumbnails").toBeGreaterThan(0);
+    for (const glyph of await enlarge.all()) {
+      const { ink, backing } = await glyph.evaluate((el) => ({ ink: getComputedStyle(el).color, backing: getComputedStyle(el).backgroundColor }));
+      const card = await surfaceBehind(guide);
+      const [br, bg, bb, ba] = parseColour(backing), [cr, cg, cb] = parseColour(card);
+      const disc = `rgb(${br * ba + cr * (1 - ba)}, ${bg * ba + cg * (1 - ba)}, ${bb * ba + cb * (1 - ba)})`;
+      expect(contrastOver(ink, disc), `the enlarge glyph ${ink} on its backing ${backing} over the card ${card} (3:1)`).toBeGreaterThanOrEqual(3);
+    }
     // Every control a keyboard can reach on the open card shows a ring of at least 3:1 on what it sits on.
     const targets = {
       "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
