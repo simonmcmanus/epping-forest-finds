@@ -89,6 +89,7 @@ dispatch. An absent risk means no specialist invocation. Select additional lense
 | Screen switching, routing, inspector/panel chrome, list or rail rendering, camera moves or animation timing | `transition-reviewer` |
 | Focus, accessible names, targets, contrast, zoom or motion accessibility | `accessibility-reviewer` |
 | Significant visual hierarchy, layout, tokens or icon changes | `design-reviewer` |
+| Public landing page markup or copy (`index.html`, `contribute/`, `terms.html`, reports, `/nearby/<slug>/`, `/find/<slug>/`), their generators, `<head>` tags, structured data, sitemap or robots rules | `seo-reviewer` |
 | New journeys, navigation, permission asks, error recovery or action/copy mismatch | `ux-reviewer` |
 
 For a small copy/style edit, the general reviewer can cover the relevant experience questions with
