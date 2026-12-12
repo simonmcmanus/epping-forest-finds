@@ -4702,6 +4702,7 @@ const communityNativeWithoutSignin = () => Native.isNative && !Native.auth;
 
 const COMMUNITY_SIGNIN_LABEL = `Sign in to take your ${POINTS_CURRENCY.plural} with you`;
 const COMMUNITY_NATIVE_SIGNIN_FAILED = "Sign-in didn’t work. Please try again.";
+const COMMUNITY_NATIVE_SIGNIN_ENDED = `Your sign-in ended. Sign in again to keep your ${POINTS_CURRENCY.plural} with you.`;
 const COMMUNITY_NATIVE_SIGNIN_OFFLINE = "You're offline. Sign in when you're back online.";
 
 // The sign-in control in its current state: the button, "Signing in…" with a way out while the browser is open,
@@ -4709,14 +4710,17 @@ const COMMUNITY_NATIVE_SIGNIN_OFFLINE = "You're offline. Sign in when you're bac
 function communityNativeSigninButtonHtml(className, label) {
   const auth = Native.auth;
   if (auth.status === "inProgress") {
-    return `<button class="${className}" type="button" id="nativeSigninButton" disabled>Signing in…</button><button class="community-link community-signin-cancel" type="button" data-action="native-signin-cancel">Cancel</button>`;
+    // Once the link is back and the code is being traded there is nothing left to cancel.
+    const cancel = auth.exchanging ? "" : `<button class="community-link community-signin-cancel" type="button" data-action="native-signin-cancel">Cancel</button>`;
+    return `<button class="${className}" type="button" id="nativeSigninButton" disabled>Signing in…</button>${cancel}`;
   }
   return `<button class="${className}" type="button" id="nativeSigninButton" data-action="native-signin">${auth.status === "failed" ? "Try again" : label}</button>`;
 }
 
 function communityNativeSigninNote() {
   const auth = Native.auth;
-  if (!auth || auth.status !== "failed") return "";
+  if (!auth) return "";
+  if (auth.status !== "failed") return auth.status === "signedOut" && auth.endedNotice ? COMMUNITY_NATIVE_SIGNIN_ENDED : "";
   return auth.failure === "offline" ? COMMUNITY_NATIVE_SIGNIN_OFFLINE : COMMUNITY_NATIVE_SIGNIN_FAILED;
 }
 
@@ -4724,6 +4728,13 @@ function communityNativeSigninNote() {
 // re-asks who is signed in, once any request already in flight has finished; progress alone only redraws the control.
 function communityNativeAuthChanged(event) {
   if (event.session) {
+    // Signed in is shown from the token's own account at once, not after /api/auth/me and the device link have answered.
+    const known = Native.auth.account;
+    if (known) {
+      communityApplyHeader(known);
+      const line = document.querySelector('#communityAccount [data-account="line"]');
+      if (line) { line.hidden = true; line.innerHTML = ""; }
+    }
     const refresh = () => {
       if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
       return communityRefreshAccount();
@@ -4989,7 +5000,16 @@ async function communityRefreshAccountOnce() {
   // The app with no token has no one to ask about: signed out, with no request (and none while offline).
   if (Native.auth) await Native.auth.ready;
   const nobody = Boolean(Native.auth) && !Native.auth.token();
-  if (!navigator.onLine && !nobody) return "offline";
+  // No answer to be had (offline, a server error): the sign-in itself stands, so the account the token names is shown.
+  const rememberNativeAccount = () => {
+    const named = Native.auth && Native.auth.account;
+    const current = communityReadAccount();
+    if (!named || (current && current.signedIn && current.account === named.account)) return;
+    communityAccountMemory = named;
+    try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(named)); } catch {}
+    communityMarksInvalidate();
+  };
+  if (!navigator.onLine && !nobody) { rememberNativeAccount(); return "offline"; }
   let answered = false;
   try {
     let account = { signedIn: false };
@@ -4997,7 +5017,11 @@ async function communityRefreshAccountOnce() {
       const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
       // A token the server refused was dropped by the fetch wrapper: that is an answer (signed out), not a failure.
       const droppedToken = Boolean(Native.auth) && !Native.auth.token();
-      if (!response.ok && !droppedToken) { communityIdentityConfirmed = false; return "failed"; }
+      if (!response.ok && !droppedToken) {
+        communityIdentityConfirmed = false;
+        if (Native.auth) { rememberNativeAccount(); return "offline"; }
+        return "failed";
+      }
       if (response.ok) account = await response.json();
     }
     const previous = communityReadAccount();
@@ -5058,6 +5082,7 @@ async function communityRefreshAccountOnce() {
   } catch {
     // A failure before the answer closes the nav; one after it (the device link throwing) does not take the answer back.
     if (!answered) communityIdentityConfirmed = false;
+    if (!answered && Native.auth && Native.auth.token()) { rememberNativeAccount(); return "offline"; }
     return "failed";
   }
 }

@@ -20,8 +20,8 @@ async function runAsNativeApp(page, { stored = null } = {}) {
     if (stored) window.__native.secure["ff-native-session-v1"] = JSON.stringify(stored);
     const on = (event, callback) => { window.__native.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
     // Test hooks: what the redirect and the browser's own chrome would do.
-    window.__deepLink = (url) => window.__native.listeners.appUrlOpen({ url });
-    window.__browserClosedByUser = () => window.__native.listeners.browserFinished();
+    window.__deepLink = (url) => { window.__native.listeners.appUrlOpen({ url }); };
+    window.__browserClosedByUser = () => { window.__native.listeners.browserFinished(); };
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
       plugins: {
@@ -47,15 +47,17 @@ async function runAsNativeApp(page, { stored = null } = {}) {
 }
 
 /** Behaves like the server half: tokens in, accounts out. Returns what it saw. */
-async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false } = {}) {
-  const seen = { exchanged: [], meAuth: [], logouts: [], preflights: 0 };
+async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false, holdToken = false } = {}) {
+  const seen = { exchanged: [], meAuth: [], logouts: [], preflights: 0, overlayAuth: [], releaseToken: () => {} };
+  const gate = holdToken ? new Promise((resolve) => { seen.releaseToken = resolve; }) : null;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
   const guard = (handler) => (route) => {
     if (route.request().method() === "OPTIONS") { seen.preflights += 1; return route.fulfill({ status: 204, headers: CORS }); }
     return handler(route);
   };
-  await page.route("**/api/auth/native-token", guard((route) => {
+  await page.route("**/api/auth/native-token", guard(async (route) => {
     seen.exchanged.push(route.request().postDataJSON());
+    if (gate) await gate;
     return tokenStatus === 200 ? json(route, 200, ACCOUNT) : json(route, 400, { error: "invalid_request" });
   }));
   await page.route("**/api/auth/me", guard((route) => {
@@ -63,6 +65,8 @@ async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails 
     seen.meAuth.push(auth);
     if (auth === `Bearer ${ACCOUNT.token}` && me === "valid") return json(route, 200, { signedIn: true, name: ACCOUNT.name, account: ACCOUNT.account });
     if (auth && me === "rejected") return json(route, 401, { error: "Sign in first." });
+    if (auth && me === "outage") return json(route, 503, { error: "Couldn't check your sign-in just now." });
+    if (auth && me === "unreachable") return route.abort("failed");
     return json(route, 200, { signedIn: false });
   }));
   await page.route("**/api/auth/link", guard((route) => json(route, 200, { ok: true })));
@@ -70,12 +74,19 @@ async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails 
     seen.logouts.push(route.request().headers().authorization || "");
     return logoutFails ? route.abort("failed") : json(route, 200, { ok: true });
   }));
-  await page.route("**/api/community/overlay**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+  await page.route("**/api/community/overlay**", guard((route) => {
+    seen.overlayAuth.push(route.request().headers().authorization || "");
+    return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ generatedAt: 1, entries: {} }) });
+  }));
   return seen;
 }
 
+// The page's own idea of being offline (what Native.auth.start and the account refresh read), which leaves the map alone.
+const goOffline = (page) => page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
+
 async function open(page, path, options = {}) {
   await skipOnboarding(page);
+  if (options.dark) await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
   await mockCowApi(page);
   await runAsNativeApp(page, options);
   const seen = await mockAuthApi(page, options.api);
@@ -142,9 +153,9 @@ test.describe("signing in from the native app", () => {
     expect(await stateOf(page)).not.toBe(first);
   });
 
-  test("offline, sign-in says so and opens nothing", async ({ page, context }) => {
+  test("offline, sign-in says so and opens nothing", async ({ page }) => {
     await open(page, "/community");
-    await context.setOffline(true);
+    await goOffline(page);
     await page.locator("#communityAccount [data-action='native-signin']").click();
     await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
     expect(await opened(page)).toHaveLength(0);
@@ -187,13 +198,41 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#settingsSignIn")).toBeVisible();
   });
 
-  test("the bearer token is sent only to the sign-in endpoints, not to the community overlay", async ({ page }) => {
-    await open(page, "/community", { stored: ACCOUNT });
-    const overlayAuth = [];
-    await page.route("**/api/community/overlay**", (route) => { overlayAuth.push(route.request().headers().authorization || ""); return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ generatedAt: 1, entries: {} }) }); });
+  test("the signed-in app's community overlay request carries the bearer token", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT });
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await page.evaluate(() => fetch("/api/community/overlay?me=x"));
-    expect(overlayAuth.every((value) => value === "")).toBe(true);
+    expect(seen.overlayAuth.length).toBeGreaterThanOrEqual(1);
+    expect(seen.overlayAuth.every((value) => value === `Bearer ${ACCOUNT.token}`)).toBe(true);
+  });
+
+  test("once the link is back and the code is being traded, Signing in stays but Cancel is gone; then signed in shows at once", async ({ page }) => {
+    const seen = await open(page, "/community", { api: { holdToken: true } });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin-cancel']")).toBeVisible();
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
+    await expect(page.locator("#communityAccount [data-action='native-signin-cancel']")).toHaveCount(0);
+    seen.releaseToken();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityAccount #nativeSigninButton")).toHaveCount(0);
+  });
+
+  for (const [label, me] of [["unreachable", "unreachable"], ["answering 503", "outage"]]) {
+    test(`a remembered sign-in stays signed in, and keeps its token, when /me is ${label}`, async ({ page }) => {
+      await open(page, "/community", { stored: ACCOUNT, api: { me } });
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+      await expect(page.locator("#communitySignOut")).toBeVisible();
+      expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(true);
+    });
+  }
+
+  test("a rejected stored sign-in says once that it ended, and the next attempt clears the line", async ({ page }) => {
+    await open(page, "/community", { stored: ACCOUNT, api: { me: "rejected" } });
+    const note = page.locator("#communityAccount .community-account-note");
+    await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your stars with you.");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(note).toHaveCount(0);
   });
 });
 
@@ -202,36 +241,66 @@ test.describe("native sign-in screens", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
   }
+  const startSignIn = (page, selector) => page.locator(selector).click();
+  const failNow = async (page) => page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), await stateOf(page));
+  const COMMUNITY_BUTTON = "#communityAccount [data-action='native-signin']";
 
   test("snapshot: native community signed out", async ({ page }) => {
     await open(page, "/community");
-    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect(page.locator(COMMUNITY_BUTTON)).toBeVisible();
     await settled(page);
     await expect(page).toHaveScreenshot("native-community-signed-out.png", { fullPage: false });
   });
 
   test("snapshot: native community signing in", async ({ page }) => {
     await open(page, "/community");
-    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await startSignIn(page, COMMUNITY_BUTTON);
     await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await expect(page.locator("#communityAccount [data-action='native-signin-cancel']")).toBeVisible();
     await settled(page);
     await expect(page).toHaveScreenshot("native-community-signing-in.png", { fullPage: false });
   });
 
   test("snapshot: native community sign-in failed", async ({ page }) => {
     await open(page, "/community");
-    await page.locator("#communityAccount [data-action='native-signin']").click();
-    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), await stateOf(page));
+    await startSignIn(page, COMMUNITY_BUTTON);
+    await failNow(page);
     await expect(page.locator("#communityAccount .community-account-note")).toBeVisible();
     await settled(page);
     await expect(page).toHaveScreenshot("native-community-sign-in-failed.png", { fullPage: false });
   });
 
+  test("snapshot: native community sign-in offline", async ({ page }) => {
+    await open(page, "/community");
+    await goOffline(page);
+    await startSignIn(page, COMMUNITY_BUTTON);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
+    await settled(page);
+    await expect(page).toHaveScreenshot("native-community-sign-in-offline.png", { fullPage: false });
+  });
+
+  test("snapshot: native community sign-in ended", async ({ page }) => {
+    await open(page, "/community", { stored: ACCOUNT, api: { me: "rejected" } });
+    await expect(page.locator("#communityAccount .community-account-note")).toContainText("Your sign-in ended");
+    await settled(page);
+    await expect(page).toHaveScreenshot("native-community-sign-in-ended.png", { fullPage: false });
+  });
+
   test("snapshot: native community signed in", async ({ page }) => {
     await open(page, "/community", { stored: ACCOUNT });
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     await settled(page);
     await expect(page).toHaveScreenshot("native-community-signed-in.png", { fullPage: false });
+  });
+
+  // The new controls reuse the web's classes and theme variables, so dark needs no CSS of its own; these shots hold that.
+  test("snapshot: native community signed in dark", async ({ page }) => {
+    await open(page, "/community", { stored: ACCOUNT, dark: true });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    await settled(page);
+    await expect(page).toHaveScreenshot("native-community-signed-in-dark.png", { fullPage: false });
   });
 
   test("snapshot: native settings signed out", async ({ page }) => {
@@ -241,10 +310,43 @@ test.describe("native sign-in screens", () => {
     await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signed-out.png");
   });
 
+  test("snapshot: native settings signing in", async ({ page }) => {
+    await open(page, "/settings");
+    await startSignIn(page, "#settingsSignIn");
+    await expect(page.locator("#settingsAccountBody [data-action='native-signin-cancel']")).toBeVisible();
+    await settled(page);
+    await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signing-in.png");
+  });
+
+  test("snapshot: native settings sign-in failed", async ({ page }) => {
+    await open(page, "/settings");
+    await startSignIn(page, "#settingsSignIn");
+    await failNow(page);
+    await expect(page.locator("#settingsAccountBody .report-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    await settled(page);
+    await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-sign-in-failed.png");
+  });
+
+  test("snapshot: native settings sign-in offline", async ({ page }) => {
+    await open(page, "/settings");
+    await goOffline(page);
+    await startSignIn(page, "#settingsSignIn");
+    await expect(page.locator("#settingsAccountBody .report-note")).toHaveText("You're offline. Sign in when you're back online.");
+    await settled(page);
+    await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-sign-in-offline.png");
+  });
+
   test("snapshot: native settings signed in", async ({ page }) => {
     await open(page, "/settings", { stored: ACCOUNT });
     await expect(page.locator("#settingsAccountBody")).toContainText("Signed in as Sam Walker");
     await settled(page);
     await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signed-in.png");
+  });
+
+  test("snapshot: native settings signed in dark", async ({ page }) => {
+    await open(page, "/settings", { stored: ACCOUNT, dark: true });
+    await expect(page.locator("#settingsAccountBody")).toContainText("Signed in as Sam Walker");
+    await settled(page);
+    await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signed-in-dark.png");
   });
 });

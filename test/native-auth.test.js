@@ -300,14 +300,19 @@ test("native logout revokes the token, so it reads as signed out everywhere", as
   }, { fetchImpl: providerOk() });
 });
 
-test("a bearer token reads as signed out when the revocation list cannot be read", async () => {
+test("when the revocation list cannot be read, /me says it cannot tell (503) rather than signed out, and link stays closed", async () => {
   await withEnv(async () => {
     const { token } = await signedInToken();
     const down = memoryStore({ failing: true });
     meHandler.setStore(down);
     linkHandler.setStore(down);
-    assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: bearer(token) })).body), { signedIn: false });
+    const me = await meHandler.handler({ headers: bearer(token) });
+    assert.strictEqual(me.statusCode, 503);
+    assert.ok(JSON.parse(me.body).error);
+    assert.strictEqual(JSON.parse(me.body).signedIn, undefined);
     assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: bearer(token), body: JSON.stringify({ deviceId: DEVICE }) })).statusCode, 401);
+    // An anonymous visitor never touches the store, so a down store does not make it a 503.
+    assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: {} })).body), { signedIn: false });
   }, { fetchImpl: providerOk() });
 });
 
@@ -325,7 +330,9 @@ const preflight = (handler, pathname, origin = "https://localhost") => handler(n
 
 const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link"];
 
-test("a native preflight may send Authorization on the four native auth paths only", async () => {
+const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track"];
+
+test("a native preflight may send Authorization on the native auth paths and the endpoints that read the session, and nowhere else", async () => {
   const { default: handler } = await loadEdge();
   for (const p of NATIVE_AUTH_PATHS) {
     for (const origin of ["capacitor://localhost", "https://localhost"]) {
@@ -336,7 +343,12 @@ test("a native preflight may send Authorization on the four native auth paths on
       assert.strictEqual(r.headers.get("access-control-allow-credentials"), null);
     }
   }
-  for (const p of ["/api/track", "/api/community/overlay"]) {
+  for (const p of SESSION_READING_PATHS) {
+    const r = await preflight(handler, p);
+    assert.strictEqual(r.headers.get("access-control-allow-headers"), "Content-Type, Authorization", p);
+    assert.strictEqual(r.headers.get("access-control-allow-credentials"), null);
+  }
+  for (const p of ["/api/community/report", "/api/cows", "/.netlify/functions/report-missing-data"]) {
     assert.strictEqual((await preflight(handler, p)).headers.get("access-control-allow-headers"), "Content-Type", `${p} never gets Authorization`);
   }
 });
@@ -348,6 +360,7 @@ test("login, callback, logout and admin routes are never opened to the native or
     assert.strictEqual(r.headers.get("access-control-allow-origin"), null, p);
     assert.strictEqual(r.status, 200, `${p} passes through to the function`);
   }
+  // netlify.toml is Netlify's own routing config and cannot be executed here, so what it opens is checked as text.
   const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
   const blocks = toml.split("[[edge_functions]]").slice(1).filter((b) => /function = "native-cors"/.test(b));
   const wildcard = blocks.find((b) => /path = "\/api\/\*"/.test(b));

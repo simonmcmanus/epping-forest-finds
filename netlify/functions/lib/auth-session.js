@@ -77,14 +77,18 @@ function sessionFrom(event, now = Date.now()) {
 
 // sessionFrom plus the revocation check for native tokens. Fails closed: if the store cannot be read, a native
 // token reads as signed out. Cookie sessions never touch the store. `store` may be a store or a function that opens one.
-async function sessionFromStore(event, store, now = Date.now()) {
+// With `{ strict: true }` a store that cannot be read throws instead, for callers (auth/me) that must tell "signed out" from "cannot tell".
+async function sessionFromStore(event, store, now = Date.now(), { strict = false } = {}) {
   const session = sessionFrom(event, now);
   if (!session || session.kind !== NATIVE_KIND) return session;
   try {
     const s = typeof store === "function" ? store() : store;
     const revoked = await (s.getStrict ? s.getStrict(revokedKey(session.jti)) : s.get(revokedKey(session.jti)));
     return revoked ? null : session;
-  } catch { return null; }
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
 }
 
 // Only same-site paths may be used after sign-in, so ?return= cannot send people off-site.

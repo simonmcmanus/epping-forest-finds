@@ -460,7 +460,7 @@ test("the app's preflight is answered for both native WebView origins", async ()
   const { default: handler } = await loadEdgeFunction();
   for (const origin of ["capacitor://localhost", "https://localhost"]) {
     const context = edgeContext();
-    const response = await handler(new Request("https://www.eppingforestfinds.uk/api/track", {
+    const response = await handler(new Request("https://www.eppingforestfinds.uk/api/cows", {
       method: "OPTIONS",
       headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" },
     }), context);
@@ -474,7 +474,7 @@ test("the app's preflight is answered for both native WebView origins", async ()
 
 test("a preflight asking for extra request headers is granted Content-Type only", async () => {
   const { default: handler } = await loadEdgeFunction();
-  const response = await handler(new Request("https://www.eppingforestfinds.uk/api/track", {
+  const response = await handler(new Request("https://www.eppingforestfinds.uk/api/cows", {
     method: "OPTIONS",
     headers: { Origin: "https://localhost", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type, authorization, x-admin-key" },
   }), edgeContext());
@@ -843,10 +843,10 @@ test("cancelling from the app stops waiting, and offline there is no browser to 
   assert.equal(Native.auth.failure, "offline");
 });
 
-test("the bearer token goes only to the four sign-in endpoints on the API origin", async () => {
+test("the bearer token goes only to the endpoints that read the session, on the API origin", async () => {
   const { window, inits } = withAuth({ stored: SIGNED_IN });
   await settle();
-  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
+  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
   await window.fetch("https://evil.example/api/auth/me");
   await window.fetch(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`);
   await window.fetch("data/trees/index.json");
@@ -857,8 +857,11 @@ test("the bearer token goes only to the four sign-in endpoints on the API origin
   };
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/me`), "Bearer tok.en");
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/link`), "Bearer tok.en");
-  assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/overlay?me=x`) || null, null, "the CORS grant covers Authorization on the sign-in paths only");
-  assert.equal(header(`${PRODUCTION_ORIGIN}/api/features?id=1`) || null, null);
+  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem"]) {
+    assert.equal(header(`${PRODUCTION_ORIGIN}${url}`), "Bearer tok.en", url);
+  }
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/report`) || null, null, "the CORS grant covers Authorization only where the session is read");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/cows?center=1,2`) || null, null);
   assert.equal(header("https://evil.example/api/auth/me") || null, null);
   assert.equal(header(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`) || null, null);
   assert.equal(inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/link`).init.headers["Content-Type"], "application/json", "the caller's own headers are kept");
@@ -921,4 +924,70 @@ test("signing out revokes the token on the server and forgets it here, even when
   assert.equal(down.Native.auth.status, "signedOut");
   assert.equal(down.Native.auth.token(), null);
   assert.equal(down.fake.log.secure.has(SESSION_KEY), false);
+});
+
+test("a server error or a network failure on /me is not a sign-out: the token is kept", async () => {
+  const down = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => { throw new TypeError("offline"); } } });
+  await settle();
+  await assert.rejects(down.window.fetch("/api/auth/me"));
+  assert.equal(down.Native.auth.status, "signedIn");
+  const outage = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(503, { error: "Couldn't check" }) } });
+  await settle();
+  await outage.window.fetch("/api/auth/me");
+  assert.equal(outage.Native.auth.status, "signedIn");
+  assert.equal(outage.fake.log.secure.has(SESSION_KEY), true);
+  assert.equal(outage.Native.auth.endedNotice, false);
+});
+
+test("once the link is back and the code is being traded there is nothing to cancel", async () => {
+  let release;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => new Promise((resolve) => { release = () => resolve(jsonResponse(200, SIGNED_IN)); }) } });
+  await Native.auth.start();
+  assert.equal(Native.auth.exchanging, false);
+  link(`eppingforestfinds://auth?code=C&state=${loginParams(fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(Native.auth.exchanging, true);
+  Native.auth.cancel();
+  assert.equal(Native.auth.status, "inProgress", "cancel does nothing mid-exchange");
+  release();
+  await settle();
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.exchanging, false);
+});
+
+test("a keystore that never answers costs the launch its sign-in but discards nothing", async () => {
+  const fake = authPlugins({ stored: SIGNED_IN });
+  fake.plugins.SecureStorage.internalGetItem = () => new Promise(() => {});
+  const { Native, window, runTimers, inits } = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }) });
+  let ready = false;
+  Native.auth.ready.then(() => { ready = true; });
+  await settle();
+  assert.equal(ready, false);
+  runTimers();
+  await settle();
+  assert.equal(ready, true, "ready is bounded");
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(fake.log.secure.has(SESSION_KEY), true, "the stored sign-in is left alone");
+  await window.fetch("/api/auth/me");
+  const sent = inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/me`);
+  assert.equal(sent.init, undefined, "no token was sent for it");
+});
+
+test("a rejected or expired stored sign-in is announced once, and cleared by the next attempt", async () => {
+  const rejected = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(401, {}) } });
+  await settle();
+  assert.equal(rejected.Native.auth.endedNotice, false);
+  await rejected.window.fetch("/api/auth/me");
+  assert.equal(rejected.Native.auth.endedNotice, true);
+  await rejected.Native.auth.start();
+  assert.equal(rejected.Native.auth.endedNotice, false);
+
+  const expired = withAuth({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1 } });
+  await settle();
+  assert.equal(expired.Native.auth.endedNotice, true);
+
+  const out = withAuth({ stored: SIGNED_IN });
+  await settle();
+  await out.Native.auth.signOut();
+  assert.equal(out.Native.auth.endedNotice, false, "signing out yourself is not an ended sign-in");
 });

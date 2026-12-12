@@ -363,9 +363,15 @@
   const AUTH_SESSION_KEY = "ff-native-session-v1";
   const AUTH_LINK_HOST = "auth";
   const AUTH_LINK_PROTOCOL = "eppingforestfinds:";
-  // The only requests that carry the token: the endpoints the server's CORS grant lets send an
-  // Authorization header (native-token, which makes the token, is the fourth and needs none).
-  const BEARER_PATHS = ["/api/auth/me", "/api/auth/link", "/api/auth/native-logout"];
+  // The only requests that carry the token: the endpoints the server's CORS grant lets send an Authorization
+  // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
+  // token, needs none.
+  const BEARER_PATHS = [
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
+  ];
+  // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
+  const AUTH_RESTORE_TIMEOUT_MS = 4000;
   // After the browser reports it closed, a link that is already on its way (Android reports the tab
   // closing before it delivers the intent) still counts for this long.
   const AUTH_CANCEL_GRACE_MS = 800;
@@ -407,6 +413,8 @@
     let pending = null; // { verifier, state }: in memory only, single use
     let status = "signedOut"; // "signedOut" | "inProgress" | "failed" | "signedIn"
     let failure = null; // "failed" | "offline", while status is "failed"
+    let exchanging = false; // the link came back and the code is being traded: nothing left to cancel
+    let ended = false; // a stored sign-in was rejected or had expired; told once, until the next attempt
     const listeners = new Set();
 
     function set(next, why = null, sessionChanged = false) {
@@ -425,9 +433,10 @@
       try { await SecureStorage.internalRemoveItem({ prefixedKey: AUTH_SESSION_KEY }); } catch {}
     }
 
-    function discard() {
+    function discard(byServer = false) {
       if (!session) return Promise.resolve();
       session = null;
+      if (byServer) ended = true;
       set(pending ? "inProgress" : "signedOut", null, true);
       return forget();
     }
@@ -439,17 +448,26 @@
       try { await SecureStorage.internalSetItem({ prefixedKey: AUTH_SESSION_KEY, data: JSON.stringify(session) }); } catch {}
     }
 
-    const ready = (async () => {
+    const restore = (async () => {
       try {
         const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_SESSION_KEY });
         const value = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : null;
         if (!value) return;
-        if (!validSession(value) || value.expiresAt <= Date.now()) { await forget(); return; }
+        if (!validSession(value) || value.expiresAt <= Date.now()) {
+          ended = true;
+          set(idle());
+          await forget();
+          return;
+        }
         if (!session) await adopt(value);
       } catch {}
     })();
+    // A slow keystore only costs this launch its sign-in until the read lands (it still adopts a late answer); nothing stored is discarded.
+    const ready = Promise.race([restore, new Promise((resolve) => setTimeout(resolve, AUTH_RESTORE_TIMEOUT_MS))]);
 
     async function exchange(attempt, code) {
+      exchanging = true;
+      set("inProgress");
       try {
         const response = await rawFetch(`${apiBase}/api/auth/native-token`, {
           method: "POST",
@@ -462,6 +480,8 @@
         await adopt(body);
       } catch {
         set("failed", "failed");
+      } finally {
+        exchanging = false;
       }
     }
 
@@ -499,6 +519,8 @@
     const api = {
       get status() { return status; },
       get failure() { return failure; },
+      get exchanging() { return exchanging; },
+      get endedNotice() { return ended; },
       // What /api/auth/me would say: null until someone is signed in.
       get account() { return session ? { signedIn: true, name: session.name, account: session.account, ...(session.picture ? { picture: session.picture } : {}) } : null; },
       token: () => (session ? session.token : null),
@@ -506,6 +528,7 @@
       challengeFor,
       onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       async start() {
+        ended = false;
         if (typeof navigator !== "undefined" && navigator.onLine === false) { pending = null; set("failed", "offline"); return; }
         const attempt = { verifier: randomToken(32), state: randomToken(24) };
         pending = attempt;
@@ -519,7 +542,7 @@
           if (pending === attempt) { pending = null; set("failed", "failed"); }
         }
       },
-      cancel,
+      cancel() { if (!exchanging) cancel(); },
       // Forgotten here at once; revoked on the server when it can be reached.
       async signOut() {
         const old = session;
@@ -539,10 +562,10 @@
         const response = await send(url, sent ? { ...(init || {}), headers: withHeader(init && init.headers, "Authorization", `Bearer ${sent}`) } : init);
         // The server no longer knows this token (revoked, expired, or its store says signed out): drop it.
         if (sent && session && session.token === sent) {
-          if (response.status === 401) await discard();
+          if (response.status === 401) await discard(true);
           else if (pathOf(url) === "/api/auth/me" && response.ok && typeof response.clone === "function") {
             const body = await response.clone().json().catch(() => null);
-            if (body && body.signedIn === false) await discard();
+            if (body && body.signedIn === false) await discard(true);
           }
         }
         return response;

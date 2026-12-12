@@ -11,7 +11,13 @@ exports.setStore = (store) => { storeOverride = store; };
 
 exports.handler = async (event) => {
   // A revoked or unverifiable native token reads as signed out (fail closed).
-  const session = await auth.sessionFromStore(event, () => getStore(event));
+  let session;
+  try {
+    session = await auth.sessionFromStore(event, () => getStore(event), Date.now(), { strict: true });
+  } catch {
+    // Cannot tell whether a bearer token was revoked: not an answer of "signed out", so the app keeps its token.
+    return { statusCode: 503, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Couldn't check your sign-in just now." }) };
+  }
   let account = "";
   if (session) {
     // After a merge the account is the one this login was merged into; a store failure falls back to its own.

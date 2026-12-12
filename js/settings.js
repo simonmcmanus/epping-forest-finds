@@ -371,7 +371,7 @@ function takeMergeOutcome() {
 function settingsRepaintAccount() {
   const body = document.getElementById("settingsAccountBody");
   if (!body || typeof communityReadAccount !== "function") return;
-  const html = settingsAccountHtml(communityReadAccount());
+  const html = settingsAccountHtml(Native.auth ? Native.auth.account : communityReadAccount());
   if (body.innerHTML !== html) body.innerHTML = html;
 }
 
