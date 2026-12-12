@@ -124,7 +124,9 @@ test.describe("A place picked from an expanded group", () => {
       return { moves: window.__moves.length, pending: state.selectionTransition.mapHeld };
     });
     expect(outside, "a place picked from the plain list waits for the exit fade").toEqual({ moves: 0, pending: true });
-    await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
+    // The hold lasts until the camera tween lands, which can be a full zoom journey from the Nearby ring.
+    const holdBudgetMs = 5000 + await page.evaluate(() => ZOOM_JOURNEY_MAX_MS);
+    await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld), { timeout: holdBudgetMs }).toBe(false);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBack").click();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();

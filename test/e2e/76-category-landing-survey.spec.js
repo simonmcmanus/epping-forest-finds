@@ -4,7 +4,7 @@
 // the camera frames them tightly (never zoomed out past the forest-wide fit), there is no radius ring or radius pill,
 // and the list is the nearest-first "all" list (from the real fix when shared, else High Beach).
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle, startCameraTrace, cameraMoves } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -60,7 +60,9 @@ async function expectFramedTightly(page) {
     const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const pad = 54 * pixelRatio();
     const forest = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    // The forest outline alone, as production holds the survey to (drawnForestExtent), not every layer.
     for (const layer of state.layers) {
+      if (layer.key !== "forest") continue;
       forEachGeojsonCoordinate(layer.data, ([lon, lat]) => {
         const p = projectLonLat(lon, lat);
         forest.minX = Math.min(forest.minX, p.x); forest.maxX = Math.max(forest.maxX, p.x);
@@ -265,26 +267,63 @@ test.describe("Zooming from a category survey into a place", () => {
     await openLanding(page, "/nearby/pubs/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
-    // The duration of the camera tween a selection from `startScale` starts, read from the animation state.
-    const durationFrom = (scaleFactor) => page.evaluate((factor) => {
+    const surveyScale = await page.evaluate(() => state.viewport.scale);
+
+    // Tap a real list row from the survey, and record the camera tween it starts.
+    await startCameraTrace(page);
+    const tapFirstRow = async () => {
+      await page.evaluate(() => { window.__cameraTrace = []; });
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect.poll(() => cameraMoves(page).then((moves) => moves.filter((m) => m.kind === "tween").length)).toBeGreaterThan(0);
+      await waitForUiToSettle(page);
+      const tweens = (await cameraMoves(page)).filter((m) => m.kind === "tween");
+      return tweens[tweens.length - 1];
+    };
+    const fromSurvey = await tapFirstRow();
+    const expectedJourney = await page.evaluate((ratio) => zoomJourneyDurationMs(ratio), fromSurvey.toScale / fromSurvey.fromScale);
+    expect(fromSurvey.toScale, "the tap zooms in from the survey").toBeGreaterThan(surveyScale * 3);
+    expect(fromSurvey.ms, "a forest-wide zoom into a place is given its whole journey").toBeGreaterThanOrEqual(expectedJourney);
+
+    // Back to the survey, zoom most of the way in by hand, then tap the same row: a shorter move.
+    await page.locator("#inspectorBack").click();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
       stopViewportAnimation();
-      const place = state.landmarks.find((candidate) => matchesPlaceFilter(candidate, "pubs"));
-      const point = projectLonLat(place.longitude, place.latitude);
-      const target = { scale: state.viewport.scale * 60, tx: 0, ty: 0 };
-      const from = state.viewport.scale * factor;
-      state.viewport = { scale: from, tx: els.canvas.width / 2 - point.x * from, ty: els.canvas.height / 2 - point.y * from };
-      target.tx = els.canvas.width / 2 - point.x * target.scale;
-      target.ty = els.canvas.height / 2 - point.y * target.scale;
-      moveCamera(target, 520, undefined, { deliberate: true });
-      const duration = state.viewportAnimationDuration;
-      stopViewportAnimation();
-      return duration;
-    }, scaleFactor);
-    const farOut = await durationFrom(1);
-    const nearView = await durationFrom(20);
-    expect(nearView, "a short zoom keeps a short duration").toBeLessThan(1000);
-    expect(farOut, "a forest-wide zoom into a place is slow").toBeGreaterThan(1500);
-    expect(farOut).toBeGreaterThan(nearView * 1.5);
+      const centre = { x: els.canvas.width / 2, y: els.canvas.height / 2 };
+      const world = { x: (centre.x - state.viewport.tx) / state.viewport.scale, y: (centre.y - state.viewport.ty) / state.viewport.scale };
+      const scale = state.viewport.scale * 15;
+      state.viewport = { scale, tx: centre.x - world.x * scale, ty: centre.y - world.y * scale };
+      requestDraw();
+    });
+    const fromNear = await tapFirstRow();
+    expect(fromNear.toScale / fromNear.fromScale, "the near tap zooms less").toBeLessThan(fromSurvey.toScale / fromSurvey.fromScale);
+    expect(fromNear.ms, "so it takes less time than the survey journey").toBeLessThan(fromSurvey.ms);
+  });
+});
+
+test.describe("Category landing while the forest outline is still loading", () => {
+  test("the survey refits inside the forest once the outline arrives", async ({ page }) => {
+    let releaseForest;
+    const forestGate = new Promise((resolve) => { releaseForest = resolve; });
+    await page.route("**/data/epping-forest-land.geojson*", async (route) => {
+      await forestGate;
+      // A small outline round High Beach, so holding the survey inside it visibly tightens the frame.
+      const ring = [[0.02, 51.65], [0.08, 51.65], [0.08, 51.69], [0.02, 51.69], [0.02, 51.65]];
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } }] }) });
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.goto("/nearby/pubs/");
+    await page.waitForFunction(() => state.landmarks.length > 0 && categorySurveyFitPoints().length > 0, null, { timeout: 30000 });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => drawnForestExtent()), "the outline has not arrived").toBeNull();
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    releaseForest();
+    await page.waitForFunction(() => drawnForestExtent() !== null, null, { timeout: 30000 });
+    await expect.poll(() => page.evaluate(() => state.viewport.scale), { message: "the survey zooms in to the outline it is now held inside", timeout: 20000 })
+      .toBeGreaterThan(before.scale * 1.2);
+    await waitForUiToSettle(page);
+    await expectFramedTightly(page);
   });
 });
 

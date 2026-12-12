@@ -872,6 +872,10 @@ globalThis.__forestFindsTest = {
   viewportAlongTween,
   zoomAwareDurationMs,
   zoomJourneyDurationMs,
+  categorySurveyFramePoints,
+  drawnForestExtent,
+  SURVEY_MIN_SPAN_METRES,
+  metresPerWorldUnit,
   rotateScreenPoint,
   navigationMapRotationDegrees,
   drawLandmarkIcon,
@@ -2569,6 +2573,76 @@ test("a journey across a large zoom range takes longer the further it zooms, on 
   assert.equal(app.zoomJourneyDurationMs(80), 1900, "a forest-wide to street-level zoom takes the full 1.9s");
   assert.equal(app.zoomJourneyDurationMs(100000), 1900, "capped so a huge zoom does not drag");
   assert.ok(app.zoomJourneyDurationMs(80) - app.zoomJourneyDurationMs(40) < app.zoomJourneyDurationMs(40) - app.zoomJourneyDurationMs(20) + 400, "growth is logarithmic, not linear");
+});
+
+// --- The category survey frame: the category's own points, held inside the forest ---------------------
+
+function surveyFrameBox(app) {
+  const corners = app.categorySurveyFramePoints();
+  if (!corners.length) return null;
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+}
+
+function surveyFixture({ forest, trees }) {
+  const survey = loadAppForTests();
+  survey.state.overviewFilters = ["trees"];
+  survey.state.trees = trees.map(([longitude, latitude]) => ({ longitude, latitude }));
+  survey.state.layers = forest
+    ? [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [forest] } }] } }]
+    : [];
+  return survey;
+}
+
+// A forest roughly 0.2 degrees of longitude wide (about 14 km) and 0.12 tall, near High Beach.
+const SURVEY_FOREST_RING = [[0.0, 51.6], [0.2, 51.6], [0.2, 51.72], [0.0, 51.72], [0.0, 51.6]];
+
+test("a category survey frames its own points and ignores a stray outlier beyond the forest", () => {
+  const withOutlier = surveyFixture({ forest: SURVEY_FOREST_RING, trees: [[0.05, 51.64], [0.1, 51.68], [0.15, 51.7], [0.9, 51.2]] });
+  const frame = surveyFrameBox(withOutlier);
+  const forest = withOutlier.drawnForestExtent();
+  const margin = (forest.maxX - forest.minX) * 0.03;
+  assert.ok(frame.maxX <= forest.maxX + margin + 1e-9, "the outlier east of the forest does not pull the frame out to it");
+  assert.ok(frame.minY >= forest.minY - (forest.maxY - forest.minY) * 0.03 - 1e-9, "nor the one to the south");
+  const without = surveyFixture({ forest: SURVEY_FOREST_RING, trees: [[0.05, 51.64], [0.1, 51.68], [0.15, 51.7]] });
+  const own = surveyFrameBox(without);
+  assert.ok(Math.abs(frame.minX - own.minX) < 1e-6 && Math.abs(frame.minY - own.minY) < 1e-6, "the in-forest points frame the same west and north edges either way (the outlier is south-east)");
+  assert.ok(frame.maxX - frame.minX > (own.maxX - own.minX) - 1e-9, "and the frame still covers every in-forest point");
+});
+
+test("a category survey whose points are all outside the forest falls back to the forest plus its margin", () => {
+  const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees: [[0.9, 51.2], [0.95, 51.25]] });
+  const frame = surveyFrameBox(survey);
+  const forest = survey.drawnForestExtent();
+  const marginX = (forest.maxX - forest.minX) * 0.03;
+  const marginY = (forest.maxY - forest.minY) * 0.03;
+  assert.ok(Math.abs(frame.minX - (forest.minX - marginX)) < 1e-9 && Math.abs(frame.maxX - (forest.maxX + marginX)) < 1e-9, "the whole forest and its margin across");
+  assert.ok(Math.abs(frame.minY - (forest.minY - marginY)) < 1e-9 && Math.abs(frame.maxY - (forest.maxY + marginY)) < 1e-9, "and down");
+});
+
+test("a category survey of one or two clustered points still shows 1.5 km of ground round them", () => {
+  for (const trees of [[[0.1, 51.66]], [[0.1, 51.66], [0.1001, 51.6601]]]) {
+    const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees });
+    const frame = surveyFrameBox(survey);
+    const centre = survey.unprojectPoint({ x: (frame.minX + frame.maxX) / 2, y: (frame.minY + frame.maxY) / 2 });
+    const minSpan = 1500 / survey.metresPerWorldUnit(centre.latitude);
+    assert.ok(frame.maxX - frame.minX >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km across`);
+    assert.ok(frame.maxY - frame.minY >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km down`);
+    assert.ok(frame.maxX - frame.minX < minSpan * 1.2, "and not wider than needed");
+  }
+});
+
+test("a category survey before the forest outline has loaded frames its own points, then refits once it arrives", () => {
+  const trees = [[0.05, 51.64], [0.15, 51.7], [0.9, 51.2]];
+  const early = surveyFixture({ forest: null, trees });
+  assert.equal(early.drawnForestExtent(), null, "no outline yet");
+  const before = surveyFrameBox(early);
+  assert.ok(Number.isFinite(before.minX) && Number.isFinite(before.maxX) && before.maxX - before.minX > 0, "a finite, usable frame, not an unbounded or empty one");
+  assert.ok(before.maxX >= 0.9, "with no outline to hold it, the category's own points are what is framed");
+  early.state.layers = [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [SURVEY_FOREST_RING] } }] } }];
+  const after = surveyFrameBox(early);
+  assert.ok(after.maxX < 0.5, "once the outline arrives the same call holds the frame inside the forest");
 });
 
 test("a zoom with a pan still lands exactly on both ends", () => {
