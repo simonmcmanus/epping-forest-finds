@@ -801,24 +801,46 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   const h = state.canvasLogicalHeight;
   if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
+  // In tilt the disc lies on the ground like the pins and the "You" dot: scaled by the same
+  // tilt pin scale (so it collapses with the pins behind the horizon) and squashed vertically by
+  // the tilt, so it reads as a circle on the tilted ground rather than a sticker facing the screen.
+  let discScale = 1;
+  let foreshorten = 1;
+  if (tilted) {
+    const scale = typeof tiltPinScale === "function"
+      ? tiltPinScale((marker && marker.worldPt) || highlight.item.point)
+      : 1;
+    discScale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 5) : 1;
+    const cam = typeof tiltProjection === "function" ? tiltProjection() : null;
+    if (cam && Number.isFinite(cam.cos) && cam.cos > 0) foreshorten = cam.cos;
+  }
   ctx.save();
+  let cx = p.x;
+  let cy = p.y;
+  if (foreshorten !== 1) {
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, foreshorten);
+    cx = 0;
+    cy = 0;
+  }
+  const r = (v) => v * dpr * discScale;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (17 + 4 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(17 + 4 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.halo;
   ctx.globalAlpha = 0.55 - 0.25 * pulse;
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (10 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(10 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.fill;
   ctx.fill();
-  ctx.lineWidth = 2.5 * dpr;
+  ctx.lineWidth = 2.5 * dpr * discScale;
   ctx.strokeStyle = highlight.ring;
   ctx.stroke();
-  ctx.lineWidth = 1.5 * dpr;
+  ctx.lineWidth = 1.5 * dpr * discScale;
   ctx.strokeStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(12.5 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
   return marker;
