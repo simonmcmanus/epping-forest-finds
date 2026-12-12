@@ -515,7 +515,9 @@ test.describe("3D tilt view", () => {
 
         // Dark's cool glow stands out from the ground enough to find by pixel difference; light's white glow on
         // pale ground does not (its own contrast is pinned in 74-contrast-audit), so measure with the dark palette.
+        const savedPalette = MP;
         MP = MAP_PALETTE_DARK;
+        try {
         draw();
         const real = window.drawWalkingRadiusGlow;
         window.drawWalkingRadiusGlow = () => {};
@@ -551,6 +553,10 @@ test.describe("3D tilt view", () => {
           // The ring's full radius at this zoom, which the ahead edge is compared against.
           radiusPx: walkingRadiusWorldUnits() * state.viewport.scale,
         };
+        } finally {
+          MP = savedPalette;
+          draw();
+        }
       });
     };
 
@@ -574,6 +580,61 @@ test.describe("3D tilt view", () => {
       previous = ratio;
     }
     expect(previous, "at max tilt the edge should be strongly foreshortened").toBeLessThan(0.45);
+  });
+
+  test("the blur and fog feather in along the ground-projected shape of the ring", async ({ page }) => {
+    // The feather rings are the ring pushed out on the ground and then projected, so ahead of the user the
+    // fog builds up across the projected band. A feather drawn as screen-space circles would leave the
+    // ground just outside the projected edge untouched. Measured with the dark palette and the glow left out.
+    await tiltToSettled(page, 60);
+    const ramp = await page.evaluate(() => {
+      const canvas = els.canvas;
+      const context = canvas.getContext("2d");
+      for (let i = 0; i < 4; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      const savedPalette = MP;
+      MP = MAP_PALETTE_DARK;
+      const realRing = window.drawWalkingRadius;
+      const realGlow = window.drawWalkingRadiusGlow;
+      // Only a solid black ground before the ring, so no map content under a sample can change what it measures.
+      const mapNames = ["drawLayer", "drawCowPastures", "drawEnvironment", "drawRoads", "drawPaths"];
+      const realMap = mapNames.map((name) => window[name]);
+      try {
+        for (const name of mapNames) window[name] = () => {};
+        window.drawPaths = (ctx) => { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight); };
+        const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
+        const snap = () => { draw(); return context.getImageData(0, 0, canvas.width, canvas.height); };
+        window.drawWalkingRadius = () => {};
+        const plain = snap();
+        window.drawWalkingRadius = realRing;
+        window.drawWalkingRadiusGlow = () => {};
+        const ringed = snap();
+        const delta = (x, y) => {
+          const i = (Math.round(y) * canvas.width + Math.round(x)) * 4;
+          return Math.abs(plain.data[i] - ringed.data[i]) + Math.abs(plain.data[i + 1] - ringed.data[i + 1]) + Math.abs(plain.data[i + 2] - ringed.data[i + 2]);
+        };
+        return [2, 9, 60].map((d) => {
+          let sum = 0, n = 0;
+          for (let dx = -60; dx <= 60; dx += 15) {
+            const p = tiltProjectScreenPoint({ x: center.x + dx, y: center.y - (radiusPx + d * dpr) });
+            if (p.x < 0 || p.y < 0 || p.x >= canvas.width || p.y >= canvas.height) continue;
+            sum += delta(p.x, p.y);
+            n += 1;
+          }
+          return n ? sum / n : null;
+        });
+      } finally {
+        mapNames.forEach((name, i) => { window[name] = realMap[i]; });
+        window.drawWalkingRadius = realRing;
+        window.drawWalkingRadiusGlow = realGlow;
+        MP = savedPalette;
+        draw();
+      }
+    });
+    expect(ramp.every((v) => v !== null), "the ahead side of the ring is on screen").toBe(true);
+    const [near, mid, far] = ramp;
+    expect(far, "well beyond the projected edge the ground is fogged").toBeGreaterThan(8);
+    expect(near, "the fog has barely started at the projected edge").toBeLessThan(far * 0.6);
+    expect(mid, "and builds up across the projected band").toBeGreaterThan(near);
   });
 
   for (const noticeOpen of [false, true]) {

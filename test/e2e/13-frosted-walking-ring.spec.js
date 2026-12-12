@@ -3,7 +3,59 @@
 // fogged toward the ground colour (no black wash), the blur and fog fade in across a soft band instead of starting at a hard edge, and a soft glow (no crisp line) sits on the
 // boundary. Measured on real canvas pixels.
 const { test, expect } = require("@playwright/test");
-const { setup } = require("./helpers");
+const { setup, waitForUiToSettle } = require("./helpers");
+
+// In-page probe: window.__frost.measure(opacity) draws the map with and without the ring (the glow is left out, to
+// isolate the blur and fog), and returns the average change at points a given distance outside the boundary, over the
+// angles where they are on screen and clear of `skip(angle)`.
+async function installFrostProbe(page) {
+  await page.evaluate(() => {
+    window.__frost = {
+      // Strips the map content painted before the ring (layers, pastures, environment, roads, paths), so only the base
+      // ground is left (plus a solid fill, when given), whatever the viewport or map data: nothing measured below depends
+      // on incidental content. Returns the restore function.
+      bare(fill = null) {
+        const names = ["drawLayer", "drawCowPastures", "drawEnvironment", "drawRoads", "drawPaths"];
+        const real = names.map((name) => window[name]);
+        for (const name of names) window[name] = () => {};
+        if (fill) window.drawPaths = (ctx) => { ctx.fillStyle = fill; ctx.fillRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight); };
+        return () => names.forEach((name, i) => { window[name] = real[i]; });
+      },
+      measure(distances, { skip = () => false, opacity = 1, angles = null } = {}) {
+        const canvas = els.canvas;
+        const context = canvas.getContext("2d");
+        const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
+        const snap = () => { draw(); return context.getImageData(0, 0, canvas.width, canvas.height); };
+        const restoreMap = window.__frost.bare("#000");
+        const realRing = window.drawWalkingRadius;
+        const realGlow = window.drawWalkingRadiusGlow;
+        Object.assign(_ringFade, { from: opacity, to: opacity, startedAt: 0, duration: 0 });
+        window.drawWalkingRadius = () => {};
+        const plain = snap();
+        window.drawWalkingRadius = realRing;
+        window.drawWalkingRadiusGlow = () => {};
+        const ringed = snap();
+        window.drawWalkingRadiusGlow = realGlow;
+        restoreMap();
+        Object.assign(_ringFade, { from: 1, to: 1, startedAt: 0, duration: 0 });
+        const delta = (x, y) => {
+          const i = (Math.round(y) * canvas.width + Math.round(x)) * 4;
+          return Math.abs(plain.data[i] - ringed.data[i]) + Math.abs(plain.data[i + 1] - ringed.data[i + 1]) + Math.abs(plain.data[i + 2] - ringed.data[i + 2]);
+        };
+        const sums = distances.map(() => 0);
+        let n = 0;
+        for (const t of angles || Array.from({ length: 72 }, (_, k) => k * Math.PI / 36)) {
+          if (skip(t, { center, radiusPx, dpr })) continue;
+          const pts = distances.map((d) => [center.x + (radiusPx + d * dpr) * Math.cos(t), center.y + (radiusPx + d * dpr) * Math.sin(t)]);
+          if (!pts.every(([x, y]) => x >= 0 && y >= 0 && x < canvas.width && y < canvas.height)) continue;
+          pts.forEach(([x, y], k) => { sums[k] += delta(x, y); });
+          n += 1;
+        }
+        return { averages: sums.map((v) => (n ? v / n : 0)), n };
+      },
+    };
+  });
+}
 
 for (const theme of /** @type {const} */ (["light", "dark"])) {
   test.describe(`Frosted walking ring (${theme})`, () => {
@@ -12,6 +64,7 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
     test(`${theme}: the circle is untouched, the map outside it is blurred and fogged, not blacked out`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
       await setup(page);
+      await installFrostProbe(page);
       const result = await page.evaluate(() => {
         const canvas = els.canvas;
         const context = canvas.getContext("2d");
@@ -20,7 +73,8 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
         // A thick dark line just outside the circle, standing in for a road: the sharpest thing blur can soften.
         // It runs along whichever side of the circle has room on this screen (the ring can fill a short window).
         const lineHalf = Math.round(3 * dpr);
-        const offset = Math.round(radiusPx + 30 * dpr);
+        // Past the feather band (14 CSS px) and the glow, so the line sits in the fully blurred and fogged outside.
+        const offset = Math.round(radiusPx + 75 * dpr);
         const room = lineHalf + 1;
         const axes = [
           { vertical: false, side: 1, fits: center.y + offset + room < canvas.height },
@@ -34,9 +88,25 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
         const along = vertical ? Math.round(center.y) : Math.round(center.x);
         const across = Math.round((vertical ? center.x : center.y) + side * offset);
         const pointAt = (acrossPx) => (vertical ? [acrossPx, along] : [along, acrossPx]);
-        const realPaths = window.drawPaths;
+        // The circle's interior, with the real map and the glow included: identical with and without the ring, whatever the map holds.
+        const draws = (ringOn) => {
+          const real = window.drawWalkingRadius;
+          if (!ringOn) window.drawWalkingRadius = () => {};
+          draw();
+          window.drawWalkingRadius = real;
+          return context.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        const mapWithout = draws(false);
+        const mapWith = draws(true);
+        let insideMax = 0;
+        for (let a = 0; a < 360; a += 15) for (const f of [0, 0.4, 0.85]) {
+          const r = radiusPx * f, t = a * Math.PI / 180;
+          const i = (Math.round(center.y + r * Math.sin(t)) * canvas.width + Math.round(center.x + r * Math.cos(t))) * 4;
+          for (let k = 0; k < 3; k += 1) insideMax = Math.max(insideMax, Math.abs(mapWith[i + k] - mapWithout[i + k]));
+        }
+        // Only flat ground and the injected line below: no map content to land on.
+        const restoreMap = window.__frost.bare();
         window.drawPaths = (ctx) => {
-          realPaths(ctx);
           ctx.fillStyle = "#000";
           if (vertical) ctx.fillRect(across - lineHalf, 0, lineHalf * 2, state.canvasLogicalHeight);
           else ctx.fillRect(0, across - lineHalf, state.canvasLogicalWidth, lineHalf * 2);
@@ -51,46 +121,23 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
         window.drawWalkingRadiusGlow = () => {};
         const ringed = snap();
         window.drawWalkingRadiusGlow = realGlow;
-        window.drawPaths = realPaths;
+        restoreMap();
         const at = (image, x, y) => {
           const i = (Math.round(y) * canvas.width + Math.round(x)) * 4;
           return [image.data[i], image.data[i + 1], image.data[i + 2]];
         };
         const delta = (x, y) => at(plain, x, y).reduce((sum, v, k) => sum + Math.abs(v - at(ringed, x, y)[k]), 0);
-        // Everything well inside the circle (clear of the glow's short inner falloff).
-        let insideMax = 0;
-        for (let a = 0; a < 360; a += 15) for (const f of [0, 0.4, 0.85]) {
-          const r = radiusPx * f, t = a * Math.PI / 180;
-          insideMax = Math.max(insideMax, delta(center.x + r * Math.cos(t), center.y + r * Math.sin(t)));
-        }
-        // The fog ramp: average change at points just outside the boundary, partway across the feather band and
-        // beyond it, over every angle where all three are on screen and off the test line.
-        let ramp = { near: 0, mid: 0, far: 0, n: 0 };
-        for (let a = 0; a < 360; a += 10) {
-          const t = a * Math.PI / 180;
-          const pts = [2, 9, 60].map((d) => [center.x + (radiusPx + d * dpr) * Math.cos(t), center.y + (radiusPx + d * dpr) * Math.sin(t)]);
-          if (!pts.every(([x, y]) => x >= 0 && y >= 0 && x < canvas.width && y < canvas.height)) continue;
-          if (pts.some(([x, y]) => Math.abs((vertical ? x : y) - across) < lineHalf + 12 * dpr)) continue;
-          ramp = { near: ramp.near + delta(...pts[0]), mid: ramp.mid + delta(...pts[1]), far: ramp.far + delta(...pts[2]), n: ramp.n + 1 };
-        }
         return {
-          ramp,
           insideMax,
           lineCentre: delta(...pointAt(across)),
           lineNeighbour: delta(...pointAt(across - side * (lineHalf + 2 * dpr))),
-          // Plain ground outside the ring, away from the line and the circle.
-          groundFar: delta(...pointAt(across - side * 20 * dpr)),
+          // Plain ground outside the ring, past the feather band and well clear of the line and the circle.
+          groundFar: delta(...pointAt(across - side * 30 * dpr)),
         };
       });
-      expect(result.ramp.n, "enough angles on screen to measure the fade-in").toBeGreaterThanOrEqual(2);
-      const { near, mid, far } = result.ramp;
-      expect(far, "well outside, the ground is visibly fogged").toBeGreaterThan(result.ramp.n * 8);
-      expect(near, "just outside the boundary the blur and fog have barely started (no hard step)").toBeLessThan(far * 0.6);
-      expect(mid, "and they build up across the band").toBeGreaterThan(near);
-      expect(mid, "and they build up across the band").toBeLessThan(far);
       expect(result.insideMax, "inside the circle every pixel is exactly as drawn without the ring").toBe(0);
       expect(result.lineCentre, "a dark line outside is lifted by blur and fog").toBeGreaterThan(40);
-      expect(result.lineNeighbour, "the dark line bleeds softly into the ground next to it (blurred)").toBeGreaterThan(25);
+      expect(result.lineNeighbour, "the dark line bleeds softly into the ground next to it (blurred), beyond what the fog alone changes").toBeGreaterThan(result.groundFar + 10);
       expect(result.groundFar, "plain ground outside is fogged toward the ground colour, never dimmed to black").toBeLessThan(70);
     });
 
@@ -119,6 +166,80 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
       expect(Math.max(...steps), "no pixel-to-pixel jump: a feathered glow, not a line").toBeLessThan(peak * 0.5);
       expect(alphas[136], "it reaches a little inside the boundary").toBeGreaterThan(0);
       expect(alphas[150], "and further outside it").toBeGreaterThan(0);
+    });
+
+    test(`${theme}: the fog ramps in outside the boundary, and the ring's fade scales the feather with it`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+      await setup(page);
+      await installFrostProbe(page);
+      const full = await page.evaluate(() => window.__frost.measure([2, 9, 60], { opacity: 1 }));
+      const half = await page.evaluate(() => window.__frost.measure([2, 9, 60], { opacity: 0.5 }));
+      expect(full.n).toBeGreaterThanOrEqual(2);
+      const [near, mid, far] = full.averages;
+      expect(far, "well outside the boundary the map is fogged").toBeGreaterThan(8);
+      expect(near, "the fog barely starts at the boundary").toBeLessThan(far * 0.6);
+      expect(mid).toBeGreaterThan(near);
+      for (let k = 0; k < 3; k += 1) {
+        expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeGreaterThan(full.averages[k] * 0.3);
+        expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeLessThan(full.averages[k] * 0.7);
+      }
+    });
+
+    test(`${theme}: while browsing a spot the cone stays a light tint, with no blur, inside the feather band`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+      await setup(page);
+      await page.evaluate(() => {
+        // Browse a spot south of the user, so the cone runs north from the ring (towards the room above it on screen).
+        const latitude = state.userLocation.latitude - 0.02;
+        const longitude = state.userLocation.longitude;
+        setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
+      });
+      await waitForUiToSettle(page);
+      await installFrostProbe(page);
+      // Pixel positions below are canvas pixels: wait for the canvas to be back at full resolution after the camera move.
+      await page.waitForFunction(() => state.canvasMotion.scale === 1);
+      const result = await page.evaluate(() => {
+        const canvas = els.canvas;
+        const context = canvas.getContext("2d");
+        const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
+        const user = worldToScreenFlat(state.userLocation.point);
+        // Two dark bars across the map just beyond the ring on the user's side: one inside the feather band, one past it.
+        // Each crosses the cone (above the ring's centre) and the ordinary outside (off to the side of the ring).
+        const half = Math.round(3 * dpr);
+        const bars = [12, 40].map((d) => Math.round(center.y - radiusPx - d * dpr));
+        const restoreMap = window.__frost.bare();
+        window.drawPaths = (ctx) => {
+          ctx.fillStyle = "#000";
+          for (const y of bars) ctx.fillRect(0, y - half, state.canvasLogicalWidth, half * 2);
+        };
+        const realRing = window.drawWalkingRadius;
+        const realGlow = window.drawWalkingRadiusGlow;
+        const snap = () => { draw(); return context.getImageData(0, 0, canvas.width, canvas.height); };
+        window.drawWalkingRadius = () => {};
+        const plain = snap();
+        window.drawWalkingRadius = realRing;
+        window.drawWalkingRadiusGlow = () => {};
+        const ringed = snap();
+        window.drawWalkingRadiusGlow = realGlow;
+        restoreMap();
+        const delta = (x, y) => {
+          const i = (Math.round(y) * canvas.width + Math.round(x)) * 4;
+          return Math.abs(plain.data[i] - ringed.data[i]) + Math.abs(plain.data[i + 1] - ringed.data[i + 1]) + Math.abs(plain.data[i + 2] - ringed.data[i + 2]);
+        };
+        const sideX = center.x + radiusPx * 1.3;
+        return {
+          coneExists: Math.hypot(user.x - center.x, user.y - center.y) > radiusPx * 1.04 && user.y < center.y,
+          sideOnScreen: sideX < canvas.width && bars.every((y) => y - half >= 0),
+          band: { cone: delta(center.x, bars[0]), outside: delta(sideX, bars[0]) },
+          beyond: { cone: delta(center.x, bars[1]), outside: delta(sideX, bars[1]) },
+        };
+      });
+      expect(result.coneExists, "the user is outside the ring and above it, so a cone runs up from the ring").toBe(true);
+      expect(result.sideOnScreen, "the bars and a point off to the side of the ring are on screen").toBe(true);
+      for (const where of /** @type {const} */ (["band", "beyond"])) {
+        expect(result[where].outside, `a dark bar ${where === "band" ? "within the feather band" : "past it"} is blurred and fogged outside the cone`).toBeGreaterThan(60);
+        expect(result[where].cone, `the same bar inside the cone only gets the light tint, no blur (${where})`).toBeLessThan(result[where].outside * 0.4);
+      }
     });
   });
 }

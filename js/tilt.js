@@ -639,6 +639,17 @@ function tiltProjectScreenPoint(flat) {
   };
 }
 
+// The same projection as tiltProjectScreenPoint, for a caller that walks many points under one
+// camera (`cam` is tiltProjection(), not null): writes x and y into out[0] and out[1], allocating
+// nothing, so tracing a dense outline per frame does not churn short-lived objects.
+function tiltProjectInto(cam, flatX, flatY, out) {
+  const dxCss = (flatX - cam.originX) / cam.dpr;
+  const dyCss = (flatY - cam.originY) / cam.dpr;
+  const scale = tiltDepthScale(dyCss, cam.sin, cam.perspectivePx);
+  out[0] = cam.originX + dxCss * scale * cam.dpr;
+  out[1] = cam.originY + dyCss * cam.cos * scale * cam.dpr;
+}
+
 // Canvas-pixel y of the horizon: the row the ground plane converges on infinitely far
 // ahead. Returns null when not tilted (a flat map has no horizon on screen).
 function tiltHorizonCanvasY() {

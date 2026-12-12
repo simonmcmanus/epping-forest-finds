@@ -358,6 +358,11 @@ test.describe("Map canvas palette contrast", () => {
       // glow at about 1.05:1 (calm on the pale ground; the faint ground-tinted shade just outside it, `ringShade`, helps it read).
       const glowFloor = theme === "dark" ? 1.6 : 1.03;
       for (const ground of grounds) expect(contrastOver(`rgba(${palette.ringGlow}, ${palette.ringGlowAlpha})`, ground), `ringGlow peak on ${ground}`).toBeGreaterThanOrEqual(glowFloor);
+      // Light's white glow alone is faint on pale ground, so its ground-tinted shade just outside (`ringShade`) must hold its own:
+      // about 1.2:1 over each ground. Dark has no shade.
+      if (palette.ringShade) {
+        for (const ground of grounds) expect(contrastOver(`rgba(${palette.ringShade}, ${palette.ringShadeAlpha})`, ground), `ringShade on ${ground}`).toBeGreaterThanOrEqual(1.15);
+      } else expect(theme, "only dark has no shade").toBe("dark");
       // The walking-radius limit light (core, halo) is information too: 3:1 against the ground.
       for (const key of ["limitCore", "limitHalo", "limitHaloInner"]) {
         for (const ground of grounds) {
