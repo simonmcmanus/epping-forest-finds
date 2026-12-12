@@ -48,13 +48,49 @@ const relRect = (guide, selector) => guide.evaluate((card, sel) => { const t = c
 
 // The scroll hold works on the card's nearest scrolling ancestor.
 const scrollerTopOf = (guide) => guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el.scrollTop; return 0; });
-// Resolves once the scroller has not moved for 6 frames in a row (no sleeps).
-const scrollerStill = (guide) => guide.evaluate((card) => new Promise((resolve) => {
-  let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
-  let last = -1; let same = 0;
-  const tick = () => { if (el.scrollTop === last) same += 1; else { same = 0; last = el.scrollTop; } if (same >= 6) resolve(true); else requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-}));
+// What the page did while a scrollerStill waited, kept per page so a failed wait names its cause (issue #1101: it used to hang with no scroller
+// and CI left no trace of what the page was doing). Only events that can explain a stall are kept.
+const pageEvents = new WeakMap();
+function watchPage(page) {
+  if (pageEvents.has(page)) return pageEvents.get(page);
+  const events = []; const t0 = Date.now();
+  const note = (what) => { if (events.length < 40) events.push(`+${Date.now() - t0}ms ${what}`); };
+  page.on("framenavigated", (frame) => note(`framenavigated ${frame === page.mainFrame() ? "main" : "sub"} ${frame.url()}`));
+  page.on("crash", () => note("crash"));
+  page.on("close", () => note("close"));
+  page.on("pageerror", (error) => note(`pageerror ${error.message}`));
+  page.on("console", (message) => { if (message.type() === "error") note(`console.error ${message.text().slice(0, 160)}`); });
+  pageEvents.set(page, events);
+  return events;
+}
+// Resolves once the scroller has not moved for 6 frames in a row (no sleeps). It fails at once, with a reason, when the card has no
+// scrolling ancestor (while the screen slide holds the panel at overflow:hidden), and the page's own timer (which fires even when animation
+// frames do not) gives up after 10s and says what it saw; a destroyed context is reported with the page's recent events.
+const SCROLLER_STILL_LIMIT_MS = 10000;
+async function scrollerStill(guide) {
+  const page = guide.page(); const events = watchPage(page);
+  const describe = (why, seen) => new Error(`scrollerStill: ${why}\n  page: ${page.isClosed() ? "closed" : page.url()}\n  in the page: ${JSON.stringify(seen)}\n  page events: ${events.join(" | ") || "none"}`);
+  let outcome;
+  try {
+    outcome = await guide.evaluate((card, limit) => new Promise((resolve) => {
+      let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+      const started = performance.now(); const tops = []; let frames = 0; let last = -1; let same = 0;
+      const seen = (why) => ({ why, href: location.href, visibility: document.visibilityState, focused: document.hasFocus(), cardConnected: card.isConnected, scroller: el ? el.className || el.id || el.tagName : null, frames, elapsed: Math.round(performance.now() - started), lastTops: tops.slice(-12) });
+      if (!el) { resolve(seen("the card has no scrolling ancestor")); return; }
+      const timer = setTimeout(() => resolve(seen(`the scroller was not still after ${limit}ms`)), limit);
+      const tick = () => {
+        frames += 1; tops.push(el.scrollTop);
+        if (el.scrollTop === last) same += 1; else { same = 0; last = el.scrollTop; }
+        if (same >= 6) { clearTimeout(timer); resolve(null); } else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), SCROLLER_STILL_LIMIT_MS);
+  } catch (error) {
+    throw describe(error.message.split("\n")[0], null);
+  }
+  if (outcome) throw describe(outcome.why, outcome);
+  return true;
+}
 const noAnimations = (guide) => expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
 // Marks the scroller with a known inline overflow-anchor (so a restore is visible) and returns nothing; the scroller is kept on window.
 function markScroller(guide) {
@@ -978,6 +1014,9 @@ test.describe("How to identify card", () => {
       const track = (frames) => sampleEvery(page,
         () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
         () => { const card = document.querySelector(".tree-detail .tree-guide"); let top = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { top = el.scrollTop; break; } const p = card.querySelector(".tree-guide-toggle").getBoundingClientRect(); let sh = 0; for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { sh = el.scrollHeight; break; } return { top, sh, pill: [p.x, p.y], moving: card.classList.contains("tree-guide-moving") }; }, frames, 16);
+      // The screen slide (js/inspector.js applyScreenTransition) holds the panel at overflow:hidden for ~310ms, so for that long the card has no
+      // scrolling ancestor to measure. Let it finish first, as the other scroll tests do (issue #1101).
+      await waitForUiToSettle(page);
       // open in the middle of the scroller
       await guide.evaluate((card) => card.scrollIntoView({ block: "center", behavior: "instant" }));
       await scrollerStill(guide);
