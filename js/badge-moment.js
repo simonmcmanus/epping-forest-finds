@@ -369,7 +369,6 @@ function badgeMomentOpenNext(opener) {
   const keep = badgeMomentEl("button", "button", { id: "badgeMomentKeep", type: "button" });
   keep.textContent = "Keep exploring";
   actions.append(keep);
-  const primary = keep;
   // The words scroll inside the card; the close button and the actions stay put, so neither is ever clipped.
   const scroll = badgeMomentEl("div", "badge-moment-scroll");
   scroll.append(eyebrow, visual, title, body);
@@ -393,7 +392,7 @@ function badgeMomentOpenNext(opener) {
     }
   } catch { resizeObserver = null; }
 
-  const onFocusIn = (event) => { if (!overlay.contains(event.target)) primary.focus(); };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) keep.focus(); };
   const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
@@ -429,7 +428,7 @@ function badgeMomentOpenNext(opener) {
   document.addEventListener("focusin", onFocusIn);
   window.addEventListener("resize", fitScroll);
   fitScroll();
-  primary.focus();
+  keep.focus();
   // A light tap where the device has haptics (js/haptics.js loads before this file everywhere).
   try { appHaptic("reward"); } catch {}
 }

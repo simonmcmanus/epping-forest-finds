@@ -211,7 +211,7 @@ test.describe("New badge moment", () => {
 
   test("at a short screen and 200% text both buttons stay reachable and work", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 360 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }});
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
     const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -234,8 +234,8 @@ test.describe("New badge moment", () => {
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
     const keep = page.getByRole("button", { name: "Keep exploring" });
-    for (const button of [keep]) {
-      const inside = await button.evaluate((el) => {
+    {
+      const inside = await keep.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const card = el.closest(".badge-moment-card").getBoundingClientRect();
         return box.top >= card.top - 1 && box.bottom <= card.bottom + 1 && box.bottom <= innerHeight + 1;
@@ -477,7 +477,7 @@ test.describe("New badge moment snapshots", () => {
 
   test("snapshot: badge moment, card scrolling on a short screen", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 400 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 } });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("Sapling");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });

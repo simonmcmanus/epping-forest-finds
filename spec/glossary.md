@@ -91,7 +91,7 @@ A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previ
 What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 **Badge moment**
-The one-time card that celebrates a newly earned community badge or a newly reached rank, with a Share button. Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
+The one-time card that celebrates a newly earned community badge or a newly reached rank, with a confetti burst and a Keep exploring button (no Share). Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
 
 ---
 
