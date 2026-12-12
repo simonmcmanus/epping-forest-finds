@@ -170,3 +170,100 @@ test.describe("Nearby sunset line", () => {
     });
   }
 });
+
+// "Since you were last here" on the Community screen (spec/spec-community.md). The overlay is mocked at the boundary; the
+// walker's previous visit is seeded on the device, and time is frozen.
+test.describe("Since you were last here", () => {
+  const NOW = new Date("2026-12-21T10:00:00Z");
+  const DAY = 86_400_000;
+  const LINE = "#communityContributions [data-hero='since']";
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+
+  /** @param {{ lastVisit?: number | null, community?: boolean, overlay?: any, local?: any }} opts */
+  async function openCommunity(page, { lastVisit = NOW.getTime() - 3 * DAY, community = true, overlay = "fresh", local = null, theme = null } = {}) {
+    const entries = {};
+    for (let i = 1; i <= 14; i += 1) entries[`tree:${i}`] = { s: "verified", n: 1, t: NOW.getTime() - 3600_000 };
+    entries["tree:old"] = { s: "verified", n: 1, t: NOW.getTime() - 10 * DAY };
+    const body = overlay === "fresh" ? { generatedAt: NOW.getTime() - 1000, entries } : overlay;
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community })));
+    await page.route("**/api/community/overlay**", (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 }));
+      return route.fulfill(json(body));
+    });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.clock.setFixedTime(NOW);
+    await page.addInitScript(({ lastVisit, community, local, theme }) => {
+      if (localStorage.getItem("seeded-since")) return;
+      localStorage.setItem("seeded-since", "1");
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
+      if (lastVisit) localStorage.setItem("ff-community-last-visit-v1", String(lastVisit));
+      if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+      if (theme) localStorage.setItem("ff-theme", theme);
+    }, { lastVisit, community, local, theme });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toBeVisible();
+  }
+
+  test("a walker back after a few days is told how many trees were checked while they were away", async ({ page }) => {
+    await openCommunity(page);
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
+  });
+
+  test("one tree reads in the singular", async ({ page }) => {
+    await openCommunity(page, { overlay: { generatedAt: NOW.getTime() - 1000, entries: { "tree:1": { s: "verified", n: 1, t: NOW.getTime() - 3600_000 } } } });
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 1 tree checked in the Forest.");
+  });
+
+  test("the line stays while the screen is left and opened again, and is gone in the next visit's first hour", async ({ page }) => {
+    await openCommunity(page);
+    await expect(page.locator(LINE)).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#reportToggle").click();
+    await expect(page.locator(LINE)).toBeVisible();
+    // The stored time moved on when the screen was shown, so a later session counts from now (under a day: nothing).
+    expect(await page.evaluate(() => Number(localStorage.getItem("ff-community-last-visit-v1")))).toBe(NOW.getTime());
+  });
+
+  test("a walker's own checks since the last visit are not counted", async ({ page }) => {
+    const local = {};
+    for (let i = 1; i <= 4; i += 1) local[`tree:${i}`] = { id: `own-${i}`, status: "VERIFIED", ts: NOW.getTime() - 3600_000, lat: 51.66, lon: 0.04 };
+    await openCommunity(page, { local });
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 10 trees checked in the Forest.");
+  });
+
+  test("nothing is said on a first visit", async ({ page }) => {
+    await openCommunity(page, { lastVisit: null });
+    await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("nothing is said when less than a day has passed", async ({ page }) => {
+    await openCommunity(page, { lastVisit: NOW.getTime() - 3600_000 * 5 });
+    await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("nothing is said when nothing new was checked", async ({ page }) => {
+    await openCommunity(page, { lastVisit: NOW.getTime() - 1000 });
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("nothing is said when Community is off", async ({ page }) => {
+    await openCommunity(page, { community: false });
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("nothing is said when the shared overlay has not loaded", async ({ page }) => {
+    await openCommunity(page, { overlay: { generatedAt: 0, entries: {} } });
+    await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("snapshot: community screen, since you were last here", async ({ page }) => {
+    await openCommunity(page);
+    await expect(page.locator(LINE)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page.locator("#communityContributions")).toHaveScreenshot("community-since-last-here.png");
+  });
+});

@@ -2790,6 +2790,7 @@ function openCommunity() {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  communityNoteVisit();
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();

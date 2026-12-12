@@ -1061,6 +1061,8 @@ globalThis.__forestFindsTest = {
   badgeMomentWrite,
   communityWeeksWalked,
   communityWeeksWalkedText,
+  communityTreesCheckedSince,
+  communitySinceLastVisitText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -25153,6 +25155,39 @@ test("the sunset line appears in the last two hours of light, counts down in fiv
   assert.equal(at(121), "", "more than two hours before sunset");
   assert.equal(at(-1), "", "after sunset");
   assert.equal(app.sunsetLineText(new Date("2026-12-21T09:00:00Z")), "", "morning");
+});
+
+// --- Since you were last here (js/community.js) ---
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+test("since you were last here counts the trees with a check newer than the previous visit", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - DAY_MS }, "tree:2": { s: "questioned", t: now - 3 * DAY_MS }, "tree:3": { s: "confirmed", t: now - 1000 } };
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, {}), 2);
+});
+
+test("since you were last here says nothing on a first visit, within a day, or with nothing new", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - 1000 } };
+  assert.equal(app.communityTreesCheckedSince(0, now, entries, {}), 0, "first visit");
+  assert.equal(app.communityTreesCheckedSince(now - DAY_MS + 1000, now, entries, {}), 0, "less than a day");
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, { "tree:1": { s: "verified", t: now - 3 * DAY_MS } }, {}), 0, "nothing new");
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, {}, {}), 0, "empty overlay");
+});
+
+test("since you were last here leaves out trees the walker checked themselves since, and trees walkers added", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - 1000 }, "tree:2": { s: "verified", t: now - 1000 }, "new:tree:9": { s: "new", t: now - 1000 } };
+  const local = { "tree:1": { ts: now - 5000, status: "VERIFIED" } };
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, local), 1);
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, { "tree:1": { ts: now - 5 * DAY_MS } }), 2, "an older own report does not hide it");
+});
+
+test("the since-you-were-last-here line is worded for one tree and for many, and empty for none", () => {
+  assert.equal(app.communitySinceLastVisitText(14), "Since you were last here: 14 trees checked in the Forest.");
+  assert.equal(app.communitySinceLastVisitText(1), "Since you were last here: 1 tree checked in the Forest.");
+  assert.equal(app.communitySinceLastVisitText(0), "");
 });
 
 runRegisteredTests().catch((error) => {
