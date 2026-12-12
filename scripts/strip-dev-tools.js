@@ -5,7 +5,8 @@
 // it into the built app pages); every other Netlify build (production, missing or unknown CONTEXT) deletes
 // it, so production lacks the file. Local and CI builds (neither NETLIFY nor CONTEXT set) are left alone,
 // as the Playwright runs use server.js to inject. --force deletes regardless; tests pass --root to work on
-// a copy. Idempotent. See spec/spec-community.md "Dev fake tree".
+// a copy. Idempotent. Any non-preview CONTEXT (e.g. `netlify dev`, CONTEXT=dev) deletes the tracked
+// dev/fake-tree.js by design; restore it with `git checkout dev/fake-tree.js`. See spec/spec-community.md "Dev fake tree".
 const fs = require("fs");
 const path = require("path");
 

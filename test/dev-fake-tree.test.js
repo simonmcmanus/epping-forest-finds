@@ -20,6 +20,12 @@ function committedHtml() {
     .split("\n").filter(Boolean).filter((f) => fs.existsSync(path.join(ROOT, f)));
 }
 
+test("production-safety guard: the last command of the build script is strip-dev-tools", () => {
+  const build = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts.build;
+  const steps = build.split("&&").map((s) => s.trim());
+  assert.equal(steps[steps.length - 1], "node scripts/strip-dev-tools.js");
+});
+
 test("production-safety guard: no committed page references the fake tree script or its allow flag", () => {
   const files = committedHtml();
   assert.ok(files.includes("app.html"));
