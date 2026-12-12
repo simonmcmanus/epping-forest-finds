@@ -574,7 +574,7 @@ function showLandmarkDetails(place, distance) {
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placePrimaryFilterKey(place), findSlug: place.findSlug });
+  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), findSlug: place.findSlug });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
@@ -2025,6 +2025,7 @@ function applyScreenTransition(direction, onDone) {
   const ghost = snapshot;
   ghost.classList.add("inspector-screen-ghost");
   ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
   ghost.style.cssText = "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
 
   // Lock height so the panel doesn't jump as content height changes
@@ -2137,6 +2138,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (captureSnapshot) {
     const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const screen = scroll && scroll.querySelector(".inspector-screen");
+    // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+    if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
     _transitionSnapshot = screen ? screen.cloneNode(true) : null;
     // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
     // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
@@ -2151,6 +2154,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
     _transitionSnapshot = null;
   }
 
+  // Every other panel comes through here without preserveHeaderAction (selectOverview is the one caller with it).
+  if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
   // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
   if (!preserveHeaderAction) syncHeaderRadiusPill("");

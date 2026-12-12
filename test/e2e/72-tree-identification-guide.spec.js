@@ -63,12 +63,13 @@ function watchPage(page) {
   pageEvents.set(page, events);
   return events;
 }
-// Resolves once the scroller has not moved for 6 frames in a row (no sleeps). It fails at once, with a reason, when the card has no
+// Waits for the UI to settle (the slide), then resolves once the scroller has not moved for 6 frames in a row (no sleeps). It fails at once, with a reason, when the card has no
 // scrolling ancestor (while the screen slide holds the panel at overflow:hidden), and the page's own timer (which fires even when animation
 // frames do not) gives up after 10s and says what it saw; a destroyed context is reported with the page's recent events.
 const SCROLLER_STILL_LIMIT_MS = 10000;
 async function scrollerStill(guide) {
   const page = guide.page(); const events = watchPage(page);
+  await waitForUiToSettle(page); // the screen slide holds the panel at overflow:hidden for 310ms: let it end before looking for the scroller (#1101)
   const describe = (why, seen) => new Error(`scrollerStill: ${why}\n  page: ${page.isClosed() ? "closed" : page.url()}\n  in the page: ${JSON.stringify(seen)}\n  page events: ${events.join(" | ") || "none"}`);
   let outcome;
   try {
@@ -632,7 +633,7 @@ test.describe("How to identify card", () => {
     await expect(check).toBeVisible();
     const [checkBox, guideBox] = await Promise.all([check.boundingBox(), guide.boundingBox()]);
     expect(guideBox.y, "the guide is below the community check").toBeGreaterThan(checkBox.y + checkBox.height - 1);
-    expect(guideBox.y - (checkBox.y + checkBox.height), "one 16px gap, no doubled margins").toBeLessThanOrEqual(20);
+    expect(guideBox.y - (checkBox.y + checkBox.height), "one gap, no doubled margins").toBeLessThanOrEqual(20);
     const offset = () => check.evaluate((el) => el.offsetTop);
     const beforeCheck = await offset();
     await expandGuide(guide);
@@ -726,6 +727,77 @@ test.describe("How to identify card", () => {
     expect(scroll).toBeGreaterThanOrEqual(0);
     await back.locator("> summary").click();
     await expect(back).toHaveJSProperty("open", true);
+  });
+
+  // The close announces itself at once: `open` stays true until the animation settles, so the body is made inert and the summary
+  // reports collapsed from the first frame (no timing guess: the click and the reads are in one task).
+  test("tapping close hides the body from assistive tech immediately and the card ends closed", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const during = await guide.evaluate((card) => {
+      const body = card.querySelector(".tree-guide-body");
+      const link = body.querySelector("a, button");
+      link.focus();
+      card.querySelector("summary").click();
+      return { moving: card.classList.contains("tree-guide-moving"), open: card.open, inert: body.inert, expanded: card.querySelector("summary").getAttribute("aria-expanded"), focusInSummary: document.activeElement === card.querySelector("summary") };
+    });
+    expect(during.moving, "the close animation is still playing").toBe(true);
+    expect(during.open, "the visual close has not finished").toBe(true);
+    expect(during.inert, "the body is out of the accessibility tree and focus order").toBe(true);
+    expect(during.expanded).toBe("false");
+    expect(during.focusInSummary, "focus moved out of the closing body").toBe(true);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect.poll(() => guide.evaluate((card) => `${card.querySelector(".tree-guide-body").inert}|${card.querySelector("summary").hasAttribute("aria-expanded")}`)).toBe("false|false");
+  });
+
+  test("re-opening mid-close ends open and interactive", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const mid = await guide.evaluate((card) => {
+      card.querySelector("summary").click();
+      const inertWhileClosing = card.querySelector(".tree-guide-body").inert;
+      card.querySelector("summary").click();
+      return { inertWhileClosing, inertAfterReopen: card.querySelector(".tree-guide-body").inert, expanded: card.querySelector("summary").hasAttribute("aria-expanded") };
+    });
+    expect(mid.inertWhileClosing).toBe(true);
+    expect(mid.inertAfterReopen).toBe(false);
+    expect(mid.expanded).toBe(false);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.locator(".tree-guide-body")).toHaveJSProperty("inert", false);
+    await rowButton(guide, "bark").click();
+    await expect(viewerOf(page)).toBeVisible();
+  });
+
+  test("leaving the tree mid-close slides out the card as it settles (closed), not at its pre-close height", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    const ghost = await guide.evaluate((card) => new Promise((resolve) => {
+      const scroll = card.closest(".inspector-scroll");
+      card.querySelector("summary").click(); // starts the close
+      card.querySelector(".tree-guide-links a").click(); // leaves for the species screen while it is moving
+      let frames = 0;
+      const look = () => {
+        const clone = scroll.querySelector(".inspector-screen-ghost .tree-guide");
+        if (clone) { resolve({ open: clone.open, inert: clone.querySelector(".tree-guide-body").inert, style: clone.querySelector(".tree-guide-body").style.cssText }); return; }
+        frames += 1;
+        if (frames > 120) resolve(null); else requestAnimationFrame(look);
+      };
+      look();
+    }));
+    expect(ghost, "the outgoing screen slid as a ghost").not.toBeNull();
+    expect(ghost.open, "the ghost shows the settled, closed card").toBe(false);
+    expect(ghost.style, "no mid-move inline clip left on the ghost").toBe("");
+    expect(ghost.inert, "the ghost body is not left inert").toBe(false);
   });
 
   test("the species lens caps at 30 rows with a Closest 30 of N line, and Search everything returns to plain search with the field focused", async ({ page }) => {
@@ -857,7 +929,8 @@ test.describe("How to identify card", () => {
       const left = Math.max(stackRects[0][0], stackRects[1][0]); const right = Math.min(stackRects[0][0] + stackRects[0][2], stackRects[1][0] + stackRects[1][2]);
       const top = Math.max(stackRects[0][1], stackRects[1][1]); const bottom = Math.min(stackRects[0][1] + stackRects[0][3], stackRects[1][1] + stackRects[1][3]);
       const point = [(left + right) / 2, (top + bottom) / 2];
-      const onTop = () => { const el = document.elementFromPoint(point[0], point[1]); const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; };
+      // a closing card's body is inert (#1076) and hit testing skips inert content, so lift it for the instant of the read and put it back
+      const onTop = () => { const body = card.querySelector(".tree-guide-body"); const wasInert = body.inert; body.inert = false; const el = document.elementFromPoint(point[0], point[1]); body.inert = wasInert; const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; };
       const stack = { rects: stackRects, tilts: ["bark", "leaf"].map((k) => parseFloat(getComputedStyle(photo(k)).getPropertyValue("--tilt"))), point, frame: parseFloat(getComputedStyle(photo("bark")).borderTopWidth), size: [photo("bark").offsetWidth, photo("bark").offsetHeight], onTop: topBefore };
       const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
       moves.forEach((a) => a.pause());
@@ -1277,7 +1350,14 @@ test.describe("How to identify card", () => {
       probe.style.cssText = `position:fixed;left:${x - 10 - box.x}px;top:${y - 10 - box.y}px;width:20px;height:20px;z-index:99`;
       window.__scroller.appendChild(probe);
       const hit = document.elementFromPoint(x, y);
-      return { x, y, onProbe: hit === probe, outside: { x, y: Math.max(2, r.y / 2), clear: r.y > 8 } };
+      // The second finger rests on its own inert square above the scroller: a bare touch on the page there is a tap that can close the
+      // detail sheet, and the scroller this test measures with it.
+      const outside = { x, y: Math.max(2, r.y / 2), clear: r.y > 8 };
+      const outsideProbe = document.createElement("div");
+      outsideProbe.id = "secondFingerProbe";
+      outsideProbe.style.cssText = `position:fixed;left:${outside.x - 10}px;top:${outside.y - 10}px;width:20px;height:20px;z-index:99999`;
+      document.body.appendChild(outsideProbe);
+      return { x, y, onProbe: hit === probe, outside: { ...outside, clear: outside.clear && document.elementFromPoint(outside.x, outside.y) === outsideProbe } };
     });
     const frames = (page, n) => page.evaluate((count) => new Promise((resolve) => { let left = count; const tick = () => { if (--left <= 0) resolve(window.__scroller.scrollTop); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }), n);
     const spacerCount = (page) => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length);
@@ -1315,6 +1395,7 @@ test.describe("How to identify card", () => {
       await frames(page, 12);
       expect(await spacerCount(page), "the hold stays while the finger on the scroller is down").toBe(1);
       await touch("touchEnd", []);
+      expect(await page.evaluate(() => window.__scroller.isConnected && !!document.querySelector(".tree-detail")), "the detail is still open under the scroller").toBe(true);
       await expectScrollerReleased(page);
     });
 
@@ -1591,7 +1672,7 @@ test.describe("How to identify card", () => {
       await row.scrollIntoViewIfNeeded();
       const thumb = await rowButton(guide, kind).boundingBox();
       const desc = await row.getByText(words).boundingBox();
-      expect(thumb?.width ?? 0, "never under 72px").toBeGreaterThanOrEqual(72);
+      expect(thumb?.width ?? 0, "never under the minimum thumbnail width").toBeGreaterThanOrEqual(72);
       expect(thumb?.width ?? 999).toBeLessThanOrEqual(110);
       expect((thumb?.x ?? 999) + (thumb?.width ?? 0), `${kind} thumb is left of its description`).toBeLessThanOrEqual((desc?.x ?? 0) + 1);
       const overlap = Math.min((thumb?.y ?? 0) + (thumb?.height ?? 0), (desc?.y ?? 0) + (desc?.height ?? 0)) - Math.max(thumb?.y ?? 0, desc?.y ?? 0);
@@ -1954,7 +2035,7 @@ test.describe("How to identify card", () => {
       });
       expect(result.length, "every species was measured").toBeGreaterThanOrEqual(7);
       for (const row of result) {
-        expect(row.clipped, `the ${row.name} hook is not cut off at a 20px root font`).toBeLessThanOrEqual(1);
+        expect(row.clipped, `the ${row.name} hook is not cut off at an enlarged root font`).toBeLessThanOrEqual(1);
         expect(row.sideways, `no sideways overflow for ${row.name}`).toBeLessThanOrEqual(1);
       }
     });
@@ -2400,12 +2481,12 @@ test.describe("How to identify card", () => {
     await expect(link).toHaveAttribute("href", POLLARDS_HREF);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAccessibleName(/pollards and coppards \(opens in a new tab\)$/);
-    const look = await link.evaluate((a) => { const n = a.closest(".tree-guide-form").querySelector(".tree-guide-form-note"); const s = getComputedStyle(a); const ns = getComputedStyle(n); const r = a.getBoundingClientRect(); const nr = n.getBoundingClientRect(); return { size: [s.fontSize, ns.fontSize], border: s.borderTopWidth, background: s.backgroundColor, underline: s.textDecorationLine, linkTop: r.top, noteBottom: nr.bottom, linkLeft: r.left, noteLeft: nr.left, height: r.height, width: r.width, noteWidth: nr.width }; });
+    const look = await link.evaluate((a) => { const n = a.closest(".tree-guide-form").querySelector(".tree-guide-form-note"); const s = getComputedStyle(a); const ns = getComputedStyle(n); const r = a.getBoundingClientRect(); const nr = n.getBoundingClientRect(); return { size: [s.fontSize, ns.fontSize], border: parseFloat(s.borderTopWidth), background: s.backgroundColor, underline: s.textDecorationLine, linkTop: r.top, noteBottom: nr.bottom, linkLeft: r.left, noteLeft: nr.left, height: r.height, width: r.width, noteWidth: nr.width }; });
     expect(look.size[0], "the same size as the note").toBe(look.size[1]);
-    expect(look.border, "no border").toBe("0px");
-    expect(look.background, "no fill").toBe("rgba(0, 0, 0, 0)");
+    expect(look.border, "no border").toBe(0);
+    expect(look.background, "no fill").toMatch(/^(?:transparent|rgba\(0, 0, 0, 0\))$/);
     expect(look.underline, "underlined so it reads as a link").toContain("underline");
-    expect(look.height, "a 44px touch target").toBeGreaterThanOrEqual(44);
+    expect(look.height, "a full-size touch target").toBeGreaterThanOrEqual(44);
     expect(look.linkTop, "its own row, below the note's last line").toBeGreaterThanOrEqual(look.noteBottom - 0.5);
     expect(Math.abs(look.linkLeft - look.noteLeft), "left-aligned with the note").toBeLessThanOrEqual(1);
     expect(look.width, "never wider than the note, and only as wide as its words when they fit on one line").toBeLessThanOrEqual(look.noteWidth);

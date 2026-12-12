@@ -304,7 +304,7 @@ poppy red `#b23a2e`.
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and
 the generator fails rather than writing a PNG that does not. The renderer
 paints artwork at 1.85x the pin head's radius (`drawPngMapIcon`), so content
-past `1/1.85 = 0.541` of its own half-width reaches outside the white pointer,
+past `1/1.85 = 0.541` of its own half-width reaches outside the pin head (white in light, dimmed white in dark),
 which is what made the old full-width plaque rectangle sit wrong among the
 others. `scripts/lib/icon-fit.js` holds that rule and the 0.52 ceiling both
 scripts measure against — under the spill point, with room for the
@@ -329,7 +329,7 @@ the animation. Neither the PNG nor its registry entry is rewritten.
 ## Fitting the original artwork
 
 The set the app shipped with was drawn without the pointer rule, and 18 of its
-icons genuinely poked out of the white head — the restaurant's cutlery, the
+icons genuinely poked out of the pin head — the restaurant's cutlery, the
 drinking-water tap, the museum's columns, the beer froth. They also ranged from
 0.43 to 0.67, so a gate pin read half again the size of an art pin beside it on
 the same map.
@@ -375,7 +375,7 @@ It used to be silent *and* conspicuous. The glyph was painted straight onto
 the map with no pointer behind it, so 609 of 6,048 places — memorials as a
 candle, plaques as a red pushpin, every bicycle parking stand as a bicycle —
 floated at a different visual weight from every other marker. Two things fixed
-that: `drawEmojiMapPin` now draws the same white pointer and puts the glyph
+that: `drawEmojiMapPin` now draws the same pointer and puts the glyph
 inside it, so a place without artwork is still the same kind of marker; and
 the categories that were falling through got artwork of their own, taking the
 count from 609 to 7. The seven left are OSM `building=yes` records with no

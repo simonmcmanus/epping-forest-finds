@@ -242,8 +242,8 @@ test.describe("Overview / Nearby screen", () => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // One filter selected: the heading has room to name both the kind and the radius, which
-      // is the question a walker is actually asking ("what can I get to in five minutes?").
+      // One filter selected: the heading names the kind and how many are in reach; the radius pill beside it
+      // carries the "5 min".
       await page.evaluate(() => {
         state.walkingDistanceMinutes = 5;
         setOverviewFilters(["trees"]);
@@ -251,7 +251,7 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator(".inspector-title-copy #inspectorType").last())
-        .toHaveText(/Trees within 5 min walk/i);
+        .toHaveText(/^\d+ Trees around you$/);
       await expect(page.locator("#inspectorBody .nearby-heading")).toHaveCount(0);
     });
 
@@ -269,7 +269,7 @@ test.describe("Overview / Nearby screen", () => {
         selectOverview();
       });
 
-      await expect(page.locator("#inspectorType")).toHaveText("0 Cows within 30 min walk");
+      await expect(page.locator("#inspectorType")).toHaveText("0 Cows around you");
       await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });

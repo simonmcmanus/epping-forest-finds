@@ -200,6 +200,9 @@ function buildRoutingGraphAsync(roadFeatures, pathFeatures, toLatLon, distanceMe
 // sitting a few metres from a small disconnected stub (a mapped-but-unlinked station forecourt
 // footway is a real, recurring example) doesn't strand the search there instead of on the real,
 // reachable network just slightly further away.
+// Pass `preferredDirection` (the destination) to bias the pick toward nodes lying in the direction of
+// travel. Direction is only a tiebreaker among comparably close nodes: the pick is capped at 2.5x the
+// distance of the truly nearest node, beyond which the nearest node wins.
 function nearestRoutingNode(graph, point, componentId, preferredDirection) {
   const nodes = graph && graph.nodes;
   if (!nodes || !nodes.length) return null;
@@ -220,16 +223,16 @@ function nearestRoutingNode(graph, point, componentId, preferredDirection) {
     
     let score = distSq;
     
-    // If we have a direction preference, apply a strong directional multiplier. A node exactly under the
-    // point has no direction and is simply the nearest possible.
+    // If we have a direction preference, weight the squared distance by how far the node lies from the
+    // direction of travel. A node exactly under the point has no direction and is simply the nearest possible.
     if (preferredDirection && toDestLen > 0 && distSq > 0) {
       // Cosine of the angle between the direction of travel and the way to this node, from the same point.
       const dot = (nodes[i].x - point.x) * toDestX + (nodes[i].y - point.y) * toDestY;
       const cosAngle = dot / (Math.sqrt(distSq) * toDestLen);
       
-      // Apply directional multiplier: nodes in the right direction get a bonus,
-      // nodes behind or to the side get a large penalty. This makes direction a primary
-      // factor in snap selection, not a secondary tiebreaker.
+      // Nodes toward the destination score better, nodes behind or to the side score worse. The final
+      // pick is still capped at 2.5x the nearest node's distance (see below), so this only decides
+      // between comparably close nodes.
       // cosAngle ranges from -1 (behind) to 1 (directly ahead)
       // Convert to a multiplier: -1 -> 3x penalty, 0 -> 1x, 1 -> 0.3x bonus
       const directionMultiplier = Math.pow(Math.max(0.1, 1 - cosAngle), 1.5);
@@ -242,6 +245,25 @@ function nearestRoutingNode(graph, point, componentId, preferredDirection) {
     }
   }
   if (bestId === -1) return null;
+  // Direction is only a tiebreaker within a 2.5x distance cap. Left unchecked, the directional weighting
+  // lets a node several times further away win just for lying toward the destination, and the straight
+  // connector to it then cuts across buildings and open ground. Cap the pick at 2.5x the truly nearest
+  // node's distance; beyond that, take the nearest node.
+  if (preferredDirection) {
+    let nearestId = -1;
+    let nearestSq = Infinity;
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (componentIds && componentIds[i] !== componentId) continue;
+      const dx = nodes[i].x - point.x;
+      const dy = nodes[i].y - point.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < nearestSq) { nearestSq = distSq; nearestId = i; }
+    }
+    const bdx = nodes[bestId].x - point.x;
+    const bdy = nodes[bestId].y - point.y;
+    const maxPickFactor = 2.5;
+    if (bdx * bdx + bdy * bdy > nearestSq * maxPickFactor * maxPickFactor) bestId = nearestId;
+  }
   return { nodeId: bestId, point: nodes[bestId] };
 }
 

@@ -253,6 +253,13 @@ test("sharing from the app sends the website address of the screen, never the ap
   assert.equal(shared[0].url, `${PRODUCTION_ORIGIN}/nearby#tree=r17338`);
 });
 
+test("the public site's address is the production origin whatever host the page runs on, so a share never points at a preview", () => {
+  for (const location of ["https://deploy-preview-12--forest.netlify.app/nearby", "http://localhost:8080/nearby", "capacitor://localhost/nearby"]) {
+    const { Native } = loadNative({ location });
+    assert.equal(Native.productionOrigin, PRODUCTION_ORIGIN);
+  }
+});
+
 test("the app reports the store version and build it was installed as", async () => {
   const App = { getInfo: async () => ({ version: "1.0.0", build: "42" }) };
   const { Native } = loadNative({ capacitor: withPlugins({ App }) });

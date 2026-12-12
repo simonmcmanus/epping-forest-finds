@@ -2050,6 +2050,30 @@ test.describe("Nearby category rail fold", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
+  test("changing panel folds the rail and closes its card, so Nearby comes back with the most room", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await openCardSettled(page, "food");
+    // A place panel, then Back.
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(card(page)).toHaveCount(0);
+    // Unfold again, then Settings and back through the Nearby tab.
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
+    await page.locator("#nearbyToggle").click();
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    // The device's remembered choice is untouched: the next launch opens the rail as the reader last left it.
+    expect(await page.evaluate((key) => localStorage.getItem(key), FOLD_KEY)).toBe("0");
+  });
+
   test("the folded summary shows group names only (no digits, no slash) with one hidden icon per chosen group", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
@@ -2569,7 +2593,7 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(on.weight, "never bold").toBe(off.weight);
     expect(on.weight).toBe("400");
     expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
-    expect(parseFloat(on.iconWidth), "the icon is 22px, bigger than the 16px circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
+    expect(parseFloat(on.iconWidth), "the icon is scaled up past the circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
       expect(state.circleWidth, "the circle scales with the icon (16:22), not a literal").toBeCloseTo(parseFloat(state.iconWidth) * 16 / 22, 0);
@@ -2637,11 +2661,18 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
-    await expect(page.locator("#inspectorType")).toContainText("walk");
+    // The pill carries the radius, so the subtitle does not repeat it and does not change when the pill toggles.
+    const widthOn = (await pill(page).boundingBox()).width;
+    const subtitle = (await page.locator("#inspectorType").textContent()).trim();
+    expect(subtitle).not.toMatch(/walk|min/i);
+    await expect(pill(page)).toContainText("min");
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("#inspectorType")).not.toContainText("walk");
+    await expect(page.locator("#inspectorType")).not.toContainText(/walk|min/i);
+    expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
+    const subtitleOff = (await page.locator("#inspectorType").textContent()).trim();
+    expect(subtitleOff.replace(/^Nearest /, "").replace(/^\d+ /, "")).toBe(subtitle.replace(/^Nearest /, "").replace(/^\d+ /, ""));
     // Focus order: the header pill comes before the rail's first icon.
     await pill(page).focus();
     await page.keyboard.press("Tab");
@@ -2674,9 +2705,9 @@ test.describe("Nearby radius pill in the panel header", () => {
     const cx = box.x + box.width / 2;
     const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
     const bottom = box.y + box.height;
-    expect(await isPill(cx, bottom - 43), "a point 43px above the pill's bottom is the pill").toBe(true);
+    expect(await isPill(cx, bottom - 43), "a point just inside the tap height is the pill").toBe(true);
     expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 47), "the area stops short of 47px").toBe(false);
+    expect(await isPill(cx, bottom - 47), "the area stops just past the tap height").toBe(false);
     // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
     const railTop = (await rail(page).boundingBox()).y;
     expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
@@ -2704,7 +2735,7 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
   });
 
-  for (const [label, size, bigText] of [["320px", { width: 320, height: 640 }, false], ["390px", { width: 390, height: 700 }, false], ["390px at double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide", { width: 390, height: 700 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
     test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
       await page.setViewportSize(size);
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -2720,11 +2751,34 @@ test.describe("Nearby radius pill in the panel header", () => {
       expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
       // Bottom-right corner of the header's content box.
       expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
-      expect(Math.abs(box.pill.b - (box.head.b - box.pad.b)), "pill's bottom at the header's content bottom").toBeLessThanOrEqual(2);
+      // The subtitle, one line or two, is vertically centred on the pill.
+      expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the subtitle's centre").toBeLessThanOrEqual(2);
       expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
-      for (const text of [box.type, box.title]) expect(text.r, "text ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+      expect(box.type.r, "subtitle ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
+      expect(box.title.b, "the title sits above the pill's row").toBeLessThanOrEqual(box.pill.t + 0.5);
     });
   }
+
+  test("with the radius off (All) the walking-radius circle fades away, and comes back when it is switched on", async ({ page }) => {
+    const ring = () => page.evaluate(() => walkingRingRadiusOpacity());
+    await expect.poll(ring).toBe(1);
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await expect.poll(ring, "the circle and its wash are gone with no radius applied").toBe(0);
+    await pill(page).click();
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(ring, "the circle is back with the radius").toBe(1);
+  });
+
+  test("showing all distances highlights at least as many trees on the map as the walking radius did", async ({ page }) => {
+    const highlighted = () => page.evaluate(() => buildFullNearbyIconLookup().tree.size);
+    const within = await highlighted();
+    expect(within, "sanity: the radius highlights trees here").toBeGreaterThan(0);
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await waitForUiToSettle(page);
+    expect(await highlighted(), "All is never a smaller set than the radius").toBeGreaterThanOrEqual(within);
+  });
 
   test("snapshot: Nearby header, walking radius on", async ({ page }) => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");

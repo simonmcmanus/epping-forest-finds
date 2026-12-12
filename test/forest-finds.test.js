@@ -1037,6 +1037,11 @@ globalThis.__forestFindsTest = {
   pointsHudInit,
   pointsHudResolveIdentity,
   pointsHudRingScale,
+  badgeMomentStep,
+  badgeMomentList,
+  badgeMomentContent,
+  communityWeeksWalked,
+  communityWeeksWalkedText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -1112,7 +1117,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1384,7 +1389,18 @@ async function runRegisteredTests() {
   }
 
   let passed = 0;
+  // A test that awaits a promise which never settles leaves nothing on the
+  // event loop, so node would exit 0 having silently skipped every later test.
+  // beforeExit fires in exactly that case: fail loudly, naming the hung test.
+  let running = null;
+  let finished = false;
+  process.on("beforeExit", () => {
+    if (finished || process.exitCode) return;
+    console.error(`\nnot ok - ${running}: the test never finished (a promise it awaited never settled)`);
+    process.exitCode = 1;
+  });
   for (const { name, fn } of selected) {
+    running = name;
     try {
       // Always await, even for a synchronous fn() (awaiting a non-promise
       // is a harmless no-op). Previously test() called fn() without
@@ -1411,6 +1427,7 @@ async function runRegisteredTests() {
     }
   }
 
+  finished = true;
   if (!TEST_VERBOSE) process.stdout.write("\n");
   const skipped = registeredTests.length - selected.length;
   console.log(`# ${passed} passed${skipped ? `, ${skipped} filtered out` : ""}`);
@@ -4274,7 +4291,7 @@ test("?radius= is clamped to the slider's own bounds, and a missing or invalid v
 
   app.location.search = "?radius=999";
   app.applyRadiusFromQuery();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "clamped to the slider's own maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "clamped to the slider's own maximum");
   app.location.search = "";
 });
 
@@ -5045,7 +5062,7 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
   // coordinates -- far outside this fixture tree's synthetic (0,0)-based test coordinates.
   app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   assert.ok(
-    app.overviewHeadingText().endsWith("of High Beach"),
+    app.overviewHeadingText().endsWith("around High Beach"),
     "explains why the list is centred on High Beach, not just the one-time dismissible gate -- folded into the type line, not a separate sentence in the list body"
   );
   assertLacksText(app.overviewNearestHtml(), "Showing things near High Beach", "no longer a separate sentence in the list body");
@@ -7669,14 +7686,44 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assertShowsText(html, "Trees within 5 min walk", "the heading answers how far the list is reaching");
-  assert.ok(!html.includes("around you"), "the vaguer wording is gone");
+  assert.equal(html, "1 Trees around you", "the count and category, with the radius left to the pill");
+  assert.ok(!/walk|min/.test(html), "the subtitle does not repeat the radius the pill shows");
 
-  // With the radius toggled off there is no radius to name, so the heading says so instead of
-  // claiming a reach the list is not applying.
+  // With the radius toggled off the count has nothing to count within, so it says nearest.
   app.state.showAllOutsideRadius = true;
-  assertShowsText(app.overviewHeadingText(), "Nearest Trees around you");
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
   app.state.showAllOutsideRadius = false;
+});
+
+test("the nearby heading says 'around this spot' while browsing from an anchor, with the radius on or off", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.nearbyAnchor = makePoint(app, 0.01, 0);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
+  assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around this spot");
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+});
+
+test("showing all distances lists at least every place the walking radius showed", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 30;
+  app.state.overviewFilters = ["trees"];
+  for (let i = 0; i < 25; i += 1) {
+    app.state.trees.push({ id: `crowd-${i}`, recordNumber: 2000 + i, commonName: `Crowd ${i}`, ...makePoint(app, 0.0002 * (i + 1), 0) });
+  }
+  const within = app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius);
+  assert.equal(within.length, 25, "sanity: the radius holds all 25");
+  app.state.showAllOutsideRadius = true;
+  const all = app.overviewItemsForActiveFilter();
+  assert.equal(app.overviewItemsForActiveFilter(), all, "the full list is reused until something it depends on changes, not re-sorted every frame");
+  app.state.showAllOutsideRadius = false;
+  assert.ok(all.length >= within.length, `all distances (${all.length}) must not show fewer than the radius (${within.length})`);
 });
 
 test("the nearby heading explains when Everything is selected", () => {
@@ -7685,7 +7732,7 @@ test("the nearby heading explains when Everything is selected", () => {
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
 
-  assert.equal(app.overviewHeadingText(), "Showing everything within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "Showing everything around you");
 });
 
 test("the nearby heading names the count too, so a /nearby/<slug> page answers 'how many' at a glance", () => {
@@ -7698,7 +7745,7 @@ test("the nearby heading names the count too, so a /nearby/<slug> page answers '
     { id: "near-tree-2", recordNumber: 911, commonName: "Near Ash", ...makePoint(app, 0.0015, 0) }
   );
 
-  assert.equal(app.overviewHeadingText(), "2 Trees within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "2 Trees around you");
 });
 
 test("the nearby heading excludes distant fallback cows from its within-radius count", () => {
@@ -7712,10 +7759,10 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
   assertShowsText(app.overviewNearestHtml(), "Nothing found within 30 min walking distance");
-  assert.equal(app.overviewHeadingText(), "0 Cows within 30 min walk");
+  assert.equal(app.overviewHeadingText(), "0 Cows around you");
 
   app.state.walkingDistanceMinutes = 75;
-  assert.equal(app.overviewHeadingText(), "2 Cows within 75 min walk", "widening the radius counts only reachable cows");
+  assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
   app.state.showAllOutsideRadius = true;
   assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
   app.state.showAllOutsideRadius = false;
@@ -8722,7 +8769,7 @@ test("settings form is a continuous slider with no preset buttons or tick marks 
   app.state.userLocation = null;
   const html = app.settingsFormHtml();
   assertHasElement(html, 'input#settingsWalkMins[type="range"]', "walking time control should be a range slider, not a dropdown");
-  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="30"][step="0.5"]', "slider should span the full 1-30 min range with no floor constraint");
+  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="60"][step="0.5"]', "slider should span the full 1-60 min range with no floor constraint");
   assert.equal(queryHtmlAll(html, "[data-walk-minutes]").length, 0, "no preset buttons should jump the radius");
   assert.equal(queryHtmlAll(html, ".walk-radius-tick").length, 0, "no tick marks under the slider");
 });
@@ -8738,7 +8785,7 @@ test("walkingRadiusFloorMinutes rises to keep the nearest real item inside the r
   app.state.trees.push({ id: "close-tree", commonName: "Close tree", ...makePoint(app, 0.0009, 0) }); // ~100m away
   const closeFloor = app.walkingRadiusFloorMinutes(makePoint(app, 0, 0));
   assert.ok(closeFloor > app.WALKING_RADIUS_MIN_MINUTES, "an item beyond the absolute-minimum radius should nudge the floor above it");
-  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 30 min maximum");
+  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 60 min maximum");
 
   resetData(app);
   addFixtureData(app); // every fixture item sits >10km from (0,0), far past the 30 min ceiling
@@ -8783,7 +8830,7 @@ test("settings slider offers the finer step once the floor drops below a minute"
   app.state.walkingDistanceMinutes = 0.5;
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="30"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
+  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="60"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
   assertElementText(html, "#settingsWalkMinsValue", "30 sec", "the live value label should read a sub-minute radius in seconds");
 });
 
@@ -10009,7 +10056,7 @@ test("settings form's slider collapses to the maximum when nothing closer exists
   app.state.userLocation = makePoint(app, 0, 0);
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="30"][max="30"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
+  assertHasElement(html, 'input#settingsWalkMins[min="60"][max="60"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
 });
 
 test("roundWalkingMinutes snaps the settings slider's own value to the nearest half-minute", () => {
@@ -11820,6 +11867,24 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
+test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+  // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
+  // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
+  const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0000);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a route should exist");
+  assert.equal(route[0], from);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
+  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+});
+
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
   const road = routingFeature("residential", [[51.6500, -0.0010], [51.6500, 0.0040], [51.6600, 0.0200]]);
   const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
@@ -11843,6 +11908,13 @@ test("a node slightly farther ahead beats a nearer node that is directly behind"
   const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 1 }], componentId: [0, 0] };
   const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
   assert.equal(pick.point.x, 6);
+});
+
+test("a node about twice as far straight ahead still beats a nearer node directly behind", () => {
+  // Nearest node is 3 m behind; the node straight toward the destination is 6 m away (2x the nearest).
+  const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 0 }], componentId: [0, 0] };
+  const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
+  assert.equal(pick.point.x, 6, "direction still decides between nodes within the snap cap");
 });
 
 test("a node exactly under the walker is chosen, not skipped as an undefined score", () => {
@@ -13679,6 +13751,42 @@ test("a routed line that runs behind you anchors you at the top of the map, with
   assert.ok(anchored >= top - 1e-9, "and never above the fit's own top margin, which would collapse the scale");
 });
 
+test("a route with a long way ahead and some behind is not reframed by a hair of tilt", () => {
+  // The tilt branch of balancedNavigationAnchorY reserves room for the part of the route behind
+  // the walker. Just past the tilt threshold it has to agree with the flat split, not step away
+  // from it: an over-reserving solve handed the ahead side a fraction of its room and cut the zoom.
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  const destination = makePoint(app, 0.004, 0);
+  app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.state.selectedRouteCache = {
+    target: app.state.trees[0],
+    fromLatitude: 0,
+    fromLongitude: 0,
+    tail: [makePoint(app, -0.002, 0).point, makePoint(app, 0.002, 0).point, destination.point],
+    routed: true,
+  };
+  const rect = app.bestVisibleCanvasRect();
+  const fraction = app.headingUpAnchorFraction(true);
+
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaTarget = 0;
+  const flat = app.balancedNavigationAnchorY(rect, fraction);
+  app.state.tiltBetaSmoothed = 12.5;
+  app.state.tiltBetaTarget = 12.5;
+  assert.ok(app.headingUpFitTiltCamera(), "a tilt camera exists just past the threshold");
+  const tilted = app.balancedNavigationAnchorY(rect, fraction);
+
+  assert.ok(
+    Math.abs(tilted - flat) < rect.height * 0.03,
+    `a hair of tilt should barely move the anchor, moved ${Math.abs(tilted - flat).toFixed(0)}px of ${rect.height.toFixed(0)}`
+  );
+});
+
 test("walking past the last route junction ahead of you does not reframe the map", () => {
   selectRouteBehindWalker(app, 4);
   const rect = app.bestVisibleCanvasRect();
@@ -15310,11 +15418,11 @@ function backOntoDamagedGroup(damage, { realRadius = 7 } = {}) {
   app.history.back();
 }
 
-for (const [label, garbage, expected] of [["999", 999, 30], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
+for (const [label, garbage, expected] of [["999", 999, 60], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
   test(`Back onto a group entry holding a radius of ${label} minutes frames it within the walking-radius limits`, () => {
     backOntoDamagedGroup((cluster) => { cluster.radius = garbage; });
     assert.equal(expandedIds(), "oak1,oak2,oak3", "the group is restored");
-    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-30 minute range");
+    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-60 minute range");
     app.exitClusterExpansion();
     assert.equal(app.state.walkingDistanceMinutes, 7, "leaving gives back the real radius, never the garbage value");
   });
@@ -15324,7 +15432,7 @@ test("Back onto a group entry holding an out-of-range pre-cluster radius never l
   backOntoDamagedGroup((cluster) => { cluster.preRadius = 500; }, { realRadius: 5 });
   assert.equal(expandedIds(), "oak1,oak2,oak3");
   app.exitClusterExpansion();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "the pre-cluster radius is clamped to the maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "the pre-cluster radius is clamped to the maximum");
 });
 
 test("Back onto a group entry holding a below-range pre-cluster radius clamps it to the tightest radius on exit", () => {
@@ -20565,6 +20673,10 @@ async function withPointsHud(options, body) {
   app.state.userLocation = { latitude: HUD_TREE.lat, longitude: HUD_TREE.lon };
   app.state.rawUserLocation = null;
   app.state.locationGlide = false;
+  // A camera move an earlier test left on the real clock would look unfinished forever against this fixture's
+  // clock and keep the map's frame loop running, so the celebration could never settle.
+  app.stopViewportAnimation();
+  app.state.cameraOriginTransition = null;
   fx.setScore = (points, generatedAt = 0) => storage.setItem("ff-community-score-v1", JSON.stringify({ points, verified: 0, confirmed: 0, generatedAt }));
   fx.submit = (request) => app.communitySubmitReport({ kind: "tree", targetLat: HUD_TREE.lat, targetLon: HUD_TREE.lon, sourceEl: fx.button, ...request });
   try {
@@ -21810,6 +21922,126 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
   });
 });
 
+// --- New badge and rank-up moments (js/badge-moment.js) and weeks walked (js/community.js) ---
+
+// The app runs in its own vm realm: compare what it returns as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("a device with no record of celebrated badges takes what it has silently, and celebrates nothing", () => {
+  const step = app.badgeMomentStep(null, ["first-check", "ten-checks"], 2);
+  assert.deepEqual(plain(step.newBadges), []);
+  assert.equal(step.rankUp, null);
+  assert.deepEqual(plain(step.record), { badges: ["first-check", "ten-checks"], rank: 2 });
+  assert.deepEqual(plain(app.badgeMomentList(step)), []);
+});
+
+test("a newly earned badge is celebrated once, then recorded", () => {
+  const first = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0);
+  assert.deepEqual(plain(first.newBadges), ["first-check"]);
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check"], 0).newBadges), [], "not again");
+});
+
+test("a badge that stops being earned stays recorded, so it is not celebrated again if it returns", () => {
+  const away = app.badgeMomentStep({ badges: ["first-check", "ten-checks"], rank: 1 }, ["first-check"], 1);
+  assert.deepEqual(plain(away.newBadges), []);
+  assert.deepEqual(plain(app.badgeMomentStep(away.record, ["first-check", "ten-checks"], 1).newBadges), []);
+});
+
+test("several new moments queue one at a time, badges in the order earned and the rank-up last", () => {
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check", "tree-finder"], 1);
+  assert.deepEqual(plain((app.badgeMomentList(step))), [{ kind: "badge", id: "first-check" }, { kind: "badge", id: "tree-finder" }, { kind: "rank", index: 1 }]);
+});
+
+test("a higher rank is one rank-up moment, and a rank already celebrated is not celebrated again", () => {
+  const up = app.badgeMomentStep({ badges: [], rank: 0 }, [], 2);
+  assert.equal(up.rankUp, 2);
+  assert.equal(app.badgeMomentStep(up.record, [], 2).rankUp, null);
+});
+
+test("a rank that falls is recorded silently, and climbing back to a celebrated rank does not celebrate it again", () => {
+  const down = app.badgeMomentStep({ badges: [], rank: 2 }, [], 1);
+  assert.equal(down.rankUp, null);
+  assert.deepEqual(plain(app.badgeMomentList(down)), []);
+  assert.equal(app.badgeMomentStep(down.record, [], 2).rankUp, null, "back at Woodward: already celebrated");
+  assert.equal(app.badgeMomentStep(down.record, [], 3).rankUp, 3, "a genuinely higher rank still is");
+});
+
+test("a record seeded before any score had loaded takes the first score silently, once; a record seeded with a score celebrates normally", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false);
+  assert.deepEqual(plain(seeded.record), { badges: [], rank: 0, noScore: true });
+  // The first score arrives holding history (twelve checks, Sapling): nothing is celebrated and the marker goes.
+  const first = app.badgeMomentStep(seeded.record, ["first-check", "ten-checks"], 1, true);
+  assert.deepEqual(plain(app.badgeMomentList(first)), []);
+  assert.deepEqual(plain(first.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // Once: after that the ordinary rules apply.
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check", "ten-checks", "fifty-checks"], 1, true).newBadges), ["fifty-checks"]);
+  // Before the score arrives, a badge the walker's own report earned still shows, and stays recorded when the score lands.
+  const own = app.badgeMomentStep(seeded.record, ["first-check"], 0, false);
+  assert.deepEqual(plain(own.newBadges), ["first-check"]);
+  assert.equal(own.record.noScore, true);
+  assert.deepEqual(plain(app.badgeMomentStep(own.record, ["first-check", "ten-checks"], 1, true).record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // A record seeded with a score never carries the marker, and records from before it existed stay valid.
+  assert.deepEqual(plain(app.badgeMomentStep(null, [], 0, true).record), { badges: [], rank: 0 });
+  assert.deepEqual(plain(app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0, true).newBadges), ["first-check"]);
+});
+
+test("the first score on a score-less device is taken silently only for what the server holds, not for the walker's own report", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false).record;
+  // The server holds twelve checks (Sapling); the walker's own just-made report adds the "fifty-checks"-style extra badge and rank.
+  const server = { earned: ["first-check", "ten-checks"], rank: 1 };
+  const quiet = app.badgeMomentStep(seeded, ["first-check", "ten-checks"], 1, true, server);
+  assert.deepEqual(plain(app.badgeMomentList(quiet)), [], "history alone: nothing");
+  assert.deepEqual(plain(quiet.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  const own = app.badgeMomentStep(seeded, ["first-check", "ten-checks", "fifty-checks"], 2, true, server);
+  assert.deepEqual(plain(own.newBadges), ["fifty-checks"], "the report's own badge still shows");
+  assert.equal(own.rankUp, 2, "and its rank-up");
+  assert.deepEqual(plain(own.record), { badges: ["first-check", "ten-checks"], rank: 1 }, "history absorbed, own moments left to be marked");
+});
+
+test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  assert.equal(sapling.title, "You're now a Sapling");
+  assert.equal(sapling.body, "13 more stars to reach Woodward.");
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.shareText, "I'm now a Warden on Epping Forest Finds");
+});
+
+test("the badge card names the badge, says how it is earned and shares it by name", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "first-check" }, 1);
+  assert.equal(card.title, "First check");
+  assert.equal(card.body, "Verify a tree from within 10m.");
+  assert.equal(card.shareText, 'I earned the "First check" badge on Epping Forest Finds');
+  assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  const log = (...stamps) => Object.fromEntries(stamps.map((ts, i) => [`t${i}`, { id: `r${i}`, status: "VERIFIED", ts }]));
+  assert.equal(app.communityWeeksWalked({}), 0);
+  assert.equal(app.communityWeeksWalked(null), 0);
+  // 2026-10-05 is a Monday: Sunday the 4th is the week before.
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 4, 23), at(2026, 10, 5, 0))), 2, "Sunday night and Monday morning are different weeks");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 7), at(2026, 10, 11, 23))), 1, "Monday to Sunday is one week");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 10, 5), at(2026, 10, 19), at(2026, 10, 20))), 2, "a week with nothing in it is not counted");
+  assert.equal(app.communityWeeksWalked(log(at(2026, 12, 28), at(2027, 1, 4))), 2, "across the new year");
+});
+
+test("weeks walked ignores counted-only entries, feedback and entries with no time", () => {
+  const ts = new Date(2026, 9, 6, 12).getTime();
+  const local = {
+    a: { id: "a", status: "VERIFIED", ts, counted: true },
+    b: { id: "b", status: "FEEDBACK", kind: "feedback", ts },
+    c: { id: "c", status: "VERIFIED" },
+    d: null,
+  };
+  assert.equal(app.communityWeeksWalked(local), 0);
+  assert.equal(app.communityWeeksWalkedText(0), "");
+  assert.equal(app.communityWeeksWalkedText(1), "You've walked 1 week in the Forest");
+  assert.equal(app.communityWeeksWalkedText(3), "You've walked 3 weeks in the Forest");
+});
+
 // --- Arrival moment, history line, star-preview copy and haptics ---
 test("arrival: walking in from outside a tree's 10m radius says 'You've arrived' once, with the settle moment", () => {
   let step = app.arrivalStep(null, 40, "tree");
@@ -22192,7 +22424,7 @@ test("haptics: in the native shell a tick with no native mapping falls through t
   }
 });
 
-test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {
+test("a check tapped between the account answer and the end of the link waits for the device, celebrates nothing meanwhile, and counts in the new account's total afterwards", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
     const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
@@ -22210,14 +22442,21 @@ test("a check made between the account answer and the end of the link celebrates
     await net.meAsked;
     net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
     await net.linkAsked; // B is signed in, B's device is already known, and the link is still in flight
-    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(entry.status, "VERIFIED", "the check is saved as always");
+    // The tap waits for the device to be decided (spec-community.md: reports during an undecided account switch),
+    // so the check is not filed under A's device and nothing flies into a nav that is mid-switch.
+    let saved = null;
+    const submitting = fx.submit({ target: "tree:1", status: "VERIFIED" }).then((entry) => { saved = entry; return entry; });
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); // let every already-resolved promise run
+    assert.equal(saved, null, "the check waits while the link is in flight");
     assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
     net.finishLink();
     await refreshing;
+    const entry = await submitting;
+    assert.equal(entry.status, "VERIFIED", "the check is saved as always, once the device is decided");
+    fx.settle();
+    assert.ok(fx.chips().length + fx.animations.length > 0, "the deferred check is celebrated once the link has ended");
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
-    assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
   });
 });
 
@@ -22571,17 +22810,23 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests({ noIndexedDB = false } = {}) {
-  const clock = { now: 1800000000000 };
+// `device` is the storage that outlives a reload (IndexedDB rows, localStorage and the clock); pass the same one to load the module again as a reload would.
+function loadOutboxForTests({ noIndexedDB = false, device = {} } = {}) {
+  const clock = device.clock || (device.clock = { now: 1800000000000 });
   const timers = [];
   let lastTimerId = 0;
   const listeners = new Map();
   const events = [];
   const fetchCalls = [];
-  const storage = new Map();
-  const idbStores = new Map();
+  const storage = device.storage || (device.storage = new Map());
+  const idbStores = device.idbStores || (device.idbStores = new Map());
   const navigatorStub = { onLine: true };
-  const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const reply = (status, body = {}, headers = {}) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    headers: { get: (name) => (Object.prototype.hasOwnProperty.call(headers, name) ? headers[name] : null) },
+  });
   let responder = () => reply(200, {});
   const faults = { failReadwrite: false, noIndexedDB };
 
@@ -22747,6 +22992,72 @@ test("Outbox gives up on a queued item once it has been refused for three days",
   assert.equal(outbox.callsTo("/api/report"), 3);
   assert.deepEqual(await outbox.queuedIds(), [], "three days after its first refusal it is dropped");
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-2", ok: false, response: {} }]);
+});
+
+test("Outbox waits for a 429's Retry-After instead of the backoff, and the refusal does not count as an attempt", async () => {
+  const outbox = loadOutboxForTests();
+  let capped = true;
+  outbox.answerWith(() => (capped ? outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": "7200" }) : outbox.reply(200, { ok: true })));
+  await outbox.queue("report-ra", "/api/report");
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  const [held] = await outbox.queued();
+  assert.equal(held.attempts || 0, 0, "a capped day is not a failed attempt");
+  assert.equal(held.nextAttemptAt - outbox.clock.now, 7200 * 1000, "next attempt is exactly when the server said");
+
+  await outbox.advance(OUTBOX_TEST_HOUR_MS + 30 * 60 * 1000);
+  await outbox.fireOnline(); // coming back online early must not hammer the server either
+  assert.equal(outbox.callsTo("/api/report"), 1, "nothing is sent before the Retry-After time, not even by the backoff timers");
+
+  capped = false;
+  await outbox.advance(31 * 60 * 1000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "sent once the wait is over, with no further trigger");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox does not use up its attempts on repeated Retry-After refusals, but still gives up after 72 hours", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(429, { error: "Too many reports today" }, { "Retry-After": String(6 * 3600) }));
+  await outbox.queue("report-ra2", "/api/report");
+  await outbox.advance(71 * OUTBOX_TEST_HOUR_MS);
+  assert.ok(outbox.callsTo("/api/report") > 10, "more refusals than the attempt ceiling were waited out");
+  assert.deepEqual(await outbox.queuedIds(), ["report-ra2"], "still within its three days");
+  await outbox.advance(3 * OUTBOX_TEST_HOUR_MS);
+  assert.deepEqual(await outbox.queuedIds(), [], "dropped once three days have passed since the first refusal");
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-ra2", ok: false, response: { error: "Too many reports today" } }]);
+});
+
+test("Outbox keeps a Retry-After wait across an app reload", async () => {
+  const device = {};
+  const before = loadOutboxForTests({ device });
+  before.answerWith(() => before.reply(429, {}, { "Retry-After": "3600" }));
+  await before.queue("report-ra3", "/api/report");
+  const [held] = await before.queued();
+  assert.ok(held.nextAttemptAt > before.clock.now, "the wait is stored with the item");
+  // The app is closed and opened again 10 minutes later: a new module boots over the same stored data and flushes.
+  before.clock.now += 10 * 60 * 1000;
+  const after = loadOutboxForTests({ device });
+  after.answerWith(() => after.reply(200, { ok: true }));
+  await after.settle();
+  assert.equal(after.callsTo("/api/report"), 0, "the boot flush does not send before the wait is over");
+  assert.deepEqual(await after.queuedIds(), ["report-ra3"], "the report is still waiting");
+  await after.fireOnline();
+  assert.equal(after.callsTo("/api/report"), 0, "coming back online does not skip the wait either");
+  await after.advance(51 * 60 * 1000);
+  assert.equal(after.callsTo("/api/report"), 1, "it is sent once the wait is over");
+  assert.deepEqual(await after.queuedIds(), []);
+});
+
+test("Outbox falls back to its backoff and counts the attempt when a 429 has no usable Retry-After", async () => {
+  for (const header of [undefined, "", "0", "-5", "soon", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
+    const outbox = loadOutboxForTests();
+    outbox.answerWith(() => outbox.reply(429, {}, header === undefined ? {} : { "Retry-After": header }));
+    await outbox.queue("report-fb", "/api/report");
+    const [held] = await outbox.queued();
+    assert.equal(held.attempts, 1, `counted for header ${JSON.stringify(header)}`);
+    await outbox.advance(6000);
+    assert.equal(outbox.callsTo("/api/report"), 2, `retried after the 5 second backoff for header ${JSON.stringify(header)}`);
+  }
 });
 
 test("Outbox keeps retrying a queued item while the device is offline", async () => {
@@ -23321,7 +23632,7 @@ test("the Nearby heading names High Beach, not 'you', while far from the forest"
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
-  assertShowsText(app.overviewHeadingText(), "of High Beach");
+  assertShowsText(app.overviewHeadingText(), "around High Beach");
   withRealFix(app, 51.6675, 0.0375);
   assertLacksText(app.overviewHeadingText(), "High Beach");
 });
@@ -23827,14 +24138,20 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
 //  - the focus-ring line tagged `computed-style-literal: focus-ring`, once each in
 //    33-community-verification.spec.js and 02-overview.spec.js (the 2px ring is the documented design value);
 //  - a literal assigned to an element's `.style.*` / `.style.cssText`, or passed to `addStyleTag(` (inputs
-//    handed to the page, never compared with computed output);
+//    handed to the page, never compared with computed output), or to a `style:` property of an object literal
+//    that builds an element (the same kind of input);
 //  - the first argument of `test(`, `test.describe(`, `test.step(` (a title) and of `matchMedia(` (a query);
 //  - comment-only lines; a hex colour must contain an a-f digit, so ids such as "Tree #900004" are not colours.
-// The contrast allowlist is empty.
+//  - the contrast audit, 74-contrast-audit.spec.js, which computes WCAG ratios from page colours (its
+//    literals parse or compare colours to derive a ratio; they pin no style value);
+//  - a literal compared with the `content` attribute of `meta[name="theme-color"]` (the browser-chrome colour
+//    the app sets, an HTML attribute output, not computed CSS).
 test("E2E specs pin no literal computed colour or length outside the focus-ring and contrast allowlist (issue #788)", () => {
   const dir = path.join(__dirname, "e2e");
   const stringRe = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
   const cssValueRe = /\b(?:rgba?|hsla?)\(|-?\d*\.?\d+px\b|#(?=[0-9a-f]*[a-f])(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b/i;
+  const contrastSpecs = new Set(["74-contrast-audit.spec.js"]);
+  const themeColorMetaRe = /meta\[name=["']theme-color["']\].*toHaveAttribute\(\s*["']content["']/;
   const focusRing = { "33-community-verification.spec.js": 1, "02-overview.spec.js": 1 };
   const callArgRange = (line, name) => {
     const ranges = [];
@@ -23855,8 +24172,10 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
   const offenders = [];
   const focusSeen = {};
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+    if (contrastSpecs.has(file)) continue;
     fs.readFileSync(path.join(dir, file), "utf8").split("\n").forEach((line, i) => {
       if (/^\s*(?:\/\/|\/\*|\*)/.test(line)) return;
+      if (themeColorMetaRe.test(line)) return;
       const inputArgs = [...callArgRange(line, "setProperty("), ...callArgRange(line, "addStyleTag("), ...callArgRange(line, "matchMedia(")];
       const fill = /fillStyle\s*=|\.style(?:\.\w+|\[[^\]]+\])\s*=/.exec(line);
       let flagged = false;
@@ -23866,6 +24185,7 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
         if (/(?:\btest|\bdescribe|\bstep)(?:\.\w+)*\(\s*$/.test(line.slice(0, at))) continue;
         if (inputArgs.some(([s0, e0]) => at >= s0 && at < e0)) continue;
         if (fill && at > fill.index) continue;
+        if (/\bstyle\s*:\s*$/.test(line.slice(0, at)) && /Object\.assign\(|createElement/.test(line.slice(0, at))) continue;
         flagged = true;
       }
       if (!flagged) return;

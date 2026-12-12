@@ -5,7 +5,7 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
+const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -374,6 +374,31 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-github-link.png");
   });
 
+  test("snapshot: community screen, Your Finds with an earlier register-paid report beside the newest on the same tree", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    const target = `tree:${FIXTURE_TREE.recordNumber}`;
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-older-paid")) return;
+      localStorage.setItem("seeded-older-paid", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [treeKey]: { id: "snap-newest-0001", kind: "tree", status: "VERIFIED", ts: now - 60_000 } }));
+    }, { now, treeKey: target });
+    await mockCommunity(page, {
+      me: { signedIn: false },
+      score: { ...SCORE, points: 12 },
+      reports: [
+        { id: "snap-newest-0001", kind: "tree", target, status: "VERIFIED", ts: now - 60_000, outcome: "pending", adventurePaid: false, firstPaid: true, confirmPaid: false, superseded: false },
+        { id: "snap-older-00001", kind: "tree", target, status: "NOT_HERE", ts: now - 86_400_000 * 3, outcome: "validated", adventurePaid: false, firstPaid: false, confirmPaid: false, superseded: false },
+      ],
+    });
+    await openYourFindsLog(page, 2);
+    const older = page.locator(".community-log-item", { hasText: "No tree found here" });
+    await older.locator(".community-find-toggle").click();
+    await expect(older).toContainText("The City of London register agrees");
+    await expect(page.locator(".community-log-item", { hasText: "Verified here" }).locator(".community-find-toggle")).toContainText("+2");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-older-register-paid.png");
+  });
+
   test("snapshot: community screen, Your Finds filter with nothing to show", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -549,6 +574,17 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator(".community-legend")).toContainText("Added by you");
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-grouped.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, community screen, marks grouped", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openMarks(page, { singles: false });
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    await expect(page.locator(".community-legend")).toContainText("Added by you");
+    await settle(page);
+    await expectDimmedPinHeads(page, "the group's pin is drawn on the dark map");
+    await expect(page).toHaveScreenshot("dark-community-marks-grouped.png", { fullPage: false });
   });
 
   test("snapshot: community screen, zoomed in on a tapped group", async ({ page }) => {

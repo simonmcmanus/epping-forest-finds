@@ -13,8 +13,8 @@ const mapImageCache = new Map();
 // Map palette. Light is a soft cool-mist map and dark a soft slate map (see MAP_PALETTE_DARK); both are
 // deliberately quiet, with the labels and information lines held to the audited contrast floors. `MP` is
 // the one lookup every colour below reads. It is swapped (never rebuilt) when ForestFindsTheme reports a change,
-// followed by a redraw, so a frame does no theme or DOM reads. Pins keep their white head in both
-// themes, so PNG icons that assume a pale ground stay legible without a halo.
+// followed by a redraw, so a frame does no theme or DOM reads. The pin head is white in light and a dimmed
+// white (#cfd4da) in dark, so PNG icons that assume a pale ground stay legible without a halo in both.
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
@@ -38,6 +38,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
+  pinFill: "white",
   ringFog: "rgba(243, 245, 243, 0.3)", coneFog: "rgba(243, 245, 243, 0.1)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
@@ -71,6 +72,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
+  pinFill: "#cfd4da",
   ringFog: "rgba(36, 43, 50, 0.3)", coneFog: "rgba(36, 43, 50, 0.1)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
@@ -214,7 +216,7 @@ function getMapImage(src) {
   return mapImageCache.get(src);
 }
 
-// The white pointer every map pin sits in: a rounded rectangular head with a wedge
+// The pointer every map pin sits in (white in light, dimmed white in dark): a rounded rectangular head with a wedge
 // drawn down to the place's own point. Returns the head's centre and radius
 // so the caller can put artwork or a glyph inside it.
 //
@@ -289,7 +291,7 @@ function highValueGlowSprite() {
 }
 
 // Paints the cue behind a pin whose outline is the current path: the halo around the head, then a gold
-// stroke of the pin's own shape, whose inner half the pin's white fill covers.
+// stroke of the pin's own shape, whose inner half the pin's fill covers.
 function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   const sprite = highValueGlowSprite();
   if (sprite) {
@@ -319,7 +321,7 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
     ctx.stroke();
     ctx.lineJoin = join;
   } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
-  ctx.fillStyle = "white";
+  ctx.fillStyle = MP.pinFill;
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
   ctx.lineWidth = Math.max(1, size * 0.04);
@@ -592,7 +594,7 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRingHiddenOnScreen() ? null : walkingRadiusScreenGeometry(true);
+  const radiusGeometry = walkingRingHiddenOnScreen() || state.showAllOutsideRadius ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -2056,12 +2058,37 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
+// With the radius pill set to All (state.showAllOutsideRadius) no radius is applied, so the ring and its wash fade
+// out; switching the radius back on fades them in. Driven from the state on each draw, with its own fade so it
+// composes with the free-pan fade above instead of fighting it.
+const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+
+function walkingRingRadiusOpacity(now = performance.now()) {
+  const target = state.showAllOutsideRadius ? 0 : 1;
+  const fade = _ringAllFade;
+  const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
+  const current = fade.from + (fade.to - fade.from) * t;
+  if (fade.to !== target) {
+    const duration = RING_FADE_MS * Math.abs(target - current);
+    const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+    Object.assign(fade, reduced || !(duration > 0)
+      ? { from: target, to: target, startedAt: now, duration: 0 }
+      : { from: current, to: target, startedAt: now, duration });
+    return fade.duration ? current : target;
+  }
+  return current;
+}
+
+function walkingRingRadiusFadeInProgress(now = performance.now()) {
+  return _ringAllFade.duration > 0 && now - _ringAllFade.startedAt < _ringAllFade.duration;
+}
+
 function drawWalkingRadius(ctx) {
   // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
   // is back, at the opacity it had, on the next screen.
   if (walkingRingHiddenOnScreen()) return;
-  const opacity = walkingRingOpacity();
-  if (walkingRingFadeInProgress()) requestDraw();
+  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity();
+  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress()) requestDraw();
   if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
@@ -3431,7 +3458,7 @@ function clusterBadgeContains(screen, x, y, count, dpr, scale = 1) {
 }
 
 // The overflow chips form a distinct lower layer beneath the two preview chips. Keeping at most two
-// larger peek icons inside the white head makes the affordance legible on a phone; the plus covers
+// larger peek icons inside the pin head makes the affordance legible on a phone; the plus covers
 // the rest without giving the group another pointer or changing its collision/hit geometry.
 function clusterStackChipGeometry(x, y, count, dpr, scale = 1, index = 0, total = 1) {
   const b = clusterBadgeGeometry(x, y, count, dpr, scale);
@@ -3712,7 +3739,7 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
 }
 
 // Draws just the operator's glyph, centred at (cx, cy) and sized sizePx wide/tall -- the shared
-// white teardrop pointer these sit inside (see below) already supplies the circular backing every
+// pointer these sit inside (see below) already supplies the circular backing every
 // other map icon has, so National Rail's own white disc (this used to draw one) would only be a
 // redundant second background on top of the pin's own head.
 function drawUndergroundGlyph(ctx, cx, cy, sizePx) {
@@ -3743,7 +3770,7 @@ function drawNationalRailGlyph(ctx, cx, cy, sizePx) {
 
 // These two used to draw their glyph bare, at a fixed 8px (or, for the selected rail logo, a
 // mismatched 26px), with no pointer behind it -- a quarter the size of every other pin and the
-// only markers on the map without the white teardrop every other one sits in. `size` is now the
+// only markers on the map without the pointer every other one sits in. `size` is now the
 // same full pin size every drawPngMapIcon call already receives, so a station reads as the same
 // kind of marker as its neighbours: same pointer, same standard/selected size tier, just its own
 // glyph instead of a PNG inside the head.

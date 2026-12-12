@@ -76,7 +76,7 @@ A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, c
 A live animal position from the Nofence open data API. Refreshed every 5 minutes.
 
 **Walking radius**
-The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–30 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
+The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–60 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
 
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
@@ -89,6 +89,9 @@ A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previ
 
 **Stars**
 What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+
+**Badge moment**
+The one-time card that celebrates a newly earned community badge or a newly reached rank, with a Share button. Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
 
 ---
 

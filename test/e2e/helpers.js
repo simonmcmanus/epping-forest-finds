@@ -1,4 +1,4 @@
-const { expect } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
 
 // A real tree from the dataset used across selection tests
@@ -31,6 +31,22 @@ async function skipOnboarding(page) {
     try {
       if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
     } catch {}
+    // The new-badge moment (js/badge-moment.js) is a modal card: a first check made in a spec about something else
+    // must not be covered by it. Specs using this helper therefore do NOT exercise the card; they behave like a
+    // long-standing user who has already been congratulated on everything. 75-badge-moment.spec.js owns the card's
+    // behaviour and sets __ffBadgeMomentOn before this runs, so it sees a device that has celebrated nothing.
+    // The record is per account (communityScoped) and the specs' identities resolve to different keys, so any such key
+    // reads the full record when nothing is stored there. Badge ids and the top rank come from the page's own lists,
+    // read on first use (the lists are not there yet when this script runs), so a new badge or rank needs no change here.
+    if (!window.__ffBadgeMomentOn) {
+      const realGet = Storage.prototype.getItem;
+      Storage.prototype.getItem = function getItem(key) {
+        const value = realGet.call(this, key);
+        if (value !== null || this !== window.localStorage || !String(key).startsWith("ff-community-celebrated-v1")) return value;
+        if (typeof COMMUNITY_BADGES === "undefined" || typeof COMMUNITY_RANKS === "undefined") return value;
+        return JSON.stringify({ badges: COMMUNITY_BADGES.map((b) => b.id), rank: COMMUNITY_RANKS.length - 1 });
+      };
+    }
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });
@@ -458,7 +474,32 @@ async function openNearby(page, { headingUp = false } = {}) {
   return page.locator("#mapCanvas").boundingBox();
 }
 
+// Dimmed white (#cfd4da) is the dark map's pin head. Counting its exact pixels on the map canvases (pins on the map, the
+// selected one on the overlay canvas) proves a dark scene's pins are really drawn: the head is the part the artwork leaves
+// uncovered, and the colour appears nowhere else on the dark map. A scene with no pins counts 0.
+const DIMMED_HEAD_PIXEL_FLOOR = 200;
+async function dimmedPinHeadPixels(page) {
+  return page.evaluate(() => {
+    let n = 0;
+    for (const id of ["mapCanvas", "overlayCanvas"]) {
+      const canvas = document.getElementById(id);
+      if (!canvas.width || !canvas.height) continue;
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 207 && data[i + 1] === 212 && data[i + 2] === 218) n += 1;
+    }
+    return n;
+  });
+}
+async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLOOR) {
+  const count = await dimmedPinHeadPixels(page);
+  test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
+  expect(count, message).toBeGreaterThan(floor);
+}
+
 module.exports = {
+  dimmedPinHeadPixels,
+  expectDimmedPinHeads,
+  DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,
   openNearby,
   waitForCameraStill,

@@ -855,6 +855,7 @@ async function boot() {
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
+  try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -3115,7 +3116,15 @@ function overviewItemsForActiveFilter() {
 
   if (state.showAllOutsideRadius) {
     state.overviewOutsideRadiusFallback = false;
-    return overviewItemsUnlimited(latitude, longitude);
+    // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
+    // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
+    // asks twice per draw), so it is memoized like the in-radius scan below.
+    const allOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+    const allKey = `all|${latitude}|${longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${allOffers}`;
+    if (_overviewItemsCache && _overviewItemsCache.key === allKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
+      return _overviewItemsCache.result;
+    }
+    return storeOverviewItemsCache(allKey, overviewItemsUnlimited(latitude, longitude, Infinity));
   }
 
   // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
@@ -3343,42 +3352,29 @@ function overviewHeadingText() {
   if (!state.userLocation) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
-  // The radius is the whole premise of this list, so the heading names it rather than the
-  // vaguer "around you" -- "Trees within 5 min walk" answers "how far is this list reaching?"
-  // without the user having to go and read the walk chip. The radius chip can be toggled off
-  // (showAllOutsideRadius), in which case there is no radius to name and the heading says so.
-  const radiusLabel = state.showAllOutsideRadius
-    ? null
-    : `${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
+  // The walking-radius pill beside this line names the radius ("5 min" / "All"), so the line does not:
+  // it says what is listed and where from, and reads the same whichever way the pill is set.
   // Filter titles are stored lower case ("trees", "pubs and bars") because they read as a
   // fragment everywhere else they are used; at the head of a sentence they need a capital.
   const rawTitle = activePointFilters.length === 1
     ? (filterMeta(activePointFilters[0])?.title || "items")
     : null;
   const singleFilterTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : null;
-  // "around you" would misname applyDefaultLocation()'s High Beach stand-in as the reader's
-  // own position -- only reachable with showAllOutsideRadius on, since radiusLabel otherwise
-  // always names the radius instead, but worth getting right for that case too.
-  const aroundOrigin = origin.isDefault ? "around High Beach" : "around you";
-  // Folds in the same "measuring from High Beach, not you" fact the list itself used to carry as
-  // its own separate <p class="source-note"> paragraph (overviewNearestHtml below) -- said once,
-  // here, in the one line every Nearby screen already shows, rather than twice.
-  const radiusOrigin = origin.isDefault ? " of High Beach" : "";
-  if (railSelection().length === 0) {
-    return radiusLabel
-      ? `Showing everything within ${radiusLabel}${radiusOrigin}`
-      : `Showing everything ${aroundOrigin}`;
+  // The High Beach stand-in must not be named as the reader's own position, and a browse anchor
+  // (a spot the reader moved the ring to) is not "you" either. This also folds in the "measuring
+  // from High Beach, not you" fact the list used to carry as its own paragraph.
+  const aroundOrigin = origin.isDefault ? "around High Beach" : (state.nearbyAnchor ? "around this spot" : "around you");
+  if (railSelection().length === 0) return `Showing everything ${aroundOrigin}`;
+  // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
+  // says at a glance how many the radius holds. With the radius off there is no radius to count in.
+  if (singleFilterTitle) {
+    return state.showAllOutsideRadius
+      ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
+      : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
-  // A single category (the common case on a /nearby/<slug> page) gets its count named too --
-  // "5 Pubs and bars within 5 min walk" says at a glance whether the radius is worth widening,
-  // which "Pubs and bars within 5 min walk" alone left the reader to count for themselves.
-  return singleFilterTitle
-    ? (radiusLabel
-        ? `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} within ${radiusLabel}${radiusOrigin}`
-        : `Nearest ${singleFilterTitle} ${aroundOrigin}`)
-    : state.overviewFilters.length > 0
-      ? (radiusLabel ? `Nearest selected filters within ${radiusLabel}${radiusOrigin}` : `Nearest selected filters ${aroundOrigin}`)
-      : (radiusLabel ? `Nearest within ${radiusLabel}${radiusOrigin}` : `Nearest ${aroundOrigin}`);
+  return state.overviewFilters.length > 0
+    ? `Nearest selected filters ${aroundOrigin}`
+    : `Nearest ${aroundOrigin}`;
 }
 
 // The category label a /nearby/<slug>/ landing page's own heading names ("Nearby Nature",
@@ -3583,6 +3579,15 @@ function setRailGroupKey(key) {
 function resetRailVisit({ closeCard = false } = {}) {
   state.nearbyRailGroupKey = closeCard ? null : undefined;
   state.railVisitUnfold = false;
+}
+
+// Leaving Nearby for any other panel (a place, Search, Settings, Community) folds the rail and closes its card, so
+// coming back gives the list the most room. Only this session's view changes: the remembered choice on the device
+// (RAIL_COLLAPSED_KEY) is left alone, so it still sets how the rail opens on the next launch.
+function foldRailOnLeavingNearby() {
+  state.railCollapsed = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
 }
 
 // Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
@@ -3868,6 +3873,17 @@ let lastOverviewRailHtml = "";
 // the list, and is "" wherever the list has none (no location, no places).
 let lastOverviewRadiusChipHtml = "";
 
+// The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
+function overviewRadiusChipHtml() {
+  const radiusActive = !state.showAllOutsideRadius;
+  const radius = formatWalkingRadius(state.walkingDistanceMinutes);
+  const chipTitle = radiusActive
+    ? `Showing within ${radius} walk — tap to show all`
+    : `Showing all distances — tap to filter to ${radius} walk`;
+  const chipLabel = radiusActive ? radius : "All";
+  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+}
+
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   lastOverviewRadiusChipHtml = "";
@@ -3929,12 +3945,7 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  const radiusActive = !state.showAllOutsideRadius;
-  const chipTitle = radiusActive
-    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
-  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  lastOverviewRadiusChipHtml = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
@@ -5759,7 +5770,47 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
     ? clamp((span * usableWidth) / (2 * side * usable), 0, 1)
     : 1;
   const aheadRatio = 0.5 + (ahead / span - 0.5) * fillRatio;
-  return top + usable * aheadRatio;
+  const balancedY = top + usable * aheadRatio;
+
+  // The split above is proportional in flat distance, which is only right while the view is
+  // flat. Under tilt the camera compresses what is ahead and magnifies what is behind, so a
+  // route that runs a long way ahead but doubles back a few metres behind the walker (the
+  // spur a start snapped onto the nearest path node leaves) is handed a sliver of room
+  // below the user, and that sliver caps the whole fit: measured on the route fixture at
+  // beta 45 it is under 2px, and the route filled 0.73 of its binding axis instead of 0.95.
+  // Reserve what the behind extent will actually project to at the largest scale the other
+  // axes allow, so it is never the axis that binds. Capped at half the band, so a route that
+  // really does run far behind still keeps the split above.
+  const tilt = headingUpFitTiltCamera();
+  if (tilt && behind > 0) {
+    const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
+    // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
+    // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
+    // Solve for the r at which both allow the same scale (bisection: more room behind raises the
+    // behind cap and lowers the ahead cap), so neither axis binds before the other.
+    const behindCap = (r) => r / (behind * (tilt.tiltCos + r * tilt.k));
+    const aheadCap = (r) => {
+      const up = usable - r;
+      const denom = ahead * (tilt.tiltCos - up * tilt.k);
+      return ahead > 0 && denom > 0 ? up / denom : Infinity;
+    };
+    let lo = 0;
+    let hi = usable / 2;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (behindCap(mid) < aheadCap(mid)) lo = mid; else hi = mid;
+    }
+    const jointScale = Math.min(behindCap(hi), aheadCap(hi));
+    const scale = Math.min(widthScale, jointScale);
+    if (Number.isFinite(scale)) {
+      const behindDenom = 1 - scale * behind * tilt.k;
+      const needed = behindDenom > 0
+        ? (scale * behind * tilt.tiltCos) / behindDenom
+        : usable / 2;
+      return Math.min(balancedY, top + usable - Math.min(needed, usable / 2));
+    }
+  }
+  return balancedY;
 }
 
 // A routed line (three or more points) is balanced by its ahead/behind extents, which for a route lying
@@ -8228,7 +8279,7 @@ function refreshSelectedDetailForNearbyData() {
     latitude: item.latitude,
     longitude: item.longitude,
     name: selected.type === "tree" ? item.commonName || null : item.name,
-    subfilterKey: selected.type === "tree" ? "trees" : placePrimaryFilterKey(item),
+    subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
     findSlug: selected.type === "landmark" ? item.findSlug : null,
   });
   if (slot.innerHTML === html) return;
