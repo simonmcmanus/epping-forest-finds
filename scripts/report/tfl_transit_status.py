@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-Live check of Transport for London's own published status for the two rail
+Check of Transport for London's own published *forward* status for the two rail
 lines serving the forest's coverage settlements -- the Central line (Epping,
 Theydon Bois, Debden, Loughton) and the Weaver line, London Overground's name
 for the Chingford branch -- plus bus stop disruptions around those same
-settlements. Turns whatever is currently disrupted into report-data.json
-"findings", the same shape scripts/report/structured_findings.py produces.
+settlements. For the rail lines it reports planned engineering works and
+strikes in the next LOOKAHEAD_DAYS days, each with its dates, rather than
+whatever the live status board says this minute: the report is published as a
+static page and read days later, so a "Minor Delays" reading would already be
+wrong. Turns the result into report-data.json "findings", the same shape
+scripts/report/structured_findings.py produces.
 
 Unlike data/road-closures.json, data/forest-notices.json and
 data/forest-events.json, this needs no hand-researched file: Transport for
@@ -38,10 +42,12 @@ import http.client
 import json
 import math
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -68,6 +74,18 @@ LINES = (
 # the report already covers and checks every bus stop found there.
 STOP_SCAN_RADIUS_M = 500
 GOOD_SERVICE_SEVERITY = 10
+
+# How far ahead planned works and strikes are reported -- the same horizon the
+# report uses for dated events.
+LOOKAHEAD_DAYS = 60
+
+# TfL severity codes that mean planned (not live) disruption: Closed, Suspended,
+# Part Suspended, Planned Closure, Part Closure, Part Closed, Not Running,
+# Service Closed. Anything else (delays, reduced service) is a live reading and
+# only counts when its text says it is planned works or a strike.
+PLANNED_SEVERITIES = frozenset({1, 2, 3, 4, 5, 11, 16, 20})
+STRIKE_WORDS = re.compile(r"\b(strikes?|industrial action)\b", re.I)
+PLANNED_WORDS = re.compile(r"\b(planned|engineering works?|track(?:work| renewal)|maintenance)\b", re.I)
 
 # /StopPoint/{ids}/Disruption itself rejects the request (HTTP 400) past a
 # certain number of comma-joined ids -- confirmed live on 2026-10-11: 22 ids
@@ -99,9 +117,16 @@ def _expect(payload, kind):
     return payload
 
 
-def fetch_line_statuses(lines=LINES):
+def fetch_line_statuses(lines=LINES, today=None):
+    """Status for the next LOOKAHEAD_DAYS days, not the live board: TfL's
+    date-range endpoint lists planned works and strikes with validity dates."""
     ids = ",".join(line["id"] for line in lines)
-    return _expect(_get_json(f"{BASE_URL}/Line/{ids}/Status?detail=true"), list)
+    start = today or date.today()
+    end = start + timedelta(days=LOOKAHEAD_DAYS)
+    return _expect(
+        _get_json(f"{BASE_URL}/Line/{ids}/Status/{start.isoformat()}/to/{end.isoformat()}?detail=true"),
+        list,
+    )
 
 
 def fetch_bus_stop_ids(towns=TOWNS, radius_m=STOP_SCAN_RADIUS_M, failures=None):
@@ -205,18 +230,89 @@ def dedupe_findings(findings):
     return result
 
 
+def _status_text(status):
+    disruption = status.get("disruption") or {}
+    return " ".join(str(v) for v in (
+        status.get("reason"), disruption.get("description"), disruption.get("summary"),
+    ) if v)
+
+
+def classify_status(status):
+    """"strike", "planned" or None. None is a live reading (delays, a signal
+    failure) that will be stale by the time the report is read, so it is not
+    reported."""
+    if status.get("statusSeverity") == GOOD_SERVICE_SEVERITY:
+        return None
+    text = _status_text(status)
+    if STRIKE_WORDS.search(text):
+        return "strike"
+    if status.get("statusSeverity") in PLANNED_SEVERITIES or PLANNED_WORDS.search(text):
+        return "planned"
+    return None
+
+
+def _day(value):
+    """A TfL timestamp ("2027-01-09T00:30:00Z") as a date, or None. Only the
+    calendar date is used; no time zone conversion is guessed."""
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def _fmt(day):
+    return f"{day.day} {day.strftime('%b %Y')}"
+
+
+MAX_LISTED_PERIODS = 6
+
+
+def validity_periods(status):
+    """Sorted, merged (start, end) dates from the status's validityPeriods."""
+    periods = []
+    for period in status.get("validityPeriods") or []:
+        if not isinstance(period, dict):
+            continue
+        start, end = _day(period.get("fromDate")), _day(period.get("toDate"))
+        if start and end and end >= start:
+            periods.append((start, end))
+        elif start and not end:
+            periods.append((start, start))
+    periods.sort()
+    merged = []
+    for start, end in periods:
+        if merged and start <= merged[-1][1] + timedelta(days=1):
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def describe_dates(periods):
+    """Plain-English dates, naming real dates and never "today"/"tomorrow"."""
+    if not periods:
+        return ""
+    shown = [_fmt(a) if a == b else f"{_fmt(a)} to {_fmt(b)}" for a, b in periods[:MAX_LISTED_PERIODS]]
+    extra = len(periods) - len(shown)
+    text = "; ".join(shown) + (f"; and {extra} more" if extra > 0 else "")
+    return f"Dates: {text}."
+
+
 def line_status_findings(lines_json, lines=LINES):
-    """`lines_json` is the /Line/{ids}/Status response. A line with nothing
-    but "Good Service" statuses produces no finding -- most weeks that is
+    """`lines_json` is the /Line/{ids}/Status/{from}/to/{to} response. Only
+    planned engineering works and strikes are reported, each with its dates.
+    Good service and live delays produce no finding -- most weeks that is
     every line, which is correct, not a gap."""
     labels = {line["id"]: line["label"] for line in lines}
     findings = []
     for line in lines_json or []:
         label = labels.get(line.get("id"), line.get("name") or line.get("id"))
         for status in line.get("lineStatuses", []):
-            if status.get("statusSeverity") == GOOD_SERVICE_SEVERITY:
+            kind = classify_status(status)
+            if kind is None:
                 continue
-            severity_label = status.get("statusSeverityDescription") or "Disruption"
+            severity_label = "Strike" if kind == "strike" else (
+                status.get("statusSeverityDescription") or "Planned works")
             disruption = status.get("disruption") or {}
             body = (
                 disruption.get("description")
@@ -224,6 +320,9 @@ def line_status_findings(lines_json, lines=LINES):
                 or status.get("reason")
                 or f"{label}: {severity_label.lower()}."
             )
+            dates = describe_dates(validity_periods(status))
+            if dates:
+                body = f"{body.rstrip()} {dates}"
             finding = {
                 "category": "road",
                 "title": f"{label}: {severity_label}",

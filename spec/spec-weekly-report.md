@@ -380,10 +380,16 @@ entry — the script folds them into `"road"`, which the report already titles
 broadly as "Road closures & access".
 
 `scripts/report/tfl_transit_status.py` adds a fourth source that needs none
-of this upkeep, because it checks Transport for London's own live status
-rather than a hand-researched file: the Central line (Epping, Theydon Bois,
-Debden, Loughton) and the Weaver line, London Overground's name for the
-Chingford branch, plus bus stop disruptions around the coverage settlements.
+of this upkeep, because it asks Transport for London's own feed rather than a
+hand-researched file: the Central line (Epping, Theydon Bois, Debden,
+Loughton) and the Weaver line, London Overground's name for the Chingford
+branch, plus bus stop disruptions around the coverage settlements. For the two
+rail lines it does not read the live status board, which changes by the minute
+and would be wrong by the time anyone opens the published page. It asks TfL's
+date-range status for the next 60 days and reports only planned engineering
+works and strikes, each with its dates ("Dates: 9 Jan 2027 to 10 Jan 2027;
+16 Jan 2027."; adjacent days merge, long lists end "and N more"). Strikes carry
+the status label "Strike". Live delays and signal failures are left out.
 Findings carry `line` (an icon beside the card title: Central, Elizabeth,
 Weaver or bus; the script does not monitor the Elizabeth line, but
 hand-written findings may use it) and `points` (the affected stops' numeric
@@ -438,8 +444,8 @@ Business detection (see "Keeping the map's businesses current" above):
   "Road closures, events and standing notices" above)
 - `scripts/report/structured_findings.py` — turns the three files above into
   report-data.json findings that are still within their own recorded dates
-- `scripts/report/tfl_transit_status.py` — live Central line / Weaver line
-  and bus stop disruption check; no file of its own, `TFL_APP_KEY` optional but recommended
+- `scripts/report/tfl_transit_status.py` — upcoming Central line / Weaver line
+  planned works and strikes (with dates) plus a bus stop disruption check; no file of its own, `TFL_APP_KEY` optional but recommended
 - `scripts/test_*.py` for each of the above — unit tests
 
 Handy while working: `npm run audit:quality` and `npm run audit:duplicates`.

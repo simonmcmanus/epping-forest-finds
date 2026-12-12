@@ -275,15 +275,16 @@ jobs:
               data/road-closures.json, data/forest-notices.json and
               data/forest-events.json into ready-to-use findings for whatever
               is still within its own recorded dates. See step 2c.
-            - scripts/report/tfl_transit_status.py -- a live check of the
+            - scripts/report/tfl_transit_status.py -- a check of the
               Central line and the Weaver line (London Overground's name for
-              the Chingford branch), plus bus stop disruptions around the
-              coverage settlements. Unlike the three files above this needs
+              the Chingford branch) for planned engineering works and strikes
+              in the next 60 days, each with its dates, plus bus stop
+              disruptions around the coverage settlements. Unlike the three files above this needs
               no research or upkeep: run it plain
               (python3 scripts/report/tfl_transit_status.py) and add
               whatever it prints to report-data.json's "findings" the same
               way as structured_findings.py's output. Most weeks it prints
-              an empty list -- that is correct (good service, no disrupted
+              an empty list -- that is correct (no planned works or strikes, no disrupted
               stops), not a failure, and needs no further research. If it
               prints a "TfL check failed" line on stderr, part of the check
               could not be fetched, so an empty list does not mean good
