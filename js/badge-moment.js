@@ -126,6 +126,7 @@ function badgeMomentCurrent() {
 
 // What the stored server score alone implies: no optimistic points and no report this device made after that score was
 // computed or that is still waiting to be counted. Null when no score is stored.
+// Accepted limit: a first score computed after the walker's own report absorbs that report's badge or rank without a card (a silent miss beats celebrating old history).
 function badgeMomentServerSide(local) {
   const stored = communityReadScore();
   if (!stored) return null;
