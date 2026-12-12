@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Norman castle: a square stone keep with battlements, an arched door and two flanking turrets. -->
+  <g transform="translate(128 134) scale(0.88) translate(-128 -128)">
+  <path d="M30 214 H226" stroke="#284830" stroke-width="10" stroke-linecap="round"/>
+  <!-- flanking turrets -->
+  <path d="M42 214 V100 H62 V88 H76 V100 H90 V88 H104 V100 H108 V214 Z" fill="#c0c0b0" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M148 214 V100 H152 V88 H166 V100 H180 V88 H194 V100 H214 V214 Z" fill="#c0c0b0" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+  <!-- central keep -->
+  <path d="M82 214 V64 H98 V46 H114 V64 H122 V46 H134 V64 H142 V46 H158 V64 H174 V214 Z" fill="#f8f0d0" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+  <!-- keep shading -->
+  <path d="M150 70 V210" stroke="#c0c0b0" stroke-width="14" opacity="0.55"/>
+  <path d="M82 214 V64 H98 V46 H114 V64 H122 V46 H134 V64 H142 V46 H158 V64 H174 V214 Z" fill="none" stroke="#284830" stroke-width="9" stroke-linejoin="round"/>
+  <!-- arched door -->
+  <path d="M110 214 V176 A18 18 0 0 1 146 176 V214 Z" fill="#c0a068" stroke="#284830" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M128 160 V214 M114 184 H142" stroke="#284830" stroke-width="5"/>
+  <!-- arrow slits -->
+  <path d="M128 90 V120" stroke="#284830" stroke-width="9" stroke-linecap="round"/>
+  <path d="M60 128 V150 M192 128 V150" stroke="#284830" stroke-width="8" stroke-linecap="round"/>
+  <!-- pennant -->
+  <path d="M124 46 V22" stroke="#284830" stroke-width="7" stroke-linecap="round"/>
+  <path d="M126 24 L158 32 L126 42 Z" fill="#b23a2e" stroke="#284830" stroke-width="6" stroke-linejoin="round"/>
+  </g>
+</svg>

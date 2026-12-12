@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Georgian tricorn: a sage three-cornered hat, brim folded up into a triangle with sharp points left, right and front, gold braid and a red cockade. -->
+  <path d="M16 96 L112 112 Q128 114 144 112 L240 96 Q232 176 128 232 Q24 176 16 96 Z" fill="#80a068" stroke="#284830" stroke-width="10" stroke-linejoin="miter" stroke-miterlimit="8"/>
+  <path d="M40 124 Q60 180 128 214 Q196 180 216 124" fill="none" stroke="#c0a068" stroke-width="12" stroke-linecap="round"/>
+  <path d="M78 118 C74 76 100 48 128 48 C156 48 182 76 178 118 Q128 138 78 118 Z" fill="#5f8a55" stroke="#284830" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M84 116 Q128 136 172 116" fill="none" stroke="#c0a068" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="128" cy="166" r="20" fill="#b23a2e" stroke="#284830" stroke-width="9"/>
+  <circle cx="128" cy="166" r="6" fill="#f8f0d0"/>
+</svg>
