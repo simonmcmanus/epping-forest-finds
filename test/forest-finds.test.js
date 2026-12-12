@@ -4274,7 +4274,7 @@ test("?radius= is clamped to the slider's own bounds, and a missing or invalid v
 
   app.location.search = "?radius=999";
   app.applyRadiusFromQuery();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "clamped to the slider's own maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "clamped to the slider's own maximum");
   app.location.search = "";
 });
 
@@ -5045,7 +5045,7 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
   // coordinates -- far outside this fixture tree's synthetic (0,0)-based test coordinates.
   app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   assert.ok(
-    app.overviewHeadingText().endsWith("of High Beach"),
+    app.overviewHeadingText().endsWith("around High Beach"),
     "explains why the list is centred on High Beach, not just the one-time dismissible gate -- folded into the type line, not a separate sentence in the list body"
   );
   assertLacksText(app.overviewNearestHtml(), "Showing things near High Beach", "no longer a separate sentence in the list body");
@@ -7669,14 +7669,44 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assertShowsText(html, "Trees within 5 min walk", "the heading answers how far the list is reaching");
-  assert.ok(!html.includes("around you"), "the vaguer wording is gone");
+  assert.equal(html, "1 Trees around you", "the count and category, with the radius left to the pill");
+  assert.ok(!/walk|min/.test(html), "the subtitle does not repeat the radius the pill shows");
 
-  // With the radius toggled off there is no radius to name, so the heading says so instead of
-  // claiming a reach the list is not applying.
+  // With the radius toggled off the count has nothing to count within, so it says nearest.
   app.state.showAllOutsideRadius = true;
-  assertShowsText(app.overviewHeadingText(), "Nearest Trees around you");
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
   app.state.showAllOutsideRadius = false;
+});
+
+test("the nearby heading says 'around this spot' while browsing from an anchor, with the radius on or off", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.nearbyAnchor = makePoint(app, 0.01, 0);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
+  assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.overviewHeadingText(), "Nearest Trees around this spot");
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+});
+
+test("showing all distances lists at least every place the walking radius showed", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 30;
+  app.state.overviewFilters = ["trees"];
+  for (let i = 0; i < 25; i += 1) {
+    app.state.trees.push({ id: `crowd-${i}`, recordNumber: 2000 + i, commonName: `Crowd ${i}`, ...makePoint(app, 0.0002 * (i + 1), 0) });
+  }
+  const within = app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius);
+  assert.equal(within.length, 25, "sanity: the radius holds all 25");
+  app.state.showAllOutsideRadius = true;
+  const all = app.overviewItemsForActiveFilter();
+  assert.equal(app.overviewItemsForActiveFilter(), all, "the full list is reused until something it depends on changes, not re-sorted every frame");
+  app.state.showAllOutsideRadius = false;
+  assert.ok(all.length >= within.length, `all distances (${all.length}) must not show fewer than the radius (${within.length})`);
 });
 
 test("the nearby heading explains when Everything is selected", () => {
@@ -7685,7 +7715,7 @@ test("the nearby heading explains when Everything is selected", () => {
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
 
-  assert.equal(app.overviewHeadingText(), "Showing everything within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "Showing everything around you");
 });
 
 test("the nearby heading names the count too, so a /nearby/<slug> page answers 'how many' at a glance", () => {
@@ -7698,7 +7728,7 @@ test("the nearby heading names the count too, so a /nearby/<slug> page answers '
     { id: "near-tree-2", recordNumber: 911, commonName: "Near Ash", ...makePoint(app, 0.0015, 0) }
   );
 
-  assert.equal(app.overviewHeadingText(), "2 Trees within 5 min walk");
+  assert.equal(app.overviewHeadingText(), "2 Trees around you");
 });
 
 test("the nearby heading excludes distant fallback cows from its within-radius count", () => {
@@ -7712,10 +7742,10 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
   assertShowsText(app.overviewNearestHtml(), "Nothing found within 30 min walking distance");
-  assert.equal(app.overviewHeadingText(), "0 Cows within 30 min walk");
+  assert.equal(app.overviewHeadingText(), "0 Cows around you");
 
   app.state.walkingDistanceMinutes = 75;
-  assert.equal(app.overviewHeadingText(), "2 Cows within 75 min walk", "widening the radius counts only reachable cows");
+  assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
   app.state.showAllOutsideRadius = true;
   assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
   app.state.showAllOutsideRadius = false;
@@ -8722,7 +8752,7 @@ test("settings form is a continuous slider with no preset buttons or tick marks 
   app.state.userLocation = null;
   const html = app.settingsFormHtml();
   assertHasElement(html, 'input#settingsWalkMins[type="range"]', "walking time control should be a range slider, not a dropdown");
-  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="30"][step="0.5"]', "slider should span the full 1-30 min range with no floor constraint");
+  assertHasElement(html, 'input#settingsWalkMins[min="1"][max="60"][step="0.5"]', "slider should span the full 1-60 min range with no floor constraint");
   assert.equal(queryHtmlAll(html, "[data-walk-minutes]").length, 0, "no preset buttons should jump the radius");
   assert.equal(queryHtmlAll(html, ".walk-radius-tick").length, 0, "no tick marks under the slider");
 });
@@ -8738,7 +8768,7 @@ test("walkingRadiusFloorMinutes rises to keep the nearest real item inside the r
   app.state.trees.push({ id: "close-tree", commonName: "Close tree", ...makePoint(app, 0.0009, 0) }); // ~100m away
   const closeFloor = app.walkingRadiusFloorMinutes(makePoint(app, 0, 0));
   assert.ok(closeFloor > app.WALKING_RADIUS_MIN_MINUTES, "an item beyond the absolute-minimum radius should nudge the floor above it");
-  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 30 min maximum");
+  assert.ok(closeFloor < 3, "a nearby item should keep the floor small relative to the 60 min maximum");
 
   resetData(app);
   addFixtureData(app); // every fixture item sits >10km from (0,0), far past the 30 min ceiling
@@ -8783,7 +8813,7 @@ test("settings slider offers the finer step once the floor drops below a minute"
   app.state.walkingDistanceMinutes = 0.5;
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="30"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
+  assertHasElement(html, 'input#settingsWalkMins[min="0.5"][max="60"][step="0.25"]', "a close find should open up the sub-minute end of the slider");
   assertElementText(html, "#settingsWalkMinsValue", "30 sec", "the live value label should read a sub-minute radius in seconds");
 });
 
@@ -10009,7 +10039,7 @@ test("settings form's slider collapses to the maximum when nothing closer exists
   app.state.userLocation = makePoint(app, 0, 0);
 
   const html = app.settingsFormHtml();
-  assertHasElement(html, 'input#settingsWalkMins[min="30"][max="30"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
+  assertHasElement(html, 'input#settingsWalkMins[min="60"][max="60"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
 });
 
 test("roundWalkingMinutes snaps the settings slider's own value to the nearest half-minute", () => {
@@ -15310,11 +15340,11 @@ function backOntoDamagedGroup(damage, { realRadius = 7 } = {}) {
   app.history.back();
 }
 
-for (const [label, garbage, expected] of [["999", 999, 30], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
+for (const [label, garbage, expected] of [["999", 999, 60], ["-5", -5, 0.25], ["0.1", 0.1, 0.25]]) {
   test(`Back onto a group entry holding a radius of ${label} minutes frames it within the walking-radius limits`, () => {
     backOntoDamagedGroup((cluster) => { cluster.radius = garbage; });
     assert.equal(expandedIds(), "oak1,oak2,oak3", "the group is restored");
-    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-30 minute range");
+    assert.equal(app.state.walkingDistanceMinutes, expected, "the radius is clamped into the 0.25-60 minute range");
     app.exitClusterExpansion();
     assert.equal(app.state.walkingDistanceMinutes, 7, "leaving gives back the real radius, never the garbage value");
   });
@@ -15324,7 +15354,7 @@ test("Back onto a group entry holding an out-of-range pre-cluster radius never l
   backOntoDamagedGroup((cluster) => { cluster.preRadius = 500; }, { realRadius: 5 });
   assert.equal(expandedIds(), "oak1,oak2,oak3");
   app.exitClusterExpansion();
-  assert.equal(app.state.walkingDistanceMinutes, 30, "the pre-cluster radius is clamped to the maximum");
+  assert.equal(app.state.walkingDistanceMinutes, 60, "the pre-cluster radius is clamped to the maximum");
 });
 
 test("Back onto a group entry holding a below-range pre-cluster radius clamps it to the tightest radius on exit", () => {
@@ -23321,7 +23351,7 @@ test("the Nearby heading names High Beach, not 'you', while far from the forest"
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
-  assertShowsText(app.overviewHeadingText(), "of High Beach");
+  assertShowsText(app.overviewHeadingText(), "around High Beach");
   withRealFix(app, 51.6675, 0.0375);
   assertLacksText(app.overviewHeadingText(), "High Beach");
 });
