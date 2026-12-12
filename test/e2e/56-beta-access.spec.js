@@ -222,11 +222,11 @@ test.describe("Beta sign-in page", () => {
   test("signed out, the invite explains what the beta adds, which account to use and what is kept", async ({ page }) => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
-    await expect(page.getByText("The beta adds Community: check the trees and places you come across, add anything that’s missing and earn stars as you explore the forest.")).toBeVisible();
-    await expect(page.getByText("Use the same account every time.")).toBeVisible();
-    await expect(page.getByText("We keep a scrambled version of your account ID, and your display name and picture while you’re signed in, to link your stars and points across devices.")).toBeVisible();
+    await expect(page.getByText("Help us map the forest: check the trees and places you find, add anything that’s missing and earn stars as you explore.")).toBeVisible();
+    await expect(page.getByText("the same one each time")).toBeVisible();
+    await expect(page.getByText("You’ll sign in through Auth0 and come straight back here.")).toBeVisible();
+    await expect(page.getByText("We keep a scrambled account ID, plus your display name and picture while you’re signed in, to link your stars across devices.")).toBeVisible();
     await expect(page.getByText("We never see your password or email address.")).toBeVisible();
-    await expect(page.getByText("You’ll go to our sign-in page (Auth0) and come straight back here.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
@@ -236,7 +236,7 @@ test.describe("Beta sign-in page", () => {
     trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toContainText("withdrawn");
-    await expect(page.getByText("The beta adds Community")).toBeHidden();
+    await expect(page.getByText("Help us map the forest")).toBeHidden();
   });
 
   test("the 'You're invited' line is hidden on every error state", async ({ page }) => {

@@ -39,7 +39,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
-    await expect(page.getByText("The beta adds Community")).toBeVisible();
+    await expect(page.getByText("Help us map the forest")).toBeVisible();
     await capture(page, "beta-signed-out.png");
   });
 
