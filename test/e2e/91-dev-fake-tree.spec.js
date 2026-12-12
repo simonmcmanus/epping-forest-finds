@@ -28,9 +28,9 @@ test.describe("Dev fake tree (local dev server only)", () => {
     await gotoAndWaitForMap(page, `/nearby?fakeTree=1#tree=${TREE_HASH}`);
     await expect(page.locator("#inspectorBody")).toContainText("You can verify it now");
     await page.locator("[data-dev-fake-tree]").getByRole("button", { name: "50m", exact: true }).click();
-    await expect(page.locator("#inspectorBody")).toContainText("Walk within 10m to verify", { timeout: 15_000 });
+    await expect(page.locator("#inspectorBody")).toContainText("Walk within 10m to verify");
     await page.locator("[data-dev-fake-tree]").getByRole("button", { name: "At tree" }).click();
-    await expect(page.locator("#inspectorBody")).toContainText("You can verify it now", { timeout: 15_000 });
+    await expect(page.locator("#inspectorBody")).toContainText("You can verify it now");
   });
 
   test("the fake tree stays on after a reload and ?fakeTree=off removes it", async ({ page }) => {
