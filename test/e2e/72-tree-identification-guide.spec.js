@@ -929,7 +929,8 @@ test.describe("How to identify card", () => {
       const left = Math.max(stackRects[0][0], stackRects[1][0]); const right = Math.min(stackRects[0][0] + stackRects[0][2], stackRects[1][0] + stackRects[1][2]);
       const top = Math.max(stackRects[0][1], stackRects[1][1]); const bottom = Math.min(stackRects[0][1] + stackRects[0][3], stackRects[1][1] + stackRects[1][3]);
       const point = [(left + right) / 2, (top + bottom) / 2];
-      const onTop = () => { const el = document.elementFromPoint(point[0], point[1]); const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; };
+      // a closing card's body is inert (#1076) and hit testing skips inert content, so lift it for the instant of the read and put it back
+      const onTop = () => { const body = card.querySelector(".tree-guide-body"); const wasInert = body.inert; body.inert = false; const el = document.elementFromPoint(point[0], point[1]); body.inert = wasInert; const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; };
       const stack = { rects: stackRects, tilts: ["bark", "leaf"].map((k) => parseFloat(getComputedStyle(photo(k)).getPropertyValue("--tilt"))), point, frame: parseFloat(getComputedStyle(photo("bark")).borderTopWidth), size: [photo("bark").offsetWidth, photo("bark").offsetHeight], onTop: topBefore };
       const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
       moves.forEach((a) => a.pause());
