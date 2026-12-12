@@ -235,6 +235,9 @@ async function expectHistoryIcon(page, name) {
   const icon = page.locator("#inspectorBody .tree-history img");
   await expectHistoryIconLoaded(page, name);
   await expect(icon).toHaveAttribute("alt", "");
+  // Only a monarch's portrait sits on the green badge; the era icons are drawn bare.
+  if (name.startsWith("monarch-")) await expect(icon).toHaveClass(/tree-history-portrait/);
+  else await expect(icon).not.toHaveClass(/tree-history-portrait/);
   const iconBox = await icon.boundingBox();
   expect(iconBox.width).toBeGreaterThanOrEqual(56);
   expect(iconBox.width).toBeLessThanOrEqual(72);

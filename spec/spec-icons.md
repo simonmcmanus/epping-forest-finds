@@ -575,7 +575,7 @@ The tree detail's history line (see `spec-data-rendering.md`, "History line") si
 | George I, George II | `history-tricorn`, a sage Georgian three-cornered hat with gold braid and a red cockade |
 | every other reign (James I, James II to Queen Anne, George IV, George VI) | `crown`, the existing crown |
 
-A reign without a portrait falls back to the era icon above, so every line has a picture. The three era icons `history-castle`, `history-tricorn` and `history-tudor-rose` (`data/icons/*.png`, SVG masters in `data/icons/src/`) follow the house palette and the r=128 rule above, are registered in `js/categories.js` and are in the service worker's opportunistic icon list.
+A monarch's portrait is drawn on a round sage badge outlined in forest green (`.tree-history-portrait`, made in CSS from the image's own background and a mask, so the transparent served PNGs are unchanged): the head and crown rise above the badge's top edge and the shoulders are clipped inside its circle. The era icons (castle, Tudor rose, tricorn, crown, scroll) have no badge. A reign without a portrait falls back to the era icon above, so every line has a picture. The three era icons `history-castle`, `history-tricorn` and `history-tudor-rose` (`data/icons/*.png`, SVG masters in `data/icons/src/`) follow the house palette and the r=128 rule above, are registered in `js/categories.js` and are in the service worker's opportunistic icon list.
 
 ### Monarch portrait assets
 

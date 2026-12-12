@@ -513,7 +513,7 @@ function showTreeDetails(tree, distance, label) {
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
   const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${appIconHtml(history.icon, "tree-history-icon")}</div>` : "";
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${appIconHtml(history.icon, history.icon.startsWith("monarch-") ? "tree-history-icon tree-history-portrait" : "tree-history-icon")}</div>` : "";
   const measurementStoryHtml = measurementRows.length
     ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
     : "";

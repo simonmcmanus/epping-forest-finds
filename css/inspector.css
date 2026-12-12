@@ -4311,6 +4311,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+/* A monarch's portrait sits on a sage badge outlined in forest green; the head and crown rise above the badge's top edge while the
+   shoulders are clipped inside its circle. The badge is the image's own background and the mask keeps the head column plus the circle. */
+.tree-history-portrait {
+  background: radial-gradient(circle closest-side at 50% 62%, #80a068 0, #5f8a55 86%, #284830 88%, #284830 97%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) 50% 0 / 54% 52% no-repeat, radial-gradient(circle closest-side at 50% 62%, #000 98%, transparent 100%);
+  mask: linear-gradient(#000 0 0) 50% 0 / 54% 52% no-repeat, radial-gradient(circle closest-side at 50% 62%, #000 98%, transparent 100%);
+}
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
   .tree-measurement-story .tree-history-icon { width: 56px; height: 56px; }
