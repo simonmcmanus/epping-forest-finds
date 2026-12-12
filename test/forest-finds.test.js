@@ -20455,6 +20455,9 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
         if (fx.failAnimate) throw new Error("animations are unavailable");
         const animation = {
           node, keyframes, options, state: "running", onfinish: null, oncancel: null,
+          get playState() { return animation.state; },
+          setKeyframesCalls: [],
+          effect: { setKeyframes(next) { animation.keyframes = next; animation.setKeyframesCalls.push(next); } },
           finish() { if (animation.state !== "running") return; animation.state = "finished"; if (animation.onfinish) animation.onfinish(); },
           cancel() { if (animation.state !== "running") return; animation.state = "cancelled"; if (animation.oncancel) animation.oncancel(); },
         };
@@ -20652,6 +20655,27 @@ test("the points total is shown from what is stored at once for an anonymous wal
     fx.setScore(1);
     app.pointsHudSync();
     assert.equal(fx.accessibleText(), "1 star");
+  });
+});
+
+test("the chip and its stars follow the points pill when it moves mid-flight, and no frame is left after the flight", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    const chip = fx.animations.find((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-star");
+    const starAnimations = fx.animations.filter((a) => a.node.className === "points-hud-star");
+    assert.ok(starAnimations.length > 0);
+    fx.step(100);
+    assert.equal(chip.setKeyframesCalls.length, 0, "a pill that has not moved leaves the flight alone");
+    fx.body.rect = { left: 250, top: 740, width: 56, height: 20 }; // Back's column eased shut: the pill slides left
+    fx.step(100);
+    assert.equal(chip.setKeyframesCalls.length, 1, "the chip is re-aimed");
+    const last = chip.keyframes[chip.keyframes.length - 1].transform;
+    assert.match(last, /^translate\(278\.0px, 750\.0px\)/, "at the pill's new centre");
+    assert.ok(starAnimations.every((a) => a.setKeyframesCalls.length === 1), "and so is every star");
+    fx.settle();
+    assert.equal(fx.frames.size, 0, "no frame request is left once the flight is over");
   });
 });
 

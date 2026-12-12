@@ -900,8 +900,14 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
 function pointsHudFollowPill(chipAnimation, stars, { from, to, count }) {
   if (typeof requestAnimationFrame !== "function") return;
   const live = { x: to.x, y: to.y };
+  const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+  // Safety net: the flight plus the last star's stagger, with a little slack, then the loop ends whatever the state.
+  const limit = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS + count * POINTS_HUD_STAR_STAGGER_MS + 250;
   const frame = () => {
-    if (chipAnimation.playState === "finished" || chipAnimation.playState === "idle") return;
+    const playState = chipAnimation.playState;
+    // Paused counts as in flight: a held chip still lands on the pill, and the time bound below ends the loop.
+    if (playState !== "running" && playState !== "pending" && playState !== "paused") return;
+    if (typeof performance !== "undefined" && performance.now() - startedAt > limit) return;
     const current = pointsHudParts();
     const rect = current && current.body.getBoundingClientRect();
     if (rect && rect.width > 0) {
