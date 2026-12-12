@@ -1545,12 +1545,25 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
 // and the at-rest pixel ratio (dpr; the motion-resolution scale is deliberately ignored), so it looks the same on every device.
 const RING_BLUR_CSS_PX = 4;
 const RING_BLUR_MAX_LEVELS = 5;
-// The blur and fog fade in across this soft band just outside the boundary (no hard step), in six
-// narrow clipped rings: each paints the already-built blurred level at a rising share. The rings are
-// small regions, but each is its own clip, upscale and fill, so the feather costs about one canvas of
-// fill in total plus a handful of draw calls per frame; their outlines are cached (see ringOutlines).
+// The blur and fog fade in across this soft band just outside the boundary (no hard step), as
+// nested clipped draws: each covers everything from its ring outward and mixes a share of the blurred,
+// fogged copy, the shares compounding to a linear ramp. Nested single mixes leave no seam stripes.
+// Outlines are cached (see ringOutlines).
 const RING_FEATHER_CSS_PX = 14;
-const RING_FEATHER_BANDS = 6;
+const RING_FEATHER_BANDS = 10;
+// Draw k covers everything from ring k outward to just past the feather's far edge, and mixes a share
+// of the blurred, fogged map over what is there; the shares are chosen so they compound to
+// (k + 0.5) / BANDS of the way there at band k. Partitioning the feather into separate rings left a
+// faint stripe at every ring boundary (two antialiased edges that each cover part of a pixel never
+// add up to a whole one); nested draws only ever add, and with a single mix per draw (the fog is
+// already in the blurred copy) a partly covered pixel lands exactly between its two neighbours.
+const RING_FEATHER_SHARES = Array.from({ length: RING_FEATHER_BANDS }, (_, k) => {
+  const reached = (j) => (j < 0 ? 0 : (j + 0.5) / RING_FEATHER_BANDS);
+  return 1 - (1 - reached(k)) / (1 - reached(k - 1));
+});
+// How far past the feather's far edge the nested draws run, so the final full draw's antialiased
+// edge lands on pixels that are already nearly there (CSS px).
+const RING_FEATHER_OVERLAP_CSS_PX = 2;
 // The glow on the boundary: a luminous falloff reaching this far out and (shorter) in.
 const RING_GLOW_OUTER_CSS_PX = 12;
 const RING_GLOW_INNER_CSS_PX = 4;
@@ -1568,7 +1581,7 @@ function ringBlurLevelCount(bitmapPerCssPx) {
   return Math.max(1, Math.min(RING_BLUR_MAX_LEVELS, Math.round(Math.log2(Math.max(2, k)))));
 }
 
-// Copies the canvas drawn so far into the smallest level and returns it, or null when the
+// Copies the canvas drawn so far into the smallest level, tints it with the fog and returns it, or null when the
 // platform has no canvas to blur with (a bare test context): the fog alone is still drawn.
 // The chain is sized from the logical (at-rest, full-resolution) canvas and the at-rest pixel
 // ratio, never from the source bitmap, so the lower-resolution bitmap used while the camera moves
@@ -1610,6 +1623,11 @@ function ringBlurredSnapshot(ctx) {
     level.ctx.drawImage(from, 0, 0, from.width, from.height, 0, 0, level.canvas.width, level.canvas.height);
     from = level.canvas;
   }
+  // The fog is mixed into the blurred copy once, on its smallest level, so everything drawn from it
+  // is one mix (see RING_FEATHER_SHARES) and the feather's rings can't disagree about how much fog there is.
+  const last = cache.levels[cache.levels.length - 1];
+  last.ctx.fillStyle = MP.ringFog;
+  last.ctx.fillRect(0, 0, last.canvas.width, last.canvas.height);
   return from;
 }
 
@@ -1629,7 +1647,7 @@ function traceRingPath(ctx, center, radiusPx, tilted) {
 // feather band, `bands[i]` the annulus between rings i and i+1, `outside` the canvas minus the ring
 // and `beyond` the canvas minus the feather's outer edge. Heading-only changes reuse them: a circle
 // projected about the pivot does not depend on the map's rotation.
-const _ringOutlines = { cx: NaN, cy: NaN, radius: NaN, dpr: NaN, width: 0, height: 0, camera: null, rings: [], bands: [], outside: null, beyond: null };
+const _ringOutlines = { cx: NaN, cy: NaN, radius: NaN, dpr: NaN, width: 0, height: 0, camera: null, rings: [], nests: [], outside: null, beyond: null };
 const _ringPoint = [0, 0];
 
 function ringOutlinePath(cam, center, radiusPx) {
@@ -1664,11 +1682,12 @@ function ringOutlines(center, radiusPx, tilted, dpr) {
   const feather = RING_FEATHER_CSS_PX * dpr;
   c.rings = [];
   for (let i = 0; i <= RING_FEATHER_BANDS; i += 1) c.rings.push(ringOutlinePath(cam, center, radiusPx + feather * i / RING_FEATHER_BANDS));
-  c.bands = [];
+  c.rings.push(ringOutlinePath(cam, center, radiusPx + feather + RING_FEATHER_OVERLAP_CSS_PX * dpr));
+  c.nests = [];
   for (let i = 0; i < RING_FEATHER_BANDS; i += 1) {
-    const band = new Path2D(c.rings[i + 1]);
-    band.addPath(c.rings[i]);
-    c.bands.push(band);
+    const nest = new Path2D(c.rings[RING_FEATHER_BANDS + 1]);
+    nest.addPath(c.rings[i]);
+    c.nests.push(nest);
   }
   const rect = (ring) => { const path = new Path2D(); path.rect(0, 0, width, height); path.addPath(ring); return path; };
   c.outside = rect(c.rings[0]);
@@ -1684,8 +1703,8 @@ function ringOutlines(center, radiusPx, tilted, dpr) {
 // the boundary so there is no hard edge. Everything drawn after drawWalkingRadius (pins, markers,
 // labels) stays sharp. The caller's globalAlpha is the ring's fade, so the blur and fog fade
 // together. Cost per frame while the ring shows: one canvas-to-canvas downscale chain (the first
-// level, half the canvas, dominates), then one clipped upscale and fog fill per feather ring and one
-// for the rest (about one canvas of fill in all). The outlines are cached, so a steady frame traces
+// level, half the canvas, dominates; the smallest level is tinted with the fog once), then one clipped
+// upscale per nested feather draw and one for the rest (about one canvas of fill in all). The outlines are cached, so a steady frame traces
 // nothing and allocates nothing except, while browsing a spot, the clip that also leaves the cone out.
 function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   ctx.save();
@@ -1728,12 +1747,12 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
   const paint = (share) => {
     ctx.globalAlpha = base * share;
     if (blurred) ctx.drawImage(blurred, 0, 0, blurred.width, blurred.height, 0, 0, width, height);
-    ctx.fillRect(0, 0, width, height);
+    else ctx.fillRect(0, 0, width, height);
   };
   for (let band = 0; band < RING_FEATHER_BANDS; band += 1) {
     ctx.save();
-    ctx.clip(outlines.bands[band], "evenodd");
-    paint((band + 0.5) / RING_FEATHER_BANDS);
+    ctx.clip(outlines.nests[band], "evenodd");
+    paint(RING_FEATHER_SHARES[band]);
     ctx.restore();
   }
   ctx.save();

@@ -123,10 +123,14 @@ Draw order (back to front):
    snapshot hazard (`css/base.css`), so the blur is a chain of reused offscreen canvases (the
    canvas drawn so far halved up to five times, depth chosen from the bitmap's pixels per CSS
    pixel at rest; rebuilt only when the canvas size or depth changes, no per-frame allocation),
-   drawn back up with smoothing, clipped to the outside region, and then the fog fills the same
-   region. Both fade in across a soft band just outside the boundary (about 14 CSS px, six
-   narrow clipped rings at a rising share, so there is no hard step; about one canvas of fill in
-   all, plus a few draw calls per frame). Nothing is done while the ring is at (near) zero opacity or hidden on the Community
+   tinted once with the fog on its smallest level, then drawn back up with smoothing, clipped to the
+   outside region. Blur and fog fade in together across a soft band just outside the boundary (about
+   14 CSS px) as ten nested draws, each covering everything from its ring outward to just past the
+   feather and mixing a share of the blurred, fogged copy over what is there, the shares compounding
+   to a linear ramp, and then one full draw beyond it. Nested (rather than partitioned) draws with a
+   single mix each keep the ramp seamless: separate rings left a faint stripe at every ring boundary,
+   which read as a pixelated blur, because two antialiased edges that each cover part of a pixel never
+   add up to a whole one. About one canvas of fill in all, plus a few draw calls per frame. Nothing is done while the ring is at (near) zero opacity or hidden on the Community
    screen, and the whole look fades with the ring (`globalAlpha`). Under tilt this uses the
    same ground-projected polygon path (`traceGroundCirclePath`) used elsewhere in this file,
    since a plain radial gradient can't represent that foreshortened ellipse; on a flat map

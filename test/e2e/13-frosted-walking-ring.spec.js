@@ -11,11 +11,11 @@ const { setup, waitForUiToSettle } = require("./helpers");
 async function installFrostProbe(page) {
   await page.evaluate(() => {
     window.__frost = {
-      // Strips the map content painted before the ring (layers, pastures, environment, roads, paths), so only the base
+      // Strips the map content (layers, pastures, environment, roads, paths, and the user dot and pins painted over the ring), so only the base
       // ground is left (plus a solid fill, when given), whatever the viewport or map data: nothing measured below depends
       // on incidental content. Returns the restore function.
       bare(fill = null) {
-        const names = ["drawLayer", "drawCowPastures", "drawEnvironment", "drawRoads", "drawPaths"];
+        const names = ["drawLayer", "drawCowPastures", "drawEnvironment", "drawRoads", "drawPaths", "drawUser", "drawMapMarkers", "drawSelectionExitMarkers"];
         const real = names.map((name) => window[name]);
         for (const name of names) window[name] = () => {};
         if (fill) window.drawPaths = (ctx) => { ctx.fillStyle = fill; ctx.fillRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight); };
@@ -180,10 +180,12 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
       expect(near, "the fog barely starts at the boundary").toBeLessThan(far * 0.6);
       expect(mid).toBeGreaterThan(near);
       // Only the middle and far samples: just outside the boundary the change is a couple of 8-bit levels, too coarse to halve.
-      for (const k of [1, 2]) {
-        expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeGreaterThan(full.averages[k] * 0.3);
-        expect(half.averages[k], `at half the ring's opacity the ${["near", "middle", "far"][k]} change is about half`).toBeLessThan(full.averages[k] * 0.7);
-      }
+      // The far sample is one full draw at the ring's opacity, so about half. Across the feather the nested draws compound,
+      // so the middle one only has to come out clearly lower than at full opacity.
+      expect(half.averages[2], "at half the ring's opacity the far change is about half").toBeGreaterThan(full.averages[2] * 0.3);
+      expect(half.averages[2], "at half the ring's opacity the far change is about half").toBeLessThan(full.averages[2] * 0.7);
+      expect(half.averages[1], "and the feather fades with it").toBeLessThan(full.averages[1] * 0.85);
+      expect(half.averages[1], "and the feather fades with it").toBeGreaterThan(full.averages[1] * 0.1);
     });
 
     test(`${theme}: while browsing a spot the cone stays a light tint, with no blur, inside the feather band`, async ({ page }) => {
@@ -241,6 +243,50 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
         expect(result[where].outside, `a dark bar ${where === "band" ? "within the feather band" : "past it"} is blurred and fogged outside the cone`).toBeGreaterThan(60);
         expect(result[where].cone, `the same bar inside the cone only gets the light tint, no blur (${where})`).toBeLessThan(result[where].outside * 0.4);
       }
+    });
+
+    test(`${theme}: the feather is a smooth ramp, with no stripe at the seams between its rings`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+      await setup(page);
+      await installFrostProbe(page);
+      const profile = await page.evaluate(() => {
+        const canvas = els.canvas;
+        const context = canvas.getContext("2d");
+        const { center, radiusPx, dpr } = walkingRadiusScreenGeometry();
+        const restoreMap = window.__frost.bare("#000");
+        const realGlow = window.drawWalkingRadiusGlow;
+        window.drawWalkingRadiusGlow = () => {};
+        draw();
+        const image = context.getImageData(0, 0, canvas.width, canvas.height);
+        window.drawWalkingRadiusGlow = realGlow;
+        restoreMap();
+        // A ray from just inside the boundary to well past the 14 CSS px feather, along a direction that stays on screen.
+        const from = radiusPx - 3 * dpr;
+        const to = radiusPx + 24 * dpr;
+        for (let a = 0; a < 360; a += 15) {
+          const t = a * Math.PI / 180;
+          const end = [center.x + to * Math.cos(t), center.y + to * Math.sin(t)];
+          if (end[0] < 1 || end[1] < 1 || end[0] >= canvas.width - 1 || end[1] >= canvas.height - 1) continue;
+          const values = [];
+          for (let d = from; d <= to; d += 0.5) {
+            const x = Math.round(center.x + d * Math.cos(t)), y = Math.round(center.y + d * Math.sin(t));
+            const i = (y * canvas.width + x) * 4;
+            values.push(image.data[i] + image.data[i + 1] + image.data[i + 2]);
+          }
+          return values;
+        }
+        return null;
+      });
+      expect(profile, "a direction across the feather is on screen").not.toBeNull();
+      const rise = profile[profile.length - 1] - profile[0];
+      expect(rise, "the fog builds up across the feather").toBeGreaterThan(25);
+      let worstDip = 0, worstStep = 0;
+      for (let k = 1; k < profile.length; k += 1) {
+        worstDip = Math.max(worstDip, profile[k - 1] - profile[k]);
+        worstStep = Math.max(worstStep, profile[k] - profile[k - 1]);
+      }
+      expect(worstDip, "never darker further out: no stripe where one ring meets the next").toBeLessThanOrEqual(4);
+      expect(worstStep, "no single jump: a ramp, not a step").toBeLessThan(rise * 0.25);
     });
   });
 }
