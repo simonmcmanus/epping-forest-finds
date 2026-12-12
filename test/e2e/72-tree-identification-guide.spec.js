@@ -1671,7 +1671,7 @@ test.describe("How to identify card", () => {
       await row.scrollIntoViewIfNeeded();
       const thumb = await rowButton(guide, kind).boundingBox();
       const desc = await row.getByText(words).boundingBox();
-      expect(thumb?.width ?? 0, "never under 72px").toBeGreaterThanOrEqual(72);
+      expect(thumb?.width ?? 0, "never under the minimum thumbnail width").toBeGreaterThanOrEqual(72);
       expect(thumb?.width ?? 999).toBeLessThanOrEqual(110);
       expect((thumb?.x ?? 999) + (thumb?.width ?? 0), `${kind} thumb is left of its description`).toBeLessThanOrEqual((desc?.x ?? 0) + 1);
       const overlap = Math.min((thumb?.y ?? 0) + (thumb?.height ?? 0), (desc?.y ?? 0) + (desc?.height ?? 0)) - Math.max(thumb?.y ?? 0, desc?.y ?? 0);
@@ -2034,7 +2034,7 @@ test.describe("How to identify card", () => {
       });
       expect(result.length, "every species was measured").toBeGreaterThanOrEqual(7);
       for (const row of result) {
-        expect(row.clipped, `the ${row.name} hook is not cut off at a 20px root font`).toBeLessThanOrEqual(1);
+        expect(row.clipped, `the ${row.name} hook is not cut off at an enlarged root font`).toBeLessThanOrEqual(1);
         expect(row.sideways, `no sideways overflow for ${row.name}`).toBeLessThanOrEqual(1);
       }
     });
@@ -2480,12 +2480,12 @@ test.describe("How to identify card", () => {
     await expect(link).toHaveAttribute("href", POLLARDS_HREF);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAccessibleName(/pollards and coppards \(opens in a new tab\)$/);
-    const look = await link.evaluate((a) => { const n = a.closest(".tree-guide-form").querySelector(".tree-guide-form-note"); const s = getComputedStyle(a); const ns = getComputedStyle(n); const r = a.getBoundingClientRect(); const nr = n.getBoundingClientRect(); return { size: [s.fontSize, ns.fontSize], border: s.borderTopWidth, background: s.backgroundColor, underline: s.textDecorationLine, linkTop: r.top, noteBottom: nr.bottom, linkLeft: r.left, noteLeft: nr.left, height: r.height, width: r.width, noteWidth: nr.width }; });
+    const look = await link.evaluate((a) => { const n = a.closest(".tree-guide-form").querySelector(".tree-guide-form-note"); const s = getComputedStyle(a); const ns = getComputedStyle(n); const r = a.getBoundingClientRect(); const nr = n.getBoundingClientRect(); return { size: [s.fontSize, ns.fontSize], border: parseFloat(s.borderTopWidth), background: s.backgroundColor, underline: s.textDecorationLine, linkTop: r.top, noteBottom: nr.bottom, linkLeft: r.left, noteLeft: nr.left, height: r.height, width: r.width, noteWidth: nr.width }; });
     expect(look.size[0], "the same size as the note").toBe(look.size[1]);
-    expect(look.border, "no border").toBe("0px");
-    expect(look.background, "no fill").toBe("rgba(0, 0, 0, 0)");
+    expect(look.border, "no border").toBe(0);
+    expect(look.background, "no fill").toMatch(/^(?:transparent|rgba\(0, 0, 0, 0\))$/);
     expect(look.underline, "underlined so it reads as a link").toContain("underline");
-    expect(look.height, "a 44px touch target").toBeGreaterThanOrEqual(44);
+    expect(look.height, "a full-size touch target").toBeGreaterThanOrEqual(44);
     expect(look.linkTop, "its own row, below the note's last line").toBeGreaterThanOrEqual(look.noteBottom - 0.5);
     expect(Math.abs(look.linkLeft - look.noteLeft), "left-aligned with the note").toBeLessThanOrEqual(1);
     expect(look.width, "never wider than the note, and only as wide as its words when they fit on one line").toBeLessThanOrEqual(look.noteWidth);
