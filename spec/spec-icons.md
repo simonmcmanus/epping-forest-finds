@@ -565,3 +565,8 @@ The tree detail's history line (see `spec-data-rendering.md`, "History line") si
 | 1901 onward | `crown` | the existing crown |
 
 The five new icons (`data/icons/history-castle.png`, `history-tudor-rose.png`, `history-mace.png`, `history-tricorn.png`, `history-queen-victoria.png`) have SVG masters in `data/icons/src/`, follow the house palette and the r=128 rule above, are registered in `js/categories.js`, and are in the service worker's opportunistic icon list. The card shows the icon at a fixed 48px square so nothing shifts as it loads.
+
+
+### Monarch portrait assets
+
+The tree history card uses named portrait assets when the reigning monarch is part of the portrait set. The registry keys are `monarch-william-i`, `monarch-henry-viii`, `monarch-elizabeth-i`, `monarch-charles-i`, `monarch-oliver-cromwell`, `monarch-charles-ii`, `monarch-george-iii`, `monarch-queen-victoria`, `monarch-edward-vii`, `monarch-george-v`, `monarch-elizabeth-ii`, and `monarch-charles-iii`. The 48px served files live in `data/icons/monarchs/`; the 1024px transparent source masters live in `data/icons/src/monarchs/`. Both sets use the same filename slug and the approved left-facing illustrated style.

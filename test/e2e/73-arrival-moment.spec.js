@@ -242,7 +242,7 @@ test.describe("a tree old enough for a line of history", () => {
   test("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async ({ page }) => {
     await openTreeStartedAround(page, 1863);
     await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
-    await expectHistoryIcon(page, "history-queen-victoria");
+    await expectHistoryIcon(page, "monarch-queen-victoria");
     await page.setViewportSize({ width: 320, height: 640 });
     const fits = await page.locator("#inspectorBody .tree-history").evaluate((card) => {
       const p = card.querySelector("p");
@@ -277,10 +277,10 @@ test.describe("a tree old enough for a line of history", () => {
 
   // One snapshot per illustrated era other than the crown above.
   for (const [era, year, icon, file] of [
-    ["Queen Victoria", 1863, "history-queen-victoria", "tree-detail-history-line-victoria.png"],
+    ["Queen Victoria", 1863, "monarch-queen-victoria", "tree-detail-history-line-victoria.png"],
     ["castle", 1100, "history-castle", "tree-detail-history-line-castle.png"],
     ["Tudor rose", 1500, "history-tudor-rose", "tree-detail-history-line-tudor-rose.png"],
-    ["mace", 1650, "history-mace", "tree-detail-history-line-mace.png"],
+    ["mace", 1650, "monarch-oliver-cromwell", "tree-detail-history-line-mace.png"],
     ["tricorn", 1720, "history-tricorn", "tree-detail-history-line-tricorn.png"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png"],
   ]) {

@@ -2110,3 +2110,8 @@ The Community screen's feedback form and the per-location "Noticed a problem" fo
 
 On the Community screen the map draws only what the user has marked, grouped by the one marker pass (see Clustering): `activeIconLookup()` (`js/renderer.js`) returns a lookup holding only the user's marks while `state.selected.type === "community"`, so no ordinary tree, place, cow, path or water pins are drawn or tappable underneath, and they return on Nearby. The Community screen (formerly Feedback) opens with "Your contributions" (rank, points, log of the user's community reports) and "Add a missing tree" above the feedback form; see `spec-community.md`.
 
+
+
+### Tree history portrait mapping
+
+When the estimated first year falls in a reign represented by the portrait set, `treeHistory` returns that monarch's portrait key. Other reigns keep the existing period fallback icons, and the sentence plus icon still come from the same reign lookup.

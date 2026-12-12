@@ -437,22 +437,22 @@ const TREE_HISTORY_EVENTS = [
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the era's illustration for the history card, inherited by every row after it until the next.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I", null, "history-castle"], [1087, "William II"], [1100, "Henry I"], [1135, "Stephen"], [1154, "Henry II"],
-  [1189, "Richard I"], [1199, "King John"], [1216, "Henry III"], [1272, "Edward I"], [1307, "Edward II"],
-  [1327, "Edward III"], [1377, "Richard II"], [1399, "Henry IV"], [1413, "Henry V"], [1422, "Henry VI"],
-  [1461, "Edward IV"], [1483, "Richard III"], [1485, "Henry VII", null, "history-tudor-rose"], [1509, "Henry VIII"], [1547, "Edward VI"],
-  [1553, "Mary I"], [1558, "Elizabeth I"], [1603, "James I", null, "crown"], [1625, "Charles I"],
-  [1649, null, "during the Commonwealth, when England had no monarch", "history-mace"],
-  [1660, "Charles II", null, "crown"], [1685, "James II"],
-  [1689, "William III and Mary II", "in the reign of William III and Mary II"],
-  [1702, "Queen Anne"], [1714, "George I", null, "history-tricorn"], [1727, "George II"], [1760, "George III"], [1820, "George IV"],
-  [1830, "William IV"], [1837, "Queen Victoria", null, "history-queen-victoria"], [1901, "Edward VII", null, "crown"], [1910, "George V"], [1936, "George VI"],
-  [1952, "Elizabeth II"], [2022, "Charles III"],
+  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "history-castle"], [1100, "Henry I", null, "history-castle"], [1135, "Stephen", null, "history-castle"], [1154, "Henry II", null, "history-castle"],
+  [1189, "Richard I", null, "history-castle"], [1199, "King John", null, "history-castle"], [1216, "Henry III", null, "history-castle"], [1272, "Edward I", null, "history-castle"], [1307, "Edward II", null, "history-castle"],
+  [1327, "Edward III", null, "history-castle"], [1377, "Richard II", null, "history-castle"], [1399, "Henry IV", null, "history-castle"], [1413, "Henry V", null, "history-castle"], [1422, "Henry VI", null, "history-castle"],
+  [1461, "Edward IV", null, "history-castle"], [1483, "Richard III", null, "history-castle"], [1485, "Henry VII", null, "history-tudor-rose"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "history-tudor-rose"],
+  [1553, "Mary I", null, "history-tudor-rose"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "crown"], [1625, "Charles I", null, "monarch-charles-i"],
+  [1649, null, "during the Commonwealth, when England had no monarch", "monarch-oliver-cromwell"],
+  [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "crown"],
+  [1689, "William III and Mary II", "in the reign of William III and Mary II", "crown"], [1702, "Queen Anne", null, "crown"],
+  [1714, "George I", null, "history-tricorn"], [1727, "George II", null, "history-tricorn"], [1760, "George III", null, "monarch-george-iii"],
+  [1820, "George IV", null, "crown"], [1830, "William IV", null, "crown"], [1837, "Queen Victoria", null, "monarch-queen-victoria"],
+  [1901, "Edward VII", null, "monarch-edward-vii"], [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "crown"],
+  [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
 ].reduce((rows, [year, monarch, phrase, icon]) => {
-  rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon: icon || rows[rows.length - 1].icon });
+  rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon });
   return rows;
 }, []);
-// The line before the reign table starts is about an event alone, so it takes the scroll of history.
 const TREE_HISTORY_EVENT_ONLY_ICON = "history";
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 

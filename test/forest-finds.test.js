@@ -21932,10 +21932,11 @@ test("history line: the five-year margin is inclusive and an event inside it is 
 
 test("history card: the picture beside the line follows who reigned when the tree took root", () => {
   const expected = [
-    [1065, "history"], [1066, "history-castle"], [1484, "history-castle"], [1485, "history-tudor-rose"], [1602, "history-tudor-rose"],
-    [1603, "crown"], [1648, "crown"], [1649, "history-mace"], [1659, "history-mace"], [1660, "crown"], [1713, "crown"],
-    [1714, "history-tricorn"], [1836, "history-tricorn"], [1837, "history-queen-victoria"], [1900, "history-queen-victoria"],
-    [1901, "crown"], [2000, "crown"],
+    [1065, "history"], [1066, "monarch-william-i"], [1484, "history-castle"], [1485, "history-tudor-rose"], [1509, "monarch-henry-viii"], [1558, "monarch-elizabeth-i"],
+    [1602, "monarch-elizabeth-i"], [1603, "crown"], [1625, "monarch-charles-i"], [1648, "monarch-charles-i"], [1649, "monarch-oliver-cromwell"],
+    [1659, "monarch-oliver-cromwell"], [1660, "monarch-charles-ii"], [1713, "crown"], [1714, "history-tricorn"], [1760, "monarch-george-iii"],
+    [1836, "crown"], [1837, "monarch-queen-victoria"], [1900, "monarch-queen-victoria"], [1901, "monarch-edward-vii"], [1910, "monarch-george-v"],
+    [1952, "monarch-elizabeth-ii"], [2000, "monarch-elizabeth-ii"], [2022, "monarch-charles-iii"],
   ];
   for (const [year, icon] of expected) assert.equal(app.treeHistory(year).icon, icon, `year ${year}`);
   assert.equal(app.treeHistory(null), null);
@@ -21944,11 +21945,11 @@ test("history card: the picture beside the line follows who reigned when the tre
 
 test("history card: the picture and the sentence name the same era", () => {
   assert.match(app.treeHistoryLine(1863), /Queen Victoria's reign/);
-  assert.equal(app.treeHistory(1863).icon, "history-queen-victoria");
+  assert.equal(app.treeHistory(1863).icon, "monarch-queen-victoria");
   assert.match(app.treeHistoryLine(1655), /Commonwealth/);
-  assert.equal(app.treeHistory(1655).icon, "history-mace");
+  assert.equal(app.treeHistory(1655).icon, "monarch-oliver-cromwell");
   assert.match(app.treeHistoryLine(1800), /George III/);
-  assert.equal(app.treeHistory(1800).icon, "history-tricorn");
+  assert.equal(app.treeHistory(1800).icon, "monarch-george-iii");
   assert.match(app.treeHistoryLine(1100), /Henry I's/);
   assert.equal(app.treeHistory(1100).icon, "history-castle");
   assert.match(app.treeHistoryLine(900), /^Probably already growing when/);
