@@ -527,25 +527,14 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> around High Beach" mirrors overviewHeadingText()'s own
-  // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
-  // walking radius, not page.count's whole-forest total, so it only exists where a real
-  // within-radius computation already ran above (businesses, or a single nature filter). A group
-  // page never names a count here, matching that function's own multi-filter branch; a subfilter
-  // page outside both scopes (transport, history, stories -- same carve-out as the itemized list
-  // above) falls back to the no-count phrasing rather than a number this build has no way to
-  // compute correctly.
-  const withinRadiusCount = page.isGroup
-    ? null
-    : businesses.length
-      ? nearestBusinesses.length
-      : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
+  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
+  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
+  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
+  // "selected filters" instead.
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
     ? "Nearest selected filters around High Beach"
-    : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} around High Beach`
-        : `Nearest ${capitalizedTitle} around High Beach`);
+    : `Nearest ${capitalizedTitle} around High Beach`;
 
   const seoContent = chips + categoryResultsHtml(page.label,
     summarySentence +

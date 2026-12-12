@@ -286,6 +286,7 @@ async function loadMapData() {
         refreshSelectedDetailForNearbyData();
       }
       requestDraw();
+      refitCategorySurveyAfterData();
     }
   });
 
@@ -302,6 +303,7 @@ async function loadMapData() {
       else selectOverview();
     }
     requestDraw();
+    refitCategorySurveyAfterData();
   };
 
   const businessById = new Map();

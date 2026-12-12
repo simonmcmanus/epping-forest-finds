@@ -4528,25 +4528,45 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   app.state.showAllOutsideRadius = false;
 });
 
-test("the Plaques landing without a real location applies no walking radius and offers no radius pill; a real fix or another page restores both", () => {
+test("a category landing without a real location applies no walking radius and offers no radius pill; a real fix, an edited filter or another screen restores both", () => {
   resetData(app);
   addFixtureData(app);
   app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
   app.location.pathname = "/nearby/plaques/";
   app.state.userLocation = makePoint(app, 0.12, 0);
   app.state.userLocation.isDefault = true;
   assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
   assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
 
+  // Any other category landing is a survey too, single subfilter or whole group.
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), true, "pubs landing");
+  assert.equal(app.overviewRadiusChipHtml(), "");
+  app.location.pathname = "/nearby/food/";
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  assert.equal(app.walkingRadiusOff(), true, "group landing");
+
+  // Filters the reader changed are no longer the page's own lens.
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), false, "a subset of the group is not the page's own lens");
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  app.state.overviewFiltersEphemeral = false;
+  assert.equal(app.walkingRadiusOff(), false, "saved filters are not a landing lens");
+  app.state.overviewFiltersEphemeral = true;
+
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
   app.state.userLocation.isDefault = false;
   assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "a real fix brings the pill back");
   assert.equal(app.walkingRadiusOff(), false);
 
   app.state.userLocation.isDefault = true;
-  app.location.pathname = "/nearby/pubs/";
-  app.state.overviewFilters = ["pubs"];
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "another landing keeps its radius pill");
+  app.location.pathname = "/nearby/";
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
   app.location.pathname = "/";
+  app.state.overviewFiltersEphemeral = false;
   app.state.userLocation = null;
 });
 

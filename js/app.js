@@ -3479,20 +3479,56 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
-// The Plaques landing (/nearby/plaques) read from the High Beach stand-in rather than a real fix:
-// an SEO survey of every plaque round the forest, so it frames them all and applies no radius
-// (no ring, no pill, the Nearby list is the "All" nearest-first list). A real fix, or any other
-// page or filter set, gets the ordinary radius view.
-function plaquesLandingSurvey() {
+// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) read from the High
+// Beach stand-in rather than a real fix is a survey of every place in that category round the
+// forest, so it frames them all and applies no radius (no ring, no pill, the Nearby list is the
+// "All" nearest-first list). It holds only while the filters are still the page's own ephemeral lens;
+// a real fix, an expanded cluster, a filter the reader changed, or any other screen gets the ordinary
+// radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
+function categoryLandingSurvey() {
   if (typeof hasRealLocation === "function" && hasRealLocation()) return false;
-  if (state.clusterExpanded || state.overviewFilters.length !== 1 || state.overviewFilters[0] !== "plaques") return false;
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
   const landing = filterKeysFromFindPath(window.location.pathname);
-  return landing.length === 1 && landing[0] === "plaques";
+  return landing.length > 0
+    && landing.length === state.overviewFilters.length
+    && landing.every((key) => state.overviewFilters.includes(key));
 }
 
-// No walking radius applies: the reader's own "All" choice, or the plaques survey above.
+// The projected position of every located place matching the active filters, for the survey's camera
+// fit. Memoized per filter set and dataset: /nearby/trees (and groups holding trees) is ~25k points,
+// and the fit is asked for more than once per frame while the camera settles.
+let _surveyFitCache = null;
+function categorySurveyFitPoints() {
+  const key = state.overviewFilters.join(",");
+  const cache = _surveyFitCache;
+  if (cache && cache.key === key && cache.trees === state.trees && cache.landmarks === state.landmarks
+    && cache.waterFeatures === state.waterFeatures) return cache.points;
+  const points = [];
+  for (const entry of allEntriesForActiveFilters()) {
+    const { latitude, longitude } = entry.item;
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
+  }
+  _surveyFitCache = { key, points, trees: state.trees, landmarks: state.landmarks, waterFeatures: state.waterFeatures };
+  return points;
+}
+
+// Trees, water and places arrive after the first reveal and join the map without moving the camera, so
+// a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
+// whatever was there. When more points are in play than the camera last framed, refit once.
+let _surveyFramedCount = -1;
+function refitCategorySurveyAfterData() {
+  if (!categoryLandingSurvey()) { _surveyFramedCount = -1; return; }
+  const count = categorySurveyFitPoints().length;
+  if (count === _surveyFramedCount) return;
+  _surveyFramedCount = count;
+  if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  }
+}
+
+// No walking radius applies: the reader's own "All" choice, or the category survey above.
 function walkingRadiusOff() {
-  return state.showAllOutsideRadius || plaquesLandingSurvey();
+  return state.showAllOutsideRadius || categoryLandingSurvey();
 }
 
 function allEntriesForActiveFilters() {
@@ -3891,7 +3927,7 @@ let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
-  if (plaquesLandingSurvey()) return "";
+  if (categoryLandingSurvey()) return "";
   const radiusActive = !state.showAllOutsideRadius;
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const chipTitle = radiusActive
@@ -5228,8 +5264,8 @@ function headingUpActive() {
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
 function nearbyNavigationAnchorActive() {
-  // The plaques survey frames every plaque as a plain bounding box, not around the High Beach stand-in.
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !plaquesLandingSurvey());
+  // The category survey frames every matching place as a plain bounding box, not around the High Beach stand-in.
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !categoryLandingSurvey());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -6442,11 +6478,12 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
-  if (plaquesLandingSurvey()) {
-    const surveyPoints = allEntriesForFilterKey("plaques")
-      .filter((entry) => Number.isFinite(entry.item.latitude) && Number.isFinite(entry.item.longitude))
-      .map((entry) => projectLonLat(entry.item.longitude, entry.item.latitude));
-    if (surveyPoints.length) return surveyPoints;
+  if (categoryLandingSurvey()) {
+    const surveyPoints = categorySurveyFitPoints();
+    if (surveyPoints.length) {
+      _surveyFramedCount = surveyPoints.length;
+      return surveyPoints;
+    }
   }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append

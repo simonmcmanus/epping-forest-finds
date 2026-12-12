@@ -695,12 +695,12 @@ branches.
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` around High Beach"
-  where a real within-radius count exists at build time (a business list, or
-  a single nature filter) and falls back to the honest no-count "Nearest
-  `<Category>` around High Beach" where it doesn't (transport, history,
-  stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which say "around High Beach" only
+  line itself is the radius-free "Nearest `<Category>` around High Beach"
+  (a group page: "Nearest selected filters around High Beach"), never a
+  within-radius count: with no real location a category landing is a survey
+  of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
+  the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
+  and says "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
