@@ -255,7 +255,7 @@ test.describe("Since you were last here", () => {
   });
 
   test("nothing is said when the shared overlay has not loaded", async ({ page }) => {
-    await openCommunity(page, { overlay: { generatedAt: 0, entries: {} } });
+    await openCommunity(page, { overlay: { generatedAt: 0, entries: { "tree:1": { s: "verified", n: 1, t: NOW.getTime() - 3600_000 } } } });
     await expect(page.locator("#communityContributions [data-hero='rank']")).toBeVisible();
     await expect(page.locator(LINE)).toBeHidden();
   });
