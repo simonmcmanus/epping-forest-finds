@@ -1562,7 +1562,11 @@ function setupSearchAndNavHandlers() {
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
-      if (input) { input.value = searchExample.dataset.searchExample; input.focus(); }
+      if (input) {
+        input.value = searchExample.dataset.searchExample;
+        // Leave the field unfocused so a tapped chip does not raise the phone keyboard.
+        if (document.activeElement === input) input.blur();
+      }
       setSearchQuery(searchExample.dataset.searchExample);
       return;
     }
