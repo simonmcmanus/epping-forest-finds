@@ -491,7 +491,10 @@ function communityNoteVisitIfScopeChanged() {
 function communityPatchSinceLine() {
   const el = communityHeroEl("since");
   if (!el || !(state.selected && state.selected.type === "community")) return;
-  const text = communitySinceLastVisitLine(communityReadLocal());
+  // While the hero is still its loading skeleton (or whose account this is is not settled) the line waits for the real paint.
+  const hero = el.closest("#communityContributions");
+  const settling = !hero || hero.classList.contains("is-loading") || communityServerDataIsPending() || communityAccountSwitching;
+  const text = settling ? "" : communitySinceLastVisitLine(communityReadLocal());
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;
 }

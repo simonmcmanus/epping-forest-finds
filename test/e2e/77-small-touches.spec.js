@@ -180,7 +180,7 @@ test.describe("Since you were last here", () => {
   const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
   /** @param {{ lastVisit?: number | null, community?: boolean, overlay?: any, local?: any }} opts */
-  async function openCommunity(page, { lastVisit = NOW.getTime() - 3 * DAY, community = true, overlay = "fresh", local = null, theme = null } = {}) {
+  async function openCommunity(page, { holdAuth = null, lastVisit = NOW.getTime() - 3 * DAY, community = true, overlay = "fresh", local = null, theme = null } = {}) {
     const entries = {};
     for (let i = 1; i <= 14; i += 1) entries[`tree:${i}`] = { s: "verified", n: 1, t: NOW.getTime() - 3600_000 };
     entries["tree:old"] = { s: "verified", n: 1, t: NOW.getTime() - 10 * DAY };
@@ -192,7 +192,7 @@ test.describe("Since you were last here", () => {
       if (url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 }));
       return route.fulfill(json(body));
     });
-    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route("**/api/auth/me", async (route) => { if (holdAuth) await holdAuth; return route.fulfill(json({ signedIn: false })); });
     await page.clock.setFixedTime(NOW);
     await page.addInitScript(({ lastVisit, community, local, theme }) => {
       if (localStorage.getItem("seeded-since")) return;
@@ -253,6 +253,18 @@ test.describe("Since you were last here", () => {
     await expect(filter).toBeFocused();
     await expect(page.locator("#communityContributions [data-hero='medal'] [data-kept]")).toHaveCount(1);
     expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
+  });
+
+  test("while the hero is still loading the line stays away, and it shows once loading settles", async ({ page }) => {
+    /** @type {() => void} */ let release = () => {};
+    const holdAuth = new Promise((resolve) => { release = resolve; });
+    await openCommunity(page, { holdAuth });
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+    release();
+    await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
+    await expect(page.locator("#communityContributions.is-loading")).toHaveCount(0);
   });
 
   test("when the account changes with the screen open, the new account's visit is noted too", async ({ page }) => {
