@@ -1653,6 +1653,43 @@ test.describe("Nav snapshots", () => {
     await expect(page).toHaveScreenshot("points-hud-signed-in-face-community.png", { clip: await navClip(page) });
   });
 
+  // The polished bar's own states: Back collapsed on the first screen (covered above), Back slid in once there is a
+  // screen to go back to, and both again in the dark theme. The stars pill is hidden (0 points) so only the bar shows.
+  const openSettingsWithBack = async (page) => {
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect(page.locator("#inspectorBack")).toBeVisible();
+  };
+
+  test("snapshot: nav, back available", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await openSettingsWithBack(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-back-available.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect(page.locator("#inspectorBack")).toBeDisabled();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-dark.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, dark, back available", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openApp(page, { points: 0 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await openSettingsWithBack(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nav-dark-back-available.png", { clip: await navClip(page) });
+  });
+
   test("snapshot: nav, identity pending (neutral)", async ({ page }) => {
     // A remembered signed-in account whose /api/auth/me never answers: the nav shows no face and no total.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, holdMe: true });
