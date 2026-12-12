@@ -446,7 +446,7 @@ const TREE_HISTORY_REIGNS = [
   [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "crown"],
   [1689, "William III and Mary II", "in the reign of William III and Mary II", "crown"], [1702, "Queen Anne", null, "crown"],
   [1714, "George I", null, "history-tricorn"], [1727, "George II", null, "history-tricorn"], [1760, "George III", null, "monarch-george-iii"],
-  [1820, "George IV", null, "crown"], [1830, "William IV", null, "crown"], [1837, "Queen Victoria", null, "monarch-queen-victoria"],
+  [1820, "George IV", null, "crown"], [1830, "William IV", null, "monarch-queen-victoria"], [1837, "Queen Victoria", null, "monarch-queen-victoria"],
   [1901, "Edward VII", null, "monarch-edward-vii"], [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "crown"],
   [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
 ].reduce((rows, [year, monarch, phrase, icon]) => {

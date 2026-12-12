@@ -202,7 +202,7 @@ async function expectHistoryIconLoaded(page, name) {
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
-// One card holds age and girth side by side, then the history sentence, with the portrait in the card's bottom-right corner.
+// One card holds age and girth side by side, then the history sentence, with the portrait at the card's right, centred against the sentence.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
   const rows = story.locator(".tree-measurements .row");
@@ -223,10 +223,11 @@ async function expectHistoryStoryLayout(page) {
   expect(historyBox.x).toBeGreaterThanOrEqual(storyBox.x);
   expect(right(historyBox)).toBeLessThanOrEqual(right(storyBox) + 1);
   expect(bottom(historyBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
-  // The portrait sits at the card's bottom-right, beside the sentence rather than over it.
+  // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
-  expect(bottom(storyBox) - bottom(iconBox)).toBeLessThanOrEqual(24);
+  expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - 6);
+  expect(bottom(iconBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
   expect(right(storyBox) - right(iconBox)).toBeLessThanOrEqual(24);
 }
 
@@ -270,6 +271,13 @@ test.describe("a tree old enough for a line of history", () => {
     await openTreeStartedAround(page, 1610);
     await expect(page.locator("#inspectorBody .tree-history")).toContainText("James I's reign");
     await expectHistoryIcon(page, "crown");
+  });
+
+  test("shows the Queen Victoria portrait beside a tree that took root under William IV, whose sentence names her", async ({ page }) => {
+    await openTreeStartedAround(page, 1831);
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText("William IV's reign");
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria came to the throne in 1837");
+    await expectHistoryIcon(page, "monarch-queen-victoria");
   });
 
   test("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async ({ page }) => {

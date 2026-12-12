@@ -4299,8 +4299,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .related-cards { gap: 6px; }
 .tree-detail .nearest-item { border-radius: 10px; box-shadow: none; }
 .tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
-/* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait in the
-   bottom-right corner of the same card. Without a history line it is just the two columns. */
+/* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
+   right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
 .tree-measurement-story .tree-measurements { margin: 0; }
 .tree-measurement-story .tree-measurements dl { gap: 0; }

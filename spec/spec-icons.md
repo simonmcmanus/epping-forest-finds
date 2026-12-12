@@ -564,16 +564,16 @@ Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a 
 
 ### Tree history card icons
 
-The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one illustration in its bottom-right corner, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning, and the picture has a fixed 64px square box (56px on screens up to 340px wide) so nothing shifts as it loads. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup (`TREE_HISTORY_REIGNS`), so the two cannot disagree. By estimated first year:
+The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one illustration at its right, centred against the sentence, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning, and the picture has a fixed 64px square box (56px on screens up to 340px wide) so nothing shifts as it loads. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup (`TREE_HISTORY_REIGNS`), so the two cannot disagree. By estimated first year:
 
 | Reign | Icon |
 | --- | --- |
 | before 1066 (event-only line) | `history`, the existing scroll |
-| William I, Henry VIII, Elizabeth I, Charles I, the Commonwealth (Oliver Cromwell), Charles II, George III, Queen Victoria, Edward VII, George V, Elizabeth II, Charles III | that reign's portrait, `monarch-<name>` (see "Monarch portrait assets") |
+| William I, Henry VIII, Elizabeth I, Charles I, the Commonwealth (Oliver Cromwell), Charles II, George III, Queen Victoria (also used for William IV, whose sentence names her as his successor), Edward VII, George V, Elizabeth II, Charles III | that reign's portrait, `monarch-<name>` (see "Monarch portrait assets") |
 | other reigns from 1087 to 1483 | `history-castle`, a Norman stone keep with battlements, arched door and a red pennant |
 | Henry VII, Edward VI, Mary I | `history-tudor-rose`, a red Tudor rose with cream inner petals and a gold heart |
 | George I, George II | `history-tricorn`, a sage Georgian three-cornered hat with gold braid and a red cockade |
-| every other reign (James I, James II to Queen Anne, George IV, William IV, George VI) | `crown`, the existing crown |
+| every other reign (James I, James II to Queen Anne, George IV, George VI) | `crown`, the existing crown |
 
 A reign without a portrait falls back to the era icon above, so every line has a picture. The three era icons `history-castle`, `history-tricorn` and `history-tudor-rose` (`data/icons/*.png`, SVG masters in `data/icons/src/`) follow the house palette and the r=128 rule above, are registered in `js/categories.js` and are in the service worker's opportunistic icon list.
 

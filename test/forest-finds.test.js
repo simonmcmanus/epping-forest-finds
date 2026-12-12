@@ -22221,7 +22221,7 @@ test("history card: the picture beside the line follows who reigned when the tre
     [1065, "history"], [1066, "monarch-william-i"], [1484, "history-castle"], [1485, "history-tudor-rose"], [1509, "monarch-henry-viii"], [1558, "monarch-elizabeth-i"],
     [1602, "monarch-elizabeth-i"], [1603, "crown"], [1625, "monarch-charles-i"], [1648, "monarch-charles-i"], [1649, "monarch-oliver-cromwell"],
     [1659, "monarch-oliver-cromwell"], [1660, "monarch-charles-ii"], [1713, "crown"], [1714, "history-tricorn"], [1760, "monarch-george-iii"],
-    [1836, "crown"], [1837, "monarch-queen-victoria"], [1900, "monarch-queen-victoria"], [1901, "monarch-edward-vii"], [1910, "monarch-george-v"],
+    [1829, "crown"], [1830, "monarch-queen-victoria"], [1836, "monarch-queen-victoria"], [1837, "monarch-queen-victoria"], [1900, "monarch-queen-victoria"], [1901, "monarch-edward-vii"], [1910, "monarch-george-v"],
     [1952, "monarch-elizabeth-ii"], [2000, "monarch-elizabeth-ii"], [2022, "monarch-charles-iii"],
   ];
   for (const [year, icon] of expected) assert.equal(app.treeHistory(year).icon, icon, `year ${year}`);
@@ -22238,6 +22238,8 @@ test("history card: the picture and the sentence name the same era", () => {
   assert.equal(app.treeHistory(1800).icon, "monarch-george-iii");
   assert.match(app.treeHistoryLine(1100), /Henry I's/);
   assert.equal(app.treeHistory(1100).icon, "history-castle");
+  assert.match(app.treeHistoryLine(1831), /William IV's reign, and was already growing when Queen Victoria came to the throne in 1837/);
+  assert.equal(app.treeHistory(1831).icon, "monarch-queen-victoria", "William IV's line shows his successor, whom the sentence names");
   assert.match(app.treeHistoryLine(900), /^Probably already growing when/);
   assert.equal(app.treeHistory(900).icon, "history");
 });
