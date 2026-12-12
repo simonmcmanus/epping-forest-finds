@@ -455,7 +455,12 @@ test.describe("How to identify card", () => {
   });
 
   // Per-frame sampling of the whole card, taken in the page, relative to the card's top-left so a page scroll is not movement.
-  const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".tree-guide-stack"))));
+  // Nothing else on the page may be moving either (a sheet or screen slide, a banner arriving): the move is read at a point in the viewport,
+  // and anything still travelling when the click lands can leave that point over something other than the card.
+  const settled = async (page) => {
+    await page.waitForFunction(() => document.getAnimations().every((a) => !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".tree-guide-stack"))));
+    await waitForUiToSettle(page);
+  };
   const sampleCard = async (page, frames = 34) => { await settled(page); return sampleEvery(page,
     () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
     () => {
@@ -930,7 +935,8 @@ test.describe("How to identify card", () => {
       const top = Math.max(stackRects[0][1], stackRects[1][1]); const bottom = Math.min(stackRects[0][1] + stackRects[0][3], stackRects[1][1] + stackRects[1][3]);
       const point = [(left + right) / 2, (top + bottom) / 2];
       // a closing card's body is inert (#1076) and hit testing skips inert content, so lift it for the instant of the read and put it back
-      const onTop = () => { const body = card.querySelector(".tree-guide-body"); const wasInert = body.inert; body.inert = false; const el = document.elementFromPoint(point[0], point[1]); body.inert = wasInert; const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; };
+      const onTop = () => { const body = card.querySelector(".tree-guide-body"); const wasInert = body.inert; body.inert = false; const el = document.elementFromPoint(point[0], point[1]); body.inert = wasInert; const hit = el && el.closest("[data-photo]"); missed = hit ? "" : (el ? `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.trim().split(/\s+/).join(".")}` : ""}` : "nothing (the point is outside the viewport)"); return hit ? hit.dataset.photo : null; };
+      let missed = "";
       const stack = { rects: stackRects, tilts: ["bark", "leaf"].map((k) => parseFloat(getComputedStyle(photo(k)).getPropertyValue("--tilt"))), point, frame: parseFloat(getComputedStyle(photo("bark")).borderTopWidth), size: [photo("bark").offsetWidth, photo("bark").offsetHeight], onTop: topBefore };
       const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
       moves.forEach((a) => a.pause());
@@ -940,6 +946,7 @@ test.describe("How to identify card", () => {
         moves.forEach((m) => { m.currentTime = (end * i) / slices; });
         frames.push({
           onTop: onTop(),
+          missed,
           thumbs: ["bark", "leaf"].map((k) => { const t = thumb(k); const cs = getComputedStyle(t); return { rect: rect(t), angle: angle(t), frame: parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop), glyph: parseFloat(getComputedStyle(t.querySelector(".tree-guide-enlarge")).opacity), image: rect(t.querySelector(".tree-guide-row-photo")) }; }),
         });
       }
@@ -968,7 +975,7 @@ test.describe("How to identify card", () => {
         expect(rest.thumbs[i].glyph, `${kind} thumbnail's glyph is back at rest`).toBeGreaterThanOrEqual(0.95);
       }
       expect(stack.frame, "the stack photo has a real frame to match").toBeGreaterThanOrEqual(2);
-      expect(start.onTop, "bark is in front of leaf where they overlap on the thumbnails, as it is on the stack").toBe("bark");
+      expect(start.onTop, `bark is in front of leaf where they overlap on the thumbnails, as it is on the stack (the point was over: ${start.missed || "a photo"})`).toBe("bark");
       if (direction === "open") expect(stack.onTop, "and the stack had bark in front").toBe("bark");
       else await expect.poll(() => guide.evaluate((card, point) => { const el = document.elementFromPoint(point[0], point[1]); const hit = el && el.closest("[data-photo]"); return `${card.open}|${hit ? hit.dataset.photo : null}`; }, stack.point)).toBe("false|bark");
       // no photo steps: every frame is within a small distance of the last in tilt, frame width and glyph

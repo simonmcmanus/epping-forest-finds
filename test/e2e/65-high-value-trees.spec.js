@@ -32,10 +32,17 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 // slow, failing); otherwise it fails until a test sets `available`, so a scene can be measured before the overlay
 // reaches it. Entries are read at request time, so a test can change what the next fetch answers.
 async function mockOverlay(page, { loads = true } = {}) {
-  const overlay = { entries: {}, available: false };
-  await page.route(OVERLAY_URL, (route) => (loads && overlay.available
-    ? route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }))
-    : route.abort("failed")));
+  // While the overlay is not available a request is held, not failed: the app's own load a second after the page
+  // opens can land before or after the test flips `available`, and a failed one still in flight would be the one
+  // a later communityLoadOverlay() joins (it reuses the load in progress), so the overlay would never be applied.
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const overlay = { entries: {}, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
+  await page.route(OVERLAY_URL, async (route) => {
+    if (!loads) { await route.abort("failed"); return; }
+    await gate;
+    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }));
+  });
   await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
   return overlay;
 }
