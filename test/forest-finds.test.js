@@ -975,6 +975,18 @@ globalThis.__forestFindsTest = {
   communityAdventureCueText,
   communityAdventureCueHtml,
   estimateTreeAgeFromGirth,
+  arrivalStep,
+  arrivalLineText,
+  arrivalRadiusMetres,
+  syncArrival,
+  arrivalFixAccurateEnough,
+  arrivalPulseActive,
+  arrivalAnnouncer,
+  Native,
+  COMMUNITY_PLACE_NEAR_METRES,
+  treeHistoryLine,
+  treeHistoryStartYear,
+  appHaptic,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
   communityTreeTarget,
@@ -1100,7 +1112,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -18900,7 +18912,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
     assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
-    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
+    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "Worth 1 star when you're within 10m", "an ordinary far card says what arriving is worth");
     assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
     assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
@@ -18919,7 +18931,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "You'll get 0 stars from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "Worth 2 stars when you're within 10m");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 stars from this adventure");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 stars from this adventure", "an unchecked adventure tree also pays the first-check star");
     // Whatever pays the first-check star says so, with no gold cue, but never on a tree this device reported or the adventure tree.
@@ -21796,6 +21808,388 @@ test("a sign-in remembered while offline is confirmed when the network returns, 
     assert.equal(fx.shown(), "9");
     assert.equal(hudFace(fx).src, HUD_FACE_A);
   });
+});
+
+// --- Arrival moment, history line, star-preview copy and haptics ---
+test("arrival: walking in from outside a tree's 10m radius says 'You've arrived' once, with the settle moment", () => {
+  let step = app.arrivalStep(null, 40, "tree");
+  assert.equal(step.here, false);
+  assert.equal(step.fire, false);
+  step = app.arrivalStep(step, 11, "tree");
+  assert.equal(step.here, false, "11m is still outside a tree's 10m radius");
+  step = app.arrivalStep(step, 9, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.how, "crossed");
+  assert.equal(step.fire, true, "crossing in plays the pulse and haptic");
+  assert.equal(app.arrivalLineText(step), "You've arrived");
+  const settled = app.arrivalStep(step, 8, "tree");
+  assert.equal(settled.here, true);
+  assert.equal(settled.fire, false, "the moment plays once per selection");
+});
+
+test("arrival: selecting something you already stand at says 'You're here' with no pulse or haptic", () => {
+  const step = app.arrivalStep(null, 4, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.how, "already");
+  assert.equal(step.fire, false);
+  assert.equal(app.arrivalLineText(step), "You're here");
+  assert.equal(app.arrivalLineText(app.arrivalStep(null, 30, "tree")), "");
+});
+
+test("arrival: GPS wobble does not flicker the line, and walking well away clears it", () => {
+  let step = app.arrivalStep(app.arrivalStep(null, 30, "tree"), 6, "tree");
+  assert.equal(step.here, true);
+  step = app.arrivalStep(step, 14.9, "tree");
+  assert.equal(step.here, true, "inside 1.5x the radius it stays");
+  step = app.arrivalStep(step, 15.5, "tree");
+  assert.equal(step.here, false, "beyond 1.5x the radius it goes");
+  step = app.arrivalStep(step, 5, "tree");
+  assert.equal(step.here, true);
+  assert.equal(step.fire, false, "walking back in does not replay the moment for the same selection");
+});
+
+test("arrival: a crossing on a coarse fix keeps its celebration for the first accurate fix still in range", () => {
+  const out = app.arrivalStep(app.arrivalStep(null, 30, "tree"), 6, "tree", false);
+  assert.equal(out.here, true);
+  assert.equal(out.fire, false, "a coarse fix does not celebrate");
+  const later = app.arrivalStep(out, 5, "tree", true);
+  assert.equal(later.fire, true, "the first accurate fix still in range celebrates");
+  assert.equal(app.arrivalStep(later, 5, "tree", true).fire, false, "and only once");
+  const walkedOut = app.arrivalStep(app.arrivalStep(out, 20, "tree", true), 30, "tree", true);
+  assert.equal(walkedOut.here, false);
+  assert.equal(app.arrivalStep(walkedOut, 5, "tree", true).fire, true, "an unspent celebration survives leaving and re-entering");
+});
+
+test("arrival: a coarse-fix crossing buzzes once on the first accurate fix in range, and not again", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 60);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0, "no haptic on a coarse fix");
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1, "the first accurate fix in range plays it once");
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1);
+  } finally { rig.restore(); }
+});
+
+test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+  const rig = arrivalRig();
+  try {
+    app.windowStub.matchMedia = () => ({ matches: true });
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "the arrival line still shows");
+    assert.equal(rig.buzzes.length, 0, "no haptic under reduced motion");
+    assert.equal(app.arrivalPulseActive(), false, "no pulse under reduced motion");
+    app.windowStub.matchMedia = () => ({ matches: false });
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0, "the celebration was spent, so turning motion back on does not replay it");
+    assert.equal(app.arrivalPulseActive(), false, "and no pulse starts");
+  } finally { rig.restore(); }
+});
+
+test("arrival: no fix yet is not arrival, and a fix that then lands on the spot counts as already there", () => {
+  let step = app.arrivalStep(null, NaN, "tree");
+  assert.equal(step.here, false);
+  step = app.arrivalStep(step, 3, "tree");
+  assert.equal(step.how, "already");
+  assert.equal(step.fire, false);
+});
+
+test("arrival: a place counts from the Community place radius, a tree from the 10m tree radius", () => {
+  assert.equal(app.arrivalRadiusMetres("tree"), 10);
+  assert.equal(app.arrivalRadiusMetres("place"), app.COMMUNITY_PLACE_NEAR_METRES);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES - 1, "place").here, true);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
+});
+
+test("history line: names who reigned when the tree took root, then the nearest dated event at least five years after", () => {
+  assert.equal(app.treeHistoryLine(1863), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
+  assert.equal(app.treeHistoryLine(1798), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+  assert.equal(app.treeHistoryLine(1500), "Probably took root in Henry VII's reign, and was already growing when Henry VIII's hunting lodge at Chingford was built in 1543.");
+  assert.equal(app.treeHistoryLine(1100), "Probably took root in Henry I's reign, and was already growing when Magna Carta was sealed in 1215.");
+});
+
+test("history line: the monarch is not named twice when the event is theirs", () => {
+  assert.equal(app.treeHistoryLine(1877), "Probably took root in Queen Victoria's reign, and was already growing when she declared the Forest open to the public in 1882.");
+  assert.equal(app.treeHistoryLine(1840), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
+  assert.equal(app.treeHistoryLine(1801), "Probably took root in George III's reign, and was already growing when Queen Victoria came to the throne in 1837.");
+});
+
+test("history line: the five-year margin is inclusive and an event inside it is skipped", () => {
+  assert.equal(app.treeHistoryLine(1210), "Probably took root in King John's reign, and was already growing when Magna Carta was sealed in 1215.", "exactly five years before");
+  assert.equal(app.treeHistoryLine(1211), "Probably took root in King John's reign, and was already growing when Henry VIII's hunting lodge at Chingford was built in 1543.", "four years is too close, so the next event is used");
+  assert.equal(app.treeHistoryLine(1800), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+});
+
+test("history line: reigns change on the first year of the next monarch", () => {
+  assert.match(app.treeHistoryLine(1836), /^Probably took root in William IV's reign, /);
+  assert.match(app.treeHistoryLine(1837), /^Probably took root in Queen Victoria's reign, /);
+  assert.match(app.treeHistoryLine(1648), /^Probably took root in Charles I's reign, /);
+  assert.match(app.treeHistoryLine(1649), /^Probably took root during the Commonwealth, when England had no monarch, and was already growing when London burned/);
+  assert.match(app.treeHistoryLine(1659), /^Probably took root during the Commonwealth, when England had no monarch, /);
+  assert.match(app.treeHistoryLine(1660), /^Probably took root in Charles II's reign, /);
+  assert.match(app.treeHistoryLine(1689), /^Probably took root in the reign of William III and Mary II, /);
+  assert.match(app.treeHistoryLine(1702), /^Probably took root in Queen Anne's reign, /);
+  assert.match(app.treeHistoryLine(1603), /^Probably took root in James I's reign, /);
+  assert.match(app.treeHistoryLine(1199), /^Probably took root in King John's reign, /);
+  assert.match(app.treeHistoryLine(1066), /^Probably took root in William I's reign, /);
+});
+
+test("history line: a tree younger than every event still says whose reign it took root in", () => {
+  assert.equal(app.treeHistoryLine(1903), "Probably took root in Edward VII's reign.");
+  assert.equal(app.treeHistoryLine(1912), "Probably took root in George V's reign.");
+  assert.equal(app.treeHistoryLine(1878), "Probably took root in Queen Victoria's reign.", "only the 1882 event is left and it is within five years");
+  assert.equal(app.treeHistoryLine(1950), "Probably took root in George VI's reign.");
+});
+
+test("history line: the Commonwealth years name no monarch, with or without an event", () => {
+  assert.equal(app.treeHistoryLine(1655), "Probably took root during the Commonwealth, when England had no monarch, and was already growing when London burned in the Great Fire of 1666.");
+});
+
+test("history line: before 1066 or without an estimate keeps the event alone, or no line", () => {
+  assert.equal(app.treeHistoryLine(800), "Probably already growing when Magna Carta was sealed in 1215.");
+  assert.equal(app.treeHistoryLine(1065), "Probably already growing when Magna Carta was sealed in 1215.");
+  assert.equal(app.treeHistoryLine(null), "");
+  assert.equal(app.treeHistoryLine(undefined), "");
+  assert.equal(app.treeHistoryLine(NaN), "");
+});
+
+test("history line: it reads the first year out of the tree's estimated age", () => {
+  assert.equal(app.treeHistoryStartYear("~250 years (c.1775)"), 1775);
+  assert.equal(app.treeHistoryStartYear(null), null);
+  assert.equal(app.treeHistoryStartYear("Not recorded"), null);
+});
+
+test("far-state star copy says what the check is worth on arrival, never '0 stars'", () => {
+  assert.equal(app.communityPointsText("VERIFIED", "far", false, ""), "Worth 1 star when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "second"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "unchecked"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "", "first"), "Worth 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText("NOT_HERE", "far", false, ""), "Worth up to 2 stars when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "far", true, "second"), "Worth 10 stars when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "none", false, ""), "Worth 1 star when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
+});
+
+test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and skips reduced motion for arrival and reward", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const calls = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    app.windowStub.matchMedia = () => ({ matches: false });
+    app.appHaptic("rail");
+    assert.deepEqual(calls, [8], "the rail tick keeps its 8ms feel");
+    calls.length = 0;
+    app.appHaptic("select");
+    app.appHaptic("arrive");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 3);
+    assert.ok(Array.isArray(calls[1]) && calls[1].length === 3, "arrival is a double tick");
+    assert.ok(calls[0] < calls[2], "selecting is the lightest tick");
+    calls.length = 0;
+    app.windowStub.matchMedia = () => ({ matches: true });
+    app.appHaptic("arrive");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 0, "reduced motion: no arrival or reward haptic");
+    app.appHaptic("rail");
+    assert.equal(calls.length, 1, "the rail tick is a direct tap response and stays");
+    nav.vibrate = () => { throw new Error("blocked"); };
+    assert.doesNotThrow(() => app.appHaptic("select"));
+    delete nav.vibrate;
+    assert.doesNotThrow(() => app.appHaptic("select"));
+  } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
+});
+
+// --- syncArrival: the arrival state machine as the app drives it (select, fix, deselect) ---
+function arrivalRig() {
+  resetData(app);
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const saved = {};
+  for (const key of ["userLocation", "rawUserLocation", "locationGlide", "farFromForest", "bounds", "arrival", "selected"]) saved[key] = app.state[key];
+  const buzzes = [];
+  nav.vibrate = (pattern) => { buzzes.push(pattern); return true; };
+  app.windowStub.matchMedia = () => ({ matches: false });
+  app.state.arrival = null;
+  app.state.selected = null;
+  app.state.rawUserLocation = null;
+  app.state.locationGlide = null;
+  return {
+    buzzes,
+    walker(latitude, longitude, accuracy) {
+      // The fix carries its accuracy from the start: updateFarFromForest syncs arrival itself, and it must
+      // not see a fix with no reported accuracy (which counts as accurate enough to celebrate).
+      if (!app.state.bounds) withRealFix(app, latitude, longitude);
+      app.state.userLocation = { ...makePoint(app, latitude, longitude), isDefault: false, accuracy };
+      app.state.farFromForest = false;
+      app.updateFarFromForest(latitude, longitude);
+      app.syncArrival();
+    },
+    select(type, item) { app.state.selected = { type, item }; app.syncArrival(); },
+    restore() {
+      app.state.selected = null;
+      app.syncArrival();
+      Object.assign(app.state, saved);
+      if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+      if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+    },
+    text() { return app.arrivalLineText(app.state.arrival && app.state.arrival.step); },
+    announced() { return app.arrivalAnnouncer().textContent; },
+  };
+}
+const ARRIVAL_LAT = 51.6437884;
+const northOf = (metres) => ARRIVAL_LAT + metres / 111320;
+
+test("arrival sync: select, arrive, deselect, select another tree, re-select leaves no stale line and no running pulse", () => {
+  const rig = arrivalRig();
+  try {
+    const treeA = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    const treeB = { id: "b", ...makePoint(app, northOf(500), 0.0236671) };
+    rig.walker(northOf(40), 0.0236671, 5);
+    assert.ok(app.arrivalAnnouncer(), "the announcer exists before any arrival");
+    assert.equal(rig.announced(), "");
+    rig.select("tree", treeA);
+    assert.equal(rig.text(), "");
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.announced(), "You've arrived", "announced once on arrival");
+    assert.equal(rig.buzzes.length, 1, "one arrival haptic");
+    assert.equal(app.arrivalPulseActive(), true, "the settle ring is running");
+    rig.walker(northOf(5), 0.0236671, 5);
+    assert.equal(rig.buzzes.length, 1, "a later fix does not replay the moment");
+    app.state.selected = null;
+    app.syncArrival();
+    assert.equal(app.state.arrival, null);
+    assert.equal(rig.announced(), "", "the announcer is cleared on deselect");
+    assert.equal(app.arrivalPulseActive(), false, "no pulse after deselect");
+    rig.select("tree", treeB);
+    assert.equal(rig.text(), "", "another tree far away carries no line");
+    rig.select("tree", treeA);
+    assert.equal(rig.text(), "You're here", "re-selecting the tree you stand at starts a fresh selection");
+    assert.equal(rig.announced(), "", "\"You're here\" is visible text only, never announced");
+    assert.equal(rig.buzzes.length, 1, "and plays no second haptic");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: losing the location, or going far from the forest or off the map, clears the line", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.select("tree", tree);
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    app.state.userLocation = null;
+    app.syncArrival();
+    assert.equal(rig.text(), "", "directions need a real fix, so losing it clears the line");
+    assert.equal(rig.announced(), "");
+    rig.walker(northOf(4), 0.0236671, 5);
+    assert.equal(rig.text(), "You're here", "a fix back on the spot is a fresh 'You're here'");
+    app.state.bounds = { minX: 0, maxX: 0.0001, minY: 0, maxY: 0.0001 };
+    app.syncArrival();
+    assert.equal(rig.text(), "", "a fix off the map has no directions and no line");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walker with directions off never do", () => {
+  const rig = arrivalRig();
+  try {
+    const place = { name: "Church", category: "Church", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.walker(northOf(100), 0.0236671, 5);
+    rig.select("landmark", place);
+    assert.equal(rig.text(), "");
+    rig.walker(northOf(35), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "35m is inside a place's 40m reach");
+    assert.equal(rig.announced(), "You've arrived");
+    rig.select("cow", { id: "c", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    assert.equal(app.state.arrival, null, "a cow never arrives");
+    assert.equal(rig.announced(), "");
+    rig.select("landmark", { ...place, dataSource: "event" });
+    assert.equal(app.state.arrival, null, "an event never arrives");
+    rig.select("landmark", place);
+    assert.equal(rig.text(), "You're here");
+    app.state.userLocation = null;
+    app.state.bounds = null;
+    app.syncArrival();
+    assert.equal(app.state.arrival, null, "directions off: no arrival");
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: reduced motion keeps the line but plays no pulse or haptic", () => {
+  const rig = arrivalRig();
+  try {
+    app.windowStub.matchMedia = () => ({ matches: true });
+    rig.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.walker(northOf(6), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived");
+    assert.equal(rig.buzzes.length, 0);
+    assert.equal(app.arrivalPulseActive(), false);
+  } finally { rig.restore(); }
+});
+
+test("arrival sync: a coarse fix shows the line but does not celebrate, and an unreported accuracy still does", () => {
+  assert.equal(app.arrivalFixAccurateEnough(25), true);
+  assert.equal(app.arrivalFixAccurateEnough(26), false);
+  assert.equal(app.arrivalFixAccurateEnough(undefined), true);
+  assert.equal(app.arrivalFixAccurateEnough(NaN), true);
+  const rig = arrivalRig();
+  try {
+    rig.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig.walker(northOf(40), 0.0236671, 60);
+    rig.walker(northOf(6), 0.0236671, 60);
+    assert.equal(rig.text(), "You've arrived", "the line follows the radius, like Verify");
+    assert.equal(rig.buzzes.length, 0, "no haptic from a 60m-accurate fix");
+    assert.equal(app.arrivalPulseActive(), false);
+  } finally { rig.restore(); }
+  const rig2 = arrivalRig();
+  try {
+    rig2.select("tree", { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
+    rig2.walker(northOf(40), 0.0236671, undefined);
+    rig2.walker(northOf(6), 0.0236671, undefined);
+    assert.equal(rig2.buzzes.length, 1, "unknown accuracy keeps today's behaviour");
+  } finally { rig2.restore(); }
+});
+
+test("haptics: in the native shell a tick with no native mapping falls through to vibrate", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const realMatch = app.windowStub.matchMedia;
+  const realNative = { isNative: app.Native.isNative, haptics: app.Native.haptics };
+  const calls = [];
+  const native = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    app.windowStub.matchMedia = () => ({ matches: false });
+    app.Native.isNative = true;
+    app.Native.haptics = { select: () => native.push("select"), arrive: () => native.push("arrive") };
+    app.appHaptic("select");
+    app.appHaptic("arrive");
+    assert.deepEqual(native, ["select", "arrive"], "mapped ticks use the native impact");
+    assert.equal(calls.length, 0, "and do not also vibrate");
+    app.appHaptic("rail");
+    app.appHaptic("reward");
+    assert.equal(calls.length, 2, "rail and reward have no native impact, so they vibrate");
+  } finally {
+    app.Native.isNative = realNative.isNative;
+    app.Native.haptics = realNative.haptics;
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
 });
 
 test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {

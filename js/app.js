@@ -242,6 +242,7 @@ const STORED_COMPASS_PERMISSION = (() => {
 let locationRequestPending = false;
 
 const state = {
+  arrival: null, // the selected tree or place's arrival step (js/arrival.js, kept by syncArrival)
   trees: [],
   landmarks: [],
   paths: [],
@@ -780,6 +781,7 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
@@ -3755,15 +3757,11 @@ function applyStagedFilterSet(stagedFilters) {
   return true;
 }
 
-function railHaptic() {
-  if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-}
-
 // A chip in the open card flips one subcategory. It saves through the same path as any rail change and keeps the
 // card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
 function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
-  railHaptic();
+  appHaptic("rail");
   pinRailGroup();
   saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
 }
@@ -7990,24 +7988,65 @@ function setLocationRequestPending(pending) {
   updateCompassOverlay();
 }
 
-// Within this many metres of the find being walked to counts as arriving: a little more than a
-// phone's GPS spread under tree cover, so arriving is felt once rather than flickering in and out.
-const ARRIVAL_METRES = 20;
-
-// The native app's walking aids, re-evaluated on every fix and selection change (updateCompassOverlay):
-// the screen stays awake only while walking to a find in the foreground, and arriving there is felt
-// as one haptic, once per find. Both are no-ops on the web.
+// The native app's walking aid, re-evaluated on every fix and selection change (updateCompassOverlay):
+// the screen stays awake only while walking to a find in the foreground. A no-op on the web.
 function syncNativeWalkingAids() {
   const target = selectedCompassTarget();
   const navigating = Boolean(target) && canGuideToPlaces()
     && (typeof document === "undefined" || document.visibilityState !== "hidden");
   Native.keepAwake.set(navigating);
-  if (!navigating) return;
-  const metres = distanceFromUser(target);
-  if (Number.isFinite(metres) && metres <= ARRIVAL_METRES && state.arrivedAtTarget !== target) {
-    state.arrivedAtTarget = target;
-    Native.haptics.arrive();
+  syncArrival();
+}
+
+// The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or
+// place, with directions on, can arrive. The distance is the one the check card judges (communityFixLatLon), so
+// "You've arrived" and "you can verify it" switch on at the same moment.
+function arrivalMetresTo(item) {
+  if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return NaN;
+  const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
+  return fix ? distanceMetres(fix.latitude, fix.longitude, item.latitude, item.longitude) : NaN;
+}
+
+function syncArrival() {
+  const kind = canGuideToPlaces() ? arrivalKindFor(state.selected) : "";
+  if (!kind) {
+    if (state.arrival) {
+      state.arrival = null;
+      arrivalPulseStop();
+      arrivalAnnounce("");
+      paintArrivalLine();
+    }
+    return;
   }
+  const item = state.selected.item;
+  if (!state.arrival || state.arrival.item !== item) {
+    if (state.arrival) { arrivalPulseStop(); arrivalAnnounce(""); }
+    state.arrival = { item, kind, step: null };
+  }
+  const before = state.arrival.step;
+  const next = arrivalStep(before, arrivalMetresTo(item), kind, arrivalFixAccurateEnough(arrivalFixAccuracy()));
+  state.arrival.step = next;
+  if (next.fire) {
+    appHaptic("arrive");
+    arrivalPulseStart(item);
+  }
+  if (arrivalLineText(before) !== arrivalLineText(next)) {
+    if (!(before && before.here) && next.here && next.how === "crossed") arrivalAnnounce(arrivalLineText(next));
+    else if (!next.here) arrivalAnnounce("");
+    paintArrivalLine();
+  }
+}
+
+function arrivalFixAccuracy() {
+  const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
+  return fix ? Number(fix.accuracy) : NaN;
+}
+
+// Puts the arrival line into the open detail's slot, and lets the check card stop repeating "you're near".
+function paintArrivalLine() {
+  const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
+  if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
 function updateCompassOverlay() {
