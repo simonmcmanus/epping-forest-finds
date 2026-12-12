@@ -575,8 +575,11 @@ test("the native app icon is the oak leaf on the PWA's gold tile, full bleed and
     assert.ok(near(icon.at(1023, 1023), GOLD_BOTTOM), `${file} ends gold at the bottom right`);
     assert.equal(icon.at(0, 0).a, 255);
     assert.equal(icon.at(1023, 0).a, 255);
+    const t = (512 + 512) / (2 * 1023);
+    const gradient = GOLD_TOP.map((a, i) => a + (GOLD_BOTTOM[i] - a) * t);
     const centre = icon.at(512, 512);
-    assert.notDeepEqual([centre.r, centre.g, centre.b], [icon.at(512, 40).r, icon.at(512, 40).g, icon.at(512, 40).b], `${file} has the oak over the gold`);
+    const distance = Math.abs(centre.r - gradient[0]) + Math.abs(centre.g - gradient[1]) + Math.abs(centre.b - gradient[2]);
+    assert.ok(distance > 60, `${file} has the oak over the gold at the centre (differs by ${distance})`);
   }
 });
 
@@ -593,6 +596,15 @@ test("the Android adaptive icon layers are a gold background and a transparent o
   assert.equal(layer.at(0, 0).a, 0);
   const legacy = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png");
   assert.equal(legacy.at(0, 0).a, 0, "the round icon is cropped to a circle");
+});
+
+test("the Android adaptive icons use the gold and oak layers directly, with no inset", () => {
+  for (const name of ["ic_launcher", "ic_launcher_round"]) {
+    const xml = fs.readFileSync(path.join(ROOT, "native/android/app/src/main/res/mipmap-anydpi-v26", `${name}.xml`), "utf8");
+    assert.ok(!/<inset/.test(xml), `${name} has no inset`);
+    assert.ok(/<background[^>]*android:drawable="@mipmap\/ic_launcher_background"/.test(xml));
+    assert.ok(/<foreground[^>]*android:drawable="@mipmap\/ic_launcher_foreground"/.test(xml));
+  }
 });
 
 test("the old tree-mark icon sources are gone", () => {
