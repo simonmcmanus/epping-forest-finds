@@ -304,7 +304,7 @@ poppy red `#b23a2e`.
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and
 the generator fails rather than writing a PNG that does not. The renderer
 paints artwork at 1.85x the pin head's radius (`drawPngMapIcon`), so content
-past `1/1.85 = 0.541` of its own half-width reaches outside the white pointer,
+past `1/1.85 = 0.541` of its own half-width reaches outside the pin head (white in light, dimmed white in dark),
 which is what made the old full-width plaque rectangle sit wrong among the
 others. `scripts/lib/icon-fit.js` holds that rule and the 0.52 ceiling both
 scripts measure against — under the spill point, with room for the
@@ -329,7 +329,7 @@ the animation. Neither the PNG nor its registry entry is rewritten.
 ## Fitting the original artwork
 
 The set the app shipped with was drawn without the pointer rule, and 18 of its
-icons genuinely poked out of the white head — the restaurant's cutlery, the
+icons genuinely poked out of the pin head — the restaurant's cutlery, the
 drinking-water tap, the museum's columns, the beer froth. They also ranged from
 0.43 to 0.67, so a gate pin read half again the size of an art pin beside it on
 the same map.
@@ -375,7 +375,7 @@ It used to be silent *and* conspicuous. The glyph was painted straight onto
 the map with no pointer behind it, so 609 of 6,048 places — memorials as a
 candle, plaques as a red pushpin, every bicycle parking stand as a bicycle —
 floated at a different visual weight from every other marker. Two things fixed
-that: `drawEmojiMapPin` now draws the same white pointer and puts the glyph
+that: `drawEmojiMapPin` now draws the same pointer and puts the glyph
 inside it, so a place without artwork is still the same kind of marker; and
 the categories that were falling through got artwork of their own, taking the
 count from 609 to 7. The seven left are OSM `building=yes` records with no
@@ -536,6 +536,19 @@ top-left to #e2a13c bottom-right) and writes:
 - `assets/home/favicon.png` and `assets/home/apple-touch-icon.png` —
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.
+
+- Native app icons — the installed iOS and Android icons are the same oak on the
+  same gold, written by the same script, so they never drift from the PWA's:
+  `native/resources/icon-only.png` (1024, opaque, full bleed, leaf 62%),
+  `icon-background.png` (1024 gold gradient) and `icon-foreground.png` (1024
+  transparent, leaf 50% to stay in Android's safe zone); the iOS
+  `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
+  Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
+  (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
+  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone. The
+  native launch screen is the same tile (rounded, about 30% of the short side)
+  centred on #24382f, written to `native/resources/splash*.png` and every iOS and
+  Android splash image at its existing size.
 
 Re-run the script whenever the oak art changes, so the home screen icon never
 drifts from the homepage mark.

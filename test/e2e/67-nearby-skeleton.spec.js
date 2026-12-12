@@ -171,7 +171,6 @@ test.describe("Nearby loading hold", () => {
     await freezeAtPendingLocation(page);
     await letDatasetsArrive(page);
     const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
-    const headingBefore = await page.locator("#inspectorType").innerText();
     await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
     await page.clock.runFor(2000);
     const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
@@ -187,8 +186,8 @@ test.describe("Nearby loading hold", () => {
     await expectRenders(page, 1);
     // The one real render is at the radius the reader chose.
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
-    await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
-    await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
+    // The header's radius pill names the radius the list was built for (the subtitle no longer repeats it).
+    await expect(page.locator("#inspectorHeaderAction .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
@@ -406,13 +405,12 @@ test.describe("Nearby loading hold on the static index", () => {
     await freezeAtPendingLocation(page);
     await letDatasetsArrive(page);
     const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
-    const headingBefore = await page.locator("#inspectorType").innerText();
     await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
     await page.clock.runFor(2000);
     const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
     expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
-    await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
-    await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
+    // The live list replaced the static one: its header pill names the new radius (the static index ships none).
+    await expect(page.locator("#inspectorHeaderAction .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await expectRenders(page, 1);
     // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is

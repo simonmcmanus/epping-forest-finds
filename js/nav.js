@@ -7,7 +7,7 @@
 // closing in on it; the map used to stop a minute out however close the thing being walked to
 // was, which on a phone meant standing next to a tree looking at a 200 m-wide circle.
 const WALKING_RADIUS_MIN_MINUTES = 1;
-const WALKING_RADIUS_MAX_MINUTES = 30;
+const WALKING_RADIUS_MAX_MINUTES = 60;
 
 // The tightest radius any origin can reach: ~21 m at the shared 5 km/h assumption. Close enough
 // to stand over a single find, far enough that the ring is still a circle with map around it
@@ -1065,15 +1065,67 @@ function setupInteractions() {
   setupMapCanvasHandlers();
 }
 
+// The tapped tab's icon springs up and back (css/inspector.css .nav-pulse). The class is released by the lift's own
+// transitionend (plus a short hold, as in the approved prototype), not by a fixed timer from the tap: a slow frame or
+// the screen switch cannot make it release mid-spring, and the pressed or active state never cuts it short. A timer is
+// only the fallback for a lift that never runs. Not under reduced motion.
+const NAV_PULSE_HOLD_MS = 40;
+const NAV_PULSE_FALLBACK_MS = 3000;
+function navPulseTab(tab) {
+  if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  clearTimeout(tab._navPulseTimer);
+  if (tab._navPulseEnd) tab.removeEventListener("transitionend", tab._navPulseEnd);
+  const release = () => {
+    clearTimeout(tab._navPulseTimer);
+    tab._navPulseTimer = 0;
+    tab.removeEventListener("transitionend", tab._navPulseEnd);
+    tab._navPulseEnd = null;
+    tab.classList.remove("nav-pulse");
+  };
+  tab._navPulseEnd = (event) => {
+    if (event.propertyName !== "transform") return;
+    tab.removeEventListener("transitionend", tab._navPulseEnd);
+    clearTimeout(tab._navPulseTimer);
+    tab._navPulseTimer = setTimeout(release, NAV_PULSE_HOLD_MS);
+  };
+  tab.addEventListener("transitionend", tab._navPulseEnd);
+  tab.classList.add("nav-pulse");
+  tab._navPulseTimer = setTimeout(release, NAV_PULSE_FALLBACK_MS);
+}
+
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
   const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
-    tab.addEventListener("pointerdown", () => {
+    tab.addEventListener("pointerdown", (event) => {
+      tab._navPointerType = event.pointerType;
+      // Only the primary button pulses (touch and pen report 0); a right-click does not.
+      if (event.button === 0) { tab._navPulsedByPointer = true; navPulseTab(tab); }
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
     });
+    // A keyboard or assistive-technology activation has no pointerdown; the pulse still plays once.
+    // A pointer press already pulsed on pointerdown, however long it was held, so its click does not pulse again.
+    tab.addEventListener("click", () => {
+      if (tab._navPulsedByPointer) { tab._navPulsedByPointer = false; return; }
+      // A click straight after a pointer gesture whose flag was already cleared (late click) must not restart a running pulse.
+      if (tab.classList.contains("nav-pulse")) return;
+      navPulseTab(tab);
+    });
+    // The tabs are real links, but a long press must not open the browser's link preview or context menu.
+    // Only a touch or pen long press is cancelled; a mouse right-click and the keyboard menu keep
+    // "Open in new tab" and "Copy link".
+    tab.addEventListener("contextmenu", (event) => {
+      if (tab._navPointerType === "touch" || tab._navPointerType === "pen") event.preventDefault();
+    });
+    // Cleared after the click and any contextmenu of this gesture have run, so a later keyboard use is unaffected.
+    const endPointerGesture = () => setTimeout(() => { tab._navPointerType = ""; tab._navPulsedByPointer = false; }, 0);
+    tab.addEventListener("pointerup", endPointerGesture);
+    // A mouse press released elsewhere never reaches this tab's pointerup; leaving the tab ends the gesture too.
+    tab.addEventListener("pointerleave", endPointerGesture);
+    tab.addEventListener("lostpointercapture", endPointerGesture);
     tab.addEventListener("pointercancel", () => {
+      endPointerGesture();
       tab.classList.remove("nav-pressing");
       nav._navHighlightPreviewTarget = null;
       const active = nav.querySelector(":scope > .screen-active");
@@ -1562,7 +1614,11 @@ function setupSearchAndNavHandlers() {
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
-      if (input) { input.value = searchExample.dataset.searchExample; input.focus(); }
+      if (input) {
+        input.value = searchExample.dataset.searchExample;
+        // Leave the field unfocused so a tapped chip does not raise the phone keyboard.
+        if (document.activeElement === input) input.blur();
+      }
       setSearchQuery(searchExample.dataset.searchExample);
       return;
     }

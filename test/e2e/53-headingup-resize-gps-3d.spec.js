@@ -957,7 +957,7 @@ async function startChromeTrace(page) {
         // The cone: a 52 degree arc stroked at 64% blue.
         if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 52) < 0.01
             && Math.abs(parseFloat(String(this.strokeStyle).split(",")[3]) - 0.64) < 0.001) {
-          window.__cone = { at: performance.now(), rh: state.renderedNavigationHeading, alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
+          window.__cone = { at: performance.now(), live: state.compassHeading, rh: state.renderedNavigationHeading, alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
         }
         return stroke.apply(this, args);
       };
@@ -1073,10 +1073,13 @@ test("with reduced motion losing the heading snaps the arrows and the radar cone
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
+  // The trace reads a cone once per frame, so a cone painted just before the loss can be read by the first frame
+  // after it. A cone stamped with a live heading when it was painted is not a cone painted after the loss.
   const lost = frames.filter((f) => f.live == null);
   expect(lost.length).toBeGreaterThan(0);
+  const paintedAfterLoss = lost.filter((f, i) => !(i === 0 && f.cone && f.cone.live != null));
   expect(new Set(lost.filter((f) => f.list != null).map((f) => Math.round(f.list))).size, "the list arrow is only ever north-up").toBe(1);
-  expect(lost.every((f) => f.cone == null), "no cone fades out").toBe(true);
+  expect(paintedAfterLoss.every((f) => f.cone == null), "no cone fades out").toBe(true);
 });
 
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {

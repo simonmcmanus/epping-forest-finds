@@ -97,7 +97,7 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,311 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,315 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 | --- | --- |
 | 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,311 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,315 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -695,12 +695,12 @@ branches.
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` within 30 min walk of High Beach"
+  line itself is "`<count>` `<Category>` around High Beach"
   where a real within-radius count exists at build time (a business list, or
   a single nature filter) and falls back to the honest no-count "Nearest
   `<Category>` around High Beach" where it doesn't (transport, history,
   stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which append the same "of High Beach"/"around High Beach" suffix only
+  which say "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
@@ -725,8 +725,9 @@ branches.
   `/settings` and `/feedback` still rewrite to `app.html`. It lists the
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
-  "Nearby" and the type line "Nearest selected filters within 30 min walk
-  of High Beach". The page also carries the location and cookie banner
+  "Nearby" and the type line "Nearest selected filters around High Beach".
+  The walking-radius pill is live-only: no generated page ships one (its header slot
+  stays empty and hidden), and it appears once the live list is built for an origin. The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
   visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees

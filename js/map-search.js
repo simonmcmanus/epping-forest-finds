@@ -595,7 +595,14 @@ function openSearchScreen() {
   // Not auto-focused: opening the screen from the nav bar should show the field and the map
   // behind it, not summon the keyboard immediately. The field is focused when the user taps it.
   transitionInspectorBody(searchScreenHtml(), "forward", updateOverviewDirectionArrows);
+  // A sheet the reader had dragged smaller springs back to its default, taller footprint here. The camera
+  // is not otherwise touched by opening Search, so it is refitted to the clear area above the settled sheet
+  // (assumeInspectorOpen); otherwise the reader's own location ends up underneath it.
+  const sheetWasResized = state.inspectorHeightPercent !== null;
   springInspectorBack();
+  if (sheetWasResized && state.userLocation) {
+    ensureOverviewTargetsVisible({ animate: true, force: true, ringOnly: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+  }
   syncHashFromSelection();
   requestDraw();
 }

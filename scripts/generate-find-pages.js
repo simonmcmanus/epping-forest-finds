@@ -527,7 +527,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> within 30 min walk of High Beach" mirrors overviewHeadingText()'s own
+  // "N <Title> around High Beach" mirrors overviewHeadingText()'s own
   // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
   // walking radius, not page.count's whole-forest total, so it only exists where a real
   // within-radius computation already ran above (businesses, or a single nature filter). A group
@@ -540,12 +540,11 @@ function renderPage(page, appHtml, enrichment = {}) {
     : businesses.length
       ? nearestBusinesses.length
       : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
-  const RADIUS_LABEL = `${SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES)} walk`;
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
-    ? `Nearest selected filters within ${RADIUS_LABEL} of High Beach`
+    ? "Nearest selected filters around High Beach"
     : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} within ${RADIUS_LABEL} of High Beach`
+        ? `${withinRadiusCount} ${capitalizedTitle} around High Beach`
         : `Nearest ${capitalizedTitle} around High Beach`);
 
   const seoContent = chips + categoryResultsHtml(page.label,
@@ -729,7 +728,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters within 30 min walk of High Beach";
+  const typeLine = "Nearest selected filters around High Beach";
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");

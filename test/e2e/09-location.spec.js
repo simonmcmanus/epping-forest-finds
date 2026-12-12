@@ -452,7 +452,7 @@ test.describe("Location and GPS — happy path", () => {
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
-      await expect(page.locator("#inspectorType")).toContainText("of High Beach");
+      await expect(page.locator("#inspectorType")).toContainText("around High Beach");
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
@@ -880,7 +880,7 @@ test.describe("Location and GPS — happy path", () => {
     test("the list says it is showing High Beach because no location was shared, for as long as the stand-in is active", async ({ page }) => {
       // Folded into the Nearby heading's own type line (overviewHeadingText(), js/app.js) rather
       // than a separate sentence at the top of the list body -- see spec.md "No real location fix".
-      await expect(page.locator("#inspectorType")).toContainText("of High Beach");
+      await expect(page.locator("#inspectorType")).toContainText("around High Beach");
     });
 
     test("the walking radius keeps the ordinary 5-minute default while the anchor is temporary", async ({ page }) => {

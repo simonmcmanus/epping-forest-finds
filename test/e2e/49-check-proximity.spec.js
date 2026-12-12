@@ -316,6 +316,8 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(toggle.locator("[data-community-sub] .community-sub-walk svg")).toHaveCount(1);
     await expect(toggle.locator("[data-community-sub] .community-sub-line").first().locator("svg")).toHaveCount(0);
     await expect(toggle).toHaveAccessibleName(/m away Walk within 10m to verify/);
+    // The card holds its tier while it is in use, so the page clock is what lets it go idle (no real waiting).
+    await page.clock.install({ time: Date.now() });
     await toggle.click();
     await expect(card.locator(".community-verify")).toBeVisible();
     // Nothing is left at the bottom to repeat the distance, and the verify sentence is short.
@@ -323,6 +325,10 @@ test.describe("Check card while walking up to a tree", () => {
     expect((await card.locator(".community-verify-note").innerText()).length).toBeLessThanOrEqual(90);
     // Walking into range brings the bottom note in, and the walking line's text follows each fix at the top.
     await walkTo(page, context, 60);
+    // A card just touched stays where it is: the new tier is recorded, and shown once the card has been idle.
+    await expect(card).toHaveAttribute("data-tier-raw", "approaching");
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await page.clock.fastForward(11000);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
@@ -685,6 +691,25 @@ test.describe("Check card while walking up to a tree", () => {
     expect(log.hint).toBe(false);
     expect(log.announced).toEqual([]);
     expect(log.scroll.every((top) => top === 0)).toBe(true);
+  });
+
+  test("the slide ghost cannot take keyboard focus while it slides out", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 100);
+    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
+    const log = await page.evaluate(() => {
+      document.getElementById("inspectorBack").click();
+      const ghost = document.querySelector(".inspector-screen-ghost");
+      const controls = ghost ? [...ghost.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")] : [];
+      const focusedInGhost = controls.filter((el) => {
+        el.focus();
+        return ghost.contains(document.activeElement);
+      }).length;
+      return { ghostSeen: Boolean(ghost), controls: controls.length, focusedInGhost };
+    });
+    expect(log.ghostSeen).toBe(true);
+    expect(log.controls).toBeGreaterThan(0);
+    expect(log.focusedInGhost).toBe(0);
   });
 
   test("a tier change that lands during the screen slide waits for it, then ends right with scrollTop 0 throughout", async ({ page, context }) => {

@@ -8,7 +8,7 @@
 // Not judged, each for a stated reason: disabled controls (WCAG exempts inactive components), text in a 1px
 // visually-hidden box or parked off the top/left of the page, display:none / visibility:hidden / near-zero opacity text, and text under a url() image background
 // (no colour to resolve). Text scrolled out of view inside a sheet is still judged: it is real content.
-// The map canvas is not DOM text: its palette is audited separately by paletteContrast (below).
+// The map canvas is not DOM text: its palette is audited by "Map canvas palette contrast" in 74-contrast-audit.spec.js.
 //
 // Thresholds: 4.5:1 for normal text; 3:1 for large text (>= 24px, or >= 18.66px at weight 700 or more).
 
