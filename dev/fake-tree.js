@@ -1,6 +1,7 @@
-// DEV ONLY: a fake GPS fix placed at a chosen veteran tree, so Community features (verify within
-// COMMUNITY_NEAR_METRES, arrival, adventure, moved-tree, scoring) can be tried without walking to the
-// forest. See "Dev fake tree" in spec/spec-community.md.
+// DEV ONLY: a fake GPS fix placed at (or 5, 10 or 100 m from) any place the app knows, so Community
+// features (verify within COMMUNITY_NEAR_METRES, arrival, adventure, moved-tree, scoring) can be tried
+// without walking to the forest. Its controls are a section at the bottom of the Settings screen. See
+// "Dev fake tree" in spec/spec-community.md.
 //
 // This file is never referenced by app.html or any committed page. server.js (the local dev server)
 // injects it, and first sets window.__FF_DEV_TOOLS_ALLOWED__, into the app pages it serves. Without
@@ -36,16 +37,21 @@
   if (param === null && !saved) return;
 
   // Bedford's Oak (record 23941), so the first fix is right without waiting for tree data to load.
-  var DEFAULT_TREE = { recordNumber: "23941", tag: "0", name: "English Oak", lat: 51.6422064, lon: 0.0279402 };
+  var DEFAULT_TREE = { recordNumber: "23941", tag: "0", name: "Bedford's Oak", kind: "Veteran tree", lat: 51.6422064, lon: 0.0279402 };
+  var DIRS = { N: [1, 0], E: [0, 1], S: [-1, 0], W: [0, -1] };
+  // Metres per degree of latitude on the sphere the haversine distance uses (R = 6371000 m).
+  var M_PER_DEG = 6371000 * Math.PI / 180;
   var cfg = {
     wroteLocation: !!(saved && saved.wroteLocation),
-    tree: (saved && saved.tree) || DEFAULT_TREE,
+    tree: (saved && saved.tree && isFinite(saved.tree.lat) && isFinite(saved.tree.lon) && saved.tree) || DEFAULT_TREE,
+    // Older stored choices have only north/east metres; "dist"/"dir" (set from the Settings section) win.
     north: (saved && saved.north) || 0,
     east: (saved && saved.east) || 0,
+    dist: saved && isFinite(saved.dist) ? Number(saved.dist) : null,
+    dir: saved && DIRS[saved.dir] ? saved.dir : "N",
     accuracy: (saved && saved.accuracy) || 5,
     query: param && param !== "1" ? param : (saved && saved.query) || ""
   };
-  var M_PER_DEG = 111320;
   function persist() { try { if (store) store.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
   persist();
 
@@ -54,12 +60,16 @@
   var nextId = 1;
   var ready = Promise.resolve();
 
+  function offset() {
+    if (cfg.dist === null) return { n: cfg.north, e: cfg.east };
+    return { n: DIRS[cfg.dir][0] * cfg.dist, e: DIRS[cfg.dir][1] * cfg.dist };
+  }
   function fix() {
-    var t = cfg.tree;
+    var t = cfg.tree, o = offset();
     return {
       coords: {
-        latitude: t.lat + cfg.north / M_PER_DEG,
-        longitude: t.lon + cfg.east / (M_PER_DEG * Math.cos(t.lat * Math.PI / 180)),
+        latitude: t.lat + o.n / M_PER_DEG,
+        longitude: t.lon + o.e / (M_PER_DEG * Math.cos(t.lat * Math.PI / 180)),
         accuracy: cfg.accuracy, altitude: null, altitudeAccuracy: null, heading: null, speed: null
       },
       timestamp: Date.now()
@@ -100,7 +110,8 @@
     if (store && !store.getItem(LOC_KEY)) { store.setItem(LOC_KEY, "granted"); cfg.wroteLocation = true; persist(); }
   } catch (e) {}
 
-  // ---- tree lookup ----------------------------------------------------------------------------
+  // ---- place lookup ---------------------------------------------------------------------------
+  // Any place the app knows: veteran trees (data/trees chunks) and landmarks (the app's own loaded list).
   var allTrees = null;
   function loadTrees() {
     if (allTrees) return allTrees;
@@ -111,96 +122,158 @@
     }).then(function (lists) {
       return [].concat.apply([], lists).map(function (t) {
         var g = t.location && t.location.wgs84;
-        return g ? { recordNumber: String(t.recordNumber), tag: String(t.tagNumber), name: t.commonName || "Tree", lat: g.latitude, lon: g.longitude } : null;
+        return g ? { recordNumber: String(t.recordNumber), tag: String(t.tagNumber), name: t.commonName || "Tree", kind: "Veteran tree", lat: g.latitude, lon: g.longitude } : null;
       }).filter(Boolean);
-    });
+    }).catch(function () { return []; });
     return allTrees;
   }
+  function appPlaces() {
+    var list = [];
+    try {
+      if (typeof state !== "undefined" && state && state.landmarks) list = state.landmarks;
+    } catch (e) {}
+    return list.map(function (p) {
+      var lat = Number(p.latitude !== undefined ? p.latitude : p.lat), lon = Number(p.longitude !== undefined ? p.longitude : p.lon);
+      return p && p.name && isFinite(lat) && isFinite(lon)
+        ? { name: String(p.name), kind: String(p.categoryLabel || p.category || "Place"), lat: lat, lon: lon }
+        : null;
+    }).filter(Boolean);
+  }
+  function has(text, q) { return String(text).toLowerCase().indexOf(q) >= 0; }
   function search(q) {
     q = String(q).trim().toLowerCase();
-    return loadTrees().then(function (list) {
-      if (!q) return [];
-      var exact = list.filter(function (t) { return t.recordNumber === q || t.tag === q; });
-      return exact.concat(list.filter(function (t) { return exact.indexOf(t) < 0 && t.name.toLowerCase().indexOf(q) >= 0; })).slice(0, 8);
+    if (!q) return Promise.resolve([]);
+    return loadTrees().then(function (trees) {
+      var exact = trees.filter(function (t) { return t.recordNumber === q || t.tag === q; });
+      var places = appPlaces().filter(function (p) { return has(p.name, q) || has(p.kind, q); })
+        .sort(function (a, b) { return (has(b.name, q) ? 1 : 0) - (has(a.name, q) ? 1 : 0); }).slice(0, 5);
+      var named = trees.filter(function (t) { return exact.indexOf(t) < 0 && has(t.name, q); });
+      return exact.concat(places, named).slice(0, 8);
     });
   }
+  function label(t) { return t.recordNumber ? t.name + " #" + t.recordNumber + " (tag " + t.tag + ")" : t.name; }
   function choose(t) {
-    cfg.tree = t; cfg.north = 0; cfg.east = 0; persist(); emit(); render();
+    cfg.tree = t; cfg.dist = 0; cfg.north = 0; cfg.east = 0; persist(); emit(); render();
   }
+  function setDistance(d) { cfg.dist = d; persist(); emit(); render(); }
+  function setDirection(d) { cfg.dir = d; if (cfg.dist === null) cfg.dist = Math.round(Math.hypot(cfg.north, cfg.east)); persist(); emit(); render(); }
   if (cfg.query) {
     ready = search(cfg.query).then(function (r) { if (r[0]) { cfg.tree = r[0]; persist(); } }).catch(function () {});
   }
 
-  // ---- the panel ------------------------------------------------------------------------------
-  var panel = null, body = null, status = null, results = null, collapsed = false;
+  // ---- the Settings section -------------------------------------------------------------------
+  var SECTION_ATTR = "data-dev-fake-location";
+  var sections = [];
   function el(tag, text, css) {
     var e = win.document.createElement(tag);
     if (text) e.textContent = text;
     if (css) e.style.cssText = css;
     return e;
   }
-  function button(label, fn) {
-    var b = el("button", label, "margin:2px;padding:4px 6px;font:inherit;min-height:28px;");
+  function button(label, fn, cls) {
+    var b = el("button", label, "margin:2px 4px 2px 0;");
     b.type = "button";
+    b.className = cls || "settings-btn";
     b.addEventListener("click", fn);
     return b;
   }
-  function setOffset(n, e) { cfg.north = n; cfg.east = e; persist(); emit(); render(); }
-  function nudge(n, e) { setOffset(cfg.north + n, cfg.east + e); }
   function render() {
-    if (!status) return;
-    status.textContent = cfg.tree.name + " #" + cfg.tree.recordNumber + " (tag " + cfg.tree.tag + "), "
-      + Math.round(Math.hypot(cfg.north, cfg.east)) + "m away (N" + cfg.north + " E" + cfg.east + "), accuracy " + cfg.accuracy + "m";
+    var o = offset(), f = fix().coords;
+    var text = label(cfg.tree) + " (" + (cfg.tree.kind || "Veteran tree") + "), " + Math.round(Math.hypot(o.n, o.e)) + " m away"
+      + (Math.hypot(o.n, o.e) ? " " + cfg.dir : "") + " -> " + f.latitude.toFixed(6) + ", " + f.longitude.toFixed(6) + ", accuracy " + cfg.accuracy + " m";
+    sections.forEach(function (s) {
+      s.status.textContent = text;
+      var d = Math.round(Math.hypot(o.n, o.e));
+      s.dist.forEach(function (b) { b.btn.setAttribute("aria-pressed", String(b.value === d)); });
+      s.dirs.forEach(function (b) { b.btn.setAttribute("aria-pressed", String(b.value === cfg.dir)); });
+    });
   }
   function build() {
-    panel = el("div", "", "position:fixed;left:6px;bottom:6px;z-index:2147483000;max-width:min(320px,92vw);background:#222;color:#fff;font:12px/1.3 system-ui,sans-serif;border:2px solid #f5a000;border-radius:8px;padding:6px;box-shadow:0 2px 8px rgba(0,0,0,.5);");
-    panel.setAttribute("data-dev-fake-tree", "");
-    var head = el("div", "", "display:flex;align-items:center;justify-content:space-between;gap:6px;");
-    head.appendChild(el("strong", "DEV fake tree – local only"));
-    var toggle = button("–", function () { collapsed = !collapsed; body.hidden = collapsed; toggle.textContent = collapsed ? "+" : "–"; });
-    toggle.setAttribute("aria-label", "Collapse or expand the dev fake tree panel");
-    head.appendChild(toggle);
-    panel.appendChild(head);
-    body = el("div");
-    status = el("div", "", "margin:4px 0;");
-    body.appendChild(status);
+    var root = el("section");
+    root.className = "settings-section";
+    root.setAttribute(SECTION_ATTR, "");
+    var title = el("h3", "Dev: fake location (local and preview only)");
+    title.className = "settings-section-title";
+    root.appendChild(title);
+    var desc = el("p", "Pretend to stand next to any place. Find a place, then choose how far away you are.");
+    desc.className = "settings-description";
+    root.appendChild(desc);
+    var status = el("p", "");
+    status.className = "settings-description";
+    status.setAttribute("role", "status");
+    root.appendChild(status);
 
-    var input = el("input", "", "width:70%;padding:4px;font:inherit;");
-    input.type = "search"; input.placeholder = "tag, record no. or name";
-    input.setAttribute("aria-label", "Find a tree");
-    body.appendChild(input);
-    body.appendChild(button("Find", function () {
-      results.textContent = "Searching...";
-      search(input.value).then(function (r) {
-        results.textContent = r.length ? "" : "No match";
-        r.forEach(function (t) { results.appendChild(button(t.name + " #" + t.recordNumber + " (tag " + t.tag + ")", function () { results.textContent = ""; choose(t); })); });
+    var input = el("input", "", "width:100%;box-sizing:border-box;padding:6px;font:inherit;");
+    input.type = "search"; input.placeholder = "Place name, tree tag or record no.";
+    input.setAttribute("aria-label", "Find a place for the fake location");
+    root.appendChild(input);
+    var results = el("div");
+    results.setAttribute("role", "list");
+    var timer = null;
+    function runSearch() {
+      var q = input.value;
+      if (!String(q).trim()) { results.textContent = ""; return; }
+      search(q).then(function (r) {
+        if (input.value !== q) return;
+        results.textContent = "";
+        if (!r.length) { results.appendChild(el("p", "No match", "margin:4px 0;")); return; }
+        r.forEach(function (t) {
+          results.appendChild(button(label(t) + " - " + (t.kind || "Place"), function () { results.textContent = ""; input.value = ""; choose(t); }));
+        });
       });
-    }));
-    results = el("div");
-    body.appendChild(results);
+    }
+    input.addEventListener("input", function () { if (timer) clearTimeout(timer); timer = setTimeout(runSearch, 150); });
+    root.appendChild(results);
 
-    var row1 = el("div");
-    [["At tree", 0], ["5m", 5], ["15m", 15], ["50m", 50]].forEach(function (p) { row1.appendChild(button(p[0], function () { setOffset(p[1], 0); })); });
-    body.appendChild(row1);
-    var row2 = el("div");
-    [["N", 5, 0], ["E", 0, 5], ["S", -5, 0], ["W", 0, -5]].forEach(function (p) { row2.appendChild(button(p[0] + " 5m", function () { nudge(p[1], p[2]); })); });
-    body.appendChild(row2);
+    var distRow = el("div", "", "margin-top:6px;");
+    var dist = [["At the place", 0], ["5 m away", 5], ["10 m away", 10], ["100 m away", 100]].map(function (p) {
+      var b = button(p[0], function () { setDistance(p[1]); });
+      distRow.appendChild(b);
+      return { btn: b, value: p[1] };
+    });
+    root.appendChild(distRow);
+    var dirRow = el("div");
+    var dirs = ["N", "E", "S", "W"].map(function (d) {
+      var b = button(d, function () { setDirection(d); });
+      b.setAttribute("aria-label", "Direction " + d);
+      dirRow.appendChild(b);
+      return { btn: b, value: d };
+    });
+    root.appendChild(dirRow);
 
-    var acc = el("select", "", "margin:2px;font:inherit;");
+    var acc = el("select", "", "margin:2px 4px 2px 0;font:inherit;");
     acc.setAttribute("aria-label", "Fake GPS accuracy");
-    [5, 20, 60].forEach(function (a) { var o = el("option", a + "m accuracy"); o.value = String(a); if (a === cfg.accuracy) o.selected = true; acc.appendChild(o); });
+    [5, 20, 60].forEach(function (a) { var o = el("option", a + " m accuracy"); o.value = String(a); if (a === cfg.accuracy) o.selected = true; acc.appendChild(o); });
     acc.addEventListener("change", function () { cfg.accuracy = Number(acc.value); persist(); emit(); render(); });
-    body.appendChild(acc);
-    body.appendChild(button("Off", function () {
+    root.appendChild(acc);
+    root.appendChild(button("Turn off", function () {
       clear();
       var u = new URL(win.location.href);
       u.searchParams.set("fakeTree", "off");
       win.location.replace(u.toString());
     }));
-    panel.appendChild(body);
-    win.document.body.appendChild(panel);
+    sections = sections.filter(function (s) { return s.root.isConnected !== false; });
+    sections.push({ root: root, status: status, dist: dist, dirs: dirs });
     render();
+    return root;
   }
-  if (win.document.readyState === "loading") win.document.addEventListener("DOMContentLoaded", build);
-  else build();
+  // Settings is re-rendered each time it opens, so watch for its form and keep our section last in it.
+  function inject() {
+    var forms = win.document.querySelectorAll ? win.document.querySelectorAll(".settings-form") : [];
+    for (var i = 0; i < forms.length; i++) {
+      var form = forms[i];
+      var mine = form.querySelector("[" + SECTION_ATTR + "]");
+      if (mine && form.lastElementChild === mine) continue;
+      if (mine) mine.remove();
+      form.appendChild(build());
+    }
+  }
+  function start() {
+    inject();
+    if (typeof win.MutationObserver === "function") {
+      new win.MutationObserver(inject).observe(win.document.body, { childList: true, subtree: true });
+    }
+  }
+  if (win.document.readyState === "loading") win.document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

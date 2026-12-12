@@ -2,13 +2,15 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
 
-// Snapshot exemption: dev/fake-tree.js is a local-only dev tool injected by server.js and not reachable
-// by players, so it has no "snapshot: ..." tests (docs/agents/testing.md, "Screen-state snapshot coverage").
+// Snapshot exemption: dev/fake-tree.js is a local-only dev tool (a section at the bottom of Settings) injected by
+// server.js and not reachable by players, so it has no "snapshot: ..." tests (docs/agents/testing.md, "Screen-state snapshot coverage").
 
 // Bedford's Oak, the fake tree's default (dev/fake-tree.js).
 const TREE_HASH = "r23941";
 
-test.describe("Dev fake tree (local dev server only)", () => {
+const SECTION = "[data-dev-fake-location]";
+
+test.describe("Dev fake location (local dev server only)", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) })
@@ -17,35 +19,60 @@ test.describe("Dev fake tree (local dev server only)", () => {
     await mockCowApi(page);
   });
 
-  test("with ?fakeTree=1 the app boots standing at the tree and offers to verify it", async ({ page }) => {
-    await gotoAndWaitForMap(page, `/nearby?fakeTree=1#tree=${TREE_HASH}`);
-    await expect(page.locator("[data-dev-fake-tree]")).toContainText("DEV fake tree");
+  test("with ?fakeTree=1 Settings ends with the fake location section", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings?fakeTree=1");
+    const section = page.locator(SECTION);
+    await expect(section).toBeVisible();
+    await expect(section.getByRole("heading", { name: "Dev: fake location (local and preview only)" })).toBeVisible();
+    await expect(page.locator(".settings-form > :last-child")).toHaveAttribute("data-dev-fake-location", "");
+    await expect(section).toContainText("Bedford's Oak");
     expect(await page.evaluate(() => hasRealLocation())).toBe(true);
-    await expect(page.locator("#inspectorBody")).toContainText("You can verify it now");
   });
 
-  test("moving the fake position 50m away asks the walker to come within 10m", async ({ page }) => {
-    await gotoAndWaitForMap(page, `/nearby?fakeTree=1#tree=${TREE_HASH}`);
-    await expect(page.locator("#inspectorBody")).toContainText("You can verify it now");
-    await page.locator("[data-dev-fake-tree]").getByRole("button", { name: "50m", exact: true }).click();
+  test("the section comes back at the bottom after Settings is reopened", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings?fakeTree=1");
+    await expect(page.locator(SECTION)).toBeVisible();
+    await page.evaluate(() => { openSettings(); });
+    await expect(page.locator(SECTION)).toHaveCount(1);
+    await expect(page.locator(".settings-form > :last-child")).toHaveAttribute("data-dev-fake-location", "");
+  });
+
+  test("choosing a place from the search sets the fake location to it", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings?fakeTree=1");
+    await page.locator(SECTION).getByRole("searchbox").fill("23941");
+    await page.locator(SECTION).getByRole("button", { name: /#23941/ }).click();
+    await expect(page.locator(SECTION)).toContainText("0 m away");
+    const landmark = await page.evaluate(() => state.landmarks.find((p) => p.name && Number.isFinite(p.latitude)).name);
+    await page.locator(SECTION).getByRole("searchbox").fill(landmark);
+    await page.locator(SECTION).getByRole("button", { name: landmark }).first().click();
+    await expect(page.locator(SECTION)).toContainText(landmark);
+  });
+
+  test("100 m away asks the walker to come within 10m, and At the place lets them verify", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings?fakeTree=1");
+    await page.locator(SECTION).getByRole("button", { name: "100 m away" }).click();
+    await gotoAndWaitForMap(page, `/nearby#tree=${TREE_HASH}`);
     await expect(page.locator("#inspectorBody")).toContainText("Walk within 10m to verify");
-    await page.locator("[data-dev-fake-tree]").getByRole("button", { name: "At tree" }).click();
+    await gotoAndWaitForMap(page, "/settings");
+    await page.locator(SECTION).getByRole("button", { name: "At the place" }).click();
+    await gotoAndWaitForMap(page, `/nearby#tree=${TREE_HASH}`);
     await expect(page.locator("#inspectorBody")).toContainText("You can verify it now");
   });
 
-  test("the fake tree stays on after a reload and ?fakeTree=off removes it", async ({ page }) => {
-    await gotoAndWaitForMap(page, `/nearby?fakeTree=1#tree=${TREE_HASH}`);
+  test("the fake location stays on after a reload and ?fakeTree=off removes it", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings?fakeTree=1");
     await page.reload();
-    await expect(page.locator("[data-dev-fake-tree]")).toBeVisible();
-    await page.goto("/nearby?fakeTree=off");
-    await expect(page.locator("#mapCanvas")).toBeAttached();
-    await expect(page.locator("[data-dev-fake-tree]")).toHaveCount(0);
+    await expect(page.locator(SECTION)).toBeVisible();
+    await page.goto("/settings?fakeTree=off");
+    await expect(page.locator(".settings-form")).toBeVisible();
+    await expect(page.locator(SECTION)).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("ff-dev-fake-tree"))).toBeNull();
   });
 
-  test("without the parameter the dev tools add nothing to the page", async ({ page }) => {
-    await gotoAndWaitForMap(page, "/nearby");
-    await expect(page.locator("[data-dev-fake-tree]")).toHaveCount(0);
+  test("without the parameter Settings has no fake location section and geolocation is untouched", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/settings");
+    await expect(page.locator(".settings-form")).toBeVisible();
+    await expect(page.locator(SECTION)).toHaveCount(0);
     expect(await page.evaluate(() => Object.getOwnPropertyDescriptor(navigator, "geolocation"))).toBeUndefined();
   });
 });

@@ -146,7 +146,7 @@ test("the local dev server injects the fake tree into app pages and serves the s
     }
     const script = await request(port, "/dev/fake-tree.js");
     assert.equal(script.status, 200);
-    assert.match(script.body, /DEV fake tree/);
+    assert.match(script.body, /__FF_DEV_TOOLS_ALLOWED__/);
     const marketing = await request(port, "/");
     assert.ok(!marketing.body.includes("fake-tree"), "the marketing homepage never gets the dev tools");
   } finally {
@@ -244,10 +244,72 @@ test("?fakeTree=off removes the location choice only if the fake tree wrote it",
   assert.equal(offB.storage.get("ff-location-v1"), "denied", "the player's own choice survives");
 });
 
-test("a stored activation keeps the fake tree on after a reload, at the stored offset", async () => {
+function haversine(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lon2 - lon1) * rad / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+function bearing(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const y = Math.sin((lon2 - lon1) * rad) * Math.cos(lat2 * rad);
+  const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos((lon2 - lon1) * rad);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+}
+const fixOf = (env) => new Promise((resolve) => env.win.navigator.geolocation.getCurrentPosition(resolve));
+const ANCHOR = { name: "The Owl", kind: "Pub", lat: 51.65, lon: 0.04 };
+
+test("a stored legacy north/east offset keeps working, at the stored accuracy", async () => {
   const env = fakeWindow({ allowed: true, search: "", stored: { "ff-dev-fake-tree": JSON.stringify({ north: 50, east: 0, accuracy: 20 }) } });
   load(env);
-  const pos = await new Promise((resolve) => env.win.navigator.geolocation.getCurrentPosition(resolve));
-  assert.ok(Math.abs((pos.coords.latitude - 51.6422064) * 111320 - 50) < 0.01);
+  const pos = await fixOf(env);
+  assert.ok(Math.abs(haversine(51.6422064, 0.0279402, pos.coords.latitude, pos.coords.longitude) - 50) < 0.5);
   assert.equal(pos.coords.accuracy, 20);
+});
+
+test("a corrupt stored anchor falls back to the default tree", async () => {
+  const env = fakeWindow({ allowed: true, search: "", stored: { "ff-dev-fake-tree": JSON.stringify({ tree: { name: "x" }, dist: "far", dir: "Q" }) } });
+  load(env);
+  const pos = await fixOf(env);
+  assert.ok(Math.abs(pos.coords.latitude - 51.6422064) < 1e-9);
+});
+
+test("the fake fix is 0, 5, 10 or 100 m from any anchor, in the chosen direction", async () => {
+  const wanted = { N: 0, E: 90, S: 180, W: 270 };
+  for (const dist of [0, 5, 10, 100]) {
+    for (const dir of Object.keys(wanted)) {
+      const env = fakeWindow({ allowed: true, search: "", stored: { "ff-dev-fake-tree": JSON.stringify({ tree: ANCHOR, dist, dir }) } });
+      load(env);
+      const { latitude, longitude } = (await fixOf(env)).coords;
+      assert.ok(Math.abs(haversine(ANCHOR.lat, ANCHOR.lon, latitude, longitude) - dist) < 0.5, `${dist}m ${dir}`);
+      if (dist) {
+        const diff = Math.abs(bearing(ANCHOR.lat, ANCHOR.lon, latitude, longitude) - wanted[dir]);
+        assert.ok(Math.min(diff, 360 - diff) < 0.5, `${dist}m ${dir} bearing`);
+      }
+    }
+  }
+});
+
+test("?fakeTree=<name> anchors on any place the app knows, not only trees", async () => {
+  const env = fakeWindow({ allowed: true, search: "?fakeTree=owl" });
+  env.win.state = { landmarks: [
+    { name: "The Wise Owl", categoryLabel: "Pub", latitude: ANCHOR.lat, longitude: ANCHOR.lon },
+    { name: "No coordinates", categoryLabel: "Cafe" },
+  ] };
+  env.win.fetch = async (url) => ({ json: async () => (url.endsWith("index.json") ? { chunks: [{ url: "data/trees/c1.json" }] } : { trees: [
+    { recordNumber: 7, tagNumber: 99, commonName: "Owl Oak", location: { wgs84: { latitude: 51.7, longitude: 0.1 } } },
+  ] }) });
+  load(env);
+  const pos = await fixOf(env);
+  assert.ok(Math.abs(pos.coords.latitude - ANCHOR.lat) < 1e-9 && Math.abs(pos.coords.longitude - ANCHOR.lon) < 1e-9);
+  assert.equal(JSON.parse(env.storage.get("ff-dev-fake-tree")).tree.name, "The Wise Owl");
+});
+
+test("?fakeTree=<tag> anchors on the veteran tree with that tag", async () => {
+  const env = fakeWindow({ allowed: true, search: "?fakeTree=99" });
+  env.win.fetch = async (url) => ({ json: async () => (url.endsWith("index.json") ? { chunks: [{ url: "data/trees/c1.json" }] } : { trees: [
+    { recordNumber: 7, tagNumber: 99, commonName: "Owl Oak", location: { wgs84: { latitude: 51.7, longitude: 0.1 } } },
+  ] }) });
+  load(env);
+  const pos = await fixOf(env);
+  assert.ok(Math.abs(pos.coords.latitude - 51.7) < 1e-9);
 });
