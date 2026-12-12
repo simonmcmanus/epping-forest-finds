@@ -27,13 +27,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ForestHeadingPlugin.class);
         super.onCreate(savedInstanceState);
 
-        getBridge().addWebViewListener(
-            new WebViewListener() {
-                @Override
-                public void onPageLoaded(WebView webView) {
-                    firstPageLoaded = true;
+        // If the bridge failed to initialise there is no page to wait for: the 3 s cap releases it.
+        if (getBridge() != null) {
+            getBridge().addWebViewListener(
+                new WebViewListener() {
+                    @Override
+                    public void onPageLoaded(WebView webView) {
+                        firstPageLoaded = true;
+                    }
                 }
-            }
-        );
+            );
+        }
     }
 }
