@@ -3,7 +3,7 @@
 // persists, and that Auto follows the phone live. The dark snapshots at the end cover each screen state that
 // reads differently in dark; the map canvas follows the theme too (see "Map canvas appearance").
 const { test, expect } = require("@playwright/test");
-const { setup, openMapSetup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { expectDimmedPinHeads, setup, openMapSetup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
 const panelBackground = (page) => page.evaluate(() => getComputedStyle(document.getElementById("inspector")).backgroundColor);
@@ -262,28 +262,6 @@ test.describe("Appearance offline", () => {
     expect(themeErrors).toEqual([]);
   });
 });
-
-// Dimmed white (#cfd4da) pin heads painted on the map canvases: the pixels of the head the artwork leaves uncovered, so a
-// scene that claims to show pins can prove at least one is drawn. The floor is far below the measured counts.
-const DIMMED_HEAD_PIXEL_FLOOR = 300;
-async function dimmedPinHeadPixels(page) {
-  return page.evaluate(() => {
-    // The pins are on the map canvas; the selected one is on the overlay canvas above it.
-    let n = 0;
-    for (const id of ["mapCanvas", "overlayCanvas"]) {
-      const canvas = document.getElementById(id);
-      if (!canvas.width || !canvas.height) continue;
-      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-      for (let i = 0; i < data.length; i += 4) if (data[i] === 207 && data[i + 1] === 212 && data[i + 2] === 218) n += 1;
-    }
-    return n;
-  });
-}
-async function expectDimmedPinHeads(page, message) {
-  const count = await dimmedPinHeadPixels(page);
-  test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
-  expect(count, message).toBeGreaterThan(DIMMED_HEAD_PIXEL_FLOOR);
-}
 
 // Dark variants of the screens a person lands on. The dark choice is stored before the page loads, as it would be
 // on a return visit, so each capture is the app as it opens.

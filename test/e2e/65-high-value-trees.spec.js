@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { expectDimmedPinHeads, setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -1099,6 +1099,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the lone tree pins are drawn on the dark map");
       await expect(page).toHaveScreenshot("dark-map-high-value-glow.png", { fullPage: false });
     });
 
@@ -1109,6 +1110,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the pins and the group are drawn on the dark map");
       await expect(page).toHaveScreenshot("dark-map-high-value-cluster-glow.png", { fullPage: false });
     });
   });

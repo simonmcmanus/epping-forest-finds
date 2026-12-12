@@ -1,4 +1,4 @@
-const { expect } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
 
 // A real tree from the dataset used across selection tests
@@ -458,7 +458,32 @@ async function openNearby(page, { headingUp = false } = {}) {
   return page.locator("#mapCanvas").boundingBox();
 }
 
+// Dimmed white (#cfd4da) is the dark map's pin head. Counting its exact pixels on the map canvases (pins on the map, the
+// selected one on the overlay canvas) proves a dark scene's pins are really drawn: the head is the part the artwork leaves
+// uncovered, and the colour appears nowhere else on the dark map. A scene with no pins counts 0.
+const DIMMED_HEAD_PIXEL_FLOOR = 200;
+async function dimmedPinHeadPixels(page) {
+  return page.evaluate(() => {
+    let n = 0;
+    for (const id of ["mapCanvas", "overlayCanvas"]) {
+      const canvas = document.getElementById(id);
+      if (!canvas.width || !canvas.height) continue;
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 207 && data[i + 1] === 212 && data[i + 2] === 218) n += 1;
+    }
+    return n;
+  });
+}
+async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLOOR) {
+  const count = await dimmedPinHeadPixels(page);
+  test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
+  expect(count, message).toBeGreaterThan(floor);
+}
+
 module.exports = {
+  dimmedPinHeadPixels,
+  expectDimmedPinHeads,
+  DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,
   openNearby,
   waitForCameraStill,

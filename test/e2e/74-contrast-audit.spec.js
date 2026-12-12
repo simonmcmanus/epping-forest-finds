@@ -497,14 +497,14 @@ test.describe("Map canvas palette contrast", () => {
 });
 
 // The pin every marker sits in, judged on rendered pixels (what a person sees) at the real unselected pin size
-// (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED = 66 CSS px, drawn at 66 * dpr canvas px). The head is dimmed white in dark
+// (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED CSS px, read from the app, drawn at that * dpr canvas px; 66 today). The head is dimmed white in dark
 // (#cfd4da), so the art, the red station glyph, the plain dot and the emoji ink sit on a pale head as they do in light.
 test.describe("Map pin contrast", () => {
   /** Paints a pin on a canvas filled with `ground`; returns the sampled colours and their contrast ratios. */
   const measurePin = (page, { dpr, ground, kind }) => page.evaluate(({ dpr, ground, kind }) => {
     const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-    const size = 66 * dpr, W = Math.ceil(size * 2), H = Math.ceil(size * 2);
+    const size = MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * dpr, W = Math.ceil(size * 2), H = Math.ceil(size * 2);
     const canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -535,10 +535,11 @@ test.describe("Map pin contrast", () => {
       probe.fillStyle = rec[0]; probe.fillRect(0, 0, 1, 1);
       out.mark = Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
       out.ratio = ratio(out.mark, out.head);
-    } else if (kind === "station") {
-      drawUndergroundRoundel(ctx, x, y, size);
+    } else if (kind === "station" || kind === "rail") {
+      (kind === "station" ? drawUndergroundRoundel : drawNationalRailLogo)(ctx, x, y, size);
       // The head just inside its top edge, above the roundel; the glyph is its reddest pixel on the bar's row.
-      out.head = px(x, cy - R * 0.86);
+      // The National Rail glyph is a full disc, so its head sample is the strip beside it rather than above it.
+      out.head = kind === "rail" ? px(x - R * 1.08, cy) : px(x, cy - R * 0.86);
       const glyphR = R * 1.85 / 2;
       let red = null;
       for (let ix = x - glyphR; ix <= x; ix += 0.5) { const c = px(ix, cy); if (c[0] > 150 && c[1] < 80 && (!red || c[0] > red[0])) red = c; }
@@ -568,11 +569,14 @@ test.describe("Map pin contrast", () => {
     await setup(page);
     const [ground] = await grounds(page);
     const station = await measurePin(page, { dpr: 3, ground, kind: "station" });
+    const rail = await measurePin(page, { dpr: 3, ground, kind: "rail" });
     const dot = await measurePin(page, { dpr: 1, ground, kind: "dot" });
     const ink = await measurePin(page, { dpr: 1, ground, kind: "ink" });
-    test.info().annotations.push({ type: "on-head", description: `station ${station.ratio.toFixed(2)}, dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
+    test.info().annotations.push({ type: "on-head", description: `underground ${station.ratio.toFixed(2)}, rail ${rail.ratio.toFixed(2)}, dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
     expect(station.head, "the station glyph sits on the dimmed head").toEqual([207, 212, 218]);
-    expect(station.ratio, "red station glyph vs head").toBeGreaterThanOrEqual(3);
+    expect(station.ratio, "red Underground glyph vs head").toBeGreaterThanOrEqual(3);
+    expect(rail.head, "the National Rail glyph sits on the dimmed head").toEqual([207, 212, 218]);
+    expect(rail.ratio, "red National Rail glyph vs head").toBeGreaterThanOrEqual(3);
     expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(3);
     expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
   });
