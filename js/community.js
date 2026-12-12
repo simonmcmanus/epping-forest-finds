@@ -4006,11 +4006,24 @@ function communityLogSectionHtml() {
 }
 
 // What a walker can do right now. The first row goes to the map, where a tree's own page has the check.
+// Once someone has three finds they know how to check trees, so the row steps aside and the intro line stays.
+const COMMUNITY_CHECK_ROW_FINDS_LIMIT = 3;
+function communityCheckRowHidden(findCount) {
+  return findCount >= COMMUNITY_CHECK_ROW_FINDS_LIMIT;
+}
+
+// Hides or shows the row for the current scope's finds. The paint and every reset of the hosts call it, so a
+// previous scope's state never lingers after a sign-out or identity change.
+function communitySyncCheckRow(findCount = Object.keys(communityReadLocal()).length) {
+  const checkRow = document.querySelector(".community-action-row");
+  if (checkRow) checkRow.hidden = communityCheckRowHidden(findCount);
+}
+
 function communityActionsHtml() {
   const located = typeof hasRealLocation === "function" && hasRealLocation();
   return `<section class="community-actions">
       <div class="community-action-card">
-        <a class="community-action-row" href="/nearby/trees">
+        <a class="community-action-row" href="/nearby/trees"${communityCheckRowHidden(Object.keys(communityReadLocal()).length) ? " hidden" : ""}>
           <span class="community-action-icon">${communityIcon("locate")}</span>
           <span class="community-action-text"><strong>Check trees near you</strong><span>${located ? `Walk up to a tree and tap Verify to earn a ${POINTS_CURRENCY.singular}` : `Turn on location to earn ${POINTS_CURRENCY.plural} for checks`}</span></span>
           ${communityIcon("chevron")}
@@ -4029,6 +4042,7 @@ function communityHeroEl(name) {
 function communityResetHosts(note = "") {
   // Whatever was painted is replaced by the skeleton or a note, so the next paint must write it even if it would match.
   communityPainted = { host: null, signature: "" };
+  communitySyncCheckRow();
   const hero = document.getElementById("communityContributions");
   if (hero) {
     hero.classList.add("is-loading");
@@ -4399,6 +4413,7 @@ function communityPaintContributions(waitingIds) {
   setHero("verified", String(score.verified));
   setHero("confirmed", String(score.confirmed));
   setHero("reports", String(entries.length));
+  communitySyncCheckRow(entries.length);
   const bar = communityHeroEl("bar");
   if (bar) {
     bar.setAttribute("aria-valuenow", String(progress));
