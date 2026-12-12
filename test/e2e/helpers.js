@@ -32,16 +32,19 @@ async function skipOnboarding(page) {
       if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
     } catch {}
     // The new-badge moment (js/badge-moment.js) is a modal card: a first check made in a spec about something else
-    // must not be covered by it. Those specs behave like a long-standing user who has already been congratulated on
-    // everything: a device record of every badge and the top rank. The record is per account (communityScoped), and the
-    // specs' identities resolve to different keys, so the record is what any such key reads when nothing is stored there.
-    // 75-badge-moment.spec.js sets __ffBadgeMomentOn before this runs, and so sees a device that has celebrated nothing.
+    // must not be covered by it. Specs using this helper therefore do NOT exercise the card; they behave like a
+    // long-standing user who has already been congratulated on everything. 75-badge-moment.spec.js owns the card's
+    // behaviour and sets __ffBadgeMomentOn before this runs, so it sees a device that has celebrated nothing.
+    // The record is per account (communityScoped) and the specs' identities resolve to different keys, so any such key
+    // reads the full record when nothing is stored there. Badge ids and the top rank come from the page's own lists,
+    // read on first use (the lists are not there yet when this script runs), so a new badge or rank needs no change here.
     if (!window.__ffBadgeMomentOn) {
-      const celebrated = JSON.stringify({ badges: ["first-check", "ten-checks", "fifty-checks", "second-opinion", "tree-finder", "place-spotter", "week-streak"], rank: 3 });
       const realGet = Storage.prototype.getItem;
       Storage.prototype.getItem = function getItem(key) {
         const value = realGet.call(this, key);
-        return value === null && this === window.localStorage && String(key).startsWith("ff-community-celebrated-v1") ? celebrated : value;
+        if (value !== null || this !== window.localStorage || !String(key).startsWith("ff-community-celebrated-v1")) return value;
+        if (typeof COMMUNITY_BADGES === "undefined" || typeof COMMUNITY_RANKS === "undefined") return value;
+        return JSON.stringify({ badges: COMMUNITY_BADGES.map((b) => b.id), rank: COMMUNITY_RANKS.length - 1 });
       };
     }
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.

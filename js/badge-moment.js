@@ -20,16 +20,20 @@ const BADGE_MOMENT_BURST_POINTS = 10; // asks the points HUD's burst plan for it
 // `earnedIds` the badges earned now, `rank` the index of the current rank. Returns the record to keep, the badges to
 // celebrate (in the order earned) and the rank reached when it is higher than any celebrated before (else null).
 // No record: seeds silently. A badge that stops being earned stays recorded, and the rank kept is the highest ever
-// celebrated, so a total that falls and climbs again celebrates nothing twice.
-function badgeMomentStep(record, earnedIds, rank) {
+// celebrated, so a total that falls and climbs again celebrates nothing twice. `scoreKnown` says whether a server score
+// has been stored yet. A record seeded while none was (`noScore`: a report was made before any score loaded, as on a
+// restored or newly signed-in account) takes the first score that arrives silently, once, because that score holds
+// history the device could not see; badges and ranks celebrated before it are kept.
+function badgeMomentStep(record, earnedIds, rank, scoreKnown = true) {
   const earned = [...new Set((Array.isArray(earnedIds) ? earnedIds : []).filter((id) => typeof id === "string" && id))];
   const rankNow = Math.max(0, Math.floor(Number(rank) || 0));
-  if (!record || typeof record !== "object") return { record: { badges: earned, rank: rankNow }, newBadges: [], rankUp: null, seeded: true };
+  if (!record || typeof record !== "object") return { record: scoreKnown ? { badges: earned, rank: rankNow } : { badges: earned, rank: rankNow, noScore: true }, newBadges: [], rankUp: null, seeded: true };
   const known = new Set((Array.isArray(record.badges) ? record.badges : []).filter((id) => typeof id === "string"));
-  const newBadges = earned.filter((id) => !known.has(id));
   const celebratedRank = Math.max(0, Math.floor(Number(record.rank) || 0));
+  if (record.noScore && scoreKnown) return { record: { badges: [...new Set([...known, ...earned])], rank: Math.max(celebratedRank, rankNow) }, newBadges: [], rankUp: null, seeded: true };
+  const newBadges = earned.filter((id) => !known.has(id));
   return {
-    record: { badges: [...known, ...newBadges], rank: Math.max(celebratedRank, rankNow) },
+    record: { badges: [...known, ...newBadges], rank: Math.max(celebratedRank, rankNow), ...(record.noScore ? { noScore: true } : {}) },
     newBadges,
     rankUp: rankNow > celebratedRank ? rankNow : null,
     seeded: false,
@@ -123,7 +127,7 @@ function badgeMomentSeed() {
   try {
     if (!badgeMomentAllowed() || badgeMomentRead()) return;
     const now = badgeMomentCurrent();
-    badgeMomentWrite(badgeMomentStep(null, now.earned, now.rank).record);
+    badgeMomentWrite(badgeMomentStep(null, now.earned, now.rank, communityReadScore() !== null).record);
   } catch {}
 }
 
@@ -134,6 +138,18 @@ function badgeMomentMark(moment) {
   if (moment.kind === "badge" && !record.badges.includes(moment.id)) record.badges.push(moment.id);
   if (moment.kind === "rank") record.rank = Math.max(Number(record.rank) || 0, moment.index);
   badgeMomentWrite(record);
+  // Also held in memory: where storage refuses the write, a card still shows only once per page load.
+  badgeMomentState.shown.add(badgeMomentKeyOf(moment));
+}
+
+const badgeMomentKeyOf = (moment) => (moment.kind === "rank" ? `rank:${moment.index}` : `badge:${moment.id}`);
+
+// True when the stored record (re-read now, so another tab's celebration counts) already holds this moment.
+function badgeMomentRecorded(moment) {
+  const record = badgeMomentRead();
+  if (!record) return false;
+  if (moment.kind === "rank") return (Number(record.rank) || 0) >= moment.index;
+  return record.badges.includes(moment.id);
 }
 
 // --- When it may show ---
@@ -145,7 +161,7 @@ function badgeMomentCovering() {
   return [...others].some((el) => el.id !== BADGE_MOMENT_ID);
 }
 
-const badgeMomentState = { timer: 0, retries: 0, queue: [], open: null, wired: false };
+const badgeMomentState = { timer: 0, retries: 0, queue: [], open: null, wired: false, shown: new Set() };
 
 // Looks again shortly (a report or a refreshed score just changed what is earned). Many calls make one look.
 function badgeMomentSchedule(delay = BADGE_MOMENT_DELAY_MS) {
@@ -157,16 +173,17 @@ function badgeMomentSchedule(delay = BADGE_MOMENT_DELAY_MS) {
 // Works out what is new and shows it when nothing else is in the way. When it cannot show now, the record is left
 // as it was, so the same moments are found again at the next opportunity.
 function badgeMomentCheck() {
+  const state = badgeMomentState;
+  let retrying = false;
   try {
-    const state = badgeMomentState;
     if (state.open || !badgeMomentAllowed()) return;
     const known = badgeMomentRead();
     // Until a score has arrived, "earned already" cannot be told from "earned just now": wait (a first check seeds
     // earlier, in badgeMomentSeed).
     if (!known && communityReadScore() === null) return;
     const now = badgeMomentCurrent();
-    const step = badgeMomentStep(known, now.earned, now.rank);
-    const moments = badgeMomentList(step);
+    const step = badgeMomentStep(known, now.earned, now.rank, communityReadScore() !== null);
+    const moments = badgeMomentList(step).filter((m) => !state.shown.has(badgeMomentKeyOf(m)));
     if (!moments.length) {
       if (!known || JSON.stringify(step.record) !== JSON.stringify(known)) badgeMomentWrite(step.record);
       return;
@@ -176,13 +193,16 @@ function badgeMomentCheck() {
     const hud = typeof pointsHudState !== "undefined" ? pointsHudState : null;
     if (hud && (hud.holds.size || hud.owed > 0) && state.retries < BADGE_MOMENT_MAX_RETRIES) {
       state.retries += 1;
+      retrying = true;
       badgeMomentSchedule(BADGE_MOMENT_RETRY_MS);
       return;
     }
-    state.retries = 0;
     state.queue = moments.map((m) => ({ ...m, points: now.points }));
     badgeMomentOpenNext(document.activeElement);
-  } catch (error) { console.error(error); }
+  } catch (error) { console.error(error); } finally {
+    // Every way out but "look again shortly" ends the wait for the points celebration.
+    if (!retrying) state.retries = 0;
+  }
 }
 
 // --- The card ---
@@ -246,7 +266,7 @@ function badgeMomentOpenNext(opener) {
   const moment = state.queue.shift();
   if (!moment) return;
   const content = badgeMomentContent(moment, moment.points);
-  if (!content) { badgeMomentOpenNext(opener); return; }
+  if (!content || badgeMomentRecorded(moment)) { badgeMomentOpenNext(opener); return; }
   badgeMomentMark(moment);
   const canShare = typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
   const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
@@ -264,6 +284,8 @@ function badgeMomentOpenNext(opener) {
   title.textContent = content.title;
   const body = badgeMomentEl("p", "badge-moment-body", { id: "badgeMomentBody" });
   body.textContent = content.body;
+  // The copied outcome is spoken from here: present from the start, written to when sharing copies the address.
+  const status = badgeMomentEl("p", "community-sr", { role: "status" });
   const actions = badgeMomentEl("div", "badge-moment-actions");
   const keep = badgeMomentEl("button", canShare ? "onboarding-skip-btn" : "button", { id: "badgeMomentKeep", type: "button" });
   keep.textContent = "Keep exploring";
@@ -276,7 +298,10 @@ function badgeMomentOpenNext(opener) {
     actions.append(keep);
   }
   const primary = share || keep;
-  card.append(close, eyebrow, visual, title, body, actions);
+  // The words scroll inside the card; the close button and the actions stay put, so neither is ever clipped.
+  const scroll = badgeMomentEl("div", "badge-moment-scroll");
+  scroll.append(eyebrow, visual, title, body, status);
+  card.append(close, scroll, actions);
   overlay.append(card);
   const stopBurst = badgeMomentBurst(overlay);
 
@@ -315,6 +340,7 @@ function badgeMomentOpenNext(opener) {
       if (outcome !== "copied" || !share.isConnected) return;
       const original = share.textContent;
       share.textContent = "Copied!";
+      status.textContent = "Copied to clipboard";
       setTimeout(() => { if (share.isConnected) share.textContent = original; }, BADGE_MOMENT_COPIED_MS);
     });
   }

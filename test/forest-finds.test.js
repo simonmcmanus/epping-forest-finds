@@ -21803,6 +21803,25 @@ test("a rank that falls is recorded silently, and climbing back to a celebrated 
   assert.equal(app.badgeMomentStep(down.record, [], 3).rankUp, 3, "a genuinely higher rank still is");
 });
 
+test("a record seeded before any score had loaded takes the first score silently, once; a record seeded with a score celebrates normally", () => {
+  const seeded = app.badgeMomentStep(null, [], 0, false);
+  assert.deepEqual(plain(seeded.record), { badges: [], rank: 0, noScore: true });
+  // The first score arrives holding history (twelve checks, Sapling): nothing is celebrated and the marker goes.
+  const first = app.badgeMomentStep(seeded.record, ["first-check", "ten-checks"], 1, true);
+  assert.deepEqual(plain(app.badgeMomentList(first)), []);
+  assert.deepEqual(plain(first.record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // Once: after that the ordinary rules apply.
+  assert.deepEqual(plain(app.badgeMomentStep(first.record, ["first-check", "ten-checks", "fifty-checks"], 1, true).newBadges), ["fifty-checks"]);
+  // Before the score arrives, a badge the walker's own report earned still shows, and stays recorded when the score lands.
+  const own = app.badgeMomentStep(seeded.record, ["first-check"], 0, false);
+  assert.deepEqual(plain(own.newBadges), ["first-check"]);
+  assert.equal(own.record.noScore, true);
+  assert.deepEqual(plain(app.badgeMomentStep(own.record, ["first-check", "ten-checks"], 1, true).record), { badges: ["first-check", "ten-checks"], rank: 1 });
+  // A record seeded with a score never carries the marker, and records from before it existed stay valid.
+  assert.deepEqual(plain(app.badgeMomentStep(null, [], 0, true).record), { badges: [], rank: 0 });
+  assert.deepEqual(plain(app.badgeMomentStep({ badges: [], rank: 0 }, ["first-check"], 0, true).newBadges), ["first-check"]);
+});
+
 test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
   const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
   assert.equal(sapling.title, "You're now a Sapling");

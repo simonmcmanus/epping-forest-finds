@@ -51,6 +51,7 @@ async function openApp(page, { path = "/nearby", points = 0, community = true, r
     if (share) {
       window.__shared = [];
       if (share === "native") navigator.share = async (data) => { window.__shared.push(data); };
+      else if (share === "none") { delete Navigator.prototype.share; delete Navigator.prototype.clipboard; }
       else { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__shared.push({ copied: text }); } }, configurable: true }); }
     }
   }, { points, community, record, local, theme, share, key: RECORD_KEY });
@@ -173,6 +174,105 @@ test.describe("New badge moment", () => {
     expect(await page.evaluate(() => window.__shared)).toEqual([{ copied: "https://www.eppingforestfinds.uk/" }]);
   });
 
+  test("saying Copied! is also announced from inside the card, not from the button", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
+    const status = page.locator(`${DIALOG} [role="status"]`);
+    await expect(status).toHaveText("");
+    await page.locator("#badgeMomentShare").click();
+    await expect(status).toHaveText("Copied to clipboard");
+    await expect(page.locator("#badgeMomentShare")).not.toHaveAttribute("aria-live", /.*/);
+  });
+
+  test("the Copied! label goes back to Share after a moment", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await page.clock.install({ time: FROZEN_NOW });
+    await page.locator("#badgeMomentShare").click();
+    await expect(page.locator("#badgeMomentShare")).toHaveText("Copied!");
+    await page.clock.runFor(1700);
+    await expect(page.locator("#badgeMomentShare")).toHaveText("Share");
+  });
+
+  test("with no way to share, the card has no Share button and still closes", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "none" });
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await expect(page.locator("#badgeMomentShare")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Keep exploring" })).toBeFocused();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("at a small screen and 200% text both buttons stay reachable and work", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 480 });
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, share: "native" });
+    await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const keep = page.getByRole("button", { name: "Keep exploring" });
+    const share = page.locator("#badgeMomentShare");
+    for (const button of [share, keep]) {
+      await button.scrollIntoViewIfNeeded();
+      const inside = await button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const card = el.closest(".badge-moment-card").getBoundingClientRect();
+        return box.top >= card.top - 1 && box.bottom <= card.bottom + 1 && box.bottom <= innerHeight + 1;
+      });
+      expect(inside).toBe(true);
+    }
+    await share.click();
+    await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
+    await keep.click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("where storage refuses the write, a card still shows only once", async ({ page }) => {
+    await openApp(page, { points: 0, record: { badges: [], rank: 0 } });
+    await page.evaluate(() => {
+      const realSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function setItem(key, value) {
+        if (String(key).startsWith("ff-community-celebrated-v1")) throw new Error("quota");
+        return realSet.call(this, key, value);
+      };
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      badgeMomentCheck();
+    });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await page.evaluate(() => badgeMomentCheck());
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("a moment another tab has already celebrated is not shown again here", async ({ page }) => {
+    await openApp(page, { points: 0, record: { badges: [], rank: 0 } });
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-celebrated-v1", JSON.stringify({ badges: ["first-check"], rank: 0 }));
+      badgeMomentState.queue = [{ kind: "badge", id: "first-check", points: 1 }];
+      badgeMomentOpenNext(null);
+    });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("a badge earned by a check made offline shows once, and not again after the report is sent or on reload", async ({ page, context }) => {
+    const server = await openApp(page, { path: TREE_PATH, points: 0 });
+    const verify = await readyToVerify(page);
+    await context.setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await verify.click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(1);
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await context.setOffline(false);
+    await expect.poll(() => server.posted.length).toBe(1);
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(0);
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await page.reload();
+    await page.waitForFunction(() => typeof badgeMomentState !== "undefined" && badgeMomentState.wired);
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
   test("with Community off nothing is shown, however much is earned", async ({ page }) => {
     await openApp(page, { points: 12, community: false, record: { badges: [], rank: 0 } });
     await page.evaluate(() => badgeMomentCheck());
@@ -285,6 +385,45 @@ test.describe("New badge moment snapshots", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("badge-moment-new-badge-dark.png");
+  });
+
+  test("snapshot: badge moment, rank-up card at the top rank", async ({ page }) => {
+    await openApp(page, { points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 2 } });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("You're now a Warden");
+    await expect(card).toContainText("This is the top rank.");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-rank-up-top.png");
+  });
+
+  test("snapshot: badge moment, rank-up card in the dark theme", async ({ page }) => {
+    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, theme: "dark" });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("You're now a Sapling");
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-rank-up-dark.png");
+  });
+
+  test("snapshot: badge moment, Share button after copying", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "clipboard" });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("First check");
+    // The label goes back after 1.6 s of the page's clock: hold that clock still so the shot is the copied state.
+    await page.clock.install({ time: FROZEN_NOW });
+    await page.locator("#badgeMomentShare").click();
+    await expect(page.locator("#badgeMomentShare")).toHaveText("Copied!");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-share-copied.png");
+  });
+
+  test("snapshot: badge moment, card with no Share button", async ({ page }) => {
+    await openApp(page, { ...FIRST_BADGE, share: "none" });
+    const card = page.locator(`${DIALOG} .badge-moment-card`);
+    await expect(card).toContainText("First check");
+    await expect(card.locator("#badgeMomentShare")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("badge-moment-no-share.png");
   });
 
   test("snapshot: community screen, weeks walked line", async ({ page }) => {
