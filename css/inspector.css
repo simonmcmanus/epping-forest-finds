@@ -4059,6 +4059,17 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 .tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 .tree-history-icon { flex: none; width: 48px; height: 48px; object-fit: contain; }
+/* Keep the two measurements and the history fact in one visual story on wider cards. The portrait gets a stable third column; on narrow screens it returns below the measurements. */
+.tree-measurement-story {
+  display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 1.3fr);
+  gap: 8px; align-items: stretch; margin: 0 0 12px;
+}
+.tree-measurement-story .tree-measurements, .tree-measurement-story .tree-measurements dl { display: contents; }
+.tree-measurement-story .tree-measurements .row { min-height: 100%; }
+.tree-measurement-story .tree-history {
+  grid-column: 3; grid-row: 1; min-width: 0; height: 100%; margin: 0; padding: 10px; gap: 10px;
+}
+.tree-measurement-story .tree-history p { font-size: 0.8rem; }
 .tree-measurements { margin: 0 0 8px; }
 .tree-measurements dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tree-measurements dl:has(.row:only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -4299,6 +4310,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .related-cards { gap: 6px; }
 .tree-detail .nearest-item { border-radius: 10px; box-shadow: none; }
 .tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
+@media (max-width: 520px) {
+  .tree-measurement-story { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tree-measurement-story .tree-history { grid-column: 1 / -1; grid-row: auto; height: auto; }
+}
+
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
   .tree-measurements dd { font-size: 1.2rem; }

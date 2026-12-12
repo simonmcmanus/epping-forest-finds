@@ -514,6 +514,9 @@ function showTreeDetails(tree, distance, label) {
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
   const historyHtml = history
     ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${appIconHtml(history.icon, "tree-history-icon")}</div>` : "";
+  const measurementStoryHtml = measurementRows.length
+    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
+    : "";
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -535,7 +538,7 @@ function showTreeDetails(tree, distance, label) {
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${historyHtml}${commentsHtml}</section>`;
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
 }
 
