@@ -197,6 +197,28 @@ test.describe("New badge moment", () => {
     await page.evaluate(() => { document.getElementById("otherDialog").remove(); badgeMomentCheck(); });
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
   });
+
+  test("a reload part-way through a queue still shows the cards that were not reached", async ({ page }) => {
+    await openApp(page, { points: 5, record: { badges: [], rank: 0 } });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    // Only the card that was shown is recorded; the rank-up is still to come.
+    expect(await storedRecord(page)).toEqual({ badges: ["first-check"], rank: 0 });
+    await page.reload();
+    await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+  });
+
+  test("no card shows while an account switch is under way, and it shows once the switch is done", async ({ page }) => {
+    await openApp(page, { points: 0, record: { badges: [], rank: 0 } });
+    await page.evaluate(() => {
+      communityAccountSwitching = true;
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      badgeMomentCheck();
+    });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await storedRecord(page)).toEqual({ badges: [], rank: 0 });
+    await page.evaluate(() => { communityAccountSwitching = false; badgeMomentCheck(); });
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
 });
 
 test.describe("New badge moment, the card itself", () => {

@@ -111,8 +111,6 @@ function badgeMomentCurrent() {
 // Nothing is drawn, recorded or seeded for someone whose Community is off or whose account is not settled.
 function badgeMomentAllowed() {
   try {
-    // The browser specs that are about something else set this before the page loads, so a first badge never covers their flow.
-    if (typeof window !== "undefined" && window.__ffNoBadgeMoment) return false;
     if (!communityEnabled() || communityAccountSwitching) return false;
     if (typeof communityHudIdentityHeld === "function" && communityHudIdentityHeld()) return false;
     return true;
@@ -127,6 +125,15 @@ function badgeMomentSeed() {
     const now = badgeMomentCurrent();
     badgeMomentWrite(badgeMomentStep(null, now.earned, now.rank).record);
   } catch {}
+}
+
+// Records one moment as celebrated at the moment its own card is shown, so a reload part-way through a queue still
+// shows the cards that were not reached.
+function badgeMomentMark(moment) {
+  const record = badgeMomentRead() || { badges: [], rank: 0 };
+  if (moment.kind === "badge" && !record.badges.includes(moment.id)) record.badges.push(moment.id);
+  if (moment.kind === "rank") record.rank = Math.max(Number(record.rank) || 0, moment.index);
+  badgeMomentWrite(record);
 }
 
 // --- When it may show ---
@@ -173,7 +180,6 @@ function badgeMomentCheck() {
       return;
     }
     state.retries = 0;
-    badgeMomentWrite(step.record);
     state.queue = moments.map((m) => ({ ...m, points: now.points }));
     badgeMomentOpenNext(document.activeElement);
   } catch (error) { console.error(error); }
@@ -241,6 +247,7 @@ function badgeMomentOpenNext(opener) {
   if (!moment) return;
   const content = badgeMomentContent(moment, moment.points);
   if (!content) { badgeMomentOpenNext(opener); return; }
+  badgeMomentMark(moment);
   const canShare = typeof Native !== "undefined" && typeof Native.canShare === "function" && Native.canShare();
   const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
     id: BADGE_MOMENT_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeMomentTitle", "aria-describedby": "badgeMomentBody",
@@ -315,8 +322,8 @@ function badgeMomentOpenNext(opener) {
   document.body.append(overlay);
   document.addEventListener("focusin", onFocusIn);
   primary.focus();
-  // A light tap where the app has haptics (the haptics module may not be on this build).
-  try { if (typeof appHaptic === "function") appHaptic("reward"); } catch {}
+  // A light tap where the device has haptics (js/haptics.js loads before this file everywhere).
+  try { appHaptic("reward"); } catch {}
 }
 
 // Called once at boot: looks once the page has settled, and again whenever the app comes back to the foreground.
