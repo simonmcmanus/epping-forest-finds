@@ -11867,6 +11867,24 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
+test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+  // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
+  // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
+  const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0000);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a route should exist");
+  assert.equal(route[0], from);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
+  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+});
+
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
   const road = routingFeature("residential", [[51.6500, -0.0010], [51.6500, 0.0040], [51.6600, 0.0200]]);
   const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
@@ -11890,6 +11908,13 @@ test("a node slightly farther ahead beats a nearer node that is directly behind"
   const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 1 }], componentId: [0, 0] };
   const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
   assert.equal(pick.point.x, 6);
+});
+
+test("a node about twice as far straight ahead still beats a nearer node directly behind", () => {
+  // Nearest node is 3 m behind; the node straight toward the destination is 6 m away (2x the nearest).
+  const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 0 }], componentId: [0, 0] };
+  const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
+  assert.equal(pick.point.x, 6, "direction still decides between nodes within the snap cap");
 });
 
 test("a node exactly under the walker is chosen, not skipped as an undefined score", () => {
@@ -13724,6 +13749,42 @@ test("a routed line that runs behind you anchors you at the top of the map, with
     `an all-behind route should put the walker near the top, got ${anchored.toFixed(0)} of ${rect.height.toFixed(0)}`
   );
   assert.ok(anchored >= top - 1e-9, "and never above the fit's own top margin, which would collapse the scale");
+});
+
+test("a route with a long way ahead and some behind is not reframed by a hair of tilt", () => {
+  // The tilt branch of balancedNavigationAnchorY reserves room for the part of the route behind
+  // the walker. Just past the tilt threshold it has to agree with the flat split, not step away
+  // from it: an over-reserving solve handed the ahead side a fraction of its room and cut the zoom.
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  const destination = makePoint(app, 0.004, 0);
+  app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.state.selectedRouteCache = {
+    target: app.state.trees[0],
+    fromLatitude: 0,
+    fromLongitude: 0,
+    tail: [makePoint(app, -0.002, 0).point, makePoint(app, 0.002, 0).point, destination.point],
+    routed: true,
+  };
+  const rect = app.bestVisibleCanvasRect();
+  const fraction = app.headingUpAnchorFraction(true);
+
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaTarget = 0;
+  const flat = app.balancedNavigationAnchorY(rect, fraction);
+  app.state.tiltBetaSmoothed = 12.5;
+  app.state.tiltBetaTarget = 12.5;
+  assert.ok(app.headingUpFitTiltCamera(), "a tilt camera exists just past the threshold");
+  const tilted = app.balancedNavigationAnchorY(rect, fraction);
+
+  assert.ok(
+    Math.abs(tilted - flat) < rect.height * 0.03,
+    `a hair of tilt should barely move the anchor, moved ${Math.abs(tilted - flat).toFixed(0)}px of ${rect.height.toFixed(0)}`
+  );
 });
 
 test("walking past the last route junction ahead of you does not reframe the map", () => {
