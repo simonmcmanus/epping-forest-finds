@@ -85,6 +85,46 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
     expect(await contextMenuPrevented("mouse"), "mouse right-click").toBe(false);
     await expect(page.locator("#searchToggle")).toHaveAttribute("href", /\/nearby\/search/);
   });
+
+  test("a cancelled touch long press does not stop the keyboard context menu on that tab afterwards", async ({ page }) => {
+    await setup(page, "/nearby");
+    const prevented = await page.locator("#searchToggle").evaluate(async (el) => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", button: 0 }));
+      const touch = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      el.dispatchEvent(touch);
+      el.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch" }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const keyboard = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      el.dispatchEvent(keyboard);
+      return { touch: touch.defaultPrevented, keyboard: keyboard.defaultPrevented };
+    });
+    expect(prevented.touch, "the touch long press is cancelled").toBe(true);
+    expect(prevented.keyboard, "the keyboard menu key is not").toBe(false);
+  });
+
+  test("a press held past the pulse pulses once, and a keyboard activation pulses once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await setup(page, "/nearby");
+    const tab = page.locator("#reportToggle");
+    await tab.evaluate((el) => {
+      window.__pulses = 0;
+      new MutationObserver((records) => {
+        for (const r of records) if (el.classList.contains("nav-pulse") && !(r.oldValue || "").split(" ").includes("nav-pulse")) window.__pulses += 1;
+      }).observe(el, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    });
+    const box = await tab.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(tab).toHaveClass(/screen-active/);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__pulses), "one pulse for a long press").toBe(1);
+    await page.evaluate(() => { window.__pulses = 0; });
+    await tab.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.__pulses)).toBe(1);
+  });
 });
 
 test.describe("Bottom nav bar labels on the narrowest phones", () => {

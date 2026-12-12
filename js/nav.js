@@ -1101,13 +1101,13 @@ function setupNavHighlightPressFeedback() {
     tab.addEventListener("pointerdown", (event) => {
       tab._navPointerType = event.pointerType;
       // Only the primary button pulses (touch and pen report 0); a right-click does not.
-      if (event.button === 0) { tab._navPulseAt = Date.now(); navPulseTab(tab); }
+      if (event.button === 0) { tab._navPulsedByPointer = true; navPulseTab(tab); }
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
     });
     // A keyboard or assistive-technology activation has no pointerdown; the pulse still plays once.
-    // A long press that outlasts the first pulse must not pulse again when its click fires.
+    // A pointer press already pulsed on pointerdown, however long it was held, so its click does not pulse again.
     tab.addEventListener("click", () => {
-      if (tab._navPulseTimer || Date.now() - (tab._navPulseAt || 0) < 600) return;
+      if (tab._navPulsedByPointer) { tab._navPulsedByPointer = false; return; }
       navPulseTab(tab);
     });
     // The tabs are real links, but a long press must not open the browser's link preview or context menu.
@@ -1116,8 +1116,11 @@ function setupNavHighlightPressFeedback() {
     tab.addEventListener("contextmenu", (event) => {
       if (tab._navPointerType === "touch" || tab._navPointerType === "pen") event.preventDefault();
     });
-    tab.addEventListener("pointerup", () => { setTimeout(() => { tab._navPointerType = ""; }, 0); });
+    // Cleared after the click and any contextmenu of this gesture have run, so a later keyboard use is unaffected.
+    const endPointerGesture = () => setTimeout(() => { tab._navPointerType = ""; tab._navPulsedByPointer = false; }, 0);
+    tab.addEventListener("pointerup", endPointerGesture);
     tab.addEventListener("pointercancel", () => {
+      endPointerGesture();
       tab.classList.remove("nav-pressing");
       nav._navHighlightPreviewTarget = null;
       const active = nav.querySelector(":scope > .screen-active");
