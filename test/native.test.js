@@ -516,3 +516,86 @@ test("the native build workflow runs only when started by hand, with a platform 
   assert.match(on, /options: \[both, android, ios\]/);
   assert.match(on, /default: both/);
 });
+
+// The installed home-screen icon is the PWA's: the oak leaf on the gold gradient tile.
+function readPng(file) {
+  const zlib = require("zlib");
+  const buf = fs.readFileSync(path.join(ROOT, file));
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  const colorType = buf[25];
+  assert.equal(buf[24], 8, `${file} is 8-bit`);
+  assert.ok(colorType === 2 || colorType === 6, `${file} is RGB or RGBA`);
+  const bpp = colorType === 6 ? 4 : 3;
+  const chunks = [];
+  for (let at = 8; at < buf.length; ) {
+    const len = buf.readUInt32BE(at);
+    if (buf.toString("ascii", at + 4, at + 8) === "IDAT") chunks.push(buf.subarray(at + 8, at + 8 + len));
+    at += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(chunks));
+  const stride = width * bpp;
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let i = 0; i < stride; i++) {
+      const x = raw[y * (stride + 1) + 1 + i];
+      const a = i >= bpp ? px[y * stride + i - bpp] : 0;
+      const b = y ? px[(y - 1) * stride + i] : 0;
+      const c = i >= bpp && y ? px[(y - 1) * stride + i - bpp] : 0;
+      let v = x;
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[y * stride + i] = v & 255;
+    }
+  }
+  const at = (x, y) => {
+    const o = y * stride + x * bpp;
+    return { r: px[o], g: px[o + 1], b: px[o + 2], a: bpp === 4 ? px[o + 3] : 255 };
+  };
+  return { width, height, at };
+}
+
+const near = (pixel, [r, g, b]) => Math.abs(pixel.r - r) < 4 && Math.abs(pixel.g - g) < 4 && Math.abs(pixel.b - b) < 4;
+const GOLD_TOP = [247, 220, 130];
+const GOLD_BOTTOM = [226, 161, 60];
+
+test("the native app icon is the oak leaf on the PWA's gold tile, full bleed and opaque", () => {
+  for (const file of ["native/resources/icon-only.png", "native/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"]) {
+    const icon = readPng(file);
+    assert.equal(icon.width, 1024);
+    assert.equal(icon.height, 1024);
+    assert.ok(near(icon.at(0, 0), GOLD_TOP), `${file} starts gold at the top left`);
+    assert.ok(near(icon.at(1023, 1023), GOLD_BOTTOM), `${file} ends gold at the bottom right`);
+    assert.equal(icon.at(0, 0).a, 255);
+    assert.equal(icon.at(1023, 0).a, 255);
+    const centre = icon.at(512, 512);
+    assert.notDeepEqual([centre.r, centre.g, centre.b], [icon.at(512, 40).r, icon.at(512, 40).g, icon.at(512, 40).b], `${file} has the oak over the gold`);
+  }
+});
+
+test("the Android adaptive icon layers are a gold background and a transparent oak", () => {
+  const background = readPng("native/resources/icon-background.png");
+  assert.ok(near(background.at(0, 0), GOLD_TOP));
+  assert.ok(near(background.at(1023, 1023), GOLD_BOTTOM));
+  const foreground = readPng("native/resources/icon-foreground.png");
+  assert.equal(foreground.at(0, 0).a, 0);
+  assert.equal(foreground.at(1023, 1023).a, 0);
+  assert.equal(foreground.at(512, 512).a, 255, "the oak sits in the centre");
+  const layer = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png");
+  assert.equal(layer.width, 432);
+  assert.equal(layer.at(0, 0).a, 0);
+  const legacy = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png");
+  assert.equal(legacy.at(0, 0).a, 0, "the round icon is cropped to a circle");
+});
+
+test("the old tree-mark icon sources are gone", () => {
+  assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon.svg")), false);
+  assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon-foreground.svg")), false);
+});

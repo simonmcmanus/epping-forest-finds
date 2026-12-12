@@ -537,6 +537,17 @@ top-left to #e2a13c bottom-right) and writes:
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.
 
+- Native app icons — the installed iOS and Android icons are the same oak on the
+  same gold, written by the same script, so they never drift from the PWA's:
+  `native/resources/icon-only.png` (1024, opaque, full bleed, leaf 62%),
+  `icon-background.png` (1024 gold gradient) and `icon-foreground.png` (1024
+  transparent, leaf 50% to stay in Android's safe zone); the iOS
+  `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
+  Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
+  (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
+  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone; the
+  native launch screen is unchanged.
+
 Re-run the script whenever the oak art changes, so the home screen icon never
 drifts from the homepage mark.
 
