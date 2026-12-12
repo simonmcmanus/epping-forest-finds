@@ -175,8 +175,21 @@ The weekly data refresh reaches the app without a store release.
 ## Networking
 
 - `Native.apiBase` is `https://www.eppingforestfinds.uk` unless the sync was given `NATIVE_API_BASE`.
-- Requests from the shell are cross-origin (`capacitor://localhost` on iOS, `https://localhost` on Android). `netlify/edge-functions/native-cors.js` answers their preflight (methods `GET`, `POST`; request header `Content-Type` only, whatever the preflight asks for) and adds `Access-Control-Allow-Origin` for those two origins only, on `/api/*` and `/.netlify/functions/report-missing-data`. Every other origin passes through untouched; credentials are never allowed; `/api/admin/*`, `/api/auth/*` and the community rebuild/validate endpoints are excluded in `netlify.toml`.
+- Requests from the shell are cross-origin (`capacitor://localhost` on iOS, `https://localhost` on Android). `netlify/edge-functions/native-cors.js` answers their preflight (methods `GET`, `POST`; request header `Content-Type` only, whatever the preflight asks for) and adds `Access-Control-Allow-Origin` for those two origins only, on `/api/*` and `/.netlify/functions/report-missing-data`. Every other origin passes through untouched; credentials are never allowed; `/api/admin/*`, `/api/auth/*` (except the four native sign-in paths below) and the community rebuild/validate endpoints are excluded in `netlify.toml`.
 - Everything reached over the network already degrades offline (tracker queue, cached cows), and offline is the normal case in the shell.
+
+### Native sign-in (server)
+
+A PKCE-style code handoff over the custom scheme `eppingforestfinds://auth`; the provider's callback stays the existing https `/api/auth/callback`, so no new Allowed Callback URL is needed.
+
+1. The app opens `GET /api/auth/login?native=1&challenge=<base64url SHA-256 of its verifier, 43 chars>&nstate=<opaque, 16-64 chars [A-Za-z0-9_-]>` in the system browser. Anything malformed, or combined with `admin`/`merge`, is a `400` text response. Both values are sealed in the signed state cookie; no user-supplied address is ever a redirect target.
+2. After the provider exchange, the callback sets no session cookie and answers `302 Location: eppingforestfinds://auth?code=<code>&state=<nstate>`, or `?error=failed&state=<nstate>` on a provider failure or cancellation. A callback with a missing or mismatched state falls back to the ordinary web failure.
+3. `POST /api/auth/native-token {code, verifier}` (verifier 43-128 chars of `[A-Za-z0-9._~-]`) returns `{token, name, picture?, account, expiresAt}`. The code is a signed, stateless payload (`kind: "native-code"`, 2 minutes) whose single use is enforced by recording its `jti` in the community store; if the store is unavailable the exchange fails closed. Every failure is the same `400 {"error":"invalid_request"}`.
+4. The token is a signed bearer (`kind: "native"`, 30 days) sent as `Authorization: Bearer <token>`. `auth.sessionFrom` accepts it alongside the `ff_session` cookie (cookie wins); the cookie path accepts only payloads with no `kind`, the bearer path only `kind: "native"`, so codes, state cookies and admin cookies are never sessions.
+5. `POST /api/auth/native-logout` revokes the token's `jti` in the store and returns `{ok:true}`. Endpoints that read a session (`auth/me`, `auth/link`, the community overlay, features, beta redeem, the tracker's beta tag) go through `auth.sessionFromStore`, which treats a revoked token, or a store that cannot be read, as signed out (fail closed). The provider-side logout stays web only.
+6. CORS: only `/api/auth/native-token`, `/api/auth/native-logout`, `/api/auth/me` and `/api/auth/link` are opened to the two native origins, and only there is `Authorization` an allowed request header (named, not echoed). Login, callback and logout are browser-navigated and never CORS-enabled; still no credentials.
+
+Not yet done: rate limiting on `native-token` (codes are unguessable, signed and short-lived, so this is a follow-up).
 
 ## Not in the first release
 
