@@ -139,6 +139,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
+- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (reusing the points HUD burst plan). Loaded after `points-hud.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities

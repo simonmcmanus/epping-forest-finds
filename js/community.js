@@ -8,6 +8,7 @@ const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
 const COMMUNITY_STARS_PAID_KEY = "ff-community-stars-paid-v1";
+const COMMUNITY_OLDER_PAID_KEY = "ff-community-older-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
 const COMMUNITY_ACCOUNT_KEY = "ff-community-account-v1";
@@ -421,6 +422,19 @@ function communityStreaks(local, now = Date.now()) {
   return { current, best };
 }
 
+// Calendar weeks (Monday to Sunday, device local time) in which this device made at least one report, by the same
+// rule as the streaks (feedback and counted-only entries do not count). A gentle running total: it never falls.
+function communityWeeksWalked(local) {
+  // Day 0 (1 Jan 1970) was a Thursday, so shifting by three puts every Monday at the start of a week.
+  const weeks = new Set(Object.values(local || {}).filter((e) => e && Number(e.ts) > 0 && !e.counted && e.kind !== "feedback").map((e) => Math.floor((communityLocalDay(e.ts) + 3) / 7)));
+  return weeks.size;
+}
+
+function communityWeeksWalkedText(weeks) {
+  const n = Math.max(0, Math.floor(Number(weeks) || 0));
+  return n >= 1 ? `You've walked ${n} ${n === 1 ? "week" : "weeks"} in the Forest` : "";
+}
+
 function communityBadges(score, local, now = Date.now()) {
   const entries = Object.values(local || {}).filter(Boolean);
   const streaks = communityStreaks(local, now);
@@ -492,6 +506,7 @@ function communityDisplayScore(score, local, waitingIds) {
 // the account. Called wherever either changes, so they never trail the screens that show the same facts.
 function communityPointsHudSync() {
   if (typeof pointsHudSync === "function") pointsHudSync();
+  if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
 }
 
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
@@ -2624,7 +2639,7 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === target);
   const row = slot && slot.closest(".nearest-item");
   if (keyboard) {
-    // The screen the keyboard user was on is gone: land on the row, or failing that the Nearby heading.
+    // The screen the keyboard user was on is gone: land on the row, or failing that the panel heading (`#inspectorTitle`).
     const heading = document.getElementById("inspectorTitle");
     if (row) row.focus({ preventScroll: true });
     else if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
@@ -2908,6 +2923,7 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
     localStorage.removeItem(COMMUNITY_STARS_PAID_KEY);
+    localStorage.removeItem(COMMUNITY_OLDER_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
@@ -3904,6 +3920,19 @@ function communityReadStarsPaid() {
   } catch { return null; }
 }
 
+// Reports the server paid that are no longer the newest on their tree (the device changed its mind afterwards). The
+// device keeps one record per tree, so these come only from the server's list. Each is its own Your Finds row, so the
+// rows add up to the score. A report the device now holds as its record for the tree is not repeated here.
+function communityOlderPaidRows(local = communityReadLocal()) {
+  let stored = [];
+  try { stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_OLDER_PAID_KEY))) || []; } catch { stored = []; }
+  if (!Array.isArray(stored)) return [];
+  const held = new Set(Object.values(local).map((entry) => entry && entry.id));
+  return stored
+    .filter((item) => item && typeof item.key === "string" && typeof item.id === "string" && !held.has(item.id))
+    .map((item) => ({ key: item.key, entry: { id: item.id, status: item.status, ts: item.ts, ...(Number.isFinite(item.lat) && Number.isFinite(item.lon) ? { lat: item.lat, lon: item.lon } : {}), counted: true, remote: true } }));
+}
+
 // False until the first list has been stored: an empty paid set before that means "not fetched", not "none paid".
 function communityAdventurePaidKnown() {
   try { return localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)) !== null; } catch { return false; }
@@ -3965,6 +3994,7 @@ function communityContributionsHtml() {
           </div>
           <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
+        <p class="community-weeks" data-hero="weeks" hidden></p>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
           <p class="community-badge-detail" role="status" hidden></p>
@@ -4318,7 +4348,8 @@ function communityPaintContributions(waitingIds) {
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
   const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
-  const entries = Object.entries(local).map(([key, entry]) => {
+  const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
+  const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
     // An outcome this app does not know (a newer server) is treated as no answer yet, never printed.
     const answer = Object.prototype.hasOwnProperty.call(COMMUNITY_OUTCOME_TEXT, outcomes[entry.id]) ? outcomes[entry.id] : "";
     const outcome = waitingIds.has(entry.id) ? "waiting"
@@ -4328,12 +4359,12 @@ function communityPaintContributions(waitingIds) {
       : entry.kind === "place" ? (outcomes[entry.id] === "confirmed" ? "confirmed" : "sent")
       : (answer || (entry.far ? "far" : "pending"));
     // A confirmation at a reported spot is not waiting for a second opinion: the server checks it against the move.
-    return { key, entry, outcome: entry.status === "MOVED_CONFIRMED" && outcome === "pending" ? "checking" : outcome };
+    return { key, rowKey, entry, outcome: entry.status === "MOVED_CONFIRMED" && outcome === "pending" ? "checking" : outcome };
   }).sort((a, b) => (COMMUNITY_ATTENTION_OUTCOMES.includes(b.outcome) - COMMUNITY_ATTENTION_OUTCOMES.includes(a.outcome)) || b.entry.ts - a.entry.ts);
   const attention = entries.filter((e) => COMMUNITY_ATTENTION_OUTCOMES.includes(e.outcome)).length;
   const filter = ["attention", "done"].includes(communityLogFilter) ? communityLogFilter : "all";
   const shown = entries.filter((e) => filter === "all" || (filter === "attention" ? COMMUNITY_ATTENTION_OUTCOMES : COMMUNITY_DONE_OUTCOMES).includes(e.outcome));
-  const rows = shown.map(({ key, entry, outcome }) => {
+  const rows = shown.map(({ key, rowKey, entry, outcome }) => {
     const label = communityTargetLabel(key, entry);
     const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
@@ -4341,7 +4372,7 @@ function communityPaintContributions(waitingIds) {
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
     const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, starsPaid);
-    const safeKey = communityFindKey(key);
+    const safeKey = communityFindKey(rowKey);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
     const pointsName = findPoints.total === null ? `? ${POINTS_CURRENCY.plural} not known` : `${findPoints.atLeast ? "at least " : ""}+${findPoints.total} ${pointsCurrencyWord(findPoints.total)}`;
@@ -4361,8 +4392,9 @@ function communityPaintContributions(waitingIds) {
   const legendHtml = communityLegendHtml(communityMapMarks());
   const medalHtml = communityMedalHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
+  const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, volatileNote, entries.length, attention, host.id]);
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4375,6 +4407,8 @@ function communityPaintContributions(waitingIds) {
   const medalEl = communityHeroEl("medal");
   if (medalEl) medalEl.innerHTML = medalHtml;
   setHero("rank", rank.name);
+  const weeksEl = communityHeroEl("weeks");
+  if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
     chipsEl.innerHTML = chipsHtml;
@@ -4456,6 +4490,28 @@ function communityMergeRemoteReports(local, remote, waitingIds = new Set()) {
   return { local: merged, changed };
 }
 
+// Keeps the register-paid reports that another, newer report on the same tree has replaced as the device's record.
+function communityStoreOlderPaid(local, remote) {
+  const held = new Set(Object.values(local).map((entry) => entry && entry.id));
+  const older = [];
+  for (const r of Array.isArray(remote) ? remote : []) {
+    if (!r || r.outcome !== "validated" || held.has(r.id) || !COMMUNITY_REMOTE_ID_RE.test(String(r.id || ""))) continue;
+    if (!COMMUNITY_REGISTER_STATUSES.includes(r.status) || r.kind === "place" || r.kind === "feedback") continue;
+    const target = typeof r.target === "string" && /^tree:\S{1,74}$/.test(r.target) ? r.target : null;
+    const ts = Number(r.ts);
+    // Only when a newer report holds the tree's record; otherwise the record itself is this report.
+    if (!target || !Number.isFinite(ts) || !local[target]) continue;
+    older.push({ key: target, id: r.id, status: r.status, ts, ...(Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) ? { lat: Number(r.lat), lon: Number(r.lon) } : {}) });
+  }
+  const key = communityScoped(COMMUNITY_OLDER_PAID_KEY);
+  try {
+    const next = JSON.stringify(older);
+    const changed = (localStorage.getItem(key) ?? "[]") !== next;
+    localStorage.setItem(key, next);
+    return changed;
+  } catch { return false; }
+}
+
 // Entries that came from the server rather than from this device. Dropped when the signed-in account
 // changes, so one person's history is never shown to the next person to use the same browser.
 function communityClearRemoteEntries() {
@@ -4465,7 +4521,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_OLDER_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -4504,8 +4560,9 @@ async function communityRefreshLog() {
     const waiting = new Set((await outboxList()).map((item) => item.id));
     if (communityRequestScope() !== scope) return;
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
-    if (merged.changed) {
-      communityWriteLocal(merged.local);
+    const olderChanged = communityStoreOlderPaid(merged.local, data.reports);
+    if (merged.changed || olderChanged) {
+      if (merged.changed) communityWriteLocal(merged.local);
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();

@@ -7,7 +7,7 @@
 // closing in on it; the map used to stop a minute out however close the thing being walked to
 // was, which on a phone meant standing next to a tree looking at a 200 m-wide circle.
 const WALKING_RADIUS_MIN_MINUTES = 1;
-const WALKING_RADIUS_MAX_MINUTES = 30;
+const WALKING_RADIUS_MAX_MINUTES = 60;
 
 // The tightest radius any origin can reach: ~21 m at the shared 5 km/h assumption. Close enough
 // to stand over a single find, far enough that the ring is still a circle with map around it

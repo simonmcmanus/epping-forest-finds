@@ -193,7 +193,9 @@ test.describe("generated find/nearby pages", () => {
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
       expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
-      expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
+      expect(staticHtml).toContain("Nearest selected filters around High Beach");
+      // The radius pill is live-only: the static header ships its slot empty.
+      expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
 
@@ -274,7 +276,7 @@ test.describe("generated find/nearby pages", () => {
       expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars within 30 min walk of High Beach$/);
+      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars around High Beach$/);
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );

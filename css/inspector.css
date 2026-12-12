@@ -596,7 +596,8 @@
 }
 
 .inspector.nearby-overview .type {
-  min-height: 2.5em;
+  /* The two-line reserve lives on the header grid's second row (see .inspector-title-section below), so a
+     one-line subtitle can sit centred beside the radius pill instead of at the top of the reserve. */
   max-height: 2.5em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1452,28 +1453,32 @@ textarea.report-textarea {
   background: rgba(var(--forest-rgb), 0.15);
 }
 
+/* The radius pill: on is the app's pale forest-green chip (the .walk-chip base), off ("All") a neutral outline. The width
+   fits every label ("All" up to "75 min") so the header does not shift when it toggles. */
 .walk-chip-toggle {
   cursor: pointer;
-  background: var(--nav);
-  border-color: var(--nav);
-  color: #fff;
+  justify-content: center;
+  min-width: 6.8em;
+  box-sizing: border-box;
   gap: 4px;
   transition: background 120ms, border-color 120ms, color 120ms;
 }
 
-.walk-chip-toggle:hover {
-  background: #243f6b;
-  border-color: #243f6b;
-}
-
 .walk-chip-toggle--off {
   background: transparent;
-  border-color: rgba(0, 0, 0, 0.18);
-  color: var(--muted);
+  border-color: rgba(0, 0, 0, 0.22);
+  color: #4d5963;
 }
 
-.walk-chip-toggle--off:hover {
-  background: rgba(0, 0, 0, 0.05);
+/* Hover only where a pointer can really hover: on a phone the sticky :hover after a tap left the pill looking pressed. */
+@media (hover: hover) {
+  .walk-chip-toggle:hover {
+    background: rgba(var(--forest-rgb), 0.16);
+  }
+
+  .walk-chip-toggle--off:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
 }
 
 .detail-map-link {
@@ -1649,24 +1654,64 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
-   subtitle reserve, so the rail still does not move when the summary changes length. */
+/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and a two-line subtitle
+   reserve, so the rail still does not move when the summary changes length. The copy wrapper dissolves so the title,
+   subtitle and radius pill are cells of one grid: emoji column spanning both rows, title on row 1, and the subtitle and
+   pill sharing row 2, each centred in it. A one-line subtitle therefore lines up with the pill, and a two-line one
+   fills the row with the pill centred beside it. */
 .inspector.nearby-overview .inspector-title-section {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  gap: 0;
+  align-items: start;
   padding-top: 12px;
   padding-right: 16px;
   padding-bottom: 8px;
 }
 
-.inspector.nearby-overview .type {
-  margin-top: 3px;
+.inspector.nearby-overview .inspector-title-section:has(#inspectorType:not(:empty)) {
+  /* Two lines of the subtitle (0.88rem at 1.25 line height). */
+  grid-template-rows: auto minmax(2.2rem, auto);
 }
 
-/* The walking-radius pill: Nearby's header bottom-right corner, flush with the bottom of the subtitle block and
-   the right padding edge. It takes the compass corner's room (Nearby has no compass arrow), and the subtitle wraps
-   in the space left beside it. */
+.inspector.nearby-overview .inspector-title-copy {
+  display: contents;
+}
+
+.inspector.nearby-overview .inspector-title-emoji {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  margin-right: 10px;
+}
+
+.inspector.nearby-overview #inspectorTitle {
+  grid-column: 2 / span 2;
+  grid-row: 1;
+  margin-bottom: 3px;
+  min-width: 0;
+}
+
+.inspector.nearby-overview .type {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  margin: 0;
+  min-width: 0;
+}
+
+/* The walking-radius pill: Nearby's header, in the subtitle's row at the right padding edge, centred on it. It takes
+   the compass corner's room (Nearby has no compass arrow), and the subtitle wraps in the space left beside it. */
 .inspector-header-action {
   flex: none;
   align-self: flex-end;
+}
+
+.inspector.nearby-overview .inspector-header-action {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+  margin-left: 10px;
 }
 
 /* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
@@ -2627,6 +2672,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
+/* "You've walked N weeks in the Forest": a quiet total under the rank card, never a streak. */
+.community-weeks { margin: 10px 0 0; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
 .community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
 .community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
@@ -4780,10 +4827,10 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: #3d5469; border-color: #3d5469; }
 :root[data-theme="dark"] .walk-chip { color: #9fd3b3; }
 :root[data-theme="dark"] .walk-chip-spinner { border-top-color: #9fd3b3; }
-:root[data-theme="dark"] .walk-chip-toggle { background: #3a64a8; border-color: #3a64a8; }
-:root[data-theme="dark"] .walk-chip-toggle:hover { background: #4a76bd; border-color: #4a76bd; }
-:root[data-theme="dark"] .walk-chip-toggle--off { border-color: rgba(255, 255, 255, 0.25); }
-:root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] .walk-chip-toggle--off { background: transparent; border-color: rgba(255, 255, 255, 0.25); color: var(--muted); }
+@media (hover: hover) {
+  :root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
+}
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }

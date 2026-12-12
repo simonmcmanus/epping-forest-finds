@@ -25,7 +25,7 @@ This spec owns everything inside `native/`, the `js/native.js` capability layer,
 | 5. Data delta updates | **Built** |
 | 6. Submission | Privacy manifest, permission strings, versioning **built**; signing, store listings, screenshots, data-safety form and review notes are follow-on work |
 
-`.github/workflows/native-build.yml` builds both apps on every pull request and every merge to `main` that changes anything the binary is made from (each path `native/scripts/sync-www.js` can bundle, plus the sync and manifest builders; `test/native.test.js` fails if a bundled file stops matching either path list), and keeps the results as downloadable artifacts for testing: `android-debug-apk` (installs on any Android phone with "install unknown apps" allowed) and `ios-simulator-app` (unzip, then `xcrun simctl install booted App.app`, or drag it onto a running Simulator). Builds are unsigned; installing on a physical iPhone needs signing, which is part of the submission work.
+`.github/workflows/native-build.yml` builds the apps only when run by hand from the Actions tab (Run workflow, with a platform choice of both, Android or iOS), never on pull requests or merges, and keeps the results as downloadable artifacts for testing: `android-debug-apk` (installs on any Android phone with "install unknown apps" allowed) and `ios-simulator-app` (unzip, then `xcrun simctl install booted App.app`, or drag it onto a running Simulator). Builds are unsigned; installing on a physical iPhone needs signing, which is part of the submission work.
 
 ## Chosen Approach: Capacitor
 
@@ -82,6 +82,7 @@ Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
 Native.haptics.select() / .arrive()  // no-op on web
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
+Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
 Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
 ```

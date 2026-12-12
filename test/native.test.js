@@ -253,6 +253,13 @@ test("sharing from the app sends the website address of the screen, never the ap
   assert.equal(shared[0].url, `${PRODUCTION_ORIGIN}/nearby#tree=r17338`);
 });
 
+test("the public site's address is the production origin whatever host the page runs on, so a share never points at a preview", () => {
+  for (const location of ["https://deploy-preview-12--forest.netlify.app/nearby", "http://localhost:8080/nearby", "capacitor://localhost/nearby"]) {
+    const { Native } = loadNative({ location });
+    assert.equal(Native.productionOrigin, PRODUCTION_ORIGIN);
+  }
+});
+
 test("the app reports the store version and build it was installed as", async () => {
   const App = { getInfo: async () => ({ version: "1.0.0", build: "42" }) };
   const { Native } = loadNative({ capacitor: withPlugins({ App }) });
@@ -501,22 +508,11 @@ test("the data manifest lists the same datasets whether or not git can be asked 
   assert.deepEqual(Object.keys(withoutGit), Object.keys(withGit));
 });
 
-// The workflow's own path filters, as GitHub reads them: "**" crosses folders, "*" does not.
-function workflowPathFilters(event) {
+test("the native build workflow runs only when started by hand, with a platform choice", () => {
   const yaml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "native-build.yml"), "utf8");
-  const block = yaml.split(/\n(?=  \S)/).find((part) => part.startsWith(`  ${event}:`));
-  return [...block.matchAll(/^\s+- "([^"]+)"$/gm)].map(([, glob]) =>
-    new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*")}$`));
-}
-
-test("every file the app bundle ships, and the sync that builds it, triggers a native build on pull requests and on main", () => {
-  const { selectFiles } = require("../native/scripts/sync-www.js");
-  const { execFileSync } = require("child_process");
-  const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
-  const inputs = [...selectFiles(files), "native/scripts/sync-www.js", "scripts/lib/data-manifest.js"];
-  for (const event of ["pull_request", "push"]) {
-    const filters = workflowPathFilters(event);
-    const missed = inputs.filter((file) => !filters.some((re) => re.test(file)));
-    assert.deepEqual(missed, [], `${event} paths miss bundle inputs`);
-  }
+  const on = yaml.match(/^on:\n((?:[ \t]+.*\n|\n)+)/m)[1];
+  const triggers = [...on.matchAll(/^  (\w+):/gm)].map(([, name]) => name);
+  assert.deepEqual(triggers, ["workflow_dispatch"]);
+  assert.match(on, /options: \[both, android, ios\]/);
+  assert.match(on, /default: both/);
 });

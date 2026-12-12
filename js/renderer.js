@@ -595,7 +595,7 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRingHiddenOnScreen() ? null : walkingRadiusScreenGeometry(true);
+  const radiusGeometry = walkingRingHiddenOnScreen() || state.showAllOutsideRadius ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -1825,12 +1825,37 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
+// With the radius pill set to All (state.showAllOutsideRadius) no radius is applied, so the ring and its wash fade
+// out; switching the radius back on fades them in. Driven from the state on each draw, with its own fade so it
+// composes with the free-pan fade above instead of fighting it.
+const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+
+function walkingRingRadiusOpacity(now = performance.now()) {
+  const target = state.showAllOutsideRadius ? 0 : 1;
+  const fade = _ringAllFade;
+  const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
+  const current = fade.from + (fade.to - fade.from) * t;
+  if (fade.to !== target) {
+    const duration = RING_FADE_MS * Math.abs(target - current);
+    const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+    Object.assign(fade, reduced || !(duration > 0)
+      ? { from: target, to: target, startedAt: now, duration: 0 }
+      : { from: current, to: target, startedAt: now, duration });
+    return fade.duration ? current : target;
+  }
+  return current;
+}
+
+function walkingRingRadiusFadeInProgress(now = performance.now()) {
+  return _ringAllFade.duration > 0 && now - _ringAllFade.startedAt < _ringAllFade.duration;
+}
+
 function drawWalkingRadius(ctx) {
   // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
   // is back, at the opacity it had, on the next screen.
   if (walkingRingHiddenOnScreen()) return;
-  const opacity = walkingRingOpacity();
-  if (walkingRingFadeInProgress()) requestDraw();
+  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity();
+  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress()) requestDraw();
   if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
