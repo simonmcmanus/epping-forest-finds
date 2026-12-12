@@ -360,7 +360,7 @@ test.describe("Selection and Inspector", () => {
       await expect(page.locator("#inspectorBack")).toBeVisible();
     });
 
-    test("on a 320px phone Back can be tapped anywhere in a 44px-wide area, without taking taps from the first tab", async ({ page }) => {
+    test("on a 320px phone Back can be tapped anywhere in its widened tap area, without taking taps from the first tab", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
       await expect(page.locator("#inspectorBack")).toBeEnabled();
@@ -375,7 +375,7 @@ test.describe("Selection and Inspector", () => {
         }
         return out;
       }, { from: tab.x - 44 + 0.5, y });
-      expect(hits.filter((h) => h !== true), "every point in the 44px-wide span ending where the first tab begins lands on Back").toEqual([]);
+      expect(hits.filter((h) => h !== true), "every point in the Back tap area, from the screen edge to where the first tab begins, lands on Back").toEqual([]);
       const onTab = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#nearbyToggle"), { x: tab.x + 1, y });
       expect(onTab, "the first tab's left edge still lands on the tab").toBe(true);
       await page.mouse.click(box.x + box.width - 40, y);
