@@ -40,8 +40,11 @@ const viewerOf = (page) => page.locator(".tree-guide-viewer");
 
 // The scroll hold works on the card's nearest scrolling ancestor.
 const scrollerTopOf = (guide) => guide.evaluate((card) => { for (let el = card.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el.scrollTop; return 0; });
-// Resolves once the scroller has not moved for 6 frames in a row (no sleeps).
-const scrollerStill = (guide) => guide.evaluate((card) => new Promise((resolve) => {
+// Resolves once the scroller has not moved for 6 frames in a row (no sleeps). A new screen slides in over 310ms and the inspector
+// holds the scroller at overflow:hidden for that slide (js/inspector.js applyScreenTransition), so the card has no scrolling ancestor
+// until it ends: wait for the UI to settle first, or a slow machine measures a scroller that does not exist yet and never resolves.
+const scrollerStill = async (guide) => { await waitForUiToSettle(guide.page()); return scrollerHasStopped(guide); };
+const scrollerHasStopped = (guide) => guide.evaluate((card) => new Promise((resolve) => {
   let el = card.parentElement; while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
   let last = -1; let same = 0;
   const tick = () => { if (el.scrollTop === last) same += 1; else { same = 0; last = el.scrollTop; } if (same >= 6) resolve(true); else requestAnimationFrame(tick); };
