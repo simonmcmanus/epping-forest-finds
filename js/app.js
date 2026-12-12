@@ -5783,9 +5783,24 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
   const tilt = headingUpFitTiltCamera();
   if (tilt && behind > 0) {
     const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
-    const aheadDenom = ahead * (tilt.tiltCos - usable * tilt.k);
-    const aheadScale = ahead > 0 && aheadDenom > 0 ? usable / aheadDenom : Infinity;
-    const scale = Math.min(widthScale, aheadScale);
+    // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
+    // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
+    // Solve for the r at which both allow the same scale (bisection: more room behind raises the
+    // behind cap and lowers the ahead cap), so neither axis binds before the other.
+    const behindCap = (r) => r / (behind * (tilt.tiltCos + r * tilt.k));
+    const aheadCap = (r) => {
+      const up = usable - r;
+      const denom = ahead * (tilt.tiltCos - up * tilt.k);
+      return ahead > 0 && denom > 0 ? up / denom : Infinity;
+    };
+    let lo = 0;
+    let hi = usable / 2;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (behindCap(mid) < aheadCap(mid)) lo = mid; else hi = mid;
+    }
+    const jointScale = Math.min(behindCap(hi), aheadCap(hi));
+    const scale = Math.min(widthScale, jointScale);
     if (Number.isFinite(scale)) {
       const behindDenom = 1 - scale * behind * tilt.k;
       const needed = behindDenom > 0

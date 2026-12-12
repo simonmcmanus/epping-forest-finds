@@ -13746,6 +13746,42 @@ test("a routed line that runs behind you anchors you at the top of the map, with
   assert.ok(anchored >= top - 1e-9, "and never above the fit's own top margin, which would collapse the scale");
 });
 
+test("a route with a long way ahead and some behind is not reframed by a hair of tilt", () => {
+  // The tilt branch of balancedNavigationAnchorY reserves room for the part of the route behind
+  // the walker. Just past the tilt threshold it has to agree with the flat split, not step away
+  // from it: an over-reserving solve handed the ahead side a fraction of its room and cut the zoom.
+  resetData(app);
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 0;
+  app.state.renderedNavigationHeading = 0;
+  const destination = makePoint(app, 0.004, 0);
+  app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.state.selectedRouteCache = {
+    target: app.state.trees[0],
+    fromLatitude: 0,
+    fromLongitude: 0,
+    tail: [makePoint(app, -0.002, 0).point, makePoint(app, 0.002, 0).point, destination.point],
+    routed: true,
+  };
+  const rect = app.bestVisibleCanvasRect();
+  const fraction = app.headingUpAnchorFraction(true);
+
+  app.state.tiltBetaSmoothed = 0;
+  app.state.tiltBetaTarget = 0;
+  const flat = app.balancedNavigationAnchorY(rect, fraction);
+  app.state.tiltBetaSmoothed = 12.5;
+  app.state.tiltBetaTarget = 12.5;
+  assert.ok(app.headingUpFitTiltCamera(), "a tilt camera exists just past the threshold");
+  const tilted = app.balancedNavigationAnchorY(rect, fraction);
+
+  assert.ok(
+    Math.abs(tilted - flat) < rect.height * 0.03,
+    `a hair of tilt should barely move the anchor, moved ${Math.abs(tilted - flat).toFixed(0)}px of ${rect.height.toFixed(0)}`
+  );
+});
+
 test("walking past the last route junction ahead of you does not reframe the map", () => {
   selectRouteBehindWalker(app, 4);
   const rect = app.bestVisibleCanvasRect();
