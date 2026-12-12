@@ -4314,7 +4314,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .related-cards { gap: 6px; }
 .tree-detail .nearest-item { border-radius: 10px; box-shadow: none; }
 .tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
-
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
   .tree-measurements dd { font-size: 1.2rem; }
