@@ -348,6 +348,7 @@
   --nav-bar-bg: rgba(255, 255, 255, 0.86);
   --nav-bar-edge: rgba(31, 40, 48, 0.1);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 32px rgba(20, 28, 24, 0.16), 0 2px 6px rgba(20, 28, 24, 0.08);
+  --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.9) inset, var(--inspector-shadow-small);
   --nav-ink: #545b63;
   display: grid;
   /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the four tabs
@@ -361,7 +362,9 @@
   background: var(--nav-bar-bg);
   border: 1px solid var(--nav-bar-edge);
   border-radius: 24px;
-  box-shadow: var(--nav-bar-shadow);
+  /* Desktop: a small shadow so the bar does not spill onto the panel below it; the mobile bar
+     (css/map-ui.css) restores the full --nav-bar-shadow. */
+  box-shadow: var(--nav-bar-shadow-small);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
   backdrop-filter: blur(20px) saturate(1.5);
   z-index: 4;
@@ -4990,6 +4993,7 @@ body.nearby-missing-open { overflow: hidden; }
   --nav-bar-bg: rgba(28, 32, 37, 0.84);
   --nav-bar-edge: rgba(255, 255, 255, 0.09);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.4);
+  --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.06) inset, var(--inspector-shadow-small);
   --nav-ink: #b4c0cc;
 }
 :root[data-theme="dark"] { --nav-active-fill: #323a43; --nav-active-ring: rgba(255, 255, 255, 0.1); --nav-active-ink: #f3f6f9; --nav-active-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }
