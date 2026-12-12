@@ -2702,9 +2702,7 @@ function detailsHtml(rows, { labels = true } = {}) {
     const liveAttr = liveKey ? ` data-live-field="${escapeHtml(liveKey)}"` : "";
     let ddContent;
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
-      let display;
-      try { display = new URL(value).hostname.replace(/^www\./, ""); } catch (_) { display = value; }
-      ddContent = externalLinkHtml(value, display);
+      ddContent = externalLinkHtml(value, linkLabel(value));
     } else if (label === "Phone" && typeof value === "string" && value.trim()) {
       // A tel: link is the one piece of contact detail worth a direct tap on a phone --
       // the static /find/<slug>/ page already does this (scripts/generate-business-pages.js);
@@ -2837,22 +2835,16 @@ function placeTitle(place) {
 function folkloreNote(place, options = {}) {
   const includeSummary = options.includeSummary !== false;
   const summary = includeSummary && place.folkloreSummary ? `<p class="source-note">${escapeHtml(place.folkloreSummary)}</p>` : "";
-  const sourceLinks = Array.isArray(place.sourceLinks) ? place.sourceLinks : [];
-  const externalLinks = Array.isArray(place.externalLinks) ? place.externalLinks : [];
-
-  const sourceList = sourceLinks.length
-    ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sourceLinks.map((url) => `<li>${externalLinkHtml(url, url)}</li>`).join("")}</ul>`
-    : "";
-
-  const externalList = externalLinks.length
-    ? `<p class="source-note"><strong>External links</strong></p><ul class="story-list">${externalLinks.map((link) => {
-      if (!link || typeof link !== "object") return "";
-      const url = link.url ? String(link.url) : "";
-      const title = link.title ? String(link.title) : url;
-      if (!url) return "";
-      return `<li>${externalLinkHtml(url, title)}</li>`;
-    }).join("")}</ul>`
-    : "";
+  const linkList = (heading, links) => {
+    const items = (Array.isArray(links) ? links : []).map((link) => {
+      const entry = typeof link === "string" ? { url: link, title: null } : link;
+      const url = entry && entry.url ? String(entry.url) : "";
+      return /^https?:\/\//i.test(url) ? `<li>${externalLinkHtml(url, linkLabel(url, entry.title))}</li>` : "";
+    }).filter(Boolean);
+    return items.length ? `<p class="source-note"><strong>${heading}</strong></p><ul class="story-list">${items.join("")}</ul>` : "";
+  };
+  const sourceList = linkList("Sources", place.sourceLinks);
+  const externalList = linkList("External links", place.externalLinks);
 
   return `${summary}${sourceList}${externalList}`;
 }

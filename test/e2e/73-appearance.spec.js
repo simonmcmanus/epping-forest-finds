@@ -3,7 +3,7 @@
 // persists, and that Auto follows the phone live. The dark snapshots at the end cover each screen state that
 // reads differently in dark; the map canvas follows the theme too (see "Map canvas appearance").
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, openMapSetup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
 const panelBackground = (page) => page.evaluate(() => getComputedStyle(document.getElementById("inspector")).backgroundColor);
@@ -271,8 +271,7 @@ test.describe("Dark appearance snapshots", () => {
 
   test("snapshot: dark, Filters (map setup)", async ({ page }) => {
     await setup(page);
-    await page.locator("#settingsToggle").click();
-    await page.getByRole("button", { name: "Map setup" }).click();
+    await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await waitForUiToSettle(page);
     expect(await theme(page)).toBe("dark");
