@@ -20521,6 +20521,10 @@ async function withPointsHud(options, body) {
   app.state.userLocation = { latitude: HUD_TREE.lat, longitude: HUD_TREE.lon };
   app.state.rawUserLocation = null;
   app.state.locationGlide = false;
+  // A camera move an earlier test left on the real clock would look unfinished forever against this fixture's
+  // clock and keep the map's frame loop running, so the celebration could never settle.
+  app.stopViewportAnimation();
+  app.state.cameraOriginTransition = null;
   fx.setScore = (points, generatedAt = 0) => storage.setItem("ff-community-score-v1", JSON.stringify({ points, verified: 0, confirmed: 0, generatedAt }));
   fx.submit = (request) => app.communitySubmitReport({ kind: "tree", targetLat: HUD_TREE.lat, targetLon: HUD_TREE.lon, sourceEl: fx.button, ...request });
   try {
