@@ -639,3 +639,13 @@ test("every native launch screen is the oak icon tile centred on the app's green
     assert.ok(!near(centre, GREEN), `${file} centre is not green`);
   }
 });
+
+test("the installed app is named Forest Finds under the home-screen icon on iOS and Android", () => {
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
+  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Forest Finds");
+  const strings = read("native/android/app/src/main/res/values/strings.xml");
+  for (const key of ["app_name", "title_activity_main"]) {
+    assert.match(strings, new RegExp(`<string name="${key}">Forest Finds</string>`));
+  }
+  assert.match(read("native/ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Forest Finds<\/string>/);
+});
