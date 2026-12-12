@@ -183,7 +183,7 @@ A tree whose overlay entry is `questioned` / `MOVED` with a reported spot is dra
 
 | Layer | Fill | Stroke | Line Width |
 |-------|------|--------|------------|
-| Forest | `rgba(79, 139, 98, 0.29)` | `rgba(21, 96, 56, 0.9)` | 2.1px |
+| Forest | `rgba(79, 139, 98, 0.29)` | `rgba(21, 96, 56, 0.5)` | 1.5px |
 | Buffer | `rgba(85, 167, 160, 0.24)` | `rgba(20, 110, 105, 0.82)` | 1.8px |
 
 ### Environment
