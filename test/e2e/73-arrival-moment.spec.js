@@ -219,7 +219,7 @@ async function expectHistoryStoryLayout(page) {
   expect(girthBox).not.toBeNull();
   expect(historyBox).not.toBeNull();
   expect(Math.abs(ageBox.y - girthBox.y)).toBeLessThanOrEqual(1);
-  expect(historyBox.y).toBeGreaterThanOrEqual(Math.max(ageBox.bottom, girthBox.bottom) - 1);
+  expect(historyBox.y).toBeGreaterThanOrEqual(Math.max(ageBox.y + ageBox.height, girthBox.y + girthBox.height) - 1);
   expect(Math.abs(historyBox.x - storyBox.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(historyBox.width - storyBox.width)).toBeLessThanOrEqual(1);
 }
