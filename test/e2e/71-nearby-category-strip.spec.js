@@ -2727,11 +2727,8 @@ test.describe("Nearby radius pill in the panel header", () => {
       expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
       // Bottom-right corner of the header's content box.
       expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
-      // A one-line subtitle is vertically centred on the pill (a wrapped one fills the two-line reserve beside it).
-      const lineHeight = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#inspectorType")).lineHeight));
-      if (box.type.b - box.type.t < lineHeight * 1.5) {
-        expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the one-line subtitle's centre").toBeLessThanOrEqual(2);
-      }
+      // The subtitle, one line or two, is vertically centred on the pill.
+      expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the subtitle's centre").toBeLessThanOrEqual(2);
       expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
       expect(box.type.r, "subtitle ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
       expect(box.title.b, "the title sits above the pill's row").toBeLessThanOrEqual(box.pill.t + 0.5);

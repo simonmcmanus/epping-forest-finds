@@ -81,8 +81,6 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
-const APP_INSPECTOR_HEADER_ACTION =
-  '<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>';
 
 function slugFor(key) {
   return key.replace(/_/g, "-");
@@ -97,20 +95,7 @@ function slugFor(key) {
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
-//
-// `radiusPill` renders Nearby's walking-radius pill into #inspectorHeaderAction exactly as overviewNearestHtml
-// (js/app.js) builds it live with the radius on, so a no-JS reader still sees the radius and the boot morph
-// (syncHeaderRadiusPill, js/inspector.js) keeps this node instead of flashing a new one.
-function inspectorHeadingHtml(html, rules, heading, typeLine, { radiusPill = false } = {}) {
-  if (radiusPill) {
-    const radius = SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES);
-    html = replaceOnce(
-      html,
-      APP_INSPECTOR_HEADER_ACTION,
-      `<span id="inspectorHeaderAction" class="inspector-header-action"><button class="walk-chip walk-chip-toggle" type="button" data-action="toggle-radius" aria-pressed="true" title="Showing within ${radius} walk — tap to show all"><span class="walk-time">${radius}</span> ${rules.appIconHtml("walking", "app-icon walk-icon")}</button></span>`,
-      "inspector header radius pill"
-    );
-  }
+function inspectorHeadingHtml(html, rules, heading, typeLine) {
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
@@ -601,7 +586,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     "</head>"
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, page.label, typeLine, { radiusPill: true });
+  html = inspectorHeadingHtml(html, rules, page.label, typeLine);
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
   return html;
 }
@@ -754,7 +739,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, null, typeLine, { radiusPill: true });
+  html = inspectorHeadingHtml(html, rules, null, typeLine);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
   // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.

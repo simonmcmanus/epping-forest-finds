@@ -1454,11 +1454,11 @@ textarea.report-textarea {
 }
 
 /* The radius pill: on is the app's pale forest-green chip (the .walk-chip base), off ("All") a neutral outline. The width
-   fits both usual labels ("5 min", "All") so the header does not shift when it toggles. */
+   fits every label ("All" up to "75 min") so the header does not shift when it toggles. */
 .walk-chip-toggle {
   cursor: pointer;
   justify-content: center;
-  min-width: 6.2em;
+  min-width: 6.8em;
   box-sizing: border-box;
   gap: 4px;
   transition: background 120ms, border-color 120ms, color 120ms;

@@ -3863,6 +3863,17 @@ let lastOverviewRailHtml = "";
 // the list, and is "" wherever the list has none (no location, no places).
 let lastOverviewRadiusChipHtml = "";
 
+// The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
+function overviewRadiusChipHtml() {
+  const radiusActive = !state.showAllOutsideRadius;
+  const radius = formatWalkingRadius(state.walkingDistanceMinutes);
+  const chipTitle = radiusActive
+    ? `Showing within ${radius} walk — tap to show all`
+    : `Showing all distances — tap to filter to ${radius} walk`;
+  const chipLabel = radiusActive ? radius : "All";
+  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+}
+
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   lastOverviewRadiusChipHtml = "";
@@ -3924,12 +3935,7 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  const radiusActive = !state.showAllOutsideRadius;
-  const chipTitle = radiusActive
-    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
-  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  lastOverviewRadiusChipHtml = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 

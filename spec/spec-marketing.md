@@ -725,9 +725,9 @@ branches.
   `/settings` and `/feedback` still rewrite to `app.html`. It lists the
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
-  "Nearby" and the type line "Nearest selected filters around High Beach",
-  with the walking-radius pill ("30 min") rendered into the header so the radius is
-  still visible without JS. The page also carries the location and cookie banner
+  "Nearby" and the type line "Nearest selected filters around High Beach".
+  The walking-radius pill is live-only: no generated page ships one (its header slot
+  stays empty and hidden), and it appears once the live list is built for an origin. The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
   visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
