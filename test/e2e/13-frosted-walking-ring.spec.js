@@ -71,5 +71,23 @@ for (const theme of /** @type {const} */ (["light", "dark"])) {
       expect(result.lineNeighbour, "the dark line bleeds softly into the ground next to it (blurred)").toBeGreaterThan(25);
       expect(result.groundFar, "plain ground outside is fogged toward the ground colour, never dimmed to black").toBeLessThan(70);
     });
+
+    test(`${theme}: the edge line ${theme === "dark" ? "sits over a soft dark band" : "has no separation band"}`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+      await setup(page);
+      const alphas = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 160;
+        const ctx = canvas.getContext("2d");
+        drawWalkingRadiusEdge(ctx, { x: 80, y: 80 }, 60, false, 1);
+        const alphaAt = (x) => ctx.getImageData(x, 80, 1, 1).data[3];
+        // x 140 is the boundary; 141 is 1.5px past it, beyond the 1.5px line but inside a 4px band.
+        return { line: alphaAt(140), beside: alphaAt(141), far: alphaAt(146) };
+      });
+      expect(alphas.line, "the edge line is drawn on the boundary").toBeGreaterThan(100);
+      expect(alphas.far, "nothing is drawn well away from the boundary").toBe(0);
+      if (theme === "dark") expect(alphas.beside, "dark: a faint separation band flanks the line").toBeGreaterThan(0);
+      else expect(alphas.beside, "light: no band beside the line").toBe(0);
+    });
   });
 }

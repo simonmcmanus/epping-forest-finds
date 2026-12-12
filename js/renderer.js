@@ -38,10 +38,10 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
-  ringFog: "rgba(243, 245, 242, 0.3)", coneFog: "rgba(243, 245, 242, 0.1)",
+  ringFog: "rgba(243, 245, 243, 0.3)", coneFog: "rgba(243, 245, 243, 0.1)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
-  ringEdge: "rgba(255, 255, 255, 0.9)", userLabelInk: "#14211d",
+  ringEdge: "rgba(255, 255, 255, 0.9)", ringEdgeBand: null, userLabelInk: "#14211d",
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
@@ -71,10 +71,10 @@ const MAP_PALETTE_DARK = Object.freeze({
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
-  ringFog: "rgba(28, 32, 37, 0.3)", coneFog: "rgba(28, 32, 37, 0.1)",
+  ringFog: "rgba(36, 43, 50, 0.3)", coneFog: "rgba(36, 43, 50, 0.1)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
-  ringEdge: "rgba(196, 226, 255, 0.5)", userLabelInk: "#eef3f8",
+  ringEdge: "rgba(196, 226, 255, 0.5)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -1560,29 +1560,36 @@ function ringBlurLevelCount(bitmapPerCssPx) {
 
 // Copies the canvas drawn so far into the smallest level and returns it, or null when the
 // platform has no canvas to blur with (a bare test context): the fog alone is still drawn.
+// The chain is sized from the logical (at-rest, full-resolution) canvas and the at-rest pixel
+// ratio, never from the source bitmap, so the lower-resolution bitmap used while the camera moves
+// is simply stretched into level 1 and the chain is rebuilt only on a real resize or dpr change.
 function ringBlurredSnapshot(ctx) {
   const source = ctx.canvas;
   if (!source || !(source.width > 0) || !(source.height > 0) || typeof document === "undefined") return null;
-  const bitmapPerCssPx = source.width / (state.canvasLogicalWidth / pixelRatio());
-  const count = ringBlurLevelCount(bitmapPerCssPx);
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  const count = ringBlurLevelCount(pixelRatio());
   const cache = _ringBlur;
-  if (cache.width !== source.width || cache.height !== source.height || cache.levels.length !== count) {
+  if (cache.width !== width || cache.height !== height || cache.levels.length !== count) {
+    // Zero the old bitmaps so their memory is released now rather than whenever the GC runs.
+    for (const old of cache.levels) { old.canvas.width = 0; old.canvas.height = 0; }
     cache.levels = [];
+    cache.width = cache.height = 0;
     for (let i = 1; i <= count; i += 1) {
       const level = document.createElement("canvas");
-      level.width = Math.max(1, Math.ceil(source.width / 2 ** i));
-      level.height = Math.max(1, Math.ceil(source.height / 2 ** i));
+      level.width = Math.max(1, Math.ceil(width / 2 ** i));
+      level.height = Math.max(1, Math.ceil(height / 2 ** i));
       const levelCtx = level.getContext("2d");
       if (!levelCtx) { cache.levels = []; return null; }
+      levelCtx.imageSmoothingEnabled = true;
+      levelCtx.imageSmoothingQuality = "high";
       cache.levels.push({ canvas: level, ctx: levelCtx });
     }
-    cache.width = source.width;
-    cache.height = source.height;
+    cache.width = width;
+    cache.height = height;
   }
   let from = source;
   for (const level of cache.levels) {
-    level.ctx.imageSmoothingEnabled = true;
-    level.ctx.imageSmoothingQuality = "high";
     level.ctx.drawImage(from, 0, 0, from.width, from.height, 0, 0, level.canvas.width, level.canvas.height);
     from = level.canvas;
   }
@@ -1791,6 +1798,12 @@ function drawWalkingRadiusEdge(ctx, center, radiusPx, tilted, dpr) {
   ctx.beginPath();
   if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
   else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+  if (MP.ringEdgeBand) {
+    // Dark only: a soft dark band under the line, so paths crossing the boundary don't merge with it.
+    ctx.lineWidth = 4 * dpr;
+    ctx.strokeStyle = MP.ringEdgeBand;
+    ctx.stroke();
+  }
   ctx.lineWidth = 1.5 * dpr;
   ctx.strokeStyle = MP.ringEdge;
   ctx.stroke();
@@ -3886,7 +3899,7 @@ function buildFullNearbyIconLookup() {
   const water = new Set();
   // Which of the highlighted items sit outside the walking radius. Nothing in the draw path
   // reads this any more: out-of-radius pins used to be drawn at 0.4 opacity, and the dim is
-  // gone -- the walking-radius wash already darkens everything beyond the ring, so a pin out
+  // gone -- the walking-radius frosting already blurs and fogs everything beyond the ring, so a pin out
   // there is visibly outside it without being faded as well, and fading the pin only made the
   // one thing the user is trying to read the hardest thing on that part of the map. Kept as
   // the lookup's record of the distinction, which the specs assert against.

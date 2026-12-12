@@ -5460,7 +5460,7 @@ test("walking radius marker still draws when nearest results use fallback", () =
 
   app.drawWalkingRadius(ctx);
 
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
+  // One arc for the frosted outside's cutout, one for the edge line stroked on the boundary.
   assert.equal(arcCount, 2);
 });
 
@@ -5603,8 +5603,8 @@ test("walking radius stays at the camera focus during the cinematic location han
   });
 
   assert.equal(arcs.length, 2);
-  assert.equal(arcs[0].x, 500, "the dimming cutout stays centred on the camera focus");
-  assert.equal(arcs[0].y, 400, "the dimming cutout stays centred on the camera focus");
+  assert.equal(arcs[0].x, 500, "the frosted cutout stays centred on the camera focus");
+  assert.equal(arcs[0].y, 400, "the frosted cutout stays centred on the camera focus");
   assert.ok(arcs[0].radius < 100, "the handoff should not inflate the radius while moving its centre");
 });
 
@@ -5627,7 +5627,7 @@ test("walking radius dimming keeps a crisp edge without a canvas blur filter", (
   };
 
   app.drawWalkingRadius(ctx);
-  assert.ok(drawn.arcs > 0 && drawn.fills > 0, "the ring and its dimming are actually drawn (so the no-blur check above covered real drawing)");
+  assert.ok(drawn.arcs > 0 && drawn.fills > 0, "the ring and its frosting are actually drawn (so the no-blur check above covered real drawing)");
 });
 
 test("walking radius marker hides in selected-detail mode", () => {
@@ -6132,7 +6132,7 @@ test("walking radius marker draws on the report (feedback) screen", () => {
     createLinearGradient() { return { addColorStop() {} }; },
   });
 
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
+  // One arc for the frosted outside's cutout, one for the edge line stroked on the boundary.
   assert.equal(arcCount, 2);
 });
 
