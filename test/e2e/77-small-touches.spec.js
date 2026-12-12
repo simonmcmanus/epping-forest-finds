@@ -101,6 +101,7 @@ test.describe("Nearby sunset line", () => {
     });
   });
 
+  // Regression guard (also passes on the earlier code: the app's own foreground resume repaints Nearby too).
   test("coming back to the app brings the line up to date at once", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"), { install: true });
     await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 1 hour 20 minutes of light left.");
@@ -115,6 +116,7 @@ test.describe("Nearby sunset line", () => {
     await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 30 minutes of light left.");
   });
 
+  // Regression guard: the in-place patch must never close the card or move the scroll (passes on the earlier code too).
   test("the minute update leaves an open filter card and the scroll position alone", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"), { install: true });
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
@@ -127,20 +129,22 @@ test.describe("Nearby sunset line", () => {
     expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
   });
 
-  test("the minute update does not restart the Nearby skeleton while it is held", async ({ page }) => {
+  // Regression guard: the app's own 8s bound ends a boot hold long before a minute passes, so a hold is staged here by
+  // hand and its bound dropped. It passes on the earlier redraw-per-minute code too (other guards keep the node), so it
+  // pins the outcome, not the cause.
+  test("regression guard: the minute update leaves a held Nearby skeleton alone, and the line shows once it is released", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"), { install: true });
     await expect(page.locator(SUNSET_LINE)).toBeVisible();
     await page.evaluate(() => {
       beginNearbySkeleton("skeleton");
-      clearTimeout(_nearbySkeletonTimer); // a hold that is still on a minute later
-      window.__redraws = 0;
-      const original = window.selectOverview;
-      window.selectOverview = function (...args) { window.__redraws += 1; return original.apply(this, args); };
+      clearTimeout(_nearbySkeletonTimer);
+      document.querySelector("#inspectorBody .nearby-skeleton").setAttribute("data-marked", "1");
     });
-    // The minute check, run while the hold is on (other timers may redraw for their own reasons, so ask it directly).
-    await page.evaluate(() => { window.__redraws = 0; syncNearbySunsetLine(); });
-    expect(await page.evaluate(() => window.__redraws)).toBe(0);
-    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
+    await page.clock.runFor(60_000);
+    await expect(page.locator("#inspectorBody .nearby-skeleton[data-marked]")).toBeVisible();
+    await expect(page.locator(SUNSET_LINE)).toHaveCount(0);
+    await page.evaluate(() => releaseNearbySkeleton());
+    await expect(page.locator(SUNSET_LINE)).toBeVisible();
   });
 
   test("the line appears, counts down and goes as the minutes pass", async ({ page }) => {
