@@ -152,13 +152,37 @@
     });
   }
   function label(t) { return t.recordNumber ? t.name + " #" + t.recordNumber + " (tag " + t.tag + ")" : t.name; }
+  var picked = false;
   function choose(t) {
+    // A manual pick wins over the startup ?fakeTree=<name> search, now and after a reload.
+    picked = true; cfg.query = "";
     cfg.tree = t; cfg.dist = 0; cfg.north = 0; cfg.east = 0; persist(); emit(); render();
   }
   function setDistance(d) { cfg.dist = d; persist(); emit(); render(); }
   function setDirection(d) { cfg.dir = d; if (cfg.dist === null) cfg.dist = Math.round(Math.hypot(cfg.north, cfg.east)); persist(); emit(); render(); }
   if (cfg.query) {
-    ready = search(cfg.query).then(function (r) { if (r[0]) { cfg.tree = r[0]; persist(); } }).catch(function () {});
+    var startQuery = cfg.query;
+    var hadPlaces = appPlaces().length > 0;
+    ready = search(startQuery).then(function (r) {
+      if (picked) return;
+      if (r[0]) { cfg.tree = r[0]; persist(); emit(); }
+      // Landmarks load after this script runs. If none were there yet and the query was not an exact
+      // tree id, try again once they arrive (polling for at most 10 s).
+      var exactTree = r[0] && r[0].recordNumber && (r[0].recordNumber === startQuery.trim() || r[0].tag === startQuery.trim());
+      if (!hadPlaces && !exactTree && typeof win.setTimeout === "function") retryWhenLandmarksLoad(startQuery, Date.now());
+    }).catch(function () {});
+  }
+  function retryWhenLandmarksLoad(q, started) {
+    if (picked || Date.now() - started > 10000) return;
+    win.setTimeout(function () {
+      if (picked) return;
+      if (!appPlaces().length) { retryWhenLandmarksLoad(q, started); return; }
+      search(q).then(function (r) {
+        if (picked) return;
+        var landmark = r.filter(function (t) { return !t.recordNumber; })[0];
+        if (landmark) { cfg.tree = landmark; cfg.dist = cfg.dist === null ? 0 : cfg.dist; persist(); emit(); render(); }
+      }).catch(function () {});
+    }, 250);
   }
 
   // ---- the Settings section -------------------------------------------------------------------

@@ -179,7 +179,7 @@ function fakeWindow({ allowed, search, stored }) {
 
 function load(env) {
   const intervals = [];
-  const context = vm.createContext(Object.assign(env.win, { URLSearchParams, URL, Promise, Math, Date, JSON, Object, String, Number, Error, TypeError, setInterval: (f) => { intervals.push(f); return 1; } }));
+  const context = vm.createContext(Object.assign(env.win, { URLSearchParams, URL, Promise, Math, Date, JSON, Object, String, Number, Error, TypeError, setInterval: (f) => { intervals.push(f); return 1; }, setTimeout: (f) => setTimeout(f, 5) }));
   vm.runInContext(fs.readFileSync(SCRIPT, "utf8"), context);
   return intervals;
 }
@@ -312,4 +312,55 @@ test("?fakeTree=<tag> anchors on the veteran tree with that tag", async () => {
   load(env);
   const pos = await fixOf(env);
   assert.ok(Math.abs(pos.coords.latitude - 51.7) < 1e-9);
+});
+
+test("a place picked in Settings survives a reload instead of the startup ?fakeTree=<name> search", async () => {
+  const env = fakeWindow({ allowed: true, search: "?fakeTree=owl" });
+  env.win.state = { landmarks: [
+    { name: "The Wise Owl", categoryLabel: "Pub", latitude: ANCHOR.lat, longitude: ANCHOR.lon },
+    { name: "Elsewhere Cafe", categoryLabel: "Cafe", latitude: 51.7, longitude: 0.1 },
+  ] };
+  // A small DOM: elements keep children, text and listeners so the Settings section can be driven.
+  const mk = (tag) => {
+    const e = { tag, style: {}, children: [], listeners: {}, text: "", value: "", isConnected: true,
+      setAttribute() {}, appendChild(c) { e.children.push(c); return c; }, remove() {},
+      addEventListener(t, f) { e.listeners[t] = f; }, querySelector() { return null; } };
+    Object.defineProperty(e, "textContent", { get: () => e.text, set: (v) => { e.text = v; if (v === "") e.children = []; } });
+    return e;
+  };
+  const form = mk("form");
+  form.querySelector = () => null;
+  env.win.document.createElement = mk;
+  env.win.document.querySelectorAll = () => [form];
+  load(env);
+  await fixOf(env);
+  const section = form.children[0];
+  const input = section.children.find((c) => c.tag === "input");
+  const results = section.children[section.children.indexOf(input) + 1];
+  input.value = "cafe";
+  input.listeners.input();
+  await new Promise((r) => setTimeout(r, 100));
+  const pick = results.children.find((c) => /Elsewhere Cafe/.test(c.text));
+  assert.ok(pick, "the search offers the cafe");
+  pick.listeners.click();
+  assert.equal(JSON.parse(env.storage.get("ff-dev-fake-tree")).query, "", "the startup query is forgotten");
+
+  const reload = fakeWindow({ allowed: true, search: "", stored: { "ff-dev-fake-tree": env.storage.get("ff-dev-fake-tree") } });
+  reload.win.state = env.win.state;
+  load(reload);
+  const pos = await fixOf(reload);
+  assert.ok(Math.abs(pos.coords.latitude - 51.7) < 1e-9, "still at the picked place after a reload");
+});
+
+test("?fakeTree=<name> retries once landmarks have loaded late", async () => {
+  const env = fakeWindow({ allowed: true, search: "?fakeTree=owl" });
+  env.win.state = { landmarks: [] };
+  load(env);
+  await fixOf(env);
+  assert.equal(JSON.parse(env.storage.get("ff-dev-fake-tree")).tree.name, "Bedford's Oak");
+  env.win.state.landmarks = [{ name: "The Wise Owl", categoryLabel: "Pub", latitude: ANCHOR.lat, longitude: ANCHOR.lon }];
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(JSON.parse(env.storage.get("ff-dev-fake-tree")).tree.name, "The Wise Owl");
+  const pos = await fixOf(env);
+  assert.ok(Math.abs(pos.coords.latitude - ANCHOR.lat) < 1e-9);
 });
