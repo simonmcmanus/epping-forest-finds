@@ -3497,6 +3497,8 @@ function categoryLandingSurvey() {
     && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
     && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
   const result = computeCategoryLandingSurvey(real);
+  // The hand-moved flag belongs to one survey: once it ends, or another landing replaces it, the next visit starts fresh.
+  if (!result || state.surveyCameraMovedFor !== filters.join(",")) state.surveyCameraMovedFor = null;
   _surveyMemo = {
     real, filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
     expanded: state.clusterExpanded, pathname: window.location.pathname, search: window.location.search, result,

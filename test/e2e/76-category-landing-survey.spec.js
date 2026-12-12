@@ -95,8 +95,38 @@ test.describe("Category landing without a real location", () => {
       state.landmarks = state.landmarks.concat([far]);
       refitCategorySurveyAfterData();
     });
-    await page.waitForTimeout(1500);
+    // The refit is skipped synchronously; wait for the late place to be counted and the UI to settle.
+    await expect.poll(() => page.evaluate(() => categorySurveyFitPoints().length)).toBeGreaterThan(0);
+    await waitForUiToSettle(page);
     expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
+  });
+
+  test("wheel on a survey landing zooms the map and leaves the radius alone", async ({ page }) => {
+    await openLanding(page, "/nearby/pubs/");
+    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
+    const scale = await page.evaluate(() => state.viewport.scale);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    const at = await page.evaluate((b) => {
+      for (const fy of [0.5, 0.3, 0.7]) for (const fx of [0.9, 0.8, 0.7, 0.6]) {
+        const x = b.x + b.width * fx, y = b.y + b.height * fy;
+        if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+      }
+      return null;
+    }, box);
+    expect(at).not.toBeNull();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(scale * 1.05);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
+  });
+
+  test("returning to a landing after leaving it starts a fresh survey camera", async ({ page }) => {
+    await openLanding(page, "/nearby/pubs/");
+    await page.evaluate(() => { markSurveyCameraMoved(); });
+    expect(await page.evaluate(() => surveyCameraMovedByReader())).toBe(true);
+    await page.evaluate(() => { state.overviewFiltersEphemeral = false; categoryLandingSurvey(); });
+    expect(await page.evaluate(() => state.surveyCameraMovedFor)).toBeNull();
   });
 
   test("an explicit ?radius= is the reader's own choice, so no survey", async ({ page }) => {
