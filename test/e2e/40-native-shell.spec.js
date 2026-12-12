@@ -221,8 +221,7 @@ test.describe("the native app shell", () => {
   });
 
   test("walking to a find keeps the screen awake, arriving is felt once, and leaving lets the screen sleep", async ({ page }) => {
-    // The suite runs under reduced motion, which keeps the arrival celebration quiet; this is the walker who allows it.
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The suite runs under reduced motion: a haptic tick is not on-screen motion, so the tick is still felt (the ring is not).
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -237,6 +236,7 @@ test.describe("the native app shell", () => {
     expect((await calls(page)).haptics.filter((h) => h === "arrive").length, "no tick while still walking up").toBe(0);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     await expect.poll(async () => (await calls(page)).haptics.filter((h) => h === "arrive").length).toBe(1);
+    expect(await page.evaluate(() => arrivalPulseActive()), "reduced motion: no settle ring").toBe(false);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     await waitForFrames(page, 5);
     expect((await calls(page)).haptics.filter((h) => h === "arrive").length).toBe(1);

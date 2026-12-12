@@ -22125,7 +22125,7 @@ test("arrival: a coarse-fix crossing buzzes once on the first accurate fix in ra
   } finally { rig.restore(); }
 });
 
-test("arrival: reduced motion still spends the celebration silently, so a later fix does not replay it", () => {
+test("arrival: reduced motion still plays the tick once and no ring, so a later fix does not replay it", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -22134,12 +22134,12 @@ test("arrival: reduced motion still spends the celebration silently, so a later 
     rig.walker(northOf(40), 0.0236671, 5);
     rig.walker(northOf(6), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived", "the arrival line still shows");
-    assert.equal(rig.buzzes.length, 0, "no haptic under reduced motion");
+    assert.equal(rig.buzzes.length, 1, "the arrival tick still plays under reduced motion");
     assert.equal(app.arrivalPulseActive(), false, "no pulse under reduced motion");
     app.windowStub.matchMedia = () => ({ matches: false });
     rig.walker(northOf(5), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived");
-    assert.equal(rig.buzzes.length, 0, "the celebration was spent, so turning motion back on does not replay it");
+    assert.equal(rig.buzzes.length, 1, "the celebration was spent, so turning motion back on does not replay it");
     assert.equal(app.arrivalPulseActive(), false, "and no pulse starts");
   } finally { rig.restore(); }
 });
@@ -22228,7 +22228,7 @@ test("far-state star copy says what the check is worth on arrival, never '0 star
   assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
 });
 
-test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and skips reduced motion for arrival and reward", () => {
+test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and plays every tick under reduced motion", () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const realMatch = app.windowStub.matchMedia;
@@ -22249,9 +22249,10 @@ test("haptics: a named tick vibrates, does nothing where vibrate is missing or t
     app.windowStub.matchMedia = () => ({ matches: true });
     app.appHaptic("arrive");
     app.appHaptic("reward");
-    assert.equal(calls.length, 0, "reduced motion: no arrival or reward haptic");
+    assert.equal(calls.length, 2, "reduced motion: a haptic tick is not on-screen motion, so arrival and reward still play");
+    assert.ok(Array.isArray(calls[0]) && calls[0].length === 3, "arrival is still the double tick");
     app.appHaptic("rail");
-    assert.equal(calls.length, 1, "the rail tick is a direct tap response and stays");
+    assert.equal(calls.length, 3, "the rail tick stays");
     nav.vibrate = () => { throw new Error("blocked"); };
     assert.doesNotThrow(() => app.appHaptic("select"));
     delete nav.vibrate;
@@ -22378,7 +22379,7 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
   } finally { rig.restore(); }
 });
 
-test("arrival sync: reduced motion keeps the line but plays no pulse or haptic", () => {
+test("arrival sync: reduced motion keeps the line and the tick but plays no ring", () => {
   const rig = arrivalRig();
   try {
     app.windowStub.matchMedia = () => ({ matches: true });
@@ -22386,8 +22387,8 @@ test("arrival sync: reduced motion keeps the line but plays no pulse or haptic",
     rig.walker(northOf(40), 0.0236671, 5);
     rig.walker(northOf(6), 0.0236671, 5);
     assert.equal(rig.text(), "You've arrived");
-    assert.equal(rig.buzzes.length, 0);
-    assert.equal(app.arrivalPulseActive(), false);
+    assert.equal(rig.buzzes.length, 1, "the tick is felt");
+    assert.equal(app.arrivalPulseActive(), false, "no ring");
   } finally { rig.restore(); }
 });
 

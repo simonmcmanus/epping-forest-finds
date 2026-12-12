@@ -7,20 +7,19 @@
 //   arrive  double   arriving at the find you walked to
 //   reward  one tick a star reward landing on the points total
 //
-// Arrival and reward are celebrations, not responses to a tap, so they stay quiet under reduced motion.
+// A haptic tick is not on-screen motion, so every tick plays under prefers-reduced-motion too; only the animated
+// things (the arrival settle ring, confetti) are skipped, by their own code.
 const HAPTIC_TICKS = {
   rail: { ms: 8 },
   select: { ms: 6, native: "select" },
-  arrive: { ms: [14, 60, 14], native: "arrive", celebration: true },
-  reward: { ms: 12, celebration: true },
+  arrive: { ms: [14, 60, 14], native: "arrive" },
+  reward: { ms: 12 },
 };
 
 function appHaptic(name) {
   try {
     const tick = HAPTIC_TICKS[name];
     if (!tick) return false;
-    if (tick.celebration && typeof window !== "undefined" && window.matchMedia
-      && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
     if (typeof Native !== "undefined" && Native && Native.isNative && Native.haptics) {
       if (tick.native && typeof Native.haptics[tick.native] === "function") {
         Native.haptics[tick.native]();
