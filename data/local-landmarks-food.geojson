@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-06T08:12:12.565384Z",
+  "generatedAt": "2026-12-12T20:00:27.025889Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -44021,6 +44021,146 @@
         "address": "31 Rowden Park Gardens Chingford Road, Chingford, London, E4 8SB",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 67.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/crumbs",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0045329,
+          51.5828672
+        ]
+      },
+      "properties": {
+        "id": "manual/crumbs",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Crumbs",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "171 Shernhall Street, Walthamstow, London, E17 9HX",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 400.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-steak-co",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.019473,
+          51.5548926
+        ]
+      },
+      "properties": {
+        "id": "manual/the-steak-co",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Steak Co",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Arch 360 Winchelsea Road, Forest Gate, London, E7 0AQ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 154.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moggi-s",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0053921,
+          51.5542005
+        ]
+      },
+      "properties": {
+        "id": "manual/moggi-s",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moggi\u2019s",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "224 High Road Leytonstone, Leytonstone, London, E11 3HU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 416.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/chicken-shawarma",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0112675,
+          51.5763902
+        ]
+      },
+      "properties": {
+        "id": "manual/chicken-shawarma",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Chicken & Shawarma",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "670 Lea Bridge Road, Leyton, London, E10 6AP",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 238.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
