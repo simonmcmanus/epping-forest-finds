@@ -44,7 +44,7 @@ async function skipOnboarding(page) {
         const value = realGet.call(this, key);
         if (value !== null || this !== window.localStorage || !String(key).startsWith("ff-community-celebrated-v1")) return value;
         if (typeof COMMUNITY_BADGES === "undefined" || typeof COMMUNITY_RANKS === "undefined") return value;
-        return JSON.stringify({ badges: COMMUNITY_BADGES.map((b) => b.id), rank: COMMUNITY_RANKS.length - 1 });
+        return JSON.stringify({ badges: [...COMMUNITY_BADGES.map((b) => b.id), ...(typeof COLLECTIONS !== "undefined" ? COLLECTIONS.map((c) => c.id) : [])], rank: COMMUNITY_RANKS.length - 1 });
       };
     }
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
