@@ -2759,6 +2759,17 @@ test.describe("Nearby radius pill in the panel header", () => {
     });
   }
 
+  test("with the radius off (All) the walking-radius circle fades away, and comes back when it is switched on", async ({ page }) => {
+    const ring = () => page.evaluate(() => walkingRingRadiusOpacity());
+    await expect.poll(ring).toBe(1);
+    await pill(page).click();
+    await expect(pill(page)).toContainText("All");
+    await expect.poll(ring, "the circle and its wash are gone with no radius applied").toBe(0);
+    await pill(page).click();
+    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(ring, "the circle is back with the radius").toBe(1);
+  });
+
   test("showing all distances highlights at least as many trees on the map as the walking radius did", async ({ page }) => {
     const highlighted = () => page.evaluate(() => buildFullNearbyIconLookup().tree.size);
     const within = await highlighted();
