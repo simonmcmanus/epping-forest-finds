@@ -272,10 +272,12 @@ test.describe("Selected route line follows the road/path network", () => {
         let deepest = focus.y;
         let minX = focus.x;
         let maxX = focus.x;
+        let lowest = focus.y;
         let offScreen = 0;
         for (const point of points) {
           const screen = worldToScreen(point);
           if (screen.y < deepest) deepest = screen.y;
+          if (screen.y > lowest) lowest = screen.y;
           if (screen.x < minX) minX = screen.x;
           if (screen.x > maxX) maxX = screen.x;
           if (screen.x < rect.x || screen.x > rect.x + rect.width
@@ -283,6 +285,9 @@ test.describe("Selected route line follows the road/path network", () => {
         }
         return {
           verticalFill: (focus.y - deepest) / (focus.y - (rect.y + margin)),
+          // A route can start behind the walker (the start snaps to the nearest footpath junction, which
+          // may lie behind them), and the fit then binds on the bottom edge, which has no ahead depth.
+          behindFill: (lowest - focus.y) / ((rect.y + rect.height - margin) - focus.y),
           horizontalFill: Math.max(
             (focus.x - minX) / (focus.x - (rect.x + margin)),
             (maxX - focus.x) / ((rect.x + rect.width - margin) - focus.x)
@@ -300,8 +305,9 @@ test.describe("Selected route line follows the road/path network", () => {
       // from 0.89 to 0.49) -- zooming in far enough to fill the vertical band too would push it
       // off the sides. Asserting the vertical fill alone therefore failed on a correctly-framed
       // view. The bug this guards against shrank the whole projection, both axes together
-      // (~1.96x too wide at beta 60), so it is still caught: max() would be ~0.5 there.
-      const fill = Math.max(framing.verticalFill, framing.horizontalFill);
+      // (~1.96x too wide at beta 60), so it is still caught: max() would be ~0.5 there. The bottom edge
+      // counts as an axis too, for a route whose start lies behind the walker.
+      const fill = Math.max(framing.verticalFill, framing.horizontalFill, framing.behindFill);
       expect(fill, `beta=${beta}: fraction of the binding axis the route fills`).toBeGreaterThan(0.75);
       expect(fill).toBeLessThanOrEqual(1.001);
     }
