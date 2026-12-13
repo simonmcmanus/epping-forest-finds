@@ -945,7 +945,6 @@ test.describe("New badge moment snapshots", () => {
 });
 
 const COIN_FILES = ["seedling", "sapling", "woodward", "warden", "verderer", "conservator", "master-of-the-forest"];
-const loaded = (/** @type {import("@playwright/test").Locator} */ img) => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).complete && /** @type {HTMLImageElement} */ (el).naturalWidth > 0);
 
 test.describe("A coin for each level", () => {
   for (const [points, level, coin] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [60, "Warden", "warden"], [700, "Master of the Forest", "master-of-the-forest"]])) {
