@@ -24988,6 +24988,64 @@ test("a settled free pan scans once at the settle and the draw that reveals the 
   assert.deepEqual({ trees: trees.reads, landmarks: landmarks.reads }, readsAtSettle, "building the pins read no dataset");
 });
 
+test("a free-panned map hands every tree in its scan to the marker pass, never a sample", () => {
+  const panApp = freePannedRealMap();
+  panApp.state.overviewFilters = ["trees"];
+  panApp.settlePan();
+  const reach = panApp.state.panReach;
+  const scanned = panApp.scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+    .filter((entry) => entry.type === "tree" && !entry.outOfRadius);
+  assert.ok(scanned.length > 400, `the scan covers many more trees than the old caps (${scanned.length})`);
+  const lookup = panApp.buildFullNearbyIconLookup();
+  assert.equal(lookup.tree.size, scanned.length, "every scanned tree is on the map's lookup");
+  assert.ok(scanned.every((entry) => lookup.tree.has(entry.item)));
+});
+
+test("the ring view hands every in-radius tree to the marker pass, never a sample", () => {
+  const ringApp = loadAppForTests();
+  loadRealScanData(ringApp);
+  ringApp.state.userLocation = { latitude: 51.66, longitude: 0.05, point: ringApp.projectLonLat(0.05, 51.66) };
+  ringApp.state.overviewFilters = ["trees"];
+  ringApp.state.walkingDistanceMinutes = 60;
+  const inRadius = ringApp.overviewItemsForActiveFilter().filter((entry) => entry.type === "tree" && !entry.outOfRadius);
+  assert.ok(inRadius.length > 400, `the ring holds many more trees than the old cap (${inRadius.length})`);
+  const lookup = ringApp.buildFullNearbyIconLookup();
+  assert.equal(lookup.tree.size, inRadius.length);
+  assert.ok(inRadius.every((entry) => lookup.tree.has(entry.item)));
+});
+
+test("zooming in only splits groups: every tree stays counted at every zoom, and a big group's footprint covers all its members", () => {
+  const items = markerScatter(500, 600, ["tree"]);
+  const itemSet = new Set(items.map((entry) => entry.item));
+  const countAt = (zoom) => {
+    app.resetMarkerGroupMemory();
+    const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * zoom, y: p.y * zoom }));
+    const seen = markers.flatMap((marker) => marker.items);
+    assert.equal(seen.length, items.length, `zoom ${zoom}: every tree is counted exactly once`);
+    assert.ok(seen.every((item) => itemSet.has(item)));
+    return markers;
+  };
+  const out = countAt(0.05);
+  const mid = countAt(0.5);
+  const near = countAt(4);
+  assert.ok(out.length < near.length, "zoomed in there are more pointers than zoomed out");
+  assert.ok(mid.length > 0);
+  const big = out.reduce((best, marker) => (marker.items.length > best.items.length ? marker : best), out[0]);
+  assert.ok(big.items.length > 100, "zoomed out, one group holds a few hundred trees");
+  const toScreen = (p) => ({ x: p.x * 0.05, y: p.y * 0.05 });
+  const [{ points }] = app.markerFootprints([big], (p) => p, toScreen);
+  for (const item of big.items) assert.ok(footprintContains(points, toScreen(item.point)), `${item.id} lies inside the group's footprint`);
+  // Members inside the hull are left out of the outline's input, yet their pin heads are still covered.
+  const radius = 30 * app.pixelRatio() * app.mapEmojiScale() * 2.2 * 0.32;
+  for (const item of big.items) {
+    const at = toScreen(item.point);
+    for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2]]) {
+      assert.ok(footprintContains(points, { x: at.x + dx * radius, y: at.y + dy * radius }), `${item.id} pin head is inside the footprint`);
+    }
+  }
+  app.resetMarkerGroupMemory();
+});
+
 test("pins of a free-panned map follow a filter change made while panned, and match a fresh scan", () => {
   const panApp = freePannedRealMap();
   panApp.state.overviewFilters = ["trees"];

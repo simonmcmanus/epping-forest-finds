@@ -1,10 +1,6 @@
 const MAP_ICON_SCALE = 2;
 const MAP_ICON_SCALE_UNSELECTED = 2.2;
 const MAP_PNG_ICON_SIZE = 30;
-// The 30 CSS-px clustering radius below was tuned against the original 16px icon size; scale
-// it with MAP_PNG_ICON_SIZE so bigger pins merge into a count badge sooner instead of just
-// overlapping each other when a lot of them fall close together.
-const MAX_MAP_TREES = 60;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
 const USER_RADAR_RADIUS_METRES = 80;
 
@@ -2672,6 +2668,12 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX * dpr;
   const margin = MARKER_SPLIT_MARGIN_CSS_PX * dpr;
   const hasTiltScale = tilted && typeof tiltPinScale === "function";
+    // The canvas, padded by a badge, for ranking on-screen items first (null when there is no canvas to ask).
+  const canvasRect = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : null;
+  const badgePad = 84 * pixelRatio();
+  const screenRect = canvasRect && canvasRect.width > 0 && canvasRect.height > 0
+    ? { left: canvasRect.x - badgePad, top: canvasRect.y - badgePad, right: canvasRect.x + canvasRect.width + badgePad, bottom: canvasRect.y + canvasRect.height + badgePad }
+    : null;
   const nodes = [];
   const nodeOfItem = new Map();
   let minWidth = Infinity, minHeight = Infinity, maxWidth = 0, maxHeight = 0;
@@ -2688,7 +2690,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       const faceUnit = dpr * (hasTiltScale ? Math.max(0.65, tiltPinScale(item.point)) : 1);
       nodes.push({ item, type, sp, order: index, density: 0, loneUnit, faceUnit,
         parent: index, size: 1, seed: index, rank: 0, heldBy: -1, isSeed: false,
-        cx: 0, cy: 0, gnext: -1, gcount: 1, dense: false });
+        cx: 0, cy: 0, gnext: -1, gcount: 1, dense: false,
+        onScreen: screenRect ? sp.x >= screenRect.left && sp.x <= screenRect.right && sp.y >= screenRect.top && sp.y <= screenRect.bottom : false });
       nodeOfItem.set(item, nodes[index]);
       const width = MARKER_PIN_K * 2.4 * loneUnit, height = MARKER_PIN_K * 2.3 * loneUnit;
       // The faces (2R tall) are what two lone pins on one spot are guaranteed to share.
@@ -2831,9 +2834,26 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       (node.density > 0 || heldItems.length > 1 ? rememberedGroups : rememberedLone).push(node);
     }
   }
-  const fresh = nodes.filter(node => !node.isSeed).sort((a, b) => b.density - a.density || a.order - b.order);
-  const seeds = [...rememberedGroups, ...fresh.filter(node => node.density > 0),
-    ...rememberedLone, ...fresh.filter(node => node.density === 0)];
+  // The rest by density (most overlaps first), then original order: sorted as numbers (a typed-array sort,
+  // not a comparator called per pair), since every item of a very large view comes through here.
+  let freshCount = 0;
+  const freshKeys = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    // On-screen items rank ahead of off-screen ones at equal standing, so a big group that reaches onto the
+    // screen is anchored (and its badge drawn and tappable) on an item that is on the screen.
+    if (!nodes[i].isSeed) freshKeys[freshCount++] = ((nodes[i].onScreen ? 0 : 4294967296) + 2147483648 - nodes[i].density) * count + i;
+  }
+  const sortedFresh = freshKeys.subarray(0, freshCount).sort();
+  const seeds = rememberedGroups.slice();
+  for (let k = 0; k < freshCount; k++) {
+    const node = nodes[sortedFresh[k] % count];
+    if (node.density > 0) seeds.push(node);
+  }
+  for (const node of rememberedLone) seeds.push(node);
+  for (let k = 0; k < freshCount; k++) {
+    const node = nodes[sortedFresh[k] % count];
+    if (node.density === 0) seeds.push(node);
+  }
   for (let rank = 0; rank < seeds.length; rank++) seeds[rank].rank = rank;
 
   // --- merging (union-find; a component's `seed` is its lowest-ranked member) ---
@@ -2886,6 +2906,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     const unitCell = Math.max(maxWidth, maxHeight) + 2 * Math.max(unitWidth, unitHeight);
     const unitGrid = new Map();
     const headNext = new Int32Array(count);
+    const unitNear = new Int32Array(count);
     const gridX = new Float64Array(count), gridY = new Float64Array(count);
     for (const headIndex of heads) {
       const head = nodes[headIndex];
@@ -2905,9 +2926,28 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
             const gapX = Math.max(0, minX[headIndex] - maxX[o], minX[o] - maxX[headIndex]);
             const gapY = Math.max(0, minY[headIndex] - maxY[o], minY[o] - maxY[headIndex]);
             if (gapX >= maxWidth - threshold || gapY >= maxHeight - threshold) continue;
-            search:
+            // Only pins within a pin's reach of the other unit's bounds can overlap anything in it, so each
+            // side is first narrowed to its strip along the shared edge (exact: a pin further than that from
+            // the other unit's bounds is too far from every pin inside them), then those strips are compared.
+            let nearA = 0;
             for (let a = headIndex; a >= 0; a = unext[a]) {
-              for (let b = o; b >= 0; b = unext[b]) {
+              const ax = nodes[a].sp.x, ay = nodes[a].sp.y;
+              if (Math.max(0, minX[o] - ax, ax - maxX[o]) >= maxWidth - threshold
+                || Math.max(0, minY[o] - ay, ay - maxY[o]) >= maxHeight - threshold) continue;
+              unitNear[nearA++] = a;
+            }
+            let nearB = nearA;
+            for (let b = o; b >= 0; b = unext[b]) {
+              const bx = nodes[b].sp.x, by = nodes[b].sp.y;
+              if (Math.max(0, minX[headIndex] - bx, bx - maxX[headIndex]) >= maxWidth - threshold
+                || Math.max(0, minY[headIndex] - by, by - maxY[headIndex]) >= maxHeight - threshold) continue;
+              unitNear[nearB++] = b;
+            }
+            search:
+            for (let ia = 0; ia < nearA; ia++) {
+              const a = unitNear[ia];
+              for (let ib = nearA; ib < nearB; ib++) {
+                const b = unitNear[ib];
                 if (markerPaintedDepth(nodes[a].sp.x, nodes[a].sp.y, nodes[a].loneUnit, 1, nodes[b].sp.x, nodes[b].sp.y,
                   nodes[b].loneUnit, 1, threshold) > threshold) { markerUnion(nodes, a, b); break search; }
               }
@@ -3180,6 +3220,23 @@ function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
 // that will paint. On the flat map the outline also covers each member's pin head at the scale it
 // would draw as a lone pin. While the tilt is projecting (`tilted` and `tiltActive()`) it is only the padded ground hull projected through the tilt:
 // upright head boxes over members spread in depth would stretch it up across the whole group.
+// A group's hull is decided by the members on its own hull; the rest lie inside it and add nothing (the ground
+// is an affine map of the world, so the world hull's vertices are the flat hull's), so a thousand-member
+// group is outlined from a handful of members. Memoised per marker: its members never change. Used whenever
+// every member's pin head is the same size (always, unless a tilt is shrinking pins by distance).
+const _footprintHullItems = new WeakMap();
+function footprintItems(marker, headOf, tilted) {
+  if (marker.items.length < 12 || (headOf && tilted && typeof tiltInfluence === "function" && tiltInfluence() > 0)) return marker.items;
+  let hull = _footprintHullItems.get(marker);
+  if (!hull) {
+    const cloud = [];
+    for (const item of marker.items) if (item.point) cloud.push({ x: item.point.x, y: item.point.y, item });
+    hull = footprintConvexHull(cloud).map(entry => entry.item);
+    _footprintHullItems.set(marker, hull);
+  }
+  return hull;
+}
+
 function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
@@ -3189,7 +3246,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const points = groupFootprintPoints(marker.items, toFlat, project, padding, headOf);
+    const points = groupFootprintPoints(footprintItems(marker, headOf, tilted), toFlat, project, padding, headOf);
     if (points) result.push({ marker, points });
   }
   return result;
@@ -3797,9 +3854,31 @@ function pinsHiddenBySelection(tilted) {
 let _drawnMarkerSpecs = [];
 let _drawnTransitionSpecs = [];
 
+// The groups whose anchor is off the canvas (so they are not in `visible`) but whose members' bounds meet it:
+// their hull can lie across the screen even when no member does.
+function groupsReachingCanvas(markers, visible, toScreen) {
+  const drawn = new Set(visible);
+  const rect = visibleCanvasRect();
+  const result = [];
+  for (const marker of markers) {
+    if (marker.items.length < 2 || drawn.has(marker)) continue;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const item of marker.items) {
+      if (!item.point) continue;
+      const p = toScreen(item.point);
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (maxX >= rect.x && minX <= rect.x + rect.width && maxY >= rect.y && minY <= rect.y + rect.height) result.push(marker);
+  }
+  return result;
+}
+
 // Footprints paint first, beneath every face, at the same opacity their group is drawn at. They are
 // not hit targets and take no part in clustering.
-function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options) {
+function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching = []) {
   if (reveal <= 0) return;
   // Only groups that will actually paint get a hull built.
   const alphaOf = new Map();
@@ -3809,6 +3888,12 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
     if (marker.items.length < 2) continue;
     const transitionOpacity = options.markerOpacity ? options.markerOpacity(i, visible.length, marker) : 1;
     const alpha = reveal * transitionOpacity * groupOpacity(marker);
+    if (alpha <= 0) continue;
+    alphaOf.set(marker, alpha);
+    only.add(marker);
+  }
+  for (const marker of reaching) {
+    const alpha = reveal * groupOpacity(marker);
     if (alpha <= 0) continue;
     alphaOf.set(marker, alpha);
     only.add(marker);
@@ -3853,7 +3938,10 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   const visible = markers.filter(m => isNearCanvas(m.screenPt, m.items.length > 1 ? 84 * dpr : loneSize * 2));
   visible.sort((a, b) => a.screenPt.y - b.screenPt.y);
   ctx.save();
-  drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options);
+  // A group whose anchor is off the canvas but whose members reach onto it still paints its coverage, so
+  // no part of the screen it covers looks empty (its face is drawn only where its anchor is).
+  const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen);
+  drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity
@@ -4051,43 +4139,6 @@ function nearbyIconLookupDatasetsUnchanged(cache) {
     && cache.landmarks === state.landmarks
     && cache.paths === state.paths
     && cache.waterFeatures === state.waterFeatures;
-}
-
-// Picks up to `max` entries evenly spread across a distance-sorted list, by stride, instead
-// of just taking the first N. Tree density is high enough that "nearest N" always resolves
-// to the same tight cluster around the user regardless of how far the walking radius reaches
-// -- widening the radius grew the candidate list but never changed what got drawn. Striding
-// across the full sorted range keeps representation from near to far, so a bigger radius
-// actually surfaces farther trees instead of only ever the closest cluster.
-// A free-panned map's trees: the `max` with the lowest fixed rank (a hash of where the tree stands), not an
-// even stride through the list. The ranking never changes, so scanning a smaller area (zooming in) keeps every
-// tree already drawn there and only adds more: a badge splits into the pins it was made of instead of
-// being redrawn from a different sample. Run once per rescan, never per frame.
-const MAX_PAN_REACH_TREES = 150;
-function treeStableRank(tree) {
-  const point = tree && tree.point;
-  if (!point) return 0;
-  let h = Math.imul(Math.round(point.x * 1e5) | 0, 0x9e3779b1) ^ Math.imul(Math.round(point.y * 1e5) | 0, 0x85ebca6b);
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x2c1b3c6d);
-  h ^= h >>> 12;
-  return h >>> 0;
-}
-
-function sampleStableTrees(list, max) {
-  if (list.length <= max) return list;
-  return list.map((tree) => ({ tree, rank: treeStableRank(tree) }))
-    .sort((a, b) => a.rank - b.rank || 0)
-    .slice(0, max)
-    .map((entry) => entry.tree);
-}
-
-function sampleSpread(list, max) {
-  if (list.length <= max) return list;
-  const step = list.length / max;
-  const result = [];
-  for (let i = 0; i < max; i++) result.push(list[Math.floor(i * step)]);
-  return result;
 }
 
 // While a group is expanded (state.clusterExpanded, set by tapping a multi-item cluster) the
@@ -4329,7 +4380,9 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
-  const tree = new Set(reach ? sampleStableTrees(treeCandidates, MAX_PAN_REACH_TREES) : sampleSpread(treeCandidates, MAX_MAP_TREES));
+  // Every tree in the scan goes to the marker pass: grouping, not sampling, decides how many pointers a screen
+  // gets, so no place is ever left out of a cluster's count or coverage.
+  const tree = new Set(treeCandidates);
   const result = { tree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
