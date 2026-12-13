@@ -44,7 +44,7 @@ async function mockAuthApi(page, { holdToken = false } = {}) {
   const gate = holdToken ? new Promise((resolve) => { held.release = resolve; }) : null;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
   const guard = (handler) => (route) => (route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: CORS }) : handler(route));
-  await page.route("**/api/auth/native-token", guard(async (route) => { if (gate) await gate; return json(route, 200, ACCOUNT); }));
+  await page.route("**/api/auth/native-token", guard(async (route) => { if (gate && (await gate) === "fail") return json(route, 400, { error: "invalid_request" }); return json(route, 200, ACCOUNT); }));
   await page.route("**/api/auth/me", guard((route) => {
     const signedIn = (route.request().headers().authorization || "") === `Bearer ${ACCOUNT.token}`;
     return json(route, 200, signedIn ? { signedIn: true, name: ACCOUNT.name, account: ACCOUNT.account } : { signedIn: false });
@@ -234,12 +234,29 @@ test.describe("first-launch sign-in card in the native app", () => {
     expect(await describedBy(accept(page))).toBe("Sign-in didn’t work. Please try again.");
   });
 
-  test("focus stays inside the card while the code is being traded", async ({ page }) => {
+  test("focus stays inside the card while the code is being traded: on the card itself, then back on Try again if it fails", async ({ page }) => {
     const held = await open(page, { holdToken: true });
-    await accept(page).click();
+    await expect(accept(page)).toBeFocused();
+    await page.keyboard.press("Enter"); // a keyboard start, so the focus ring is the keyboard's
     await expect(decline(page)).toBeFocused(); // the tapped button is disabled, so Cancel takes focus
     await page.evaluate(async () => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${new URL(window.__native.opened.at(-1)).searchParams.get("nstate")}`));
     await expect(accept(page)).toHaveText("Signing in…");
+    await expect(accept(page)).toBeDisabled();
+    await expect(decline(page)).toBeHidden();
+    await expect(card(page)).toBeFocused(); // nothing inside can take it, so the card itself holds it
+    expect(await card(page).evaluate((el) => el.getAttribute("tabindex"))).toBe("-1");
+    expect(await card(page).evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth))).toBeGreaterThan(0);
+    expect(await describedBy(accept(page))).toBe("Sign in to continue as you."); // nothing new is announced
+    held.release("fail");
+    await expect(accept(page)).toHaveText("Try again");
+    await expect(accept(page)).toBeFocused();
+    expect(await card(page).evaluate((el) => document.activeElement === el)).toBe(false);
+  });
+
+  test("focus stays inside the card while the code is being traded, and the card closes quietly when it works", async ({ page }) => {
+    const held = await open(page, { holdToken: true });
+    await accept(page).click();
+    await page.evaluate(async () => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${new URL(window.__native.opened.at(-1)).searchParams.get("nstate")}`));
     await expect(decline(page)).toBeHidden();
     await expect.poll(() => page.evaluate(() => document.getElementById("consentBanner").contains(document.activeElement))).toBe(true);
     held.release();
