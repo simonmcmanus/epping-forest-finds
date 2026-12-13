@@ -5650,12 +5650,11 @@
         "natural history"
       ],
       "coordinates": {
-        "latitude": 51.654812,
-        "longitude": 0.059903,
-        "accuracy": "geocoded_address",
-        "source": "nominatim.openstreetmap.org"
+        "latitude": 51.6513983,
+        "longitude": 0.0577787,
+        "accuracy": "owner-confirmed approximate point at the house"
       },
-      "location_precision": "geocoded_address",
+      "location_precision": "owner_confirmed_approximate",
       "address": "19 York Hill, Loughton IG10 1RL",
       "location_description": "19 York Hill, Loughton IG10 1RL",
       "story": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
@@ -5665,8 +5664,8 @@
         "inscription_or_summary": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
+      "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
       ],
@@ -5867,12 +5866,11 @@
         "Mexico"
       ],
       "coordinates": {
-        "latitude": 51.654812,
-        "longitude": 0.059903,
-        "accuracy": "geocoded_address",
-        "source": "nominatim.openstreetmap.org"
+        "latitude": 51.651385,
+        "longitude": 0.057725,
+        "accuracy": "owner-confirmed approximate point at the house"
       },
-      "location_precision": "geocoded_address",
+      "location_precision": "owner_confirmed_approximate",
       "address": "19 York Hill, Loughton IG10 1RL",
       "location_description": "19 York Hill, Loughton IG10 1RL",
       "story": "Diana Kennedy née Southwood (1923-2022), celebrated Mexicanist and food writer, was born here.",
@@ -5882,8 +5880,8 @@
         "inscription_or_summary": "Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
+      "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
       ],
