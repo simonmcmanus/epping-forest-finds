@@ -134,14 +134,14 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(glyphs).toEqual(['underground', 'rail']);
   });
 
-  test('zoomed-out phone pins use the available space while fixed group faces stay clear', async ({ page, isMobile }) => {
+  test('zoomed-out phone pins use the available space once their painted pins no longer overlap', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'this before/after measurement is phone-specific');
     await setup(page);
     const result = await page.evaluate(() => {
-      // One below the other, 145 px apart: inside a group face's reach (up to its height either way),
-      // yet far enough that two zoomed-out lone pins do not touch.
+      // One below the other, 100 px apart: the full-size pins overlap, yet two zoomed-out lone pins
+      // (about a third of the height) leave clear space between them.
       const item = (type, id, y) => ({ type, item: { id, commonName: 'Oak', point: { x: 0, y } } });
-      const items = [item('tree', 'a', 100), item('tree', 'b', 245)];
+      const items = [item('tree', 'a', 100), item('tree', 'b', 200)];
       const lookup = { tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set() };
       items.forEach(({ type, item: markerItem }) => lookup[type].add(markerItem));
     const canvas = document.createElement('canvas');
@@ -218,27 +218,31 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     return { markers: drawn.length, groups: drawn.filter(m => m.count > 1).length, overlaps };
   })()`;
 
-  // The rule every group marker keeps: each member stands inside the group face's footprint around
-  // its anchor (the face's width and height, either way up or down), and every place is in exactly
-  // one marker. Built fresh on its own memory key, so remembered members (kept up to a wider box
-  // while zooming) do not blur it. Separate pins may be drawn over a neighbouring group's face, so
-  // overlap is not asserted; a tap on any group's face must still open a group, never a pin under it.
+  // The rule every marker keeps: no painted pointer is covered by another (they overlap by no more
+  // than the 2 CSS px overlap threshold), every place is in exactly one marker, and a tap on any
+  // group's face opens a group. Built fresh on its own memory key, so remembered members (kept
+  // until clearly separated while zooming) do not blur it.
   const MEASURE_FOOTPRINT = `(() => {
     const dpr = pixelRatio();
     const toScreen = tiltActive() ? worldToScreenForOverlayTilted
       : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
-    const box = markerCollisionBox(dpr);
-    const markers = buildMapMarkers(activeIconLookup(), toScreen, 'e2e-footprint', tiltActive() || nearbyHeadingUpActive());
+    const tiltedView = tiltActive() || nearbyHeadingUpActive();
+    const markers = buildMapMarkers(activeIconLookup(), toScreen, 'e2e-footprint', tiltedView);
     _markerMemory.delete('e2e-footprint');
-    let outside = 0, members = 0, groups = 0, unopenable = 0;
+    let covered = 0, members = 0, groups = 0, unopenable = 0;
     const seen = new Set();
+    const painted = markers.map(marker => markerPaintedRects(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr,
+      marker.items.length > 1 ? (tiltedView ? Math.max(0.65, tiltPinScale(marker.worldPt)) : 1) : markerLoneScale(marker.items[0], tiltedView)));
+    const depth = (a, b) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    for (let i = 0; i < markers.length; i++) {
+      for (let j = i + 1; j < markers.length; j++) {
+        if (painted[i].some(a => painted[j].some(b => depth(a, b) > 2 * dpr + 0.01))) covered++;
+      }
+    }
     for (const marker of markers) {
       for (const item of marker.items) {
         members++;
         seen.add(item);
-        const p = toScreen(item.point);
-        const dx = p.x - marker.screenPt.x, dy = p.y - marker.screenPt.y;
-        if (marker.items.length > 1 && (dx < -box.left - 1e-6 || dx > box.right + 1e-6 || dy < -box.top - 1e-6 || dy > box.top + 1e-6)) outside++;
       }
       if (marker.items.length > 1) groups++;
     }
@@ -250,16 +254,16 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const hit = findClusterHit({ x: face.left + face.width / 2, y: face.top + face.height / 2 });
       if (!hit || hit.items.length < 2) unopenable++;
     }
-    return { markers: markers.length, groups, members, distinct: seen.size, outside, unopenable };
+    return { markers: markers.length, groups, members, distinct: seen.size, covered, unopenable };
   })()`;
 
   function expectFootprintRule(view, label) {
-    expect(view.outside, `${label}: group members outside their group's footprint`).toBe(0);
+    expect(view.covered, `${label}: painted pointers covered by another`).toBe(0);
     expect(view.members, `${label}: every place is in exactly one marker`).toBe(view.distinct);
     expect(view.unopenable, `${label}: a tap on a group's face opens a group, not a pin under it`).toBe(0);
   }
 
-  test('every group keeps its members inside its footprint, at the default view and after zooming in and out', async ({ page }) => {
+  test('no painted pointer is covered by another, at the default view and after zooming in and out', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -285,7 +289,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(seen.some(view => view.groups > 0), 'the busy views do group things').toBe(true);
   });
 
-  test('every group keeps its members inside its footprint in the heading-up 3D view', async ({ page }) => {
+  test('no painted pointer is covered by another in the heading-up 3D view', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     const view = await page.evaluate(`(() => {
@@ -534,95 +538,72 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(shown.inList, 'the list shows the group, up to its usual cap').toBe(Math.min(target.count, shown.listCap));
   });
 
-  // Pins may now be drawn over a neighbouring badge's face (membership is by location). Paint order is
-  // ascending screen Y, so the marker lower on screen is on top: a lone pin below a badge that overlaps its
-  // face is what the user sees over it. Tapping that pin must open the pin; tapping the badge's own face,
-  // away from the pin, must still open the badge.
-  const FIND_PIN_OVER_BADGE = `(() => {
-    stopViewportAnimation();
+  // A pointer is never hidden under a badge: a place whose pin would be touched by a badge's face joins
+  // that badge instead. So every spot on a badge's face opens that badge, and no lone pin is under it.
+  const SCAN_BADGE_FACES = `(() => {
     const dpr = pixelRatio();
-    const box = markerCollisionBox(dpr);
-    const rebuild = () => { resetMarkerGroupMemory(); settleClusterJoinAnimations(); draw(); return buildActiveMapMarkers(worldToScreen); };
-    const groups = rebuild().filter(m => m.items.length > 1).slice(0, 12);
-    for (const group of groups) {
-      // Any place that is not in this group: a lone pin, or one member of a farther group.
-      const other = rebuild().find(m => !m.items.includes(group.items[0]) && m !== group
-        && Math.hypot(m.screenPt.x - group.screenPt.x, m.screenPt.y - group.screenPt.y) > 2 * box.width);
-      if (!other) continue;
-      const item = other.items[other.items.length - 1];
-      const original = item.point;
-      // Stand the lone place just beyond the badge's right-hand reach (so it is its own pin, not a
-      // member) and a little below its anchor (so it is painted after, over, the badge's face).
-      item.point = screenToWorld(group.screenPt.x + box.right * 1.02, group.screenPt.y + 8 * dpr);
-      const markers = rebuild();
-      const g = markers.find(m => m.items.length === group.items.length && m.items[0] === group.items[0]);
-      const pin = markers.find(m => m.items.length === 1 && m.items[0] === item);
-      if (g && pin && pin.screenPt.y > g.screenPt.y) {
-        const face = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, dpr);
-        const spots = (accept) => {
-          for (let y = face.top + 2 * dpr; y < face.top + face.height; y += 2 * dpr) {
-            for (let x = face.left + 2 * dpr; x < face.left + face.width; x += 2 * dpr) {
-              const spot = { x, y };
-              const under = findClusterHit(spot);
-              if (!under || under.items.length !== g.items.length || under.items[0] !== g.items[0]) continue;
-              if (accept(findHit(spot, screenToWorld(x, y)))) return spot;
-            }
-          }
-          return null;
-        };
-        const pinPoint = spots(hit => hit.item === item);
-        const badgePoint = spots(hit => hit.type === 'none');
-        if (pinPoint && badgePoint) return { pinPoint, badgePoint, pinItem: __itemId(item), groupCount: g.items.length };
+    let faces = 0, spots = 0, wrongTap = 0, pinUnder = 0;
+    for (const marker of buildActiveMapMarkers(worldToScreen)) {
+      if (marker.items.length < 2) continue;
+      faces++;
+      const face = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
+      for (let y = face.top + 2 * dpr; y < face.top + face.height; y += 4 * dpr) {
+        for (let x = face.left + 2 * dpr; x < face.left + face.width; x += 4 * dpr) {
+          spots++;
+          const hit = findClusterHit({ x, y });
+          if (!hit || hit.items[0] !== marker.items[0] || hit.items.length !== marker.items.length) wrongTap++;
+          if (findHit({ x, y }, screenToWorld(x, y)).type !== 'none') pinUnder++;
+        }
       }
-      item.point = original;
     }
-    return null;
+    return { faces, spots, wrongTap, pinUnder };
   })()`;
 
-  test('a lone pin drawn over a neighbouring badge opens the pin, while the badge face away from it still opens the badge', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
-    });
+  test('every spot on a badge face opens that badge, and no lone pin is hidden under one, at several zooms', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
-    expect(scene, 'a pin drawn over a neighbouring badge face is on screen at some zoom').not.toBeNull();
-
-    await tapCanvasPoint(page, scene.pinPoint);
-    await expect.poll(() => page.evaluate(() => state.selected ? __itemId(state.selected.item) : null), 'the visible pin is what opens').toBe(scene.pinItem);
-    expect(await page.evaluate(() => state.clusterExpanded), 'the badge under the pin does not open').toBeNull();
-  });
-
-  test('the badge face away from any pin drawn over it still opens the badge', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
-    });
-    await setup(page);
-    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
-    await waitForUiToSettle(page);
-    const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
-    expect(scene).not.toBeNull();
-    await tapCanvasPoint(page, scene.badgePoint);
-    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(scene.groupCount);
-    expect(await page.evaluate(() => state.selected)).toBeNull();
+    let faces = 0;
+    for (const factor of [1, 1.6, 2.5, 4]) {
+      const scan = await page.evaluate(`((factor) => {
+        stopViewportAnimation();
+        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= factor;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+        settleClusterJoinAnimations();
+        draw();
+        return ${SCAN_BADGE_FACES};
+      })(${factor})`);
+      faces += scan.faces;
+      expect(scan.wrongTap, `zoom x${factor}: a tap on a face opens another marker`).toBe(0);
+      expect(scan.pinUnder, `zoom x${factor}: a lone pin sits under a face`).toBe(0);
+    }
+    expect(faces, 'the views do show badges').toBeGreaterThan(0);
   });
 
   test('adjacent groups paint a faint footprint beneath their faces, and tapping inside it is an open-ground tap', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    // Zoom out about the centre, step by step, to the first camera at which two groups sit close
-    // together; the data fixes which step that is, so the journey is the same every run.
+    // Zoom in about the centre, step by step, to the first camera at which the one big badge has split
+    // into two groups sitting close together; the data fixes which step that is, so the journey is the
+    // same every run.
     const scene = await page.evaluate(`(() => {
       stopViewportAnimation();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const world = screenToWorld(centre.x, centre.y);
       const footprints = () => markerFootprints(buildActiveMapMarkers(worldToScreen), worldToScreenFlat,
         tiltActive() ? tiltProjectScreenPoint : p => p);
-      for (let step = 0; step < 14; step++) {
+      for (let step = 0; step < 24; step++) {
         if (footprints().length >= 2) break;
-        state.viewport.scale *= 0.8;
+        state.viewport.scale *= 1.25;
         for (let i = 0; i < 2; i++) {
           const now = worldToScreen(world);
           state.viewport.tx += centre.x - now.x;
@@ -637,6 +618,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         m.items.length > 1 ? 1 : mapEmojiScale()));
       const free = (x, y) => {
         const pad = 12 * pixelRatio();
+        if (x < pad || y < pad || x > els.canvas.width - pad || y > els.canvas.height - pad) return false;
         if (rects.some(r => x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad)) return false;
         const screen = { x, y };
         const world = screenToWorld(x, y);
@@ -915,15 +897,15 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);
     // Both taps in one round trip: a Playwright round trip alone can outlast the 120ms fade-out.
-    const taps = await page.evaluate(async (point) => {
+    const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;
       canvas.setPointerCapture = () => {};
       canvas.releasePointerCapture = () => {};
       const rect = (els.mapStage || canvas).getBoundingClientRect();
       const dpr = pixelRatio();
-      const clientX = rect.left + (point.x - state.canvasInsetX) / dpr;
-      const clientY = rect.top + (point.y - state.canvasInsetY) / dpr;
-      const tap = (id) => {
+      const tap = (id, at = point) => {
+        const clientX = rect.left + (at.x - state.canvasInsetX) / dpr;
+        const clientY = rect.top + (at.y - state.canvasInsetY) / dpr;
         for (const type of ['pointerdown', 'pointerup']) {
           canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
         }
@@ -942,12 +924,15 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         draw(); // the frame that paints the fading old set
         const opacity = mapPinFadeOpacity();
         const stillPainted = markerGroupingPaused() && opacity > PIN_ALPHA_VISIBLE_MIN && opacity < 1;
-        tap(2002);
+        // The impatient second tap lands on the badge where it is still painted, mid-flight: the camera
+        // has moved since the first tap, and a large group moves a long way.
+        const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count);
+        tap(2002, painted ? { x: painted.screenPt.x, y: painted.screenPt.y - 8 * dpr } : point);
         return { firstAnchor, stillPainted };
       } finally {
         performance.now = realNow;
       }
-    }, target.point);
+    }, { point: target.point, count: target.count });
     const firstAnchor = taps.firstAnchor;
     expect(taps.stillPainted, 'the old badge is still painted when the impatient second tap lands').toBe(true);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !state.viewportAnimationTo && mapPinFadeOpacity() === 1)).toBe(true);
