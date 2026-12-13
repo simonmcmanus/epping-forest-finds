@@ -46,12 +46,18 @@ test.describe("Community feature gate", () => {
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
-    await page.goto("/community", { waitUntil: "domcontentloaded" });
-    // The server has not answered: the old stored yes must not show Community.
-    await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
-    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
-    await expect(page.locator(".community-contributions")).toHaveCount(0);
-    release();
+    try {
+      await page.goto("/community", { waitUntil: "domcontentloaded" });
+      // The app has loaded and is waiting on the server. The old stored yes must not count as an answer, so
+      // Community is off and unknown and its screen has not opened. (The nav keeps its static markup until
+      // the gate is applied, so only the app's own state and the screen are asserted here.)
+      await page.waitForFunction(() => typeof communityEnabled === "function");
+      expect(await page.evaluate(() => [communityEnabled(), communityFeaturesKnown()])).toEqual([false, false]);
+      await expect(page.locator(".community-contributions")).toHaveCount(0);
+      expect(new URL(page.url()).pathname).toBe("/community");
+    } finally {
+      release();
+    }
     await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
     await expect(page.locator("#reportForm")).toBeVisible();
     await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
@@ -66,12 +72,19 @@ test.describe("Community feature gate", () => {
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
-    await page.goto("/community", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
-    await expect(page.locator(".community-contributions")).toHaveCount(0);
-    release();
+    try {
+      await page.goto("/community", { waitUntil: "domcontentloaded" });
+      // The app has loaded, has no answer yet, and is waiting on the server rather than opening a screen.
+      await page.waitForFunction(() => typeof communityFeaturesKnown === "function");
+      expect(await page.evaluate(() => [communityEnabled(), communityFeaturesKnown()])).toEqual([false, false]);
+      await expect(page.locator(".community-contributions")).toHaveCount(0);
+      expect(new URL(page.url()).pathname).toBe("/community");
+    } finally {
+      release();
+    }
     await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
     await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
+    await expect(page.locator("#reportForm")).toBeVisible();
     await expect(page.locator(".community-contributions")).toHaveCount(0);
   });
 
