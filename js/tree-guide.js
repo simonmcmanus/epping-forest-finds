@@ -152,9 +152,9 @@ const TREE_GUIDES = [
 ];
 
 // Bark, Leaf and Buds & fruit images are bundled under data/trees/guide/ so they work offline (sw.js caches them opportunistically). The closed card's
-// stack shows only the first two (TREE_GUIDE_STACK_KINDS); the third is a row thumbnail in the open card and a photo in the viewer.
+// stack fans all three, listed front to back (TREE_GUIDE_STACK_KINDS): the buds & fruit photo, the most interesting one, sits on top.
 const TREE_GUIDE_KINDS = ["bark", "leaf", "fruit"];
-const TREE_GUIDE_STACK_KINDS = ["bark", "leaf"];
+const TREE_GUIDE_STACK_KINDS = ["fruit", "bark", "leaf"];
 const TREE_GUIDE_KIND_PARTS = { bark: "Bark", leaf: "Leaf", fruit: "Buds & fruit" }; // photo kind -> the cue's `part`
 const treeGuideKindLabel = (kind) => TREE_GUIDE_KIND_PARTS[kind];
 const treeGuideKindName = (kind) => treeGuideKindLabel(kind).toLowerCase(); // "bark", "leaf", "buds & fruit": the title, alt text and "See ..." button
@@ -163,11 +163,12 @@ const TREE_GUIDE_NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 
 const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"/></svg>`;
 
-// The closed card's decorative stack: two overlapping, slightly tilted photos. aria-hidden with alt="", so the summary's
+// The closed card's decorative stack: three overlapping, slightly tilted photos, buds & fruit in front. Each carries its `slot` (0 is the front) and the stack its
+// photo `count`, which the CSS lays out by; a photo that fails to load drops out and the rest close up (treeGuidePhotoFailed). aria-hidden with alt="", so the summary's
 // accessible name stays text only. It is part of the summary, so tapping a photo toggles the card like tapping anywhere else on it: it is
 // not a control, has no enlarge glyph (that would promise a viewer) and the photo viewer is only reachable from the open card's row thumbnails.
 function treeGuideStackHtml(guide) {
-  return `<span class="tree-guide-stack" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind) => `<img class="tree-guide-stack-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}</span>`;
+  return `<span class="tree-guide-stack" data-count="${TREE_GUIDE_STACK_KINDS.length}" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind, slot) => `<img class="tree-guide-stack-photo" data-photo="${kind}" data-slot="${slot}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}</span>`;
 }
 
 
@@ -186,8 +187,8 @@ function treeGuideCreditsHtml() {
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
-// button, its credit line and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
-// too, and with all three gone so do the image credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
+// button, its credit line and the viewer's photo go, but its description row stays as text. With every stack photo gone the stack goes
+// too, with one left it is drawn at the thumbnail's size and place, with two the pair is laid out front and back, and with all three gone so do the image credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
 // If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
 // bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
 function treeGuidePhotoFailed(img) {
@@ -200,7 +201,19 @@ function treeGuidePhotoFailed(img) {
   for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"], .tree-guide-credits li[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
   const stack = card.querySelector(".tree-guide-stack");
   if (stack && TREE_GUIDE_STACK_KINDS.includes(kind)) {
-    if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
+    const relayout = () => {
+      const alive = TREE_GUIDE_STACK_KINDS.filter((k) => !treeGuideCardFailed(card, k));
+      stack.dataset.count = String(alive.length);
+      alive.forEach((k, slot) => { const photo = stack.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`); if (photo) photo.dataset.slot = String(slot); });
+      card.classList.toggle("tree-guide-stack-lone", alive.length === 1);
+      if (!alive.length) { stack.hidden = true; card.classList.add("tree-guide-no-stack"); }
+    };
+    // The flights of a running open/close were measured against the current layout, so the stack is re-laid out only once the move
+    // has settled: a photo failing mid-move must not make the travelling thumbnail snap at the handover.
+    const move = card.treeGuideMove;
+    if (move && !move.done) { const earlier = move.relayout; move.relayout = () => { if (earlier) earlier(); relayout(); }; }
+    else relayout();
+    if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) hidden.push(stack);
   }
   const photoCredits = card.querySelector(".tree-guide-photo-credits");
   if (photoCredits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) {
@@ -295,7 +308,7 @@ function treeGuideOpenViewer(card, kind, opener) {
 // Everything is measured once, then animated with the Web Animations API: transform for the photos, opacity/clip/translate for the
 // descriptions and row cards, box-shadow and border for the photo's look in flight, height for the space (and the scroll-hold spacer).
 // Returns false when the browser should toggle natively and instantly (reduced motion, or no Element.animate).
-const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf"];
+const TREE_GUIDE_KINDS_ORDER = ["bark", "leaf", "fruit"]; // the rows' order, which the stagger follows
 const TREE_GUIDE_OPEN_MOVE = { space: 340, spaceEase: "cubic-bezier(0.22, 1, 0.36, 1)", photo: 420, photoEase: "cubic-bezier(0.34, 1.08, 0.64, 1)", stagger: 60, text: 260, textDelay: 200, textEase: "cubic-bezier(0.22, 1, 0.36, 1)", hook: 220, hookDelay: 0 };
 const TREE_GUIDE_CLOSE_MOVE = { space: 220, spaceEase: "cubic-bezier(0.4, 0, 0.2, 1)", photo: 240, photoEase: "cubic-bezier(0.4, 0, 0.2, 1)", stagger: 40, text: 110, textDelay: 0, textEase: "cubic-bezier(0.4, 0, 1, 1)", hook: 160, hookDelay: 70 };
 
@@ -571,7 +584,7 @@ function treeGuideToggleAnimated(card) {
     if (flight.glyph) play(flight.glyph, [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1 }], { duration: cfg.photo, delay, easing: "ease-in-out" });
     if (flight.text) play(flight.text, reveal, { duration: cfg.text, delay: opening ? cfg.textDelay + delay : delay, easing: cfg.textEase });
   });
-  // a row thumbnail with no stack photo to travel from (Buds & fruit) fades in with its description
+  // a row thumbnail with no stack photo to travel from (its photo failed or is missing) fades in with its description
   for (const thumb of card.querySelectorAll(".tree-guide-row-btn")) {
     if (thumb.hidden || flights.some((flight) => flight.thumb === thumb)) continue;
     play(thumb, [{ opacity: 0 }, { opacity: 1 }], { duration: cfg.text, delay: opening ? cfg.textDelay : 0, easing: cfg.textEase });
@@ -599,6 +612,7 @@ function treeGuideToggleAnimated(card) {
     move.done = true;
     if (!move.target) card.open = false;
     treeGuideSetClosing(card, false);
+    if (move.relayout) move.relayout();
     move.spacerEnd = move.target ? spacerStart : spacerStart + grow; // a close keeps the extent until the settle scroll has landed
     for (const animation of anims) animation.cancel();
     card.classList.remove("tree-guide-moving", "tree-guide-closing");
@@ -613,6 +627,7 @@ function treeGuideToggleAnimated(card) {
     if (move.done) return;
     move.done = true;
     treeGuideSetClosing(card, false);
+    if (move.relayout) move.relayout();
     for (const animation of anims) animation.cancel();
     body.style.marginTop = "";
     if (lead) lead.style.height = "";
@@ -756,8 +771,7 @@ function treeGuideHtml(tree) {
     const kind = TREE_GUIDE_KINDS.find((k) => TREE_GUIDE_KIND_PARTS[k] === cue.part) || "";
     const text = `<span class="tree-guide-cue-text"><span class="tree-guide-part">${escapeHtml(cue.part)}</span><span>${escapeHtml(cue.text)}</span></span>`;
     if (!kind) return `<li class="tree-guide-cue">${text}</li>`;
-    // Eager: a lazy image inside the closed <details> would not start loading until the card opens, so the Buds & fruit thumbnail (which has no stack photo to share
-    // a cache entry with) would pop in after its row had faded in on a cold cache.
+    // Eager: a lazy image inside the closed <details> would not start loading until the card opens, so a row thumbnail would pop in after its row had faded in on a cold cache.
     const button = `<button type="button" class="tree-guide-row-btn" data-photo="${kind}" aria-label="${escapeHtml(cue.part)} photo of ${escapeHtml(guide.name)}, enlarge"><img class="tree-guide-row-photo" data-photo="${kind}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="eager" decoding="async">${treeGuideEnlargeIcon}</button>`;
     return `<li class="tree-guide-cue tree-guide-cue-photo" data-part="${kind}">${button}${text}</li>`;
   };

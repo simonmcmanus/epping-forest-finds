@@ -511,11 +511,19 @@ function placeEraHtml(place) {
   return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
 }
 
+// The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
+// and "V_ Multistem_pollard", so underscores read as spaces, the Veteran prefix goes (the subtitle already says "Veteran tree")
+// and the first letter is capitalised. Empty when nothing is left.
+function treeFormLabel(treeForm) {
+  const text = String(treeForm || "").replace(/_/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:veteran|v)\b\s*/i, "").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+}
+
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = String(tree.treeForm || "").trim().replace(/^veteran\s+/i, "");
+  const form = treeFormLabel(tree.treeForm);
   els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
@@ -555,7 +563,8 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const arrivedPill = arrivedPillHtml();
+  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
@@ -599,7 +608,7 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? walkChipPendingHtml() : ""}</span>`;
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : ""}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -2485,6 +2494,18 @@ function walkInfoHtml(distance) {
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
   return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could
+// disagree with the line (the pill's figure follows the walking route, the line the straight distance).
+function walkHereHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
+// starts consistent with the line instead of waiting for the next fix. Empty otherwise.
+function arrivedPillHtml() {
+  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {
