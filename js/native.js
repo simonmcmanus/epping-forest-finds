@@ -408,7 +408,10 @@
     return copy;
   }
 
-  function nativeSignIn({ Browser, App, SecureStorage }) {
+  function nativeSignIn({ Browser, App, SecureStorage, ForestAuthSession }) {
+    // iOS: the in-app plugin runs ASWebAuthenticationSession (shares Safari's Auth0 session) and hands back the callback URL.
+    // Elsewhere (Android Custom Tabs, older builds) the system browser plus the appUrlOpen deep link do the same job.
+    const authSession = ForestAuthSession && typeof ForestAuthSession.open === "function" ? ForestAuthSession : null;
     let session = null;
     let pending = null; // { verifier, state }: in memory only, single use
     let status = "signedOut"; // "signedOut" | "inProgress" | "failed" | "signedIn"
@@ -486,6 +489,10 @@
       }
     }
 
+    function closeSheet() {
+      try { Promise.resolve(authSession ? authSession.cancel && authSession.cancel() : Browser.close()).catch(() => {}); } catch {}
+    }
+
     function handleLink(raw) {
       let url;
       try { url = new URL(String(raw)); } catch { return undefined; }
@@ -495,7 +502,7 @@
       if (!pending || url.searchParams.get("state") !== pending.state) return undefined;
       const attempt = pending;
       pending = null;
-      Promise.resolve(Browser.close()).catch(() => {});
+      closeSheet();
       const code = url.searchParams.get("code");
       if (url.searchParams.get("error") || !code || code.length > 2048) { set("failed", "failed"); return undefined; }
       return exchange(attempt, code);
@@ -504,7 +511,7 @@
     function cancel() {
       if (!pending) return;
       pending = null;
-      Promise.resolve(Browser.close()).catch(() => {});
+      closeSheet();
       set(idle());
     }
 
@@ -538,7 +545,21 @@
           const challenge = await challengeFor(attempt.verifier);
           if (pending !== attempt) return;
           const params = new URLSearchParams({ native: "1", challenge, nstate: attempt.state });
-          await Browser.open({ url: `${apiBase}/api/auth/login?${params}` });
+          const url = `${apiBase}/api/auth/login?${params}`;
+          if (authSession) {
+            // Resolves only when the system sheet ends: with the callback link, or by rejecting (cancelled, or an error).
+            authSession.open({ url, callbackScheme: AUTH_LINK_PROTOCOL.replace(/:$/, "") }).then(
+              (result) => { if (pending === attempt) handleLink(result && result.url); },
+              (error) => {
+                if (pending !== attempt) return;
+                pending = null;
+                if (error && error.code === "cancelled") set(idle());
+                else set("failed", "failed");
+              },
+            );
+            return;
+          }
+          await Browser.open({ url });
         } catch {
           if (pending === attempt) { pending = null; set("failed", "failed"); }
         }
