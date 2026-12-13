@@ -9285,7 +9285,7 @@ function parseLooseDate(value) {
   if (/^\d{5}$/.test(text)) {
     // Excel counts days from 1899-12-30.
     const serial = new Date(Date.UTC(1899, 11, 30 + Number(text)));
-    return Number(text) >= 20000 ? inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate())) : null;
+    return inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate()));
   }
   const dayMonthYear = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (!dayMonthYear) return null;

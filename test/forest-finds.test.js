@@ -25395,11 +25395,6 @@ test("the since-you-were-last-here line is worded for one tree and for many, and
   assert.equal(app.communitySinceLastVisitText(0), "");
 });
 
-runRegisteredTests().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
-
 // A phone browser that reads a bare number as a year (Safari reads "0" as the year 0 and "42032" as nothing) and a clock fixed at 13 June 2026.
 function strictDateClass() {
   const fixedNow = new Date(2026, 5, 13, 12).getTime();
@@ -25445,4 +25440,9 @@ test("no tree in the register gains more than 40 years from its GPS date, whatev
     }
   }
   assert.ok(checked > 1000);
+});
+
+runRegisteredTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
