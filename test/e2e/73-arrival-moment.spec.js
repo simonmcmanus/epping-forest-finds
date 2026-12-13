@@ -355,41 +355,50 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
 
   const STORY = "#inspectorBody .tree-measurement-story";
   const TREE_HISTORY_ANIMATIONS = ["tree-history-fade-up", "tree-history-head-rise", "tree-history-iris", "tree-history-pop", "tree-history-ring-draw", "tree-history-shine-sweep"];
-  // CSS animations only: a colour transition elsewhere in the card (the arrival line) is not the entrance.
-  const animations = (page) => page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).filter((a) => a.animationName).map((a) => ({ name: a.animationName, state: a.playState, start: a.startTime })), STORY);
-  const finishAnimations = (page) => page.evaluate((story) => Promise.all(document.querySelector(story).getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true), STORY);
+  // Records every CSS animation the card starts and ends (events bubble to the document), so the test needs no timing and no finished
+  // animation to stay listed: a finished entrance leaves document.getAnimations(), which other specs wait on.
+  const recordAnimationEvents = (page) => page.addInitScript(() => {
+    const log = { started: [], ended: [] };
+    window.__treeHistoryAnimations = log;
+    document.addEventListener("animationstart", (e) => log.started.push(e.animationName), true);
+    document.addEventListener("animationend", (e) => log.ended.push(e.animationName), true);
+  });
+  const animationLog = (page) => page.evaluate(() => ({ started: [...window.__treeHistoryAnimations.started], ended: [...window.__treeHistoryAnimations.ended] }));
+  const treeHistoryNames = (names) => [...new Set(names.filter((n) => n.startsWith("tree-history-")))].sort();
 
   test("with motion allowed the card and badge animate in, then rest fully visible and in place", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordAnimationEvents(page);
     await openTreeStartedAround(page, 1863);
-    const started = await animations(page);
-    expect([...new Set(started.map((a) => a.name))].sort()).toEqual(TREE_HISTORY_ANIMATIONS);
-    await finishAnimations(page);
-    expect((await animations(page)).filter((a) => a.state === "running")).toEqual([]);
+    await expect.poll(async () => treeHistoryNames((await animationLog(page)).ended)).toEqual(TREE_HISTORY_ANIMATIONS);
+    expect(treeHistoryNames((await animationLog(page)).started)).toEqual(TREE_HISTORY_ANIMATIONS);
     const badge = page.locator("#inspectorBody .tree-history-badge");
     await expect(badge).toHaveCSS("opacity", "1");
     await expectHistoryIcon(page, "monarch-queen-victoria");
     const box = await badge.boundingBox();
     expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
+    // A finished entrance holds nothing: nothing in the document is still animating (other specs wait on that).
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).length)).toBe(0);
   });
 
   test("a patch inside the open card (walking up to the tree) does not replay the entrance", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordAnimationEvents(page);
     await openTreeStartedAround(page, 1863);
-    await finishAnimations(page);
-    const before = await animations(page);
+    await expect.poll(async () => treeHistoryNames((await animationLog(page)).ended)).toEqual(TREE_HISTORY_ANIMATIONS);
+    const before = await animationLog(page);
     await page.evaluate((story) => { document.querySelector(story).dataset.sameNode = "yes"; }, STORY);
     await walkTo(page, context, 6);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
     await waitForFrames(page, 3);
     await expect(page.locator(STORY)).toHaveAttribute("data-same-node", "yes");
-    expect(await animations(page)).toEqual(before);
+    expect(await animationLog(page)).toEqual(before);
   });
 
   test("with reduced motion the card has no animation at all, so the badge is simply there", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeStartedAround(page, 1863);
-    expect(await animations(page)).toEqual([]);
+    expect(await page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).length, STORY)).toBe(0);
     await expectHistoryIcon(page, "monarch-queen-victoria");
   });
 
