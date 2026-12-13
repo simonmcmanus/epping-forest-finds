@@ -16,6 +16,8 @@ const SNAPSHOTS = [
   { name: "nearby-food", path: "/nearby/food/", ready: "#inspectorTitle" },
   { name: "nearby-pubs", path: "/nearby/pubs/", ready: "#inspectorTitle" },
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
+  // The town category page (/towns/<town>/<category>/): the app page with a real list for a visitor with no script.
+  { name: "town-category-page", path: "/towns/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
 ];
 

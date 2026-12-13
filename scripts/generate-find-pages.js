@@ -40,6 +40,7 @@ const { loadTowns } = require("./lib/towns.js");
 const { townCategories } = require("./lib/town-categories.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
+  townCategoryResultsHeading, townCrumbMarkup, townSubfilterMarkup, TOWN_SUBFILTER_CHIP_KEYS,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -761,26 +762,16 @@ function renderNearbyIndexPage(appHtml, enrichment) {
 // one and distance, and a visible way back to the town page. js/app.js reads the same path at boot, applies the
 // same rule (js/towns.js townCategoryPlaces) and keeps this list on screen until it has a real location.
 const TOWN_CATEGORY_DIR_NAME = "towns";
-// The sub-filter chips of a category page, in the board's order (design/04-category-screen: Pubs, Restaurants,
-// Cafes, then Shops). History is a rail group, not a chip.
-const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "restaurants", "cafes", "shops"];
 
 /** The sub-filter chips for one town: links to the sibling category pages that exist (count above zero). */
 function townSubfilterChips(town, links, current, rules) {
-  const chips = TOWN_SUBFILTER_CHIP_KEYS
-    .map((key) => links.find((link) => link.category.key === key))
-    .filter(Boolean)
-    .map(({ category, count, href }) => {
-      const on = category.key === current.key;
-      return `<a class="town-subchip${on ? " is-on" : ""}" href="${escapeHtml(href)}"${on ? ' aria-current="page"' : ""}>${rules.appIconHtml(category.icon)}<span class="town-subchip-label">${escapeHtml(category.label)}</span> <span class="town-subchip-count">${count}</span></a>`;
-    });
-  return chips.length ? `<nav class="town-subchips" aria-label="${escapeHtml(`Categories in ${town.name}`)}">${chips.join("")}</nav>` : "";
+  const entries = links.map(({ category, count }) => ({ def: category, count, iconHtml: rules.appIconHtml(category.icon) }));
+  return townSubfilterMarkup(town, entries, current.key, escapeHtml);
 }
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
 function townCrumbHtml(town, rules) {
-  const icon = town.signpost ? rules.appIconHtml(town.signpost) : "";
-  return `<div class="town-crumb"><a class="town-crumb-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-full-nav>${icon}<span>‹ ${escapeHtml(town.name)}</span></a><span class="town-crumb-note">Town page and story</span></div>`;
+  return townCrumbMarkup(town, town.signpost ? rules.appIconHtml(town.signpost) : "", escapeHtml);
 }
 
 /** Each place's name as the app lists it (placeTitle for a non-bus place). */
@@ -837,16 +828,10 @@ function renderTownCategoryPage(appHtml, context) {
       }
     );
   });
-  const displayedGroup = rules.FILTER_GROUPS.find((group) => group.key === category.key)
-    || rules.FILTER_GROUPS.find((group) => group.subfilters.some((subfilter) => subfilter.key === category.key));
-  const rail = staticFilterRailHtml(rules, {
-    activeKeys: category.filterKeys,
-    displayedGroup,
-    currentKey: category.isGroup ? null : category.key,
-    currentGroupKey: category.isGroup ? category.key : null,
-  });
+  // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
+  const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
   const seoContent = townCrumbHtml(town, rules) + rail + townSubfilterChips(town, links, category, rules) +
-    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(category.label)}, nearest the centre first</h3>${nearestListHtml(cards)}</section>`;
+    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h3>${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -855,7 +840,8 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);

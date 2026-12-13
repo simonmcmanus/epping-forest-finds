@@ -78,6 +78,10 @@ function ceilWalkingMinutes(minutes) {
 // user actually is.
 function nearbyOrigin() {
   if (state.nearbyAnchor) return state.nearbyAnchor;
+  // A town category measures from the town centre until the reader shares a real location (and always when
+  // they are far from the forest): the same stand-in idea as High Beach, with the town as the centre.
+  const townScope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  if (townScope && (!hasRealLocation() || isFarFromForest())) return townStandIn(townScope.town);
   return isFarFromForest() ? highBeachStandIn() : state.userLocation;
 }
 
@@ -147,6 +151,17 @@ function highBeachStandIn() {
     _highBeachStandIn = { latitude: DEFAULT_LOCATION.latitude, longitude: DEFAULT_LOCATION.longitude, accuracy: null, point, isDefault: true };
   }
   return _highBeachStandIn;
+}
+
+// A town's centre as a location object, for a town category before the reader has a real fix. Rebuilt only if the
+// town or the projection changes the point, so identity stays stable between calls.
+let _townStandIn = null;
+function townStandIn(town) {
+  const point = projectLonLat(town.centre.lon, town.centre.lat);
+  if (!_townStandIn || _townStandIn.slug !== town.slug || _townStandIn.point.x !== point.x || _townStandIn.point.y !== point.y) {
+    _townStandIn = { latitude: town.centre.lat, longitude: town.centre.lon, accuracy: null, point, isDefault: true, slug: town.slug };
+  }
+  return _townStandIn;
 }
 
 // A real GPS fix never holds perfectly still -- even standing on one spot, especially under
@@ -1711,7 +1726,7 @@ function setupSearchAndNavHandlers() {
     // and is left to the browser untouched; so is a modified click (open in new tab/window),
     // same as any ordinary link.
     // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
-    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/'])");
+    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav])");
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
@@ -1793,7 +1808,7 @@ function applyWalkingRadiusChange(minutes, options = {}) {
 // precisely when it had to reach past the radius to find anything at all.
 function nearbyRadiusIsEmpty() {
   // "Show all distances" deliberately ignores the radius, so there is no empty ring to fix.
-  if (state.showAllOutsideRadius) return false;
+  if (walkingRadiusOff()) return false;
   const entries = overviewItemsForActiveFilter();
   return state.overviewOutsideRadiusFallback || entries.length === 0;
 }

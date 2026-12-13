@@ -493,6 +493,8 @@ function navigateInApp(href) {
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     targetUrl
   );
+  // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
+  _serverRenderedNearbyList = false;
   applyRouteFromUrl();
 }
 
@@ -795,6 +797,9 @@ function clusterSnapshotsMatch(a, b) {
 // this falls through to [] for /nearby/filter and /nearby/search exactly as it should --
 // those two are screens in their own right, not categories.
 function filterKeysFromFindPath(pathname) {
+  // /towns/<town>/<category>/ is the same kind of landing, scoped to one town (townCategoryContext, js/app.js).
+  const townRoute = townCategoryRoute(pathname);
+  if (townRoute) return townCategoryFilterKeys(townRoute.def, FILTER_GROUPS).filter((k) => ALL_OVERVIEW_FILTER_KEYS.has(k));
   const match = /^\/nearby\/([a-z0-9-]+)\/?$/.exec(String(pathname || ""));
   if (!match) return [];
   const key = match[1].replace(/-/g, "_");

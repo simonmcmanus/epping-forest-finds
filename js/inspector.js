@@ -1104,7 +1104,8 @@ function selectOverview(animate = false) {
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
-  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  const townScope = townCategoryScope();
+  els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
     syncHeaderRadiusPill("");

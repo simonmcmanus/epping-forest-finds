@@ -5132,3 +5132,23 @@ body.nearby-missing-open { overflow: hidden; }
   .community-points-coin-glint,
   .points-hud-flight-glint { animation: none; display: none; }
 }
+
+/* Town category page (/towns/<town>/<category>/): the breadcrumb back to the town page and the sub-filter chips.
+   Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. */
+.town-crumb { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.town-crumb-link {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 8px;
+  border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
+  color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
+}
+.town-crumb-link .app-icon { width: 28px; height: 28px; }
+.town-crumb-note { color: var(--muted); font-size: 0.9rem; }
+.town-subchips { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0; padding-bottom: 2px; scrollbar-width: none; }
+.town-subchips::-webkit-scrollbar { display: none; }
+.town-subchip {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 4px 14px 4px 10px;
+  border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
+  color: var(--tile-name-ink); font-weight: 800; text-decoration: none; white-space: nowrap;
+}
+.town-subchip .app-icon { width: 24px; height: 24px; }
+.town-subchip.is-on { background: #24382f; border-color: #24382f; color: #fff; }

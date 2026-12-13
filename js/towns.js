@@ -101,6 +101,58 @@ function townCategoryPlaces(places, towns, townSlug, filterKeys, labelKeyFor) {
   });
 }
 
+
+/** The heading over a category page's list: "Pubs, nearest the centre first". */
+function townCategoryResultsHeading(def) {
+  return `${def.label}, nearest the centre first`;
+}
+
+// Markup shared by the static pages and the live app (`escape` is escapeHtml, `iconHtml` the app's icon markup),
+// so the pre-boot list and the booted one are drawn the same way and nothing shifts at the handoff.
+
+/** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
+function townCrumbMarkup(town, iconHtml, escape) {
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" data-full-nav>${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a><span class="town-crumb-note">Town page and story</span></div>`;
+}
+
+// The sub-filter chips, in the board's order (design/04-category-screen: Pubs, Restaurants, Cafes, then Shops).
+// History is a rail group, not a chip.
+const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "restaurants", "cafes", "shops"];
+
+/**
+ * The sub-filter chips of a town: one link per category that has places, to that category's page. `entries` is
+ * [{ def, count, iconHtml }] in any order; `currentKey` is the category on screen.
+ */
+function townSubfilterMarkup(town, entries, currentKey, escape) {
+  const chips = TOWN_SUBFILTER_CHIP_KEYS
+    .map((key) => entries.find((entry) => entry.def.key === key))
+    .filter((entry) => entry && entry.count > 0)
+    .map(({ def, count, iconHtml }) => {
+      const on = def.key === currentKey;
+      return `<a class="town-subchip${on ? " is-on" : ""}" href="${escape(townCategoryPathFor(town.slug, def))}"${on ? ' aria-current="page"' : ""}>${iconHtml || ""}<span class="town-subchip-label">${escape(def.label)}</span> <span class="town-subchip-count">${count}</span></a>`;
+    });
+  return chips.length ? `<nav class="town-subchips" aria-label="${escape(`Categories in ${town.name}`)}">${chips.join("")}</nav>` : "";
+}
+
+// --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
+// `towns` is null until the file arrives; `failed` once it could not be read (offline and never cached), after
+// which a town path simply shows the whole category rather than waiting for data that is not coming.
+const townsRegistry = { towns: null, failed: false };
+
+function setLoadedTowns(doc) {
+  const list = doc && Array.isArray(doc.towns) ? doc.towns.filter((town) => town && typeof town.slug === "string" && Array.isArray(town.border) && Array.isArray(town.bounds) && town.centre) : null;
+  townsRegistry.towns = list && list.length ? list : null;
+  townsRegistry.failed = !townsRegistry.towns;
+}
+
+function loadedTowns() {
+  return townsRegistry.towns;
+}
+
+function loadedTownBySlug(slug) {
+  return townsRegistry.towns ? townsRegistry.towns.find((town) => town.slug === slug) || null : null;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     TOWN_CATEGORY_DEFS,
@@ -116,5 +168,12 @@ if (typeof module !== "undefined" && module.exports) {
     pointInTown,
     townForPoint,
     townCategoryPlaces,
+    townCategoryResultsHeading,
+    townCrumbMarkup,
+    townSubfilterMarkup,
+    TOWN_SUBFILTER_CHIP_KEYS,
+    setLoadedTowns,
+    loadedTowns,
+    loadedTownBySlug,
   };
 }

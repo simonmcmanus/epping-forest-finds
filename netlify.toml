@@ -105,6 +105,35 @@
   to = "/nearby-index.html"
   status = 200
 
+# A town category with no place in the town has no generated page (scripts/generate-find-pages.js writes only the
+# ones with places); the app itself answers it with its empty state. Netlify applies a non-forced rewrite only when
+# no file exists, so every generated /towns/<town>/<category>/ page is still served as the file. The category slugs
+# are js/towns.js TOWN_CATEGORY_DEFS.
+[[redirects]]
+  from = "/towns/:town/pubs/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/towns/:town/cafes/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/towns/:town/restaurants/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/towns/:town/shops/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/towns/:town/history/"
+  to = "/app.html"
+  status = 200
+
 [[redirects]]
   from = "/nearby/search"
   to = "/app.html"

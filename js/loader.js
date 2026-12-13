@@ -244,6 +244,17 @@ async function loadMapData() {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
+  // The towns (data/towns.json) say which town a place is in, for a town category's list. A small optional extra:
+  // a failed or offline fetch leaves a town path showing its whole category rather than waiting for it.
+  const townsPromise = fetchMapData(TOWNS_URL, undefined, 4000)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((doc) => {
+      setLoadedTowns(doc);
+      notifyInteractiveDataChange();
+      return doc;
+    });
+
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
@@ -485,7 +496,7 @@ async function loadMapData() {
     }));
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
-  const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  const placesPromise = Promise.all([businessSlugsPromise, townsPromise, ...allLandmarkAndAuxiliaryPromises]);
   // The Places step finishes with the place sources alone, not with trees, paths or roads.
   placesPromise.then(() => {
     setLoadStep("places", "done", state.landmarks.length);

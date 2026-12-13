@@ -17,6 +17,7 @@ const LANDMARK_URLS = [
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
 const NAMED_TREES_URL = "data/named-trees.json";
+const TOWNS_URL = "data/towns.json";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
@@ -746,7 +747,7 @@ async function revealMapCenteredOnUser() {
   // The loading strip stays visible while the remaining datasets arrive; boot hides it once the
   // background promise has settled, so the user can see that locations and map layers are still
   // being added without blocking the map they are already using.
-  _serverRenderedNearbyList = (isNearbyCategoryLandingPath() || _staticNearbyIndex)
+  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex)
     && serverRenderedNearbyListStillValid();
 }
 
@@ -778,7 +779,7 @@ async function boot() {
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
-  _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
@@ -3129,17 +3130,23 @@ function overviewItemsForActiveFilter() {
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
   }
 
-  if (state.showAllOutsideRadius) {
+  if (townCategoryPending()) {
     state.overviewOutsideRadiusFallback = false;
+    return [];
+  }
+
+  if (walkingRadiusOff()) {
+    state.overviewOutsideRadiusFallback = false;
+    const townScope = townCategoryScope();
     // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
     // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
     // asks twice per draw), so it is memoized like the in-radius scan below.
     const allOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
-    const allKey = `all|${latitude}|${longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${allOffers}`;
+    const allKey = `all|${townScope ? townScope.town.slug : ""}|${latitude}|${longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${allOffers}`;
     if (_overviewItemsCache && _overviewItemsCache.key === allKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
       return _overviewItemsCache.result;
     }
-    return storeOverviewItemsCache(allKey, overviewItemsUnlimited(latitude, longitude, Infinity));
+    return storeOverviewItemsCache(allKey, townScope ? townScopeEntries(townScope, latitude, longitude) : overviewItemsUnlimited(latitude, longitude, Infinity));
   }
 
   // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
@@ -3364,6 +3371,8 @@ function syncNearbyListHeading() {
 }
 
 function overviewHeadingText() {
+  const townScope = townCategoryScope();
+  if (townScope) return townCategoryCountText(townScope);
   if (!state.userLocation) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
@@ -3383,7 +3392,7 @@ function overviewHeadingText() {
   // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
   // says at a glance how many the radius holds. With the radius off there is no radius to count in.
   if (singleFilterTitle) {
-    return state.showAllOutsideRadius
+    return walkingRadiusOff()
       ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
       : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
@@ -3456,8 +3465,9 @@ function updateDocumentTitle() {
   } else if (state.searchScreenOpen) {
     title = "Search Epping Forest Finds";
   } else {
+    const townScope = townCategoryScope();
     const categoryLabel = nearbyCategoryLabel();
-    title = categoryLabel ? `Nearby ${categoryLabel} in Epping Forest` : "Nearby";
+    title = townScope ? townCategoryTitleText(townScope) : categoryLabel ? `Nearby ${categoryLabel} in Epping Forest` : "Nearby";
   }
 
   const nextTitle = `${title} | ${DOCUMENT_TITLE_SITE_NAME}`;
@@ -3472,6 +3482,111 @@ function updateDocumentTitle() {
 // before a location is known, so the list asks for a location instead.
 function activeFiltersShowFullListWithoutLocation() {
   return state.overviewFiltersEphemeral;
+}
+
+
+// --- Town category context (/towns/<town>/<category>/) -------------------------------------------------------
+// The generated town category pages (scripts/generate-find-pages.js) are this app page with a real list; booted,
+// the path itself names a town and a category. The town context is read from the URL in one place
+// (townCategoryContext) so every part of the app asks the same question. Pure rules live in js/towns.js; the
+// towns themselves arrive from data/towns.json (js/loader.js). A later stage's ?town=<slug> arrival will resolve
+// to the same { town, def } shape here.
+//
+// While the context is in force the list is every place of the category inside the town's border (the rule the
+// static list uses: townCategoryPlaces), measured from the town centre until the reader shares a real location,
+// with no walking radius, and the camera frames the town.
+
+// { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
+// towns file has not arrived (townCategoryPending says that last case).
+function townCategoryContext() {
+  const route = townCategoryRoute(window.location.pathname);
+  if (!route) return null;
+  const town = loadedTownBySlug(route.townSlug);
+  if (!town) return null;
+  return { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) };
+}
+
+// Whether this landing's own server-rendered list is on the page to keep. Every /nearby/<slug>/ landing has one; a
+// town category with nothing in it has no generated page (the app is served instead), so there is nothing to keep
+// and the live list, with its empty state, is drawn straight away.
+function landingListIsServerRendered() {
+  if (!isNearbyCategoryLandingPath()) return false;
+  return !townCategoryRoute(window.location.pathname) || Boolean(document.querySelector("#inspectorBody .town-crumb"));
+}
+
+// A town category path whose towns file is still on its way: nothing is listed yet (the generated page's own
+// list stays on screen), rather than the unscoped category flashing up.
+function townCategoryPending() {
+  return Boolean(townCategoryRoute(window.location.pathname)) && !loadedTowns() && !townsRegistry.failed;
+}
+
+// The context while the rail still shows exactly its category. Any other rail choice is the reader leaving it:
+// the ordinary Nearby list takes over, and the breadcrumb and chips go with it.
+function townCategoryScope() {
+  const context = townCategoryContext();
+  if (!context) return null;
+  const active = state.overviewFilters;
+  if (active.length !== context.filterKeys.length || !context.filterKeys.every((key) => active.includes(key))) return null;
+  return context;
+}
+
+// Whether the walking radius is switched off: by the reader's own "All", or because a town category lists the
+// whole town.
+function walkingRadiusOff() {
+  return state.showAllOutsideRadius || Boolean(townCategoryScope());
+}
+
+let _townScopePlacesCache = null;
+
+// The places of one town category, in the order the data lists them. Kept until the places or the towns change:
+// the border test over every place is the costliest part and the list is asked for on every draw.
+function townScopePlaces(context) {
+  const key = `${context.town.slug}|${context.filterKeys.join(",")}`;
+  const cache = _townScopePlacesCache;
+  if (cache && cache.key === key && cache.landmarks === state.landmarks && cache.towns === loadedTowns()) return cache.places;
+  const places = townCategoryPlaces(state.landmarks, loadedTowns(), context.town.slug, context.filterKeys, placeLabelFilterKey);
+  _townScopePlacesCache = { key, landmarks: state.landmarks, towns: loadedTowns(), places };
+  return places;
+}
+
+// The list entries for a town category from a point: every place, nearest first (ties by name), each kind the chip
+// the place is listed under, so the type label is the one the static list shows.
+function townScopeEntries(context, latitude, longitude) {
+  return townScopePlaces(context)
+    .map((place) => ({ kind: placeLabelFilterKey(place), type: "landmark", item: place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
+    .filter((entry) => Number.isFinite(entry.metres))
+    .sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+}
+
+// Per-category counts for the sub-filter chips: the places of each category in this town, the same rule again.
+function townCategoryChipEntries(context) {
+  return TOWN_CATEGORY_DEFS.map((def) => ({
+    def,
+    count: townScopePlaces({ town: context.town, filterKeys: townCategoryFilterKeys(def, FILTER_GROUPS) }).length,
+    iconHtml: appIconHtml((FILTER_SUBFILTERS_BY_KEY.get(def.key) || FILTER_GROUPS_BY_KEY.get(def.key) || {}).icon),
+  }));
+}
+
+// The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
+function townCrumbHtml(context) {
+  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(context.town.signpost) : "", escapeHtml);
+}
+function townSubchipsHtml(context) {
+  return townSubfilterMarkup(context.town, townCategoryChipEntries(context), context.def.key, escapeHtml);
+}
+
+// The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".
+function townCategoryTitleText(context) {
+  return townCategoryHeading(context.def, context.town);
+}
+function townCategoryCountText(context) {
+  return townCategoryCountLine(context.def, townScopePlaces(context).length, context.town);
+}
+
+// The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
+function townFitPoints(context) {
+  const [west, south, east, north] = context.town.bounds;
+  return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
@@ -3502,6 +3617,7 @@ function allEntriesForActiveFilters() {
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
 function renderNearestItemsHtml(entries) {
+  const townScope = townCategoryScope();
   return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -3526,13 +3642,14 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
+    const addressHtml = townScope && entry.type === "landmark" && entry.item.address ? `<span class="nearest-address">${escapeHtml(entry.item.address)}</span>` : "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
     return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>
+        </div>${addressHtml}
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
@@ -3572,6 +3689,8 @@ function nearbyRailGroup() {
   if (state.nearbyRailGroupKey !== undefined) {
     return state.nearbyRailGroupKey ? FILTER_GROUPS_BY_KEY.get(state.nearbyRailGroupKey) || null : null;
   }
+  // A town category opens no card: the sub-filter chips sit right under the rail, where the card would cover them.
+  if (townCategoryRoute(window.location.pathname)) return null;
   const match = /^\/nearby\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
   if (!match) return null;
   const key = match[1].replace(/-/g, "_");
@@ -3863,6 +3982,10 @@ function closeRailPeek({ always = true } = {}) {
 }
 
 function overviewCategoryContentHtml(content) {
+  const townScope = townCategoryScope();
+  if (townScope) {
+    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(townScope.def))}</h3>${content}</section>`;
+  }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;
   const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
@@ -3890,7 +4013,7 @@ let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
-  const radiusActive = !state.showAllOutsideRadius;
+  const radiusActive = !walkingRadiusOff();
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const chipTitle = radiusActive
     ? `Showing within ${radius} walk — tap to show all`
@@ -3902,8 +4025,11 @@ function overviewRadiusChipHtml() {
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   lastOverviewRadiusChipHtml = "";
-  const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
-  if (!state.userLocation) {
+  const townScope = townCategoryScope();
+  const navigationHtml = townScope
+    ? `${townCrumbHtml(townScope)}${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(townScope)}`
+    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
+  if (!state.userLocation && !townScope) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
     // narrowed to one filter of their own -- list what it actually contains rather than the
@@ -3944,8 +4070,12 @@ function overviewNearestListHtml() {
   // find you are walking straight at can climb into the visible handful rather than being
   // cut off by a closer one behind your shoulder.
   const allEntries = headsUpSortedEntries(overviewItemsForActiveFilter());
-  const entries = allEntries.slice(0, state.nearestItemsCount);
+  // A town category lists every place in the town, as its generated page does; the usual list stops at a handful.
+  const entries = townScope ? allEntries : allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
+  if (!allEntries.length && townScope) {
+    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(townScope.def.noun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
+  }
   if (!allEntries.length) {
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
@@ -3960,7 +4090,7 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
+  lastOverviewRadiusChipHtml = townScope ? "" : overviewRadiusChipHtml();
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
@@ -6457,6 +6587,8 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
+  const townScope = townCategoryScope();
+  if (townScope) return townFitPoints(townScope);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
   // out-of-radius fallback matches here: selecting a category can name a distant nearest item
