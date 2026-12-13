@@ -33,6 +33,14 @@ for (const snapshot of SNAPSHOTS) {
     try {
       await page.goto(snapshot.path);
       await expect(page.locator(snapshot.ready)).toBeVisible();
+      if (snapshot.name === "town-category-page") {
+        // Prove the page is the Loughton pubs list, not just an app shell with a title: the heading, the way back
+        // above it, and a real first card.
+        await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
+        await expect(page.locator(".inspector-title-section .town-crumb")).toContainText("Loughton");
+        await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Pubs, nearest the centre first");
+        await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
+      }
       await expect(page).toHaveScreenshot(`${snapshot.name}-nojs.png`, { fullPage: true });
     } finally {
       await context.close();

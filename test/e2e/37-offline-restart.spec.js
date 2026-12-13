@@ -120,3 +120,31 @@ test("a warmed app restarts offline from a link carrying the developer ?tilt= sw
     return tiltRotateXDeg();
   }), "the switch is read from the cached shell's own query").toBeCloseTo(50, 3);
 });
+
+test("a warmed app cold-restarts offline at a town category page and lists the town's places from the cached towns.json", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("forest-finds-onboarding-v1", "done");
+    localStorage.setItem("ff-cookie-consent", "granted");
+  });
+  const path = "/towns/loughton/pubs/";
+
+  await page.goto(path);
+  await page.waitForFunction(() => state.dataLoaded === true && loadedTowns() && loadStepStatus.get("places") === "done", null, { timeout: 60_000 });
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+  // One online restart so the worker has the runtime requests (places, towns.json) in its data cache.
+  await page.reload();
+  await page.waitForFunction(() => state.dataLoaded === true && loadedTowns() && loadStepStatus.get("places") === "done", null, { timeout: 60_000 });
+  await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/towns.json")))).toBe(true);
+  const onlineNames = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
+  expect(onlineNames.length).toBeGreaterThan(3);
+
+  await context.setOffline(true);
+  await page.reload();
+  await page.waitForFunction(() => state.dataLoaded === true && Boolean(loadedTowns()), null, { timeout: 30_000 });
+  await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
+  // A live, town-scoped list (rows are buttons, not the generated page's links), the same places as online.
+  await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  const offlineNames = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
+  expect([...offlineNames].sort()).toEqual([...onlineNames].sort());
+  await expect(page.locator("#inspectorBody .town-subchip.is-on")).toContainText("Pubs");
+});
