@@ -6,7 +6,7 @@
 // LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
 // Trust pages were opened and read on 2026-12-11. The pollards page explains pollard, coppice and coppard, and is linked only beside the form
 // note of a tree recorded as one of those. The main-trees page is the source the "In the Forest" notes are paraphrased from; it is credited in
-// the image credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
+// the credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
 // in "/". Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
@@ -17,9 +17,7 @@ const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollard
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
-// The 21 guide images are generated for Epping Forest Finds, cropped to 4:3 and resized to 320x240.
-const TREE_GUIDE_IMAGE_CREDIT = "Generated for Epping Forest Finds.";
-const TREE_GUIDE_IMAGE_CREDITS_NOTE = `All three images use this attribution: ${TREE_GUIDE_IMAGE_CREDIT} No external photo licence applies.`;
+// The 21 guide images are made in-house, cropped to 4:3 and resized to 320x240, so they carry no credit.
 
 const TREE_GUIDES = [
   {
@@ -171,23 +169,18 @@ function treeGuideStackHtml(guide) {
 }
 
 
-function treeGuideCreditItemHtml(kind) {
-  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${TREE_GUIDE_IMAGE_CREDIT}</li>`;
-}
-
-// The credits disclosure: the image credits (they go together when every photo has failed) and the plain-text attribution for the
-// "In the Forest" notes, which stays as long as those notes are shown.
+// The credits disclosure: the plain-text attribution for the "In the Forest" notes. The images are made in-house and are not credited.
 function treeGuideCreditsHtml() {
   const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
   const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
-  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(kind)).join("")}</ul><p>${TREE_GUIDE_IMAGE_CREDITS_NOTE}</p></div>${attribution}</details>`;
+  return `<details class="tree-guide-credits"><summary>Credits</summary>${attribution}</details>`;
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
-// button, its credit line and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
-// too, and with all three gone so do the image credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
+// button, and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
+// too.
 // If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
 // bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
 function treeGuidePhotoFailed(img) {
@@ -197,16 +190,10 @@ function treeGuidePhotoFailed(img) {
   const active = document.activeElement;
   card.classList.add(`tree-guide-no-${kind}`);
   const hidden = [];
-  for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"], .tree-guide-credits li[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
+  for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
   const stack = card.querySelector(".tree-guide-stack");
   if (stack && TREE_GUIDE_STACK_KINDS.includes(kind)) {
     if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) { stack.hidden = true; hidden.push(stack); } else stack.classList.add("tree-guide-stack-single");
-  }
-  const photoCredits = card.querySelector(".tree-guide-photo-credits");
-  if (photoCredits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) {
-    photoCredits.hidden = true; hidden.push(photoCredits);
-    const creditsLabel = card.querySelector(".tree-guide-credits > summary");
-    if (creditsLabel) creditsLabel.textContent = "Credits";
   }
   const viewer = treeGuideViewers.get(card);
   if (viewer) treeGuideViewerSync(viewer, card);
@@ -247,9 +234,6 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   dialog.querySelector(".tree-guide-viewer-text").textContent = cue ? cue.text : "";
   const detail = guide.details && guide.details[kind] ? guide.details[kind] : "";
   dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
-  const credit = dialog.querySelector(".tree-guide-viewer-credit");
-  credit.hidden = failed;
-  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Image credit</span> ${TREE_GUIDE_IMAGE_CREDIT}`;
   // One "See ..." button for each of the other two photos, in the usual order, so a button keeps its place (and focus) when it swaps.
   const others = TREE_GUIDE_KINDS.filter((k) => k !== kind);
   dialog.querySelectorAll(".tree-guide-viewer-other").forEach((button, index) => {
@@ -273,7 +257,7 @@ function treeGuideOpenViewer(card, kind, opener) {
     dialog.className = "tree-guide-viewer";
     const id = `tree-guide-viewer-title-${++treeGuideViewerCount}`;
     dialog.setAttribute("aria-labelledby", id);
-    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><p class="tree-guide-viewer-credit"></p><button type="button" class="tree-guide-viewer-other"></button><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
+    dialog.innerHTML = `<div class="tree-guide-viewer-inner"><div class="tree-guide-viewer-head"><p class="tree-guide-viewer-title" id="${id}"></p><button type="button" class="tree-guide-viewer-close">Close</button></div><img class="tree-guide-viewer-photo" width="320" height="240" alt="" decoding="async"><p class="tree-guide-viewer-unavailable" hidden>Photo unavailable.</p><p class="tree-guide-viewer-text"></p><p class="tree-guide-viewer-detail"></p><button type="button" class="tree-guide-viewer-other"></button><button type="button" class="tree-guide-viewer-other"></button><p class="tree-guide-viewer-live" aria-live="polite" aria-atomic="true"></p></div>`;
     (card.closest(".tree-detail") || card.parentElement || document.body).appendChild(dialog);
     treeGuideViewers.set(card, dialog);
     treeGuideViewerCards.set(dialog, card);

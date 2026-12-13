@@ -375,10 +375,10 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(link).toBeVisible();
     await guide.locator("details.tree-guide-credits > summary").click();
     await expect(guide.locator("details.tree-guide-credits")).toHaveJSProperty("open", true);
-    await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from the/)).toBeVisible();
     await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Image credits", 20);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Credits", 20);
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
@@ -397,7 +397,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
       "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
       "a photo thumbnail": [rowBtn(guide, "bark"), null],
       "the pollards link": [link, null],
-      "the Image credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
+      "the Credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
       "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
       "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
     };
