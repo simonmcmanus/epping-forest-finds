@@ -122,13 +122,13 @@ test.describe("New badge moment", () => {
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
-  test("crossing a rank threshold shows the rank-up card, with the stars still to go", async ({ page }) => {
+  test("crossing a rank threshold shows the rank-up card, with the coins still to go", async ({ page }) => {
     await openApp(page, { path: TREE_PATH, points: 4, record: { badges: ["first-check"], rank: 0 } });
     await (await readyToVerify(page)).click();
     const dialog = page.getByRole("dialog", { name: "You're now a Sapling" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("New rank");
-    await expect(dialog).toContainText("15 more stars to reach Woodward.");
+    await expect(dialog).toContainText("15 more coins to reach Woodward.");
     await expect(dialog.locator(".community-medal")).toBeVisible();
     await dialog.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);

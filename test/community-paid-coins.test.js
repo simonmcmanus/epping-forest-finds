@@ -1,7 +1,7 @@
 "use strict";
 
-// What a player is paid is decided by the server and shown by the app: every star in a total appears on a row, the
-// register reward needs a near report, and the running total never promises the first-check star.
+// What a player is paid is decided by the server and shown by the app: every coin in a total appears on a row, the
+// register reward needs a near report, and the running total never promises the first-check coin.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -57,7 +57,7 @@ test("a moved report made with a poor GPS fix earns no register reward", () => {
 
 // --- #1070: scores are recomputed from the whole history ---
 
-test("replaying an old ledger pays the first-check star to whoever was first to verify, however long ago", () => {
+test("replaying an old ledger pays the first-check coin to whoever was first to verify, however long ago", () => {
   const long = Date.parse("2024-03-01T10:00:00Z");
   const reports = [
     report({ id: "old-first-0001", deviceId: dev(1), target: "tree:9", ts: long }),
@@ -65,7 +65,7 @@ test("replaying an old ledger pays the first-check star to whoever was first to 
     report({ id: "old-solo-00001", deviceId: dev(3), target: "tree:10", ts: long }),
   ];
   const state = consensus.computeCommunityState(reports);
-  assert.equal(state.scores[dev(1)].points, POINTS.verify + POINTS.firstCheck + POINTS.verifyConfirmed, "the first checker is paid the star for a report made years ago");
+  assert.equal(state.scores[dev(1)].points, POINTS.verify + POINTS.firstCheck + POINTS.verifyConfirmed, "the first checker is paid the coin for a report made years ago");
   assert.equal(state.scores[dev(2)].points, POINTS.verify + POINTS.verifyConfirmed, "a later checker never earns it");
   assert.equal(state.scores[dev(3)].points, POINTS.verify + POINTS.firstCheck, "a lone old verify is paid it too");
 });
@@ -161,15 +161,15 @@ async function rowTotals(device, reports) {
   await context.communityRefreshLog();
   const outcomes = JSON.parse(storage.get("ff-community-log-v1"));
   const adventurePaid = context.communityReadAdventurePaid();
-  const starsPaid = context.communityReadStarsPaid();
+  const coinsPaid = context.communityReadCoinsPaid();
   const rows = {};
   for (const [key, entry] of Object.entries(JSON.parse(storage.get("ff-community-local-v1")))) {
-    rows[key] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, starsPaid);
+    rows[key] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, coinsPaid);
   }
   // Older reports on a tree that were paid keep their own row, as Your Finds draws them.
   const older = typeof context.communityOlderPaidRows === "function" ? context.communityOlderPaidRows(JSON.parse(storage.get("ff-community-local-v1"))) : [];
   for (const { key, entry } of older) {
-    rows[`${key}#${entry.id}`] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, starsPaid);
+    rows[`${key}#${entry.id}`] = context.communityFindPoints(entry, outcomes[entry.id] || "pending", outcomes[entry.id] !== undefined, adventurePaid.has(entry.id), key, coinsPaid);
   }
   return rows;
 }
@@ -185,18 +185,18 @@ test("the rows on every device add up to the points the server paid it", async (
   }
 });
 
-test("a solo first check, a flip and a conflicted tree each show the stars the server paid on their row", async () => {
+test("a solo first check, a flip and a conflicted tree each show the coins the server paid on their row", async () => {
   const reports = mixedLedger();
   await rebuilt(reports);
   const lines = (rows, key) => rows[key].earned.map(([text, n]) => `${text} +${n}`);
   const solo = await rowTotals(dev(1), reports);
-  assert.ok(lines(solo, "tree:1").some((l) => /First to check this tree/.test(l)), "the first-check star is a line on the row");
+  assert.ok(lines(solo, "tree:1").some((l) => /First to check this tree/.test(l)), "the first-check coin is a line on the row");
   assert.equal(solo["tree:1"].total, POINTS.verify + POINTS.firstCheck);
   const conflicted = await rowTotals(dev(3), reports);
   assert.equal(conflicted["tree:3"].total, POINTS.verify + POINTS.firstCheck + POINTS.verifyConfirmed, "paid the confirmation although the tree is in review");
   assert.ok(!conflicted["tree:3"].later.some(([text]) => /Another person confirms/.test(text)), "nothing more is promised for it");
   const flipped = await rowTotals(dev(6), reports);
-  assert.equal(flipped["tree:4"].total, POINTS.firstCheck, "the first-check star stays with the person who made it, on the row for that tree");
+  assert.equal(flipped["tree:4"].total, POINTS.firstCheck, "the first-check coin stays with the person who made it, on the row for that tree");
   const adventure = await rowTotals(dev(7), reports);
   assert.equal(adventure["tree:5"].total, POINTS.adventure + POINTS.firstCheck);
   const finder = await rowTotals(dev(8), reports);
@@ -220,9 +220,9 @@ test("a snapshot from before the paid lists existed still answers, and the row k
   assert.ok(points.later.some(([text]) => /Another person confirms/.test(text)));
 });
 
-// --- #1074: the running total never promises the first-check star ---
+// --- #1074: the running total never promises the first-check coin ---
 
-test("the running total on this device does not add the first-check star, even for a tree that showed as unchecked", () => {
+test("the running total on this device does not add the first-check coin, even for a tree that showed as unchecked", () => {
   const { context } = loadCommunity();
   const first = { "tree:1": { id: "opt-first-0001", status: "VERIFIED", ts: 1000, first: true } };
   assert.equal(context.communityPendingScore(first, 0).points, POINTS.verify);
@@ -251,7 +251,7 @@ test("two devices on one account, the older one's check still adds up: rows equa
     report({ id: "acct-later-0001", deviceId: dev(2), target: "tree:20", ts: 5003 }),
   ];
   const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-x", [dev(2)]: "acct-x" });
-  assert.equal(rows[dev(1)]["tree:20"].total, POINTS.firstCheck, "the older device keeps only the first-check star");
+  assert.equal(rows[dev(1)]["tree:20"].total, POINTS.firstCheck, "the older device keeps only the first-check coin");
   assert.match(rows[dev(1)]["tree:20"].none, /later report on this tree from your account counts instead/);
   assert.equal(rows[dev(2)]["tree:20"].total, POINTS.verify + POINTS.verifyConfirmed);
 });
@@ -268,18 +268,18 @@ test("the first verify made on a different device from the one holding the accou
   assert.equal(rows[dev(3)]["tree:21"].total, POINTS.verify + POINTS.verifyConfirmed);
 });
 
-// --- a far newest report whose row carries the first-check star ---
+// --- a far newest report whose row carries the first-check coin ---
 
-test("a far newest report that carries the first-check star says it earned nothing itself, not that it earns 0", () => {
+test("a far newest report that carries the first-check coin says it earned nothing itself, not that it earns 0", () => {
   const { context } = loadCommunity();
   const paid = { first: new Set(["far-newest-01"]), confirmed: new Set(), superseded: new Set() };
   const row = context.communityFindPoints({ id: "far-newest-01", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
   assert.equal(row.total, POINTS.firstCheck);
   assert.equal(JSON.stringify(row.earned.map(([text]) => text)), JSON.stringify(["First to check this tree"]));
-  assert.equal(row.none, "Made outside the 10m check zone, so this report earned nothing itself. The star below is from your earlier check.");
+  assert.equal(row.none, "Made outside the 10m check zone, so this report earned nothing itself. The coin below is from your earlier check.");
   const plain = context.communityFindPoints({ id: "far-newest-02", status: "VERIFIED", far: true, ts: 1 }, "far", true, false, "tree:1", paid);
   assert.equal(plain.total, 0);
-  assert.match(plain.none, /so it earns 0 stars\./);
+  assert.match(plain.none, /so it earns 0 coins\./);
 });
 
 test("a superseded older report still shows the register reward the server paid it, and its row adds up", async () => {
@@ -292,7 +292,7 @@ test("a superseded older report still shows the register reward the server paid 
   const rows = await expectRowsMatchScores(reports, { [dev(1)]: "acct-z", [dev(2)]: "acct-z" }, validations);
   assert.equal(rows[dev(1)]["tree:30"].total, POINTS.register);
   assert.ok(rows[dev(1)]["tree:30"].earned.some(([text]) => /City of London register agrees/.test(text)));
-  assert.equal(rows[dev(1)]["tree:30"].none, "A later report on this tree from your account counts instead, so this check itself adds no stars.");
+  assert.equal(rows[dev(1)]["tree:30"].none, "A later report on this tree from your account counts instead, so this check itself adds no coins.");
 });
 
 test("a register reward paid to an earlier not-here report keeps its own row after the same device verifies the tree", async () => {

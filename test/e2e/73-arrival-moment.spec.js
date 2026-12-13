@@ -1,7 +1,7 @@
 // Walking to a selected tree or place is rewarded: "You've arrived" appears once the real fix is within
 // reach (a tree's 10m, the same reach as verifying it), "You're here" when the walker was already standing
 // there, and it stays through GPS wobble. The check card stops saying "you're near" under it and, before
-// arrival, says what the check is worth rather than "0 stars". A tree old enough carries one line of history
+// arrival, says what the check is worth rather than "0 coins". A tree old enough carries one line of history
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
@@ -113,32 +113,32 @@ test.describe("walking up to a selected tree", () => {
     await expect(page.locator(LINE)).toBeHidden();
   });
 
-  test("a tree you are still far from says what the check is worth, never 0 stars", async ({ page }) => {
+  test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
     await setup(page, TREE_HASH);
     const range = page.locator("#inspectorBody .community-range");
-    await expect(range).toContainText("Worth 2 stars when you're within 10m");
-    await expect(range).not.toContainText("0 stars");
+    await expect(range).toContainText("Worth 2 coins when you're within 10m");
+    await expect(range).not.toContainText("0 coins");
     await expect(range).toContainText("Walk within 10m to verify");
   });
 
   test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 coins when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("changing a 'no tree' report says the report is worth up to 2 stars when you are within 10m", async ({ page }) => {
+  test("changing a 'no tree' report says the report is worth up to 2 coins when you are within 10m", async ({ page }) => {
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
   });
 
   test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth-up-to.png", { fullPage: false });
