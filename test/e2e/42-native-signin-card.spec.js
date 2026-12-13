@@ -3,7 +3,7 @@
 // invitation for someone already in the beta, shown once, after map setup, in the floating card slot. The shell is
 // stood in for by window.__FORCE_NATIVE_SHIM__ (as in 41-native-signin.spec.js); /api/auth/* is mocked.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
 
 const KEY = "ff-native-signin-card-v1";
 const ACCOUNT = { token: "native.token.1", name: "Sam Walker", account: "acct-sam", expiresAt: Date.now() + 30 * 86400000 };
@@ -39,16 +39,19 @@ async function runAsNativeApp(page, { stored = null, permission = "granted" } = 
   }, { stored, permission });
 }
 
-async function mockAuthApi(page) {
+async function mockAuthApi(page, { holdToken = false } = {}) {
+  const held = { release: () => {} };
+  const gate = holdToken ? new Promise((resolve) => { held.release = resolve; }) : null;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
   const guard = (handler) => (route) => (route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: CORS }) : handler(route));
-  await page.route("**/api/auth/native-token", guard((route) => json(route, 200, ACCOUNT)));
+  await page.route("**/api/auth/native-token", guard(async (route) => { if (gate) await gate; return json(route, 200, ACCOUNT); }));
   await page.route("**/api/auth/me", guard((route) => {
     const signedIn = (route.request().headers().authorization || "") === `Bearer ${ACCOUNT.token}`;
     return json(route, 200, signedIn ? { signedIn: true, name: ACCOUNT.name, account: ACCOUNT.account } : { signedIn: false });
   }));
   await page.route("**/api/auth/link", guard((route) => json(route, 200, { ok: true })));
   await page.route("**/api/community/overlay**", guard((route) => json(route, 200, { generatedAt: 1, entries: {} })));
+  return held;
 }
 
 const goOffline = (page) => page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
@@ -59,7 +62,7 @@ const accept = (page) => page.locator("#consentBannerAccept");
 const decline = (page) => page.locator("#consentBannerDecline");
 
 /** A returning install (map setup done) opened inside the native shell, with the sign-in card switched on. */
-async function open(page, { native = true, dark = false, answered = false, welcome = false, stored = null, firstRun = false, permission } = {}) {
+async function open(page, { native = true, dark = false, answered = false, holdToken = false, welcome = false, stored = null, firstRun = false, permission } = {}) {
   await page.addInitScript(() => { window.__ffSigninCardOn = true; }); // before skipOnboarding's own init script
   if (!firstRun) await skipOnboarding(page);
   else await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
@@ -68,7 +71,7 @@ async function open(page, { native = true, dark = false, answered = false, welco
   if (welcome) await page.addInitScript(() => localStorage.setItem("ff-beta-welcome-v1", "pending"));
   await mockCowApi(page);
   if (native) await runAsNativeApp(page, { stored, permission });
-  await mockAuthApi(page);
+  const held = await mockAuthApi(page, { holdToken });
   if (firstRun) {
     await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
     await page.goto("/nearby");
@@ -76,7 +79,18 @@ async function open(page, { native = true, dark = false, answered = false, welco
   } else {
     await gotoAndWaitForMap(page, "/nearby");
   }
+  return held;
 }
+
+// Boot is over, the stored session has been restored and the UI is calm, then a run of real frames in which a card
+// that was going to appear would have: the state to assert "it never shows" against, instead of a wall-clock wait.
+async function settledBoot(page) {
+  await page.evaluate(() => (typeof Native !== "undefined" && Native.auth ? Native.auth.ready : null));
+  await waitForUiToSettle(page);
+  await waitForFrames(page, 40);
+}
+// What a screen reader reads with the focused button: its accessible description.
+const describedBy = (locator) => locator.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby") || "")?.textContent || "");
 
 test.describe("first-launch sign-in card in the native app", () => {
   test("a signed-out install is invited once, after map setup, in plain words", async ({ page }) => {
@@ -92,14 +106,13 @@ test.describe("first-launch sign-in card in the native app", () => {
 
   test("it does not come while someone is already signed in", async ({ page }) => {
     await open(page, { stored: ACCOUNT });
-    await expect(page.locator("#community-nav, #nearbyToggle").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    await settledBoot(page);
     await expect(card(page)).toBeHidden();
   });
 
   test("it is for the app only: the website never shows it", async ({ page }) => {
     await open(page, { native: false });
-    await page.waitForTimeout(600);
+    await settledBoot(page);
     await expect(page.locator("#consentBannerTitle")).not.toHaveText("Already in the beta?");
   });
 
@@ -110,13 +123,13 @@ test.describe("first-launch sign-in card in the native app", () => {
     expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).not.toBeNull();
     await page.reload();
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
-    await page.waitForTimeout(800);
+    await settledBoot(page);
     await expect(card(page)).toBeHidden();
   });
 
   test("an install that already answered it is not asked again", async ({ page }) => {
     await open(page, { answered: true });
-    await page.waitForTimeout(600);
+    await settledBoot(page);
     await expect(card(page)).toBeHidden();
   });
 
@@ -193,9 +206,44 @@ test.describe("first-launch sign-in card in the native app", () => {
     await open(page);
     await page.keyboard.press("Escape");
     await expect(card(page)).toBeHidden();
-    await expect(page.locator("body")).not.toHaveJSProperty("className", "x"); // page still alive
     expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).not.toBeNull();
-    expect(await page.evaluate(() => document.activeElement && document.activeElement.id !== "consentBannerAccept")).toBe(true);
+    // Nothing had focus when the card came, so it goes to the current nav tab, a stable place to Tab on from.
+    await expect(page.locator('.inspector-actions [aria-current="page"]')).toBeFocused();
+  });
+
+  test("the card's words are read with the focused button in every state", async ({ page }) => {
+    await open(page);
+    await expect(accept(page)).toBeFocused();
+    expect(await describedBy(accept(page))).toBe("Sign in to continue as you.");
+    expect(await describedBy(decline(page))).toBe("Sign in to continue as you.");
+    await goOffline(page);
+    await accept(page).click();
+    await expect(accept(page)).toHaveText("Try again");
+    await expect(accept(page)).toBeFocused();
+    expect(await describedBy(accept(page))).toBe("You're offline. Sign in when you're back online.");
+    await decline(page).click();
+    await expect(card(page)).toBeHidden();
+    await expect(accept(page)).not.toHaveAttribute("aria-describedby", /.*/);
+  });
+
+  test("a failed attempt's sentence is the focused button's description", async ({ page }) => {
+    await open(page);
+    await accept(page).click();
+    await page.evaluate(async () => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${new URL(window.__native.opened.at(-1)).searchParams.get("nstate")}`));
+    await expect(accept(page)).toBeFocused();
+    expect(await describedBy(accept(page))).toBe("Sign-in didn’t work. Please try again.");
+  });
+
+  test("focus stays inside the card while the code is being traded", async ({ page }) => {
+    const held = await open(page, { holdToken: true });
+    await accept(page).click();
+    await expect(decline(page)).toBeFocused(); // the tapped button is disabled, so Cancel takes focus
+    await page.evaluate(async () => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${new URL(window.__native.opened.at(-1)).searchParams.get("nstate")}`));
+    await expect(accept(page)).toHaveText("Signing in…");
+    await expect(decline(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.getElementById("consentBanner").contains(document.activeElement))).toBe(true);
+    held.release();
+    await expect(card(page)).toBeHidden();
   });
 });
 
@@ -218,6 +266,16 @@ test.describe("native sign-in card screens", () => {
     await expect(accept(page)).toHaveText("Signing in…");
     await settled(page);
     await expect(page).toHaveScreenshot("native-signin-card-signing-in.png", { fullPage: false });
+  });
+
+  test("snapshot: native sign-in card exchanging", async ({ page }) => {
+    await open(page, { holdToken: true });
+    await accept(page).click();
+    await page.evaluate(async () => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${new URL(window.__native.opened.at(-1)).searchParams.get("nstate")}`));
+    await expect(accept(page)).toHaveText("Signing in…");
+    await expect(decline(page)).toBeHidden();
+    await settled(page);
+    await expect(page).toHaveScreenshot("native-signin-card-exchanging.png", { fullPage: false });
   });
 
   test("snapshot: native sign-in card failed", async ({ page }) => {

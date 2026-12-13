@@ -252,9 +252,16 @@ function showNativeSigninCard() {
     decline.textContent = progress ? copy.cancel : copy.notNow;
     decline.removeAttribute("aria-label");
     decline.removeAttribute("title");
-    // Focus stays on a control that works: the one that was tapped is disabled while the browser is open.
-    if (progress && !decline.hidden && document.activeElement === accept) decline.focus();
-    else if (!progress && document.activeElement === decline && decline.hidden) accept.focus();
+  };
+  // Focus never falls to <body> while the card is up: the tapped primary is disabled while the browser is open and
+  // Cancel goes once the code is being traded, so it moves to Cancel, else the primary, else the card itself.
+  const keepFocus = () => {
+    const at = document.activeElement;
+    const usable = (el) => el === at && !el.hidden && !el.disabled;
+    if (banner.contains(at) && (at === banner || usable(accept) || usable(decline))) return;
+    if (!decline.hidden && auth.status === "inProgress") decline.focus();
+    else if (!accept.disabled) accept.focus();
+    else banner.focus();
   };
   const cleanup = () => {
     unsubscribe();
@@ -263,6 +270,8 @@ function showNativeSigninCard() {
     banner.removeEventListener("keydown", onKeydown);
     accept.disabled = false;
     decline.hidden = false;
+    for (const el of [accept, decline]) el.removeAttribute("aria-describedby");
+    banner.removeAttribute("tabindex");
     consentCardTeardown = null;
   };
   const close = () => {
@@ -288,6 +297,7 @@ function showNativeSigninCard() {
     if (event.status === "signedIn") { nativeSigninCardRemember(); close(); return; }
     render();
     if (event.status === "failed") accept.focus(); // "Try again" is where the person's hands already were
+    else keepFocus();
   });
 
   consentCardTeardown = cleanup; // another card taking the slot (an OK notice) clears this one without answering it
@@ -295,6 +305,9 @@ function showNativeSigninCard() {
   decline.addEventListener("click", onDecline);
   banner.addEventListener("keydown", onKeydown);
   banner.classList.remove("fading-out");
+  // The card's words are read with whichever button holds focus (the banner is not a live region: it is shared).
+  for (const el of [accept, decline]) el.setAttribute("aria-describedby", "consentBannerText");
+  banner.setAttribute("tabindex", "-1");
   render();
   banner.hidden = false;
   accept.focus();
