@@ -2989,7 +2989,7 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   const text = htmlNodeText(credits[0]);
   assert.ok(text.startsWith("Image credits"));
   assert.match(text, /Generated for Epping Forest Finds\./);
-  assert.match(text, /All three images were generated for Epping Forest Finds; no external photo licence applies\./);
+  assert.match(text, /All three images use this attribution: Generated for Epping Forest Finds\. No external photo licence applies\./);
   const links = queryHtmlAll(html, ".tree-guide-credits a");
   assert.equal(links.length, 1, "only the Heritage Trust source remains an external link");
   for (const a of links) {
