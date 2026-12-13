@@ -2790,9 +2790,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
-.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
-.community-badge-detail[hidden] { display: none; }
-.community-badge-detail strong { color: var(--ink); }
 .community-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
 .community-stats div { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 2px 10px; text-align: left; }
 .community-stats div + div { border-left: var(--c-hairline); }
@@ -3531,6 +3528,9 @@ dd {
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
 .community-badge-chips { gap: 6px; }
+/* A chip with artwork: the picture is the medal, so no gold ring or tint behind it (the shapes differ). */
+.community-badge-chip.has-art { background: none; box-shadow: none; }
+.community-badge-chip.has-art img { display: block; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(23, 34, 30, 0.28)); -webkit-user-drag: none; }
 .community-actions { margin: 12px 0; }
 .community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
@@ -3571,10 +3571,7 @@ dd {
 .community-hero-badges:not([hidden]) .community-badge-chip { animation: community-badge-in 260ms ease-out both; }
 @keyframes community-badge-in { from { opacity: 0; transform: translateY(5px) scale(0.86); } to { opacity: 1; transform: none; } }
 button.community-badge-chip { border: 0; padding: 0; cursor: pointer; font: inherit; }
-button.community-badge-chip[aria-pressed="true"] { outline: 2px solid var(--tree); outline-offset: 2px; }
 button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-hero-badges .community-badge-detail { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--gold-tint); color: var(--gold-ink); font-size: 0.82rem; line-height: 1.35; display: grid; gap: 2px; }
-.community-hero-badges .community-badge-detail[hidden] { display: none; }
 
 /* Feedback screen: roomier spacing; one column with clear groups */
 .report-screen { display: grid; gap: 18px; padding: 4px 2px 12px; }
@@ -4922,7 +4919,8 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-medal { --medal-ink: #2e3a46; }
 :root[data-theme="dark"] .community-medal-sapling { --medal-ink: #25663f; }
 :root[data-theme="dark"] .community-medal-woodward { --medal-ink: #5c4600; }
-:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip:not(.has-art)) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] .community-badge-chip.has-art img { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 :root[data-theme="dark"] .community-check { background: var(--surface); }
 :root[data-theme="dark"] .community-verify { color: #9fd3b3; background: var(--tint-ok); }
 :root[data-theme="dark"] .community-verify:hover { background: #26382e; }

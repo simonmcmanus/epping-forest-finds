@@ -800,6 +800,31 @@
   background: var(--c-reward-tint); color: var(--c-reward-ink); box-shadow: inset 0 0 0 3px var(--c-reward-ring), var(--c-lift);
 }
 .badge-moment-icon { width: 46px; height: 46px; }
+.badge-moment-art, .badge-look-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)); -webkit-user-drag: none; }
+.badge-moment-visual .community-badge-art { width: 80px; height: 80px; }
+
+/* The close look at a badge (js/community.js, communityShowBadgeDetail): the onboarding overlay and card, the artwork large. */
+.badge-look-overlay { overscroll-behavior: contain; touch-action: none; }
+.badge-look-card { align-items: center; text-align: center; gap: 12px; max-width: 380px; }
+.badge-look-art { margin-top: 28px; display: grid; place-items: center; }
+.badge-look-art .community-badge-art { width: min(72vw, 320px); height: min(72vw, 320px); }
+.badge-look-text { margin: 0; display: grid; gap: 4px; font-size: 0.98rem; line-height: 1.45; color: var(--muted); }
+.badge-look-text strong { font-size: 1.25rem; line-height: 1.25; color: var(--ink); }
+.badge-look-close { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; }
+
+/* The glint: the picture stays still and a soft diagonal band of light sweeps once across it, clipped to the picture's own
+   shape by a mask of the same file. Only where motion is welcome; otherwise nothing is painted. Moments of delight only. */
+.community-badge-art { position: relative; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .community-badge-art--sheen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
+    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.95) 50%, transparent 62%) 140% 0 / 250% 100% no-repeat;
+    -webkit-mask: var(--badge-mask) center / contain no-repeat; mask: var(--badge-mask) center / contain no-repeat;
+    animation: community-badge-sheen 1s ease-in-out 700ms 1 both;
+  }
+  .badge-look-overlay .community-badge-art--sheen::after { animation-delay: 250ms; }
+}
+@keyframes community-badge-sheen { from { background-position: 140% 0; } to { background-position: -40% 0; } }
 .badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
 .badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }
 .badge-moment-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }

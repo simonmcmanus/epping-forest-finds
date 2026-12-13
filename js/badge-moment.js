@@ -70,7 +70,8 @@ function badgeMomentContent(moment, points) {
       eyebrow: "New badge",
       title: badge.name,
       body: badge.how,
-      visualHtml: `<span class="badge-moment-badge">${communityIcon(badge.icon, "community-icon badge-moment-icon")}</span>`,
+      // The artwork is the medal (no ring behind it); a badge without artwork keeps its icon in the ringed circle.
+      visualHtml: badge.art ? communityBadgeSheenHtml(badge, 80, "badge-moment-art") : `<span class="badge-moment-badge">${communityIcon(badge.icon, "community-icon badge-moment-icon")}</span>`,
     };
   }
   if (moment && moment.kind === "patch") {

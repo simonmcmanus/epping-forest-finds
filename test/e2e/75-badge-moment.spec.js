@@ -431,6 +431,103 @@ test.describe("Weeks you've walked", () => {
   });
 });
 
+const COMMUNITY_PATH = { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 } };
+const CHIP = ".community-hero-badges .community-badge-chip";
+const loaded = (/** @type {import("@playwright/test").Locator} */ img) => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).complete && /** @type {HTMLImageElement} */ (el).naturalWidth > 0);
+
+test.describe("Badge artwork and the close look", () => {
+  test("the new-badge card shows the badge's artwork, loaded", async ({ page }) => {
+    await openApp(page, FIRST_BADGE);
+    const dialog = page.getByRole("dialog", { name: "First check" });
+    const art = dialog.locator("img");
+    await expect(art).toBeVisible();
+    await expect.poll(() => loaded(art)).toBe(true);
+    expect((await art.boundingBox())?.width).toBeCloseTo(80, 0);
+  });
+
+  test("an earned badge on the Community screen is a picture button that opens a close look", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    const chip = page.locator(CHIP).first();
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute("aria-haspopup", "dialog");
+    const art = chip.locator("img");
+    await expect.poll(() => loaded(art)).toBe(true);
+    const box = await chip.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(36);
+    expect(box?.height).toBeGreaterThanOrEqual(36);
+    await chip.focus();
+    await page.keyboard.press("Enter");
+    const look = page.getByRole("dialog", { name: /First check · earned/ });
+    await expect(look).toBeVisible();
+    await expect(look).toContainText("Verify a tree from within 10m.");
+    await expect(look.getByRole("button", { name: "Close", exact: true }).last()).toBeFocused();
+    const big = look.locator("img");
+    await expect.poll(() => loaded(big)).toBe(true);
+    expect((await big.boundingBox())?.width).toBeGreaterThan(200);
+    // Focus stays inside while it is open.
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest("#badgeLookOverlay")))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(look).toHaveCount(0);
+    await expect(chip).toBeFocused();
+  });
+
+  test("the close look closes with its Close button and with a tap on the backdrop, and focus returns to the badge", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    const chip = page.locator(CHIP).first();
+    await chip.click();
+    const look = page.getByRole("dialog", { name: /First check/ });
+    await look.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(look).toHaveCount(0);
+    await expect(chip).toBeFocused();
+    await chip.click();
+    await expect(look).toBeVisible();
+    await page.mouse.click(3, 3);
+    await expect(look).toHaveCount(0);
+    await expect(chip).toBeFocused();
+  });
+
+  test("the glint over the artwork is only painted where motion is welcome, and never on a chip", async ({ page }) => {
+    const glint = (/** @type {string} */ selector) => page.evaluate((sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el, "::after").content : "missing"; }, selector);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openApp(page, COMMUNITY_PATH);
+    await expect(page.locator(CHIP).first()).toBeVisible();
+    expect(await page.locator(`${CHIP} .community-badge-art`).count()).toBe(0);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator("#badgeLookOverlay .community-badge-art--sheen")).toBeVisible();
+    expect(await glint("#badgeLookOverlay .community-badge-art--sheen")).toBe('""');
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await glint("#badgeLookOverlay .community-badge-art--sheen")).toBe("none");
+  });
+
+  test("a badge earned while the close look is open waits its turn and is celebrated once it closes", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    const look = page.getByRole("dialog", { name: /First check/ });
+    await expect(look).toBeVisible();
+    await page.evaluate(() => { badgeMomentWrite({ badges: [], rank: 1 }); badgeMomentCheck(); });
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
+});
+
+test.describe("Badge close look snapshots", () => {
+  for (const theme of [null, "dark"]) {
+    test(`snapshot: community badge close look${theme ? " in the dark theme" : ""}`, async ({ page }) => {
+      await openApp(page, { ...COMMUNITY_PATH, theme });
+      await page.locator(CHIP).first().click();
+      const card = page.locator("#badgeLookOverlay .badge-look-card");
+      await expect(card).toContainText("First check · earned");
+      await expect.poll(() => loaded(card.locator("img"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(card).toHaveScreenshot(`community-badge-close-look${theme ? "-dark" : ""}.png`);
+    });
+  }
+});
+
 test.describe("New badge moment snapshots", () => {
   test("snapshot: badge moment, new badge card", async ({ page }) => {
     await openApp(page, FIRST_BADGE);

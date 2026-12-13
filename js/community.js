@@ -394,13 +394,13 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
 // --- Badges and streaks: derived on the device from the score and the local log, nothing stored ---
 // Thresholds are the only configuration (documented in docs/community-points.md).
 const COMMUNITY_BADGES = [
-  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
-  { id: "ten-checks", name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
-  { id: "fifty-checks", name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
-  { id: "second-opinion", name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
-  { id: "tree-finder", name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
-  { id: "place-spotter", name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
-  { id: "week-streak", name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
+  { id: "first-check", art: true, name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
+  { id: "ten-checks", art: true, name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
+  { id: "fifty-checks", art: true, name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
+  { id: "second-opinion", art: true, name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
+  { id: "tree-finder", art: true, name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
+  { id: "place-spotter", art: true, name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
+  { id: "week-streak", art: true, name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
 ];
 
 function communityLocalDay(ts) {
@@ -535,11 +535,40 @@ function communityWeekDays(local, now = Date.now()) {
 // Streaks are built and tested but switched off for now. Badges show only as small earned icons in the hero.
 const COMMUNITY_GAMIFICATION_ON = false;
 
-// Earned badges as icon-only chips beside the rank name; nothing at all when none are earned.
+// The badge artwork: transparent PNGs in data/icons/badges/<badge id>-<size>.png (the coin pictures' convention, see
+// js/points-currency.js). A badge without `art` keeps its line icon.
+const COMMUNITY_BADGE_ART = { folder: "data/icons/badges", sizes: [96, 192, 384] };
+
+// The artwork file for a badge at the smallest stored size that is at least `px` pixels wide (the largest when none is).
+function communityBadgeArtSrc(badge, px) {
+  const sizes = COMMUNITY_BADGE_ART.sizes;
+  const size = sizes.find((s) => s >= px) || sizes[sizes.length - 1];
+  return `${COMMUNITY_BADGE_ART.folder}/${badge.id}-${size}.png`;
+}
+
+// One badge as a decorative picture (its name is carried by the words or button around it), shown `size` CSS pixels
+// wide on a file with room for a sharp screen. A badge with no artwork gets its line icon instead.
+function communityBadgeImageHtml(badge, size = 40, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 40));
+  const cls = className ? ` class="${className}"` : "";
+  return `<img${cls} src="${communityBadgeArtSrc(badge, px * 2)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false">`;
+}
+
+// The artwork with a one-off glint across it, for moments of delight only (the new-badge card and the close look):
+// the picture stays still and a light band, clipped to the picture's own shape, sweeps over it (css/onboarding.css).
+function communityBadgeSheenHtml(badge, size = 80, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 80));
+  const src = communityBadgeArtSrc(badge, px * 2);
+  return `<div class="community-badge-art community-badge-art--sheen" style="--badge-mask:url('${src}')">${communityBadgeImageHtml(badge, px, className)}</div>`;
+}
+
+// Earned badges as picture-only chips beside the rank name; nothing at all when none are earned. Each opens the close look.
 function communityBadgeChipsHtml(score, local) {
   const { earned } = communityBadges(score, local);
   if (!earned.length) return "";
-  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip" data-action="community-badge" data-badge="${b.id}" aria-pressed="false" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityIcon(b.icon)}</button>`).join("")}</span>`;
+  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip${b.art ? " has-art" : ""}" data-action="community-badge" data-badge="${b.id}" aria-haspopup="dialog" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityBadgeImageHtml(b, 40)}</button>`).join("")}</span>`;
 }
 
 // Progress towards a badge as { have, goal }, capped at the goal.
@@ -553,21 +582,61 @@ function communityBadgeDetailHtml(badge, metrics) {
   return `<strong>${escapeHtml(badge.name)}${earned ? " · earned" : ""}</strong><span>${escapeHtml(badge.how)}${earned ? "" : ` You're at ${have} of ${goal}.`}</span>`;
 }
 
-// Tapping a badge explains how it is earned, in place under the scroller; tapping it again closes it.
+const COMMUNITY_BADGE_LOOK_ID = "badgeLookOverlay";
+
+// Tapping an earned badge opens the close look: a modal card with the artwork large, the name and how it is earned.
+// It reuses the onboarding overlay and card (as the new-badge moment does): labelled, focus held inside, Escape, the
+// backdrop, the cross and Close all dismiss it, and focus goes back to the badge. (Named for the old inline detail,
+// which js/nav.js still calls.)
 function communityShowBadgeDetail(button) {
-  const host = button.closest(".community-badges");
-  const detail = host && host.querySelector(".community-badge-detail");
   const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge);
-  if (!detail || !badge) return;
-  const open = button.getAttribute("aria-pressed") !== "true";
-  host.querySelectorAll("[data-action='community-badge']").forEach((b) => b.setAttribute("aria-pressed", "false"));
-  button.setAttribute("aria-pressed", String(open));
-  detail.hidden = !open;
-  if (open) {
-    const local = communityReadLocal();
-    const score = communityDisplayScore(communityReadScore(), local, new Set());
-    detail.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+  if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
+  const local = communityReadLocal();
+  const score = communityDisplayScore(communityReadScore(), local, new Set());
+  const make = (tag, className, attrs = {}) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle" });
+  const card = make("div", "onboarding-card badge-look-card");
+  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close" });
+  cross.textContent = "×";
+  const art = make("div", "badge-look-art");
+  art.innerHTML = communityBadgeSheenHtml(badge, 320, "badge-look-image");
+  const text = make("p", "badge-look-text");
+  text.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+  text.firstElementChild.id = "badgeLookTitle";
+  const close = make("button", "button badge-look-close", { type: "button" });
+  close.textContent = "Close";
+  card.append(cross, art, text, close);
+  overlay.append(card);
+  const onKeydown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
+    if (event.key !== "Tab") return;
+    const stops = [cross, close];
+    const at = stops.indexOf(document.activeElement);
+    if (event.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
+  };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) close.focus(); };
+  function dismiss() {
+    overlay.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("focusin", onFocusIn);
+    overlay.remove();
+    // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
+    const back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`);
+    if (back) back.focus();
+    // A new-badge card that was waiting behind this one is found now.
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   }
+  cross.addEventListener("click", dismiss);
+  close.addEventListener("click", dismiss);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  overlay.addEventListener("keydown", onKeydown);
+  document.body.append(overlay);
+  document.addEventListener("focusin", onFocusIn);
+  close.focus();
 }
 
 function communityDisplayScore(score, local, waitingIds) {
@@ -4078,7 +4147,6 @@ function communityContributionsHtml() {
         <div class="community-collections" data-hero="collections" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
-          <p class="community-badge-detail" role="status" hidden></p>
         </div>
         <div class="community-progress" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-hero="bar"><span style="width:0%"></span></div>
         <div class="community-stats">
@@ -4506,8 +4574,6 @@ function communityPaintContributions(waitingIds) {
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
       badgesEl.hidden = !chipsEl.innerHTML;
-      const detail = badgesEl.querySelector(".community-badge-detail");
-      if (detail) detail.hidden = true;
     }
   }
   host.classList.remove("is-loading", "has-note");
