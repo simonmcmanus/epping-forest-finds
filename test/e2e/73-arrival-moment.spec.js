@@ -113,6 +113,23 @@ test.describe("walking up to a selected tree", () => {
     await expect(page.locator(LINE)).toBeHidden();
   });
 
+  test("the distance pill says 'Here' for as long as the line says you've arrived, never a figure that contradicts it", async ({ page, context }) => {
+    const pill = page.locator("#inspectorBody [data-live-field='distance']");
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 12);
+    await expect(pill).toContainText(/\d\s*m\b/);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(pill).toHaveText("Here");
+    await walkTo(page, context, 13); // inside the leave band: the line stays, so does "Here"
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(pill).toHaveText("Here");
+    await walkTo(page, context, 20);
+    await expect(page.locator(LINE)).toBeHidden();
+    await expect(pill).toContainText(/\d\s*m\b/);
+    await expect(pill).not.toContainText("Here");
+  });
+
   test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
     await setup(page, TREE_HASH);
     const range = page.locator("#inspectorBody .community-range");
@@ -458,6 +475,20 @@ test.describe("walking up to a selected place", () => {
     await expect(page.locator(LINE)).toBeHidden();
     await walkToPlace(page, context, 35);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
+  });
+
+  test("a place's distance pill says 'Here' while the line shows, including in the leave band", async ({ page, context }) => {
+    const pill = page.locator("#inspectorBody [data-live-field='distance']");
+    await setup(page, PLACE_HASH);
+    await walkToPlace(page, context, 30);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(pill).toHaveText("Here");
+    await walkToPlace(page, context, 55);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(pill).toHaveText("Here");
+    await walkToPlace(page, context, 80);
+    await expect(page.locator(LINE)).toBeHidden();
+    await expect(pill).not.toContainText("Here");
   });
 
   test("snapshot: place detail, you've arrived", async ({ page, context }) => {

@@ -8130,6 +8130,7 @@ function arrivalFixAccuracy() {
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
   if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
@@ -9152,9 +9153,11 @@ function updateSelectedDetailFields() {
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
-  if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
+  // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
+  const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();

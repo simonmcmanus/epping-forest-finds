@@ -862,6 +862,7 @@ globalThis.__forestFindsTest = {
   treeGuideSpeciesTrees,
   searchSpeciesResults,
   treeGuideHtml,
+  treeFormLabel,
   TREE_GUIDES,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
@@ -3034,6 +3035,17 @@ test("the identification guide explains pollard and coppice forms only when the 
   assert.doesNotMatch(note("Veteran_Coppard"), /cut back to head height|cut near ground level/i, "and is not mistaken for a plain pollard or coppice");
   assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
   assert.doesNotMatch(note(null), /cut back|cut near/i);
+});
+
+test("the tree form label reads the register's spellings as plain words", () => {
+  assert.equal(app.treeFormLabel("Veteran_Pollard"), "Pollard");
+  assert.equal(app.treeFormLabel("Veteran pollard"), "Pollard");
+  assert.equal(app.treeFormLabel("Veteran  Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("Veteran _ Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("V_ Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("Veteran coppard"), "Coppard");
+  assert.equal(app.treeFormLabel("Veteran"), "");
+  assert.equal(app.treeFormLabel(null), "");
 });
 
 test("guided onboarding keeps category groups separate and uses useful defaults", () => {
