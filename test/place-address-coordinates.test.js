@@ -20,10 +20,6 @@ const MAX_SKIPPED = 6;
 // reason. An allow-listed place must not carry a high-confidence or mapped-point label (see below).
 // Keyed by `name` (most entries have no `id`).
 const STREET_ALLOW_LIST = [
-  // TEMPORARY: delete these entries once the sibling PR correcting the 19 York Hill plaques
-  // (Bacot, Kennedy, Cummings) has merged. They are exempt from the stale-entry check below.
-  { name: 'Blue Plaque: Arthur Bacot', siblingPr: true, reason: 'sibling PR correcting 19 York Hill plaques (Bacot, Kennedy, Cummings)' },
-  { name: 'Blue Plaque: Diana Kennedy', siblingPr: true, reason: 'sibling PR correcting 19 York Hill plaques (Bacot, Kennedy, Cummings)' },
   { name: 'Blue Plaque: Charles Frederick Clark', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Epping Charter Market', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Sir William Addison', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
@@ -61,8 +57,8 @@ test('allow-list entries have a reason and still need it', () => {
   const failingNames = new Set(failing.map(f => f.name));
   for (const e of STREET_ALLOW_LIST) {
     assert.ok(e.reason && e.reason.length > 10, `${e.name} needs a reason`);
-    assert.ok(places.some(p => p.name === e.name) || e.siblingPr, `${e.name} is allow-listed but no longer exists`);
-    if (!e.siblingPr) assert.ok(failingNames.has(e.name), `${e.name} is allow-listed but now passes the street check; remove it from STREET_ALLOW_LIST`);
+    assert.ok(places.some(p => p.name === e.name), `${e.name} is allow-listed but no longer exists`);
+    assert.ok(failingNames.has(e.name), `${e.name} is allow-listed but now passes the street check; remove it from STREET_ALLOW_LIST`);
   }
 });
 
@@ -90,8 +86,7 @@ function labelViolations(list, index, allowList) {
   for (const place of list) {
     if (!place.address || !geo.claimsPreciseCoordinates(place)) continue;
     const entry = allowList.find(e => e.name === place.name);
-    if (entry && !entry.siblingPr) { out.push(`${place.name}: allow-listed (${entry.reason}) but still labelled precise`); continue; }
-    if (entry) continue;
+    if (entry) { out.push(`${place.name}: allow-listed (${entry.reason}) but still labelled precise`); continue; }
     const c = geo.coordsOf(place);
     const hit = c && geo.streetDistanceForAddress(index, place.address, c.lat, c.lon);
     if (hit && hit.distanceM > THRESHOLD_M) out.push(`${place.name}: labelled precise but ${Math.round(hit.distanceM)} m from ${hit.street}`);
