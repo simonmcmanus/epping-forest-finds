@@ -4307,10 +4307,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+/* With a portrait the row is tight under the divider and the badge is lifted so its head crosses the hairline; the row's height follows the
+   text (or the badge's lower part), so a one-line sentence leaves no dead space. */
+.tree-measurement-story .tree-history:has(.tree-history-badge) { padding-top: 4px; }
 /* A monarch's portrait sits on a sage badge outlined in forest green. The wrapper (.tree-history-badge) draws the disc and ring; the image is
    masked to the disc's inner edge plus a column above it, so the head and crown rise above the badge while the shoulders follow the circle. */
 .tree-history-badge {
-  --portrait: 64px; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: -2px 0;
+  --portrait: 64px; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: calc(var(--portrait) * -0.31) 0 0;
   background: radial-gradient(circle closest-side at 50% 62%, #80a068 0, #5f8a55 86%, #284830 88%, #284830 97%, transparent 100%);
 }
 .tree-history-badge .tree-history-portrait {
