@@ -181,6 +181,7 @@ test.describe("Back returns to the expanded group", () => {
     const outer = await page.evaluate(GROUP_SUMMARY);
     const innerCount = await drillIntoInnerGroup(page);
     await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(innerCount);
     const inner = await page.evaluate(GROUP_SUMMARY);
     expect(inner.keys.length).toBe(innerCount);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -197,7 +198,7 @@ test.describe("Back returns to the expanded group", () => {
     expect(await page.evaluate(GROUP_SUMMARY)).toEqual(outer);
     await page.goBack();
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
-    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(realRadius);
+    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes), { message: "the reader's own radius is back" }).toBe(realRadius);
   });
 });
 

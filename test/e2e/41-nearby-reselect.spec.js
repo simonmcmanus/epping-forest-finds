@@ -180,6 +180,8 @@ test.describe("Nearby re-tap", () => {
 // The camera, read the same way the other camera specs read it.
 async function readCamera(page) {
   await waitForUiToSettle(page);
+  // A camera still easing to its framing (slower on a loaded runner) has not landed: read it once it has.
+  await page.waitForFunction(() => state.viewportAnimationTo == null && !markerGroupingPaused());
   return page.evaluate(() => ({
     scale: state.viewport.scale,
     tx: state.viewport.tx,
