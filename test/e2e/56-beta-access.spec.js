@@ -320,7 +320,6 @@ test.describe("Beta page: get the app choice on phones", () => {
     test("with a TestFlight link, a fresh join stops on a choice and sets the welcome only when the map is opened", async ({ page }) => {
       await join(page, { ios: TESTFLIGHT, android: PLAY });
       await expect(page.getByRole("status")).toHaveText("You’re in the beta");
-      await expect(page.locator("#message")).toBeFocused();
       const get = page.getByRole("link", { name: "Get the app on TestFlight" });
       await expect(get).toHaveAttribute("href", TESTFLIGHT);
       await expect(page.getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
@@ -334,20 +333,62 @@ test.describe("Beta page: get the app choice on phones", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
     });
 
-    test("the links file is read fresh and an Android-only file gives an iPhone no choice", async ({ page }) => {
+    test("an Android-only file gives an iPhone no choice and the redirect still sets the welcome", async ({ page }) => {
       await join(page, { ios: "", android: PLAY });
       await page.waitForURL("**/nearby");
       expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
     });
 
-    test("an already-a-member 409 goes straight to Nearby without fetching the links or the welcome flag", async ({ page }) => {
+    test("an already-a-member 409 goes straight to Nearby with no choice and no welcome flag", async ({ page }) => {
       await mockMe(page, true);
       await mockNearby(page);
       trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
-      const calls = await mockLinks(page, { ios: TESTFLIGHT });
+      await mockLinks(page, { ios: TESTFLIGHT });
       await page.goto("/beta/a234e");
       await page.waitForURL("**/nearby");
-      expect(calls).toHaveLength(0);
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
+    });
+
+    test("the links request is issued while the redeem is still pending, and is never cached", async ({ page }) => {
+      await mockMe(page, true);
+      await page.addInitScript(() => {
+        const orig = window.fetch;
+        window.__linkCache = null;
+        window.fetch = function (url, init) {
+          if (String(url).includes("app-links.json")) window.__linkCache = init && init.cache;
+          return orig.apply(this, arguments);
+        };
+      });
+      let release;
+      const held = new Promise((r) => { release = r; });
+      let linksSeen = false;
+      let linksSeenBeforeRedeemAnswered = false;
+      await page.route("**/api/beta/redeem", async (route) => {
+        await held;
+        linksSeenBeforeRedeemAnswered = linksSeen;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+      });
+      await page.route("**/app-links.json", (route) => {
+        linksSeen = true;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ios: TESTFLIGHT }) });
+      });
+      await page.goto("/beta/a234e");
+      await expect.poll(() => linksSeen).toBe(true);
+      release();
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      expect(linksSeenBeforeRedeemAnswered).toBe(true);
+      expect(await page.evaluate(() => window.__linkCache)).toBe("no-store");
+    });
+
+    test("the choice does not move focus off the live message, which is the only copy of it, and Get the app leaves the welcome unset", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).not.toBe("message");
+      await expect(page.getByText("You’re in the beta")).toHaveCount(1);
+      await page.route("https://testflight.apple.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>TestFlight</p>" }));
+      await page.getByRole("link", { name: "Get the app on TestFlight" }).click();
+      await page.waitForURL("https://testflight.apple.com/**");
+      await page.goBack();
       expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
     });
 
@@ -394,6 +435,18 @@ test.describe("Beta page: get the app choice on phones", () => {
     test("an iOS-only file gives an Android phone no choice", async ({ page }) => {
       await join(page, { ios: TESTFLIGHT, android: "" });
       await page.waitForURL("**/nearby");
+    });
+  });
+
+  test.describe("high contrast", () => {
+    test.use({ userAgent: UA.android, forcedColors: "active" });
+
+    test("Get the app keeps a visible edge in forced colours", async ({ page }) => {
+      await join(page, { android: PLAY });
+      const get = page.getByRole("link", { name: "Get the app on Google Play" });
+      await expect(get).toBeVisible();
+      const w = await get.evaluate((el) => { const c = getComputedStyle(el); return c.borderTopStyle === "none" ? 0 : parseFloat(c.borderTopWidth); });
+      expect(w).toBeGreaterThan(0);
     });
   });
 
