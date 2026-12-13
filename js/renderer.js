@@ -3917,6 +3917,12 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
         }
         parts = next;
       }
+      // Never trade a member's own point for clear space: if the cuts left one outside, keep the piece whole.
+      if (parts.length !== 1 || parts[0] !== points) {
+        const everyone = parts.length > 1 ? piece.items : footprintItems(piece.whole ? marker : piece, null, false);
+        const uncovered = everyone.some((item) => { const m = project(toFlat(item.point)); return m && !parts.some((part) => inside(part, m)); });
+        if (uncovered) parts = [points];
+      }
       for (const part of parts) polygons.push(part);
     }
     if (polygons.length) {
