@@ -23164,9 +23164,9 @@ test("reports merged from the server never add optimistic points or extend the s
 // --- Feature gate: who sees Community ---
 const featureGate = require("../netlify/functions/lib/feature-gate");
 
-test("Community is on for everyone while the early-access list is empty", () => {
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, true);
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, true);
+test("Community is on for nobody while the early-access list is empty", () => {
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, false);
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, false);
 });
 
 test("once anyone is listed, only the listed testers (by device or account hash) have Community", () => {

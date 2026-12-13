@@ -223,7 +223,7 @@ function communityDeviceId() {
   return primary;
 }
 
-// --- Feature gate: Community is shown to the testers on the server's list (everyone while it is empty) ---
+// --- Feature gate: Community is shown to the testers on the server's list (nobody while it is empty, beta members always) ---
 // The answer is kept on the device so the app works offline; until the first answer arrives it is off.
 const COMMUNITY_FEATURES_KEY = "ff-features-v1";
 let communityFeaturesMemory;
