@@ -588,30 +588,31 @@ test.describe("3D tilt view", () => {
           && tiltPinScale(m.worldPt) > 0.9 && m.items[0].point && treeAdventureTag(m.items[0]));
         let found = lone();
         if (!found) {
-          // Pointers merge only where they overlap, so a tagged tree may sit inside a group: zoom in on the one
-          // nearest the middle, step by step as a user pinching would, until it stands alone as a pin.
-          const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+          // Pointers merge only where they overlap, and the tilt crowds the far ground together, so the tagged trees in
+          // view may all sit inside groups: take the tagged tree nearest the walker that the tilt draws at full size,
+          // hold it a little up the map, and zoom in on it, step by step as a user pinching would, until it stands alone.
+          const origin = cameraOriginPoint();
           let target = null;
           let best = Infinity;
-          for (const m of markers()) {
-            if (!inView(m.screenPt)) continue;
-            const item = m.items.find((i) => i.point && treeAdventureTag(i));
-            const d = Math.hypot(m.screenPt.x - centre.x, m.screenPt.y - centre.y);
-            if (item && d < best) { best = d; target = item; }
+          for (const tree of state.trees) {
+            if (!tree.point || !treeAdventureTag(tree) || !(tiltPinScale(tree.point) > 0.95)) continue;
+            const d = Math.hypot(tree.point.x - origin.x, tree.point.y - origin.y);
+            if (d < best) { best = d; target = tree; }
           }
-          for (let step = 0; step < 30 && target && !found; step++) {
+          const spot = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight * 0.4 };
+          for (let step = 0; step < 40 && target && !found; step++) {
             stopViewportAnimation();
-            const before = toScreen(target.point);
-            state.viewport.scale *= 1.3;
-            for (let i = 0; i < 2; i++) {
+            if (step) state.viewport.scale *= 1.2;
+            for (let i = 0; i < 5; i++) {
               const now = toScreen(target.point);
-              state.viewport.tx += before.x - now.x;
-              state.viewport.ty += before.y - now.y;
+              state.viewport.tx += spot.x - now.x;
+              state.viewport.ty += spot.y - now.y;
             }
             state.emojiScaleAnimated = zoomEmojiScaleTarget();
             settleClusterJoinAnimations();
             draw();
             found = lone();
+            if (found && found.items[0] !== target) found = null;
           }
         }
         if (!found) return null;
@@ -620,6 +621,9 @@ test.describe("3D tilt view", () => {
       const tree = window.__highlightTree;
       treeAdventureTargetItem = tree;
       treeAdventureHighlightStart();
+      draw();
+      // A map the camera has just been moved on is drawn at a reduced bitmap size until it settles: read the full-size one.
+      for (let wait = 0; wait < 100 && state.canvasMotion && state.canvasMotion.scale !== 1; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
       draw();
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
       const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
