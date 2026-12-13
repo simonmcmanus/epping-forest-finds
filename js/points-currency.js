@@ -6,7 +6,7 @@ const POINTS_CURRENCY = {
   // A coin from Dick Turpin's hoard: gold, an oak leaf and an acorn. Transparent PNGs in data/icons/coin/, named
   // coin-<face>-<size>.png for the faces below and the pixel sizes below (every one is precached in the service worker's DATA_CACHE_OPPORTUNISTIC, like the other app icons).
   imageFolder: "data/icons/coin",
-  imageSizes: [16, 32, 64],
+  imageSizes: [16, 32, 64, 128],
   // front: the coin; back: its reverse (the flip); shimmer: the front with a baked glint (cross-faded over the front).
   faces: { front: "coin-front", back: "coin-back", shimmer: "coin-front-shimmer" },
 };

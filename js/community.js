@@ -4071,7 +4071,7 @@ function communityContributionsHtml() {
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
           </div>
-          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin", 26)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
+          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin", 48)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
