@@ -17,7 +17,7 @@ const {
   publicWalk,
   serializeWalks,
 } = require("../scripts/lib/walks.js");
-const { loadTowns, townForPoint } = require("../scripts/lib/towns.js");
+const { loadTowns, townForPoint, pointInTown } = require("../scripts/lib/towns.js");
 const { loadAppRules, loadPlaces } = require("../scripts/report/map-inventory.js");
 const { loadNetwork, buildNetwork, routeWalk, computeWalkRoutes } = require("../scripts/compute-walk-routes.js");
 
@@ -52,7 +52,7 @@ test("the shipped walks file validates and loads", () => {
 
 const GUARDS = [
   ["an unknown town", "loughton-pub-crawl", (w) => { w.town = "narnia"; }, /unknown town/],
-  ["a start outside its town", "loughton-pub-crawl", (w) => { w.town = "epping"; }, /starts outside epping/],
+  ["a start outside its town", "loughton-pub-crawl", (w) => { w.town = "epping"; }, /starts in loughton, not epping/],
   ["an unknown icon", "loughton-pub-crawl", (w) => { w.icon = "no-such-icon"; }, /no icon file/],
   ["an unknown tag", "loughton-pub-crawl", (w) => { w.tag = "gossip"; }, /tag must be/],
   ["fewer than two stops", "loughton-pub-crawl", (w) => { w.stops = w.stops.slice(0, 1); }, /at least 2 stops/],
@@ -80,6 +80,30 @@ for (const [label, id, change, message] of GUARDS) {
     assert.throws(() => validateWalks(mutated(id, change), OPTIONS), message);
   });
 }
+
+// A point in two borders belongs to the first town in file order (townForPoint), the rule the counts use, so a
+// walk declared in the later town is rejected even though the point is inside that town's border too.
+test("a walk whose start lies in two borders belongs to the first town, and is rejected under the later one", () => {
+  const first = TOWNS.find((town) => town.slug === "loughton");
+  const later = TOWNS.find((town) => town.slug === "high-beach");
+  let shared = null;
+  for (let lon = later.bounds[0]; lon <= later.bounds[2] && !shared; lon += 0.0005) {
+    for (let lat = later.bounds[1]; lat <= later.bounds[3]; lat += 0.0005) {
+      if (pointInTown(first, lon, lat) && pointInTown(later, lon, lat)) { shared = { lon, lat }; break; }
+    }
+  }
+  assert.ok(shared, "Loughton's border and the High Beach circle overlap");
+  const move = (town) => (walk) => {
+    walk.town = town;
+    Object.assign(walk.start, shared);
+    Object.assign(walk.stops[0], shared);
+    delete walk.route;
+    delete walk.km;
+  };
+  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", move("high-beach")), OPTIONS), /starts in loughton, not high-beach/);
+  assert.doesNotThrow(() => validateWalks(mutated("loughton-pub-crawl", move("loughton")), OPTIONS));
+  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", (walk) => { Object.assign(walk.start, { lon: 0.0, lat: 51.74 }); Object.assign(walk.stops[0], { lon: 0.0, lat: 51.74 }); }), OPTIONS), /starts outside every town/);
+});
 
 test("validation rejects a duplicate walk id", () => {
   const doc = clone(DOC);

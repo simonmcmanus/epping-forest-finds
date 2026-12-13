@@ -96,6 +96,10 @@ function validateTowns(doc, options = {}) {
     if (!pointInRing(border, centre.lon, centre.lat)) fail(where, "centre is outside the border");
 
     if (!BORDER_QUALITIES.includes(town.borderQuality)) fail(where, `borderQuality must be one of ${BORDER_QUALITIES.join(", ")}`);
+    // A real boundary is OpenStreetMap data, so its source must carry the licence the attribution depends on.
+    if (town.borderQuality === "osm_polygon" && !(typeof town.borderSource === "string" && /ODbL/.test(town.borderSource))) {
+      fail(where, "borderSource must name ODbL for an osm_polygon border");
+    }
     if (typeof town.parish !== "boolean") fail(where, "parish must be true or false");
 
     for (const field of ["icon", "signpost"]) {

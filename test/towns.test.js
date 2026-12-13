@@ -76,6 +76,8 @@ test("towns validation rejects each kind of bad input", () => {
     }, /centre is outside the border/],
     "bounds the wrong way round": [(t) => { t.bounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /west < east/],
     "a border vertex outside the bounds": [(t) => { t.bounds = [t.bounds[0] + 0.005, ...t.bounds.slice(1)]; }, /outside bounds/],
+    "a real polygon with no ODbL attribution": [(t) => { t.borderQuality = "osm_polygon"; t.borderSource = "somewhere"; }, /borderSource must name ODbL/],
+    "a real polygon with no source at all": [(t) => { t.borderQuality = "osm_polygon"; delete t.borderSource; }, /borderSource must name ODbL/],
     "an unknown border quality": [(t) => { t.borderQuality = "guess"; }, /borderQuality/],
     "a parish flag that is not a boolean": [(t) => { t.parish = "yes"; }, /parish must be/],
     "an icon with no file behind it": [(t) => { t.icon = "no-such-icon"; }, /icon "no-such-icon" has no icon file/],
@@ -177,6 +179,26 @@ test("every town centre falls in its own town, and the real borders do not overl
   assert.equal(overlapping, 0, "sampled points inside two real borders");
 });
 
+test("every real parish centre is within a kilometre of a station, and Chingford's is near its own", () => {
+  const rules = RULES;
+  const stations = loadPlaces(rules, ROOT).filter((place) => place.category === "station");
+  assert.ok(stations.length > 20);
+  for (const town of loadTowns(ROOT).filter((t) => t.parish)) {
+    const nearest = Math.min(...stations.map((s) => rules.distanceMetres(town.centre.lat, town.centre.lon, s.latitude, s.longitude)));
+    assert.ok(nearest <= 1000, `${town.slug}: nearest station is ${Math.round(nearest)} m from its centre`);
+  }
+  const chingford = loadTowns(ROOT).find((t) => t.slug === "chingford");
+  const own = stations.find((s) => s.name === "Chingford");
+  assert.ok(rules.distanceMetres(chingford.centre.lat, chingford.centre.lon, own.latitude, own.longitude) < 300);
+});
+
+test("only a real polygon claims OpenStreetMap, and approximate shapes claim no source they do not have", () => {
+  for (const town of loadTowns(ROOT)) {
+    if (town.borderQuality === "osm_polygon") assert.match(town.borderSource, /ODbL/, `${town.slug}: attribution`);
+    else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
+  }
+});
+
 test("the Loughton station is in Loughton and an Epping High Street point is not", () => {
   const towns = loadTowns(ROOT);
   assert.equal(townForPoint(towns, 0.0553234, 51.6412266).slug, "loughton");
@@ -263,15 +285,6 @@ test("every v1 town has a landmark icon and a text-free signpost, both registere
       assert.equal(png.readUInt32BE(20), 256, `${name} height`);
       assert.equal(png[25], 6, `${name} is RGBA`);
       assert.ok(fs.existsSync(path.join(ROOT, "data/icons/src", `${name}.png`)), `${name} keeps its master under data/icons/src`);
-    }
-  }
-});
-
-test("the town icons are precached for offline use", () => {
-  const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  for (const town of loadTowns(ROOT)) {
-    for (const name of [town.icon, town.signpost]) {
-      assert.ok(sw.includes(`"./${RULES.ICON_PATHS[name]}"`), `${name} is in the service worker's icon precache`);
     }
   }
 });

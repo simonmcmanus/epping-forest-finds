@@ -387,6 +387,20 @@ test.describe("serving requests", () => {
     assert.equal(await body(response), "the forresters page");
   });
 
+  test("every town's landmark and signpost icon is in the worker's offline data downloads", () => {
+    const sw = loadServiceWorker();
+    const downloads = new Set(sw.constant("ALL_DATA_URLS"));
+    const { loadTowns } = require("../scripts/lib/towns.js");
+    const { ICON_PATHS } = require("../scripts/report/map-inventory.js").loadAppRules();
+    const towns = loadTowns(root);
+    assert.ok(towns.length >= 9);
+    for (const town of towns) {
+      for (const name of [town.icon, town.signpost]) {
+        assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
+      }
+    }
+  });
+
   test("online, a town page and a town category page show their own content rather than the generic shell", async () => {
     const sw = loadServiceWorker({ network: (url) => new Response(`network ${new URL(url).pathname}`) });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));

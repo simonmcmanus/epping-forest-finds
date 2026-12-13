@@ -8,7 +8,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { pointInTown } = require("./towns.js");
+const { townForPoint } = require("./towns.js");
 
 const APP_ROOT = path.join(__dirname, "..", "..");
 const WALKS_FILE = "data/walks.json";
@@ -127,7 +127,10 @@ function validateWalks(doc, options = {}) {
     if (towns) {
       const town = towns.find((candidate) => candidate.slug === walk.town);
       if (!town) fail(where, `unknown town "${walk.town}"`);
-      if (!pointInTown(town, start.lon, start.lat)) fail(where, `starts outside ${walk.town}`);
+      // The town a point belongs to is the first in file order whose border holds it (townForPoint), the same
+      // rule the counts use, so a walk is listed under exactly one town.
+      const owner = townForPoint(towns, start.lon, start.lat);
+      if (!owner || owner.slug !== walk.town) fail(where, `starts ${owner ? `in ${owner.slug}` : "outside every town"}, not ${walk.town}`);
     }
 
     const { coins } = walk;
