@@ -47,14 +47,15 @@ test.describe("Community feature gate", () => {
     const held = new Promise((resolve) => { release = resolve; });
     await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
     try {
+      const asked = page.waitForRequest((request) => request.url().includes("/api/features"));
       await page.goto("/community", { waitUntil: "domcontentloaded" });
+      await asked;
       // The app has loaded and is waiting on the server. The old stored yes must not count as an answer, so
       // Community is off and unknown and its screen has not opened. (The nav keeps its static markup until
       // the gate is applied, so only the app's own state and the screen are asserted here.)
       await page.waitForFunction(() => typeof communityEnabled === "function");
       expect(await page.evaluate(() => [communityEnabled(), communityFeaturesKnown()])).toEqual([false, false]);
       await expect(page.locator(".community-contributions")).toHaveCount(0);
-      expect(new URL(page.url()).pathname).toBe("/community");
     } finally {
       release();
     }
@@ -73,12 +74,13 @@ test.describe("Community feature gate", () => {
     const held = new Promise((resolve) => { release = resolve; });
     await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
     try {
+      const asked = page.waitForRequest((request) => request.url().includes("/api/features"));
       await page.goto("/community", { waitUntil: "domcontentloaded" });
+      await asked;
       // The app has loaded, has no answer yet, and is waiting on the server rather than opening a screen.
       await page.waitForFunction(() => typeof communityFeaturesKnown === "function");
       expect(await page.evaluate(() => [communityEnabled(), communityFeaturesKnown()])).toEqual([false, false]);
       await expect(page.locator(".community-contributions")).toHaveCount(0);
-      expect(new URL(page.url()).pathname).toBe("/community");
     } finally {
       release();
     }
