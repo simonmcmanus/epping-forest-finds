@@ -334,6 +334,7 @@ test.describe("a tree old enough for a line of history", () => {
     ["Elizabeth I", 1580, "monarch-elizabeth-i", "tree-detail-history-line-elizabeth-i.png", "Elizabeth I's reign"],
     ["James I", 1610, "monarch-james-i", "tree-detail-history-line-james-i.png", "James I's reign"],
     ["George I", 1720, "monarch-george-i", "tree-detail-history-line-george-i.png", "George I's reign"],
+    ["George VI", 1940, "monarch-george-vi", "tree-detail-history-line-george-vi.png", "George VI's reign"],
     ["William IV", 1831, "monarch-william-iv", "tree-detail-history-line-william-iv.png", "William IV's reign"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png", "Probably already growing"],
   ]) {
