@@ -127,7 +127,7 @@ test.describe("Selection and Inspector", () => {
       expect(tagFont).toBeGreaterThan(labelFont);
     });
 
-    test("estimated start year stays inline when it fits and wraps on a narrow screen", async ({ page }) => {
+    test("estimated start year stays inline when it fits and never overflows its column on a narrow screen", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4 }, null, "Tree record"));
       // The inspector slides the new record in over ~310 ms; measure only once that has landed.
@@ -138,11 +138,14 @@ test.describe("Selection and Inspector", () => {
       const wideAge = await age.boundingBox();
       const wideYear = await year.boundingBox();
       expect(wideYear.x).toBeGreaterThanOrEqual(wideAge.x + wideAge.width);
+      // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
       const narrowAge = await age.boundingBox();
       const narrowYear = await year.boundingBox();
-      expect(narrowYear.y).toBeGreaterThanOrEqual(narrowAge.y + narrowAge.height - 2);
+      const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
+      expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
+      expect(narrowYear.y >= narrowAge.y + narrowAge.height - 2 || narrowYear.x >= narrowAge.x + narrowAge.width).toBe(true);
     });
 
     test("URL hash reflects the selected tree", async ({ page }) => {
