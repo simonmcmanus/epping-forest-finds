@@ -921,8 +921,13 @@ function nearbySkeletonHolding() {
   return _nearbySkeletonHold;
 }
 
+// A status line with the spinner, shown in place of a list that is not there yet.
+function nearbyLoadingHtml(text) {
+  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
+}
+
 function nearbyLocatingHtml() {
-  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+  return nearbyLoadingHtml("Requesting your location…");
 }
 
 // Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
@@ -1105,7 +1110,11 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   const townScope = townCategoryScope();
-  els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  const townPending = townCategoryPending();
+  els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
+  // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
+  syncTownCrumb(townScope ? townCrumbHtml(townScope) : townPending ? null : "");
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
     syncHeaderRadiusPill("");
@@ -1160,6 +1169,25 @@ function overviewListKeyOf(listHtml) {
   return listHtml;
 }
 
+// The town category's "‹ <Town>" breadcrumb is the first thing in the panel header (above the heading), not part of the
+// list body. `html` "" removes it, null leaves whatever is there, and the same markup again keeps the node (the
+// generated page's own crumb survives the handoff untouched).
+function syncTownCrumb(html) {
+  const section = els.inspectorTitleSection;
+  if (html === null || !section || typeof section.querySelector !== "function") return;
+  const current = section.querySelector(":scope > .town-crumb");
+  if (!html) {
+    if (current) current.remove();
+    return;
+  }
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  const next = holder.firstElementChild;
+  if (!next) return;
+  if (!current) section.insertBefore(next, section.firstChild);
+  else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
+}
+
 // The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
 // change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
 // aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
@@ -1208,11 +1236,14 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   patchRail(oldRail, newRail, { animate: motion });
 
-  // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
-  // across by place below so they are not rebuilt.
+  // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
+  // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
+  // never after it.
   Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
-    if (node !== newRail) body.insertBefore(node, keep);
+    if (node === newRail) { beforeRail = false; return; }
+    body.insertBefore(node, beforeRail ? oldRail : keep);
   });
   // A card or fold move still running carries the new nodes along from where it has got to.
   const running = _railMotion.get(oldRail);
@@ -2200,7 +2231,11 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
   // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
-  if (!preserveHeaderAction) syncHeaderRadiusPill("");
+  // So does the town breadcrumb above the heading.
+  if (!preserveHeaderAction) {
+    syncHeaderRadiusPill("");
+    syncTownCrumb("");
+  }
 
   // Apply chrome updates
   // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier

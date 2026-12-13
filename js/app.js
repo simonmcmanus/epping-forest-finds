@@ -3371,6 +3371,9 @@ function syncNearbyListHeading() {
 }
 
 function overviewHeadingText() {
+  // A town category's line is its count; while the towns or places are still arriving it has none to give yet (the
+  // generated page's own line stays until the real one is known).
+  if (townCategoryLoadingText()) return townLoadingKeep(els.inspectorType.textContent, /\bin the (parish|area)$/, "Finding places…");
   const townScope = townCategoryScope();
   if (townScope) return townCategoryCountText(townScope);
   if (!state.userLocation) return "";
@@ -3464,6 +3467,9 @@ function updateDocumentTitle() {
     title = "Filters for Epping Forest Finds";
   } else if (state.searchScreenOpen) {
     title = "Search Epping Forest Finds";
+  } else if (townCategoryPending()) {
+    // The town is not known yet: keep the title the page was served with rather than flash "Nearby Pubs in ...".
+    return document.title;
   } else {
     const townScope = townCategoryScope();
     const categoryLabel = nearbyCategoryLabel();
@@ -3497,13 +3503,18 @@ function activeFiltersShowFullListWithoutLocation() {
 // with no walking radius, and the camera frames the town.
 
 // { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
-// towns file has not arrived (townCategoryPending says that last case).
+// towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
+// until the path or the loaded towns change.
+let _townContext = null;
 function townCategoryContext() {
-  const route = townCategoryRoute(window.location.pathname);
-  if (!route) return null;
-  const town = loadedTownBySlug(route.townSlug);
-  if (!town) return null;
-  return { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) };
+  const pathname = window.location.pathname;
+  const towns = loadedTowns();
+  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns) return _townContext.context;
+  const route = townCategoryRoute(pathname);
+  const town = route ? loadedTownBySlug(route.townSlug) : null;
+  const context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
+  _townContext = { pathname, towns, context };
+  return context;
 }
 
 // Whether this landing's own server-rendered list is on the page to keep. Every /nearby/<slug>/ landing has one; a
@@ -3511,17 +3522,41 @@ function townCategoryContext() {
 // and the live list, with its empty state, is drawn straight away.
 function landingListIsServerRendered() {
   if (!isNearbyCategoryLandingPath()) return false;
-  return !townCategoryRoute(window.location.pathname) || Boolean(document.querySelector("#inspectorBody .town-crumb"));
+  return !townCategoryRoute(window.location.pathname) || Boolean(document.querySelector(".inspector-title-section .town-crumb"));
 }
 
-// A town category path whose towns file is still on its way: nothing is listed yet (the generated page's own
-// list stays on screen), rather than the unscoped category flashing up.
+// Whether the rail still shows exactly the chips of this route's category. Any other rail choice is the reader leaving
+// the category: the ordinary Nearby list takes over, and the breadcrumb and chips go with it.
+function townRouteChipsActive(route) {
+  const keys = townCategoryFilterKeys(route.def, FILTER_GROUPS);
+  const active = state.overviewFilters;
+  return active.length === keys.length && keys.every((key) => active.includes(key));
+}
+
+// A town category path whose towns file is still on its way (not arrived, not failed): the town is not known yet, so
+// the list shows a loading line rather than the unscoped category (or "No nearby pubs found.").
 function townCategoryPending() {
-  return Boolean(townCategoryRoute(window.location.pathname)) && !loadedTowns() && !townsRegistry.failed;
+  const route = townCategoryRoute(window.location.pathname);
+  return Boolean(route) && !loadedTowns() && !townsRegistry.failed && townRouteChipsActive(route);
 }
 
-// The context while the rail still shows exactly its category. Any other rail choice is the reader leaving it:
-// the ordinary Nearby list takes over, and the breadcrumb and chips go with it.
+// The towns have arrived but the place files have not all landed: a town's list is not its whole self yet, so it
+// shows a loading line too (never "No pubs found in <Town>." or "0 pubs").
+function townPlacesPending() {
+  return typeof loadStepStatus !== "undefined" && loadStepStatus.get("places") === "loading";
+}
+
+// The loading line a town category shows in its list area while the towns or the places are on their way, or null.
+function townCategoryLoadingText() {
+  const route = townCategoryRoute(window.location.pathname);
+  if (!route) return null;
+  if (townCategoryPending()) return `Finding ${route.def.noun}…`;
+  const scope = townCategoryScope();
+  if (scope && townPlacesPending()) return `Finding ${route.def.noun} in ${scope.town.name}…`;
+  return null;
+}
+
+// The context while the rail still shows exactly its category.
 function townCategoryScope() {
   const context = townCategoryContext();
   if (!context) return null;
@@ -3536,16 +3571,28 @@ function walkingRadiusOff() {
   return state.showAllOutsideRadius || Boolean(townCategoryScope());
 }
 
-let _townScopePlacesCache = null;
+// Every place a town category could list, grouped by the town it is in: one border test per place, however many
+// categories ask (the chips of the sub-filter row each need their count), kept until the places or the towns change.
+// `scopes` holds each category's own list, so asking for the chip counts never evicts the active category's.
+let _townPlaceIndex = null;
+function townPlacesIndex() {
+  const towns = loadedTowns();
+  if (_townPlaceIndex && _townPlaceIndex.landmarks === state.landmarks && _townPlaceIndex.towns === towns) return _townPlaceIndex;
+  const keys = TOWN_CATEGORY_DEFS.flatMap((def) => townCategoryFilterKeys(def, FILTER_GROUPS));
+  _townPlaceIndex = { landmarks: state.landmarks, towns, byTown: townPlaceIndex(state.landmarks, towns, placeLabelFilterKey, keys), scopes: new Map() };
+  return _townPlaceIndex;
+}
 
-// The places of one town category, in the order the data lists them. Kept until the places or the towns change:
-// the border test over every place is the costliest part and the list is asked for on every draw.
+// The places of one town category, in the order the data lists them (none while the place files are still arriving).
 function townScopePlaces(context) {
+  if (townPlacesPending()) return [];
+  const index = townPlacesIndex();
   const key = `${context.town.slug}|${context.filterKeys.join(",")}`;
-  const cache = _townScopePlacesCache;
-  if (cache && cache.key === key && cache.landmarks === state.landmarks && cache.towns === loadedTowns()) return cache.places;
-  const places = townCategoryPlaces(state.landmarks, loadedTowns(), context.town.slug, context.filterKeys, placeLabelFilterKey);
-  _townScopePlacesCache = { key, landmarks: state.landmarks, towns: loadedTowns(), places };
+  let places = index.scopes.get(key);
+  if (!places) {
+    places = townIndexPlaces(index.byTown, context.town.slug, context.filterKeys);
+    index.scopes.set(key, places);
+  }
   return places;
 }
 
@@ -3581,6 +3628,19 @@ function townCategoryTitleText(context) {
 }
 function townCategoryCountText(context) {
   return townCategoryCountLine(context.def, townScopePlaces(context).length, context.town);
+}
+
+// The heading of a town category whose town is not known yet (towns still arriving): the generated page's own
+// "Pubs in Loughton" stays while it is on screen, otherwise the category's name alone (the town's name is data we do
+// not have yet, and is never guessed from the URL).
+function townCategoryLoadingTitle() {
+  const route = townCategoryRoute(window.location.pathname);
+  return townLoadingKeep(els.inspectorTitle.textContent, new RegExp(`^${route.def.label} in `), route.def.label);
+}
+
+// `current` when it is the text the generated page drew for this state (matches `pattern`), else `fallback`.
+function townLoadingKeep(current, pattern, fallback) {
+  return pattern.test(String(current || "").trim()) ? String(current).trim() : fallback;
 }
 
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
@@ -3642,7 +3702,8 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const addressHtml = townScope && entry.type === "landmark" && entry.item.address ? `<span class="nearest-address">${escapeHtml(entry.item.address)}</span>` : "";
+    const address = townScope && entry.type === "landmark" ? townPlaceAddress(entry.item, entry.item.businessAddress) : "";
+    const addressHtml = address ? `<span class="nearest-address">${escapeHtml(address)}</span>` : "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
     return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
@@ -3982,9 +4043,12 @@ function closeRailPeek({ always = true } = {}) {
 }
 
 function overviewCategoryContentHtml(content) {
+  // A town category's heading names its category whether or not its town is known yet.
+  const townRoute = townCategoryRoute(window.location.pathname);
   const townScope = townCategoryScope();
-  if (townScope) {
-    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(townScope.def))}</h3>${content}</section>`;
+  if (townScope || (townRoute && townCategoryPending())) {
+    const def = townScope ? townScope.def : townRoute.def;
+    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(def))}</h3>${content}</section>`;
   }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;
@@ -4026,9 +4090,14 @@ function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   lastOverviewRadiusChipHtml = "";
   const townScope = townCategoryScope();
+  // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
   const navigationHtml = townScope
-    ? `${townCrumbHtml(townScope)}${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(townScope)}`
+    ? `${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(townScope)}`
     : `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
+  // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the
+  // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
+  const loadingText = townCategoryLoadingText();
+  if (loadingText) return `${navigationHtml}${overviewCategoryContentHtml(nearbyLoadingHtml(loadingText))}`;
   if (!state.userLocation && !townScope) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
@@ -8367,6 +8436,8 @@ function updateOverviewDirectionArrows() {
 // itself only re-sorts on a real turn, and selectOverview's own list-key check drops the
 // re-render when the new heading happens to leave the order alone.
 function refreshNearbyListForHeading() {
+  // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
+  if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
   if (!isOverviewScreenActive()) return;
   if (typeof selectOverview !== "function") return;

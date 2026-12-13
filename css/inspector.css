@@ -5134,8 +5134,18 @@ body.nearby-missing-open { overflow: hidden; }
 }
 
 /* Town category page (/towns/<town>/<category>/): the breadcrumb back to the town page and the sub-filter chips.
-   Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. */
-.town-crumb { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+   Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The crumb is the
+   first thing in the panel header, above the heading (design board 04-category-screen), so the header grid gains a
+   row for it and the emoji, heading, subtitle and radius pill step down one row. */
+.town-crumb { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb):has(#inspectorType) {
+  grid-template-rows: auto auto minmax(2.2rem, auto);
+}
+.inspector.nearby-overview .inspector-title-section > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-title-emoji { grid-row: 2 / span 2; }
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) #inspectorTitle { grid-row: 2; }
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .type { grid-row: 3; }
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-header-action { grid-row: 3; }
 .town-crumb-link {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 8px;
   border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);

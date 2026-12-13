@@ -39,7 +39,7 @@ const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns } = require("./lib/towns.js");
 const { townCategories } = require("./lib/town-categories.js");
 const {
-  townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
+  townCategoryPlaces, townPlaceAddress, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townCategoryResultsHeading, townCrumbMarkup, townSubfilterMarkup, TOWN_SUBFILTER_CHIP_KEYS,
 } = require("../js/towns.js");
 
@@ -87,6 +87,7 @@ const APP_EMPTY_STATE =
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
+const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section">';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
 // slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
@@ -824,13 +825,13 @@ function renderTownCategoryPage(appHtml, context) {
       {
         rules, typeLabel: subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label,
         latitude: Number(place.latitude), longitude: Number(place.longitude), origin,
-        address: place.address || (business && business.address) || "",
+        address: townPlaceAddress(place, business && business.address),
       }
     );
   });
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
-  const seoContent = townCrumbHtml(town, rules) + rail + townSubfilterChips(town, links, category, rules) +
+  const seoContent = rail + townSubfilterChips(town, links, category, rules) +
     `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h3>${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
@@ -844,6 +845,8 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${townCrumbHtml(town, rules)}`, "inspector title section");
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
   return html;
 }
