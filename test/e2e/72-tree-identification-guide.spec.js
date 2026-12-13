@@ -3205,7 +3205,7 @@ test.describe("How to identify card", () => {
       const anims = card.getAnimations({ subtree: true });
       for (const a of anims) a.pause();
       card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]').dispatchEvent(new Event("error"));
-      for (const a of anims) a.currentTime = a.effect.getComputedTiming().endTime;
+      for (const a of anims) a.finish();
       const centre = (el) => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       const [tx, ty] = centre(card.querySelector('.tree-guide-row-btn[data-photo="bark"]'));
       const [sx, sy] = centre(card.querySelector('.tree-guide-stack-photo[data-photo="bark"]'));
