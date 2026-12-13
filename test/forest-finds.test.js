@@ -565,6 +565,9 @@ globalThis.__forestFindsTest = {
   loadStoredOverviewFilters,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
+  townCategoryScope,
+  townScopeEntries,
+  setLoadedTowns,
   filterKeysFromQuery,
   isLandingPageArrival,
   allEntriesForFilterKey,
@@ -4446,6 +4449,45 @@ test("filterKeysFromFindPath reads a subfilter's category straight from a /nearb
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/nearby/not-a-real-filter")), [], "an unrecognised slug is not a filter key");
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/app")), [], "a non-/nearby/ path never matches");
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("")), []);
+});
+
+test("a /towns/<town>/<category>/ path names its category's chips, and a history path names the whole group", () => {
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/pubs/")), ["pubs"]);
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/history")), ["historic", "plaques", "monuments", "ww2"]);
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/")), [], "the town page is not a category");
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/nonsense/")), []);
+});
+
+test("a town category lists only the places inside that town, measured from where the list is built", () => {
+  const square = (west, south, east, north) => [[west, south], [east, south], [east, north], [west, north], [west, south], [west, south], [west, south], [west, south], [west, south]];
+  const towns = [
+    { slug: "loughton", name: "Loughton", centre: { lat: 51.5, lon: 0.5 }, bounds: [0.4, 51.4, 0.6, 51.6], border: square(0.4, 51.4, 0.6, 51.6), parish: true },
+    { slug: "epping", name: "Epping", centre: { lat: 51.7, lon: 0.5 }, bounds: [0.4, 51.65, 0.6, 51.75], border: square(0.4, 51.65, 0.6, 51.75), parish: true },
+  ];
+  const pub = (name, latitude, longitude) => ({ id: name, name, latitude, longitude, point: null, categoryTags: ["pub"], category: "pub", amenity: "pub" });
+  const saved = { landmarks: app.state.landmarks, filters: app.state.overviewFilters };
+  const location = app.windowStub.location;
+  const savedPath = location.pathname;
+  try {
+    app.setLoadedTowns({ towns });
+    app.state.landmarks = [pub("Near Pub", 51.51, 0.5), pub("Far Pub", 51.55, 0.5), pub("Epping Pub", 51.7, 0.5), pub("Nowhere Pub", 52.5, 0.5)];
+    app.state.overviewFilters = ["pubs"];
+    location.pathname = "/towns/loughton/pubs/";
+    const scope = app.townCategoryScope();
+    assert.equal(scope.town.slug, "loughton");
+    const entries = app.townScopeEntries(scope, 51.5, 0.5);
+    assert.deepEqual(entries.map((entry) => entry.item.name), ["Near Pub", "Far Pub"], "this town's pubs only, nearest first");
+    app.state.overviewFilters = ["pubs", "cafes"];
+    assert.equal(app.townCategoryScope(), null, "choosing other chips leaves the town category");
+    location.pathname = "/nearby/pubs/";
+    app.state.overviewFilters = ["pubs"];
+    assert.equal(app.townCategoryScope(), null, "an ordinary landing has no town");
+  } finally {
+    location.pathname = savedPath;
+    app.state.landmarks = saved.landmarks;
+    app.state.overviewFilters = saved.filters;
+    app.setLoadedTowns(null);
+  }
 });
 
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {
