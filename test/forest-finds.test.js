@@ -21292,6 +21292,7 @@ test("what a person earns is called a coin, with one coin icon, everywhere a cou
   assert.equal(app.pointsCurrencyPhrase(1234, "1,234"), "1,234 coins");
   const icon = app.pointsCurrencyIconHtml("some-class");
   assert.ok(icon.includes(app.POINTS_CURRENCY.iconShapes) && icon.includes('aria-hidden="true"') && icon.includes('class="some-class"'));
+  assert.ok(!icon.includes("m12 3 2.8 5.7"), "the old star path is gone");
   // The gold chip carries that same icon.
   const chip = app.communityPointsChipHtml(3);
   assert.ok(chip.includes("<svg") && chip.includes(app.POINTS_CURRENCY.iconShapes), "the chip shows the coin");
