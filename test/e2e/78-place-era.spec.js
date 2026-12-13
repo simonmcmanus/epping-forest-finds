@@ -70,6 +70,31 @@ test.describe("a place's era badge", () => {
     await expect(page).toHaveScreenshot("plaque-detail-reign-portrait.png", { fullPage: false });
   });
 
+  test("at a 320px-wide phone the portrait sits inside the badge disc with no vertical offset", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openPlaceNamed(page, "Blue Plaque: Sir Jacob Epstein");
+    await expectPortrait(page, "data/icons/monarchs/george-v.png");
+    await waitForUiToSettle(page);
+    await expect.poll(async () => {
+      const r = await page.evaluate(() => {
+        const b = document.querySelector("#inspectorBody .place-era .tree-history-badge").getBoundingClientRect();
+        const i = document.querySelector("#inspectorBody .place-era .tree-history-badge img").getBoundingClientRect();
+        return { left: i.left - b.left, top: i.top - b.top, right: b.right - i.right, bottom: b.bottom - i.bottom };
+      });
+      return Object.values(r).every((v) => v >= -0.5) && Math.abs(r.top) < 0.5 && r.bottom > -0.5;
+    }).toBe(true);
+  });
+
+  test("snapshot: plaque detail, with a reign portrait, dark theme", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openPlaceNamed(page, "Blue Plaque: Sir Jacob Epstein");
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect(page.locator(BADGE)).toContainText("From 1933, in George V's reign.");
+    await expectPortrait(page, "data/icons/monarchs/george-v.png");
+    await settle(page);
+    await expect(page).toHaveScreenshot("plaque-detail-reign-portrait-dark.png", { fullPage: false });
+  });
+
   test("snapshot: historic place detail, with a reign portrait", async ({ page }) => {
     await openPlaceNamed(page, "Chingford War Memorial");
     await expect(page.locator(BADGE)).toContainText("From 1921, in George V's reign.");

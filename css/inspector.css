@@ -4366,7 +4366,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
-  .tree-measurement-story .tree-history-icon { width: 56px; height: 56px; }
+  .tree-measurement-story .tree-history-icon, .place-era > .tree-history-icon { width: 56px; height: 56px; }
   .tree-history-badge { --portrait: 56px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
@@ -5108,5 +5108,7 @@ body.nearby-missing-open { overflow: hidden; }
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
   margin: 12px 0; padding: 0;
 }
-.place-era .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+/* Only the plain fallback icon (the history scroll) is sized here; inside the badge the portrait fills the disc (.tree-history-badge .tree-history-portrait). */
+.place-era > .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+/* The badge's portrait rises above its disc, so it needs 24px of head-room above (the tree card uses 20px beside a measurements card). */
 .place-era:has(.tree-history-badge) { margin-top: 24px; }

@@ -17,6 +17,12 @@ function eraProblems(era) {
   const sourced = () => {
     if (typeof era.basis !== 'string' || !era.basis.trim()) bad.push('basis missing');
     if (!/^https:\/\/\S+$/.test(era.source || '')) bad.push('source must be an https URL');
+    else {
+      let host = '';
+      try { host = new URL(era.source).hostname; } catch { bad.push('source is not a valid URL'); }
+      if (host && !/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(host)) bad.push('source host is not a plausible host');
+      if (/(^|\.)wikipedia\./i.test(host) && !/\.wikipedia\.org$/i.test(host)) bad.push('Wikipedia hosts end .wikipedia.org');
+    }
   };
   if (era.ancient === true) {
     sourced();
@@ -47,6 +53,20 @@ test('the era check rejects an impossible year and a missing source', () => {
   assert.notDeepEqual(eraProblems({ year: 1900, basis: 'b', source: 'http://x.org', verifiedOn: '2026-01-01' }), []);
   assert.notDeepEqual(eraProblems({ year: null, verifiedOn: '2026-01-01' }), []);
   assert.deepEqual(eraProblems({ year: null, reason: 'r', verifiedOn: '2026-01-01' }), []);
+});
+
+test('the era check rejects a Wikipedia source on the wrong host or a malformed host', () => {
+  const base = { year: 1900, basis: 'b', verifiedOn: '2026-01-01' };
+  assert.notDeepEqual(eraProblems({ ...base, source: 'https://en.wikipedia.com/wiki/X' }), []);
+  assert.notDeepEqual(eraProblems({ ...base, source: 'https://localhost/x' }), []);
+  assert.deepEqual(eraProblems({ ...base, source: 'https://en.wikipedia.org/wiki/X' }), []);
+});
+
+test('the data keeps its sourced years (a mass-null regression fails)', () => {
+  const plaqueYears = folklore.filter((l) => l.plaque && l.plaque.era && l.plaque.era.year).length;
+  const osmYears = historic.filter((p) => p.era && p.era.year).length;
+  assert.ok(plaqueYears >= 10, `plaque years: ${plaqueYears}`);
+  assert.ok(osmYears >= 10, `OSM years: ${osmYears}`);
 });
 
 test('a place on both the curated and OSM sources has the same era on each', () => {
