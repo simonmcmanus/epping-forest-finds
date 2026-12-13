@@ -862,7 +862,6 @@ globalThis.__forestFindsTest = {
   searchSpeciesResults,
   treeGuideHtml,
   TREE_GUIDES,
-  TREE_GUIDE_IMAGE_CREDIT,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -2863,7 +2862,6 @@ test("no identification card carries the generic Heritage Trust rows: the pollar
 });
 
 test("every identification guide has a bark, leaf and buds-and-fruit image on disk, with generated attribution", () => {
-  assert.equal(app.TREE_GUIDE_IMAGE_CREDIT, "Generated for Epping Forest Finds.");
   let totalBytes = 0;
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
@@ -2891,7 +2889,21 @@ test("every species card's image credits list its bark, leaf and buds-and-fruit 
   }
 });
 
-test("each species' bark, leaf and buds-and-fruit photos are three separate files, and the photo files are 320x240 WebP", () => {
+test("each species' bark, leaf and buds-and-fruit images are three separate files, and the image files are 320x240 WebP", () => {
+  const webpDimensions = (bytes) => {
+    const chunk = bytes.toString("ascii", 12, 16);
+    if (chunk === "VP8 ") return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+    if (chunk === "VP8L") {
+      const bits = bytes.readUInt32LE(21);
+      return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+    }
+    if (chunk === "VP8X") {
+      const width = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
+      const height = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
+      return [width, height];
+    }
+    throw new Error(`${chunk} is not a supported WebP image chunk`);
+  };
   const seen = new Set();
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
@@ -2900,7 +2912,7 @@ test("each species' bark, leaf and buds-and-fruit photos are three separate file
       const bytes = fs.readFileSync(path.join(__dirname, "..", src));
       assert.equal(bytes.toString("ascii", 0, 4), "RIFF", `${src} is a RIFF container`);
       assert.equal(bytes.toString("ascii", 8, 12), "WEBP", `${src} is WebP`);
-      if (bytes.toString("ascii", 12, 16) === "VP8 ") assert.deepEqual([bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff], [320, 240], `${src} is 320x240`);
+      assert.deepEqual(webpDimensions(bytes), [320, 240], `${src} is 320x240`);
     }
   }
   assert.equal(seen.size, 21);

@@ -170,13 +170,8 @@ function treeGuideStackHtml(guide) {
 }
 
 
-// The image attribution is shared by the credits disclosure and the viewer.
-function treeGuideCreditTextHtml() {
-  return TREE_GUIDE_IMAGE_CREDIT;
-}
-
-function treeGuideCreditItemHtml(guide, kind) {
-  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${treeGuideCreditTextHtml()}</li>`;
+function treeGuideCreditItemHtml(kind) {
+  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${TREE_GUIDE_IMAGE_CREDIT}</li>`;
 }
 
 // The credits disclosure: the image credits (they go together when every photo has failed) and the plain-text attribution for the
@@ -184,7 +179,7 @@ function treeGuideCreditItemHtml(guide, kind) {
 function treeGuideCreditsHtml(guide) {
   const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
   const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
-  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(guide, kind)).join("")}</ul><p>All three images were generated for Epping Forest Finds; no external photo licence applies.</p></div>${attribution}</details>`;
+  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(kind)).join("")}</ul><p>All three images were generated for Epping Forest Finds; no external photo licence applies.</p></div>${attribution}</details>`;
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
@@ -253,7 +248,7 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
   const credit = dialog.querySelector(".tree-guide-viewer-credit");
   credit.hidden = failed;
-  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Image credit</span> ${treeGuideCreditTextHtml()}`;
+  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Image credit</span> ${TREE_GUIDE_IMAGE_CREDIT}`;
   // One "See ..." button for each of the other two photos, in the usual order, so a button keeps its place (and focus) when it swaps.
   const others = TREE_GUIDE_KINDS.filter((k) => k !== kind);
   dialog.querySelectorAll(".tree-guide-viewer-other").forEach((button, index) => {
