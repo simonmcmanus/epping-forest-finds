@@ -298,6 +298,16 @@ test("a walk's km is its route's length, and a route is never shorter than the s
   }
 });
 
+test("no walk is longer than a two-hour outing, and the Haunted forest stays on the High Beach side", () => {
+  for (const walk of DOC.walks) {
+    assert.ok(walkMinutes(walk.km) <= 120, `${walk.id} is ${walk.km} km (${walkMinutes(walk.km)} min)`);
+  }
+  const names = (id) => walkById(DOC, id).stops.map((stop) => stop.name);
+  assert.ok(!names("haunted-forest").includes("Connaught Water"), "Connaught Water is a long leg from Wake Arms");
+  assert.equal(names("haunted-forest").at(-1), "Wake Arms");
+  assert.ok(names("royal-hunting-forest").includes("Connaught Water"), "the royal walk keeps Connaught Water");
+});
+
 test("the Loughton pub crawl comes out at about 1.14 km", () => {
   const crawl = walkById(DOC, "loughton-pub-crawl");
   assert.ok(Math.abs(crawl.km - 1.14) <= 0.05, `got ${crawl.km} km`);
