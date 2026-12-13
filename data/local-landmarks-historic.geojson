@@ -1843,8 +1843,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.056235,
-          51.6526439
+          0.057725,
+          51.651385
         ]
       },
       "properties": {
@@ -1880,8 +1880,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562509,
-          51.6526357
+          0.0577787,
+          51.6513983
         ]
       },
       "properties": {
@@ -1917,8 +1917,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562179,
-          51.6526527
+          0.0576713,
+          51.6513717
         ]
       },
       "properties": {
@@ -1927,7 +1927,7 @@
         "osmId": 13049742874,
         "name": "Edward Manley Cummings",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1942,7 +1942,10 @@
         "address": null,
         "distanceToForestBoundaryMetres": 461.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-156"
+        ]
       }
     },
     {

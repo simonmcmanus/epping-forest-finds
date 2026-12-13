@@ -35,7 +35,10 @@
     },
     "node/13049742874": {
       "properties": {
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-156"
+        ]
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-10-31",
