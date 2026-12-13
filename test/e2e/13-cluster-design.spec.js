@@ -834,12 +834,17 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     }, point);
   }
 
-  async function findGroupOnScreen(page, { smallest = false } = {}) {
+  async function findGroupOnScreen(page, { smallest = false, central = false } = {}) {
     const build = 'buildMapMarkers(activeIconLookup(), worldToScreen)';
     expect(FIND_GROUP, 'FIND_GROUP builds the markers the way this helper expects').toContain(build);
-    const find = smallest
-      ? FIND_GROUP.replace(build, `${build}.sort((a, b) => a.items.length - b.items.length)`)
-      : FIND_GROUP;
+    // central: the badge nearest the middle of the open map, which a flight toward it barely moves (a badge near an
+    // edge would be carried off the canvas by the zoom).
+    const centre = 'const c = bestVisibleCanvasRect(); const cx = c.x + c.width / 2, cy = c.y + c.height / 2;';
+    const find = central
+      ? FIND_GROUP.replace(build, `(() => { ${centre} return ${build}.sort((a, b) => Math.hypot(a.screenPt.x - cx, a.screenPt.y - cy) - Math.hypot(b.screenPt.x - cx, b.screenPt.y - cy)); })()`)
+      : smallest
+        ? FIND_GROUP.replace(build, `${build}.sort((a, b) => a.items.length - b.items.length)`)
+        : FIND_GROUP;
     const target = await page.evaluate(`(() => {
       stopViewportAnimation();
       const found = ${find};
@@ -968,7 +973,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }
       draw();
     }, isMobile);
-    const target = await findGroupOnScreen(page, { smallest: true });
+    const target = await findGroupOnScreen(page, { central: true });
     // Both taps in one round trip: a Playwright round trip alone can outlast the 120ms fade-out.
     const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;
