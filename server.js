@@ -340,6 +340,12 @@ function handleRequest(req, res) {
     "/api/admin/reports": "admin-reports",
     "/api/admin/logout": "admin-logout",
   };
+  // E2E only (set by playwright.config.js, never deployed): the real function now answers "off" for everyone
+  // while the tester list is empty, so specs that do not mock /api/features would lose Community.
+  if (process.env.E2E_COMMUNITY_OPEN === "1" && url.pathname === "/api/features" && req.method === "GET" && !url.searchParams.has("admin")) {
+    send(res, 200, JSON.stringify({ community: true }), "application/json; charset=utf-8");
+    return;
+  }
   if (COMMUNITY_FUNCTION_ROUTES[url.pathname]) {
     const fnName = COMMUNITY_FUNCTION_ROUTES[url.pathname];
     let body = "";

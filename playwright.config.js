@@ -194,7 +194,8 @@ module.exports = defineConfig({
     url: baseURL,
     // Playwright's service-worker scenarios run on localhost, where the app normally disables
     // the worker for local development. Explicitly opt those browser tests back in.
-    env: { PORT: new URL(baseURL).port || "80", ENABLE_LOCAL_SERVICE_WORKER: "1" },
+    // E2E_COMMUNITY_OPEN: specs run with Community on unless they mock or seed /api/features otherwise (server.js).
+    env: { PORT: new URL(baseURL).port || "80", ENABLE_LOCAL_SERVICE_WORKER: "1", E2E_COMMUNITY_OPEN: "1" },
     // Separate worktrees must never test an unrelated checkout's running server.
     reuseExistingServer: false,
     timeout: 30_000,
