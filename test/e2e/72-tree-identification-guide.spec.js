@@ -3166,6 +3166,57 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-fruit-photo-unavailable-closed.png", { fullPage: false });
   });
 
+  test("snapshot: tree detail, how to identify card, only the Leaf photo unavailable (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-leaf-photo-unavailable-closed.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, only the Bark photo unavailable (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-bark-photo-unavailable-closed.png", { fullPage: false });
+  });
+
+  test("a photo failing during a close leaves the travelling thumbnail on its stack photo: no jump at the handover", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    // Start the close, fail the front photo mid-move, then park every animation on its last frame (no sleeps): the bark thumbnail must sit on the bark stack photo.
+    const gap = await guide.evaluate((card) => {
+      card.querySelector("summary").click();
+      const anims = card.getAnimations({ subtree: true });
+      for (const a of anims) a.pause();
+      card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]').dispatchEvent(new Event("error"));
+      for (const a of anims) a.currentTime = a.effect.getComputedTiming().endTime;
+      const centre = (el) => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const [tx, ty] = centre(card.querySelector('.tree-guide-row-btn[data-photo="bark"]'));
+      const [sx, sy] = centre(card.querySelector('.tree-guide-stack-photo[data-photo="bark"]'));
+      return Math.hypot(tx - sx, ty - sy);
+    });
+    expect(gap, "the thumbnail lands on its stack photo").toBeLessThanOrEqual(3);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await expect(guide.locator("> summary .tree-guide-stack")).toHaveAttribute("data-count", "2");
+  });
+
   test("snapshot: tree detail, how to identify card, only the Buds & fruit photo available (closed)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));

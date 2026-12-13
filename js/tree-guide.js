@@ -201,11 +201,19 @@ function treeGuidePhotoFailed(img) {
   for (const node of card.querySelectorAll(`.tree-guide-stack-photo[data-photo="${kind}"], .tree-guide-row-btn[data-photo="${kind}"], .tree-guide-credits li[data-photo="${kind}"]`)) { node.hidden = true; hidden.push(node); }
   const stack = card.querySelector(".tree-guide-stack");
   if (stack && TREE_GUIDE_STACK_KINDS.includes(kind)) {
-    const alive = TREE_GUIDE_STACK_KINDS.filter((k) => !treeGuideCardFailed(card, k));
-    stack.dataset.count = String(alive.length);
-    alive.forEach((k, slot) => { const photo = stack.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`); if (photo) photo.dataset.slot = String(slot); });
-    card.classList.toggle("tree-guide-stack-lone", alive.length === 1);
-    if (!alive.length) { stack.hidden = true; hidden.push(stack); card.classList.add("tree-guide-no-stack"); }
+    const relayout = () => {
+      const alive = TREE_GUIDE_STACK_KINDS.filter((k) => !treeGuideCardFailed(card, k));
+      stack.dataset.count = String(alive.length);
+      alive.forEach((k, slot) => { const photo = stack.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`); if (photo) photo.dataset.slot = String(slot); });
+      card.classList.toggle("tree-guide-stack-lone", alive.length === 1);
+      if (!alive.length) { stack.hidden = true; card.classList.add("tree-guide-no-stack"); }
+    };
+    // The flights of a running open/close were measured against the current layout, so the stack is re-laid out only once the move
+    // has settled: a photo failing mid-move must not make the travelling thumbnail snap at the handover.
+    const move = card.treeGuideMove;
+    if (move && !move.done) { const earlier = move.relayout; move.relayout = () => { if (earlier) earlier(); relayout(); }; }
+    else relayout();
+    if (TREE_GUIDE_STACK_KINDS.every((k) => treeGuideCardFailed(card, k))) hidden.push(stack);
   }
   const photoCredits = card.querySelector(".tree-guide-photo-credits");
   if (photoCredits && TREE_GUIDE_KINDS.every((k) => treeGuideCardFailed(card, k))) {
@@ -604,6 +612,7 @@ function treeGuideToggleAnimated(card) {
     move.done = true;
     if (!move.target) card.open = false;
     treeGuideSetClosing(card, false);
+    if (move.relayout) move.relayout();
     move.spacerEnd = move.target ? spacerStart : spacerStart + grow; // a close keeps the extent until the settle scroll has landed
     for (const animation of anims) animation.cancel();
     card.classList.remove("tree-guide-moving", "tree-guide-closing");
@@ -618,6 +627,7 @@ function treeGuideToggleAnimated(card) {
     if (move.done) return;
     move.done = true;
     treeGuideSetClosing(card, false);
+    if (move.relayout) move.relayout();
     for (const animation of anims) animation.cancel();
     body.style.marginTop = "";
     if (lead) lead.style.height = "";
