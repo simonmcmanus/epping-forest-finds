@@ -9,6 +9,8 @@ name: Bump cache versions after merge
 # bypass list. GitHub's bypass permissions are repository-wide, not path-scoped,
 # so this workflow defensively validates and stages only the two files below.
 on:
+  # Manual recovery: bumps both markers once, for a merge whose automatic bump failed.
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -43,16 +45,24 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
-          fetch-depth: 2
+          # The full history, so github.event.before is always present. A push
+          # that lands several commits at once (a merge of a long branch) makes
+          # the previous tip unreachable at a shallow depth ("bad object").
+          fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Bump only the versions affected by this merge
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
-          changed=$(git diff --name-only "$BEFORE" "$AFTER")
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            changed=$'js/\ndata/'
+          else
+            changed=$(git diff --name-only "$BEFORE" "$AFTER")
+          fi
           app_changed=false
           data_changed=false
           if printf '%s\n' "$changed" | grep -Eq '^(app\.html|manifest\.webmanifest|tree-icon\.svg|css/|js/|sw\.js)'; then
