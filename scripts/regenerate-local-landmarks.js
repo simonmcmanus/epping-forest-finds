@@ -236,7 +236,13 @@ async function main() {
     const feature = toFeature(element, boundarySegments, refLatRad);
     if (feature) {
       feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
-      feature.geometry.coordinates = correctedCoordinates(feature.properties.id, feature.geometry.coordinates, corrections);
+      const osmCoordinates = feature.geometry.coordinates;
+      feature.geometry.coordinates = correctedCoordinates(feature.properties.id, osmCoordinates, corrections);
+      // Inclusion used the OSM position above; the stored distance describes the final point.
+      if (feature.geometry.coordinates !== osmCoordinates) {
+        const [lon, lat] = feature.geometry.coordinates;
+        feature.properties.distanceToForestBoundaryMetres = Math.round(nearestBoundaryDistanceMetres(lon, lat, boundarySegments, refLatRad) * 10) / 10;
+      }
     }
     return feature;
   }).filter(Boolean);

@@ -1,5 +1,8 @@
 """Preserve plaque tags and reapply reviewed corrections after an OSM refresh."""
 import json
+import math
+
+MAX_OVERRIDE_METRES = 2000
 
 
 def load_corrections(data_dir):
@@ -8,9 +11,17 @@ def load_corrections(data_dir):
 
 
 def corrected_coordinates(feature_id, coordinates, corrections):
+    """A finite in-range [lon, lat] within 2 km of the OSM point replaces it; anything else keeps OSM's."""
     override = corrections.get(feature_id, {}).get('coordinates')
-    valid = isinstance(override, list) and len(override) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in override)
-    return list(override) if valid else coordinates
+    if not (isinstance(override, list) and len(override) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in override)):
+        return coordinates
+    lon, lat = override
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        return coordinates
+    dx = (lon - coordinates[0]) * 111320 * math.cos(math.radians(coordinates[1]))
+    dy = (lat - coordinates[1]) * 110574
+    return [lon, lat] if math.hypot(dx, dy) <= MAX_OVERRIDE_METRES else coordinates
 
 
 def corrected_properties(properties, tags, corrections):

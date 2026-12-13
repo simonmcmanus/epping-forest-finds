@@ -321,7 +321,12 @@ for element in parsed.get("elements", []):
 
 for feature in features:
     feature["properties"] = corrected_properties(feature["properties"], {}, corrections)
-    feature["geometry"]["coordinates"] = corrected_coordinates(feature["properties"]["id"], feature["geometry"]["coordinates"], corrections)
+    osm_coordinates = feature["geometry"]["coordinates"]
+    feature["geometry"]["coordinates"] = corrected_coordinates(feature["properties"]["id"], osm_coordinates, corrections)
+    # Inclusion used the OSM position above; the stored distance describes the final point.
+    if feature["geometry"]["coordinates"] is not osm_coordinates:
+        lon, lat = feature["geometry"]["coordinates"]
+        feature["properties"]["distanceToForestBoundaryMetres"] = round(nearest_boundary_distance_m(lon, lat, projected_boundary_segments, ref_lat_rad), 1)
 
 known_ids = {feature["properties"]["id"] for feature in features}
 preserved_manual_count = 0

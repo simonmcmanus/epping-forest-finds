@@ -15,8 +15,16 @@ function correctedProperties(properties, tags, corrections) {
   Object.assign(result, corrections[properties.id]?.properties || {});
   return { ...result, ...osmPlaqueProperties(result) };
 }
+const MAX_OVERRIDE_METRES = 2000;
+// An override must be a finite [lon, lat] in range and within 2 km of the OSM point it replaces;
+// anything else (strings, NaN, a swapped pair, a wrong object) keeps the OSM position.
 function correctedCoordinates(id, coordinates, corrections) {
   const override = corrections[id]?.coordinates;
-  return Array.isArray(override) && override.length === 2 && override.every(Number.isFinite) ? [...override] : coordinates;
+  if (!Array.isArray(override) || override.length !== 2 || !override.every(v => typeof v === 'number' && Number.isFinite(v))) return coordinates;
+  const [lon, lat] = override;
+  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return coordinates;
+  const dx = (lon - coordinates[0]) * 111320 * Math.cos(coordinates[1] * Math.PI / 180);
+  const dy = (lat - coordinates[1]) * 110574;
+  return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
 }
 module.exports = { loadCorrections, correctedProperties, correctedCoordinates };
