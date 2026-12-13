@@ -16,6 +16,9 @@ const ANNOUNCER = "#arrivalAnnounce";
 const OVERLAY_URL = "**/api/community/overlay";
 const TREE_HASH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
 const TREE_SPOT = { latitude: 51.6437884, longitude: 0.0236671 };
+// The pill reads "Here"; its accessible name ("You are here", role img, no live region) gives a screen reader the context.
+const HERE = /^Here\s*$/;
+const PILL = "#inspectorBody [data-live-field='distance']";
 const LINE = "#inspectorBody .arrival-line";
 const FAR_FIX = { latitude: TREE_SPOT.latitude + 150 / 111320, longitude: TREE_SPOT.longitude, accuracy: 5 };
 
@@ -120,14 +123,65 @@ test.describe("walking up to a selected tree", () => {
     await expect(pill).toContainText(/\d\s*m\b/);
     await walkTo(page, context, 6);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
-    await expect(pill).toHaveText("Here");
+    await expect(pill).toHaveText(HERE);
     await walkTo(page, context, 13); // inside the leave band: the line stays, so does "Here"
     await expect(page.locator(LINE)).toHaveText("You've arrived");
-    await expect(pill).toHaveText("Here");
+    await expect(pill).toHaveText(HERE);
     await walkTo(page, context, 20);
     await expect(page.locator(LINE)).toBeHidden();
     await expect(pill).toContainText(/\d\s*m\b/);
     await expect(pill).not.toContainText("Here");
+  });
+
+  test("painting the card again while arrived keeps the pill on 'Here' with its accessible name", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect(page.getByRole("img", { name: "You are here" })).toHaveCount(1);
+    await expect(page.locator(`${PILL} [aria-live], ${PILL} [role='status']`)).toHaveCount(0);
+    // Tapping the same pin paints the card again; the first paint must already agree with the line.
+    await page.evaluate(() => {
+      const t = state.selected.item;
+      window.__firstPaintPill = null;
+      new MutationObserver(() => {
+        const el = document.querySelector("#inspectorBody [data-live-field='distance']");
+        if (el && window.__firstPaintPill === null) window.__firstPaintPill = el.textContent.trim();
+      }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
+      showTreeDetails(t, null, "Tree record");
+    });
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    expect(await page.evaluate(() => window.__firstPaintPill)).toMatch(HERE);
+  });
+
+  test("selecting something else while arrived does not carry 'Here' over", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 6);
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await page.evaluate((p) => { window.location.hash = `#place=id:${p}`; }, PLACE.id);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect(page.locator(PILL)).not.toHaveText(HERE);
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  test("the top row refits as the pill swaps between a distance and 'Here' on a 320px screen", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await setup(page, TREE_HASH);
+    const row = page.locator("#inspectorBody .detail-top-row");
+    const fits = () => row.evaluate((el) => ({
+      overflow: [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().width > 0 && getComputedStyle(c).visibility !== "hidden" && !c.closest("[hidden]") && !c.matches(".community-pointer-slot *:not(.community-check-pointer)")).some((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1),
+      wrapped: (() => { const p = el.querySelector("[data-live-field='distance']"), a = el.querySelector(".detail-top-actions"); return a.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 0.5; })(),
+      compact: el.classList.contains("community-pointer-compact"),
+    }));
+    await walkTo(page, context, 12);
+    await expect(page.locator(PILL)).toContainText(/\d\s*m\b/);
+    await expect.poll(async () => (await fits()).overflow).toBe(false);
+    await walkTo(page, context, 6);
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect.poll(async () => { const f = await fits(); return f.overflow || (f.wrapped && !f.compact); }).toBe(false);
+    await walkTo(page, context, 20);
+    await expect(page.locator(PILL)).toContainText(/\d\s*m\b/);
+    await expect.poll(async () => { const f = await fits(); return f.overflow || (f.wrapped && !f.compact); }).toBe(false);
   });
 
   test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
@@ -185,6 +239,7 @@ test.describe("selecting a tree you already stand at", () => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
     await expect(page.locator(LINE)).toHaveText("You're here");
+    await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -482,10 +537,10 @@ test.describe("walking up to a selected place", () => {
     await setup(page, PLACE_HASH);
     await walkToPlace(page, context, 30);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
-    await expect(pill).toHaveText("Here");
+    await expect(pill).toHaveText(HERE);
     await walkToPlace(page, context, 55);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
-    await expect(pill).toHaveText("Here");
+    await expect(pill).toHaveText(HERE);
     await walkToPlace(page, context, 80);
     await expect(page.locator(LINE)).toBeHidden();
     await expect(pill).not.toContainText("Here");
@@ -512,6 +567,7 @@ test.describe("selecting a place you already stand at", () => {
     await setup(page, PLACE_HASH);
     await expect(page.locator(".place-detail")).toBeVisible();
     await expect(page.locator(LINE)).toHaveText("You're here");
+    await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
