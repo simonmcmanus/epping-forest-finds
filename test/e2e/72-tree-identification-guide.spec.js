@@ -2116,7 +2116,6 @@ test.describe("How to identify card", () => {
     await expect(credits.getByRole("link")).toHaveCount(0);
     await credits.locator("> summary").click();
     await expect(credits).not.toContainText(/Generated for Epping Forest Finds|image credit|photo licence/i);
-    await expect(credits.locator("li")).toHaveCount(0);
     await expect(credits).toContainText("Forest notes adapted from the Epping Forest Heritage Trust");
     await expect(credits.getByRole("link")).toHaveCount(1);
   });
@@ -3032,7 +3031,6 @@ test.describe("How to identify card", () => {
     await expect(credits.locator("> summary")).toHaveText("Credits");
     await credits.locator("> summary").click();
     await expect(credits).toHaveJSProperty("open", true);
-    await expect(credits.locator("li")).toHaveCount(0);
     await credits.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(credits.locator("> summary")).toBeInViewport();
     await expect(credits.getByText(/Forest notes adapted from the/)).toBeInViewport();

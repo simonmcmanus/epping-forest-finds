@@ -326,7 +326,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
   });
 });
 
-// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Image credits open)
+// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Credits open)
 // and the photo viewer. The page audit above judges the tree inspector only closed, so the open card's rows, links and credits and the
 // viewer (a modal dialog with its own surfaces) are audited here, plus the parts that carry meaning without text: the pill, the photo
 // frames, the viewer buttons and the keyboard focus ring.
@@ -366,7 +366,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
   });
 
-  test("dark: the open card with its pollard note and link, rows, links and Image credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+  test("dark: the open card with its pollard note and link, rows, links and Credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
     const guide = await openBeech(page);
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", true);
