@@ -435,19 +435,23 @@ const TREE_HISTORY_EVENTS = [
   { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
+// `icon` is the registry name of the illustration for that reign's history card.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I"], [1087, "William II"], [1100, "Henry I"], [1135, "Stephen"], [1154, "Henry II"],
-  [1189, "Richard I"], [1199, "King John"], [1216, "Henry III"], [1272, "Edward I"], [1307, "Edward II"],
-  [1327, "Edward III"], [1377, "Richard II"], [1399, "Henry IV"], [1413, "Henry V"], [1422, "Henry VI"],
-  [1461, "Edward IV"], [1483, "Richard III"], [1485, "Henry VII"], [1509, "Henry VIII"], [1547, "Edward VI"],
-  [1553, "Mary I"], [1558, "Elizabeth I"], [1603, "James I"], [1625, "Charles I"],
-  [1649, null, "during the Commonwealth, when England had no monarch"],
-  [1660, "Charles II"], [1685, "James II"],
-  [1689, "William III and Mary II", "in the reign of William III and Mary II"],
-  [1702, "Queen Anne"], [1714, "George I"], [1727, "George II"], [1760, "George III"], [1820, "George IV"],
-  [1830, "William IV"], [1837, "Queen Victoria"], [1901, "Edward VII"], [1910, "George V"], [1936, "George VI"],
-  [1952, "Elizabeth II"], [2022, "Charles III"],
-].map(([year, monarch, phrase]) => ({ year, monarch, phrase: phrase || `in ${monarch}'s reign` }));
+  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "monarch-william-ii"], [1100, "Henry I", null, "monarch-henry-i"], [1135, "Stephen", null, "monarch-stephen"],
+  [1154, "Henry II", null, "monarch-henry-ii"], [1189, "Richard I", null, "monarch-richard-i"], [1199, "King John", null, "monarch-king-john"], [1216, "Henry III", null, "monarch-henry-iii"],
+  [1272, "Edward I", null, "monarch-edward-i"], [1307, "Edward II", null, "monarch-edward-ii"], [1327, "Edward III", null, "monarch-edward-iii"], [1377, "Richard II", null, "monarch-richard-ii"],
+  [1399, "Henry IV", null, "monarch-henry-iv"], [1413, "Henry V", null, "monarch-henry-v"], [1422, "Henry VI", null, "monarch-henry-vi"], [1461, "Edward IV", null, "monarch-edward-iv"],
+  [1483, "Richard III", null, "monarch-richard-iii"], [1485, "Henry VII", null, "monarch-henry-vii"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "monarch-edward-vi"],
+  [1553, "Mary I", null, "monarch-mary-i"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "monarch-james-i"], [1625, "Charles I", null, "monarch-charles-i"],
+  [1649, null, "during the Commonwealth, when England had no monarch", "monarch-oliver-cromwell"], [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "monarch-james-ii"], [1689, "William III and Mary II", "in the reign of William III and Mary II", "monarch-william-iii-mary-ii"],
+  [1702, "Queen Anne", null, "monarch-anne"], [1714, "George I", null, "monarch-george-i"], [1727, "George II", null, "monarch-george-ii"], [1760, "George III", null, "monarch-george-iii"],
+  [1820, "George IV", null, "monarch-george-iv"], [1830, "William IV", null, "monarch-william-iv"], [1837, "Queen Victoria", null, "monarch-queen-victoria"], [1901, "Edward VII", null, "monarch-edward-vii"],
+  [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "monarch-george-vi"], [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
+].reduce((rows, [year, monarch, phrase, icon]) => {
+  rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon });
+  return rows;
+}, []);
+const TREE_HISTORY_EVENT_ONLY_ICON = "history";
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -458,16 +462,28 @@ function treeHistoryStartYear(ageText) {
 
 // One sentence for a tree's estimated first year: who reigned then ("Probably took root in Queen Victoria's reign")
 // and the nearest event at least TREE_HISTORY_MARGIN_YEARS after it (", and was already growing when ...").
-// Before the reign table starts it is the event alone ("Probably already growing when ..."); "" when there is no
-// estimate or nothing to say.
-function treeHistoryLine(startYear) {
-  if (startYear == null || !Number.isFinite(Number(startYear))) return "";
+// Before the reign table starts it is the event alone ("Probably already growing when ..."). Returns the sentence and
+// the icon registry name for that same reign, or null when there is no estimate or nothing to say, so the picture
+// and the sentence can never disagree.
+function treeHistory(startYear) {
+  if (startYear == null || !Number.isFinite(Number(startYear))) return null;
   const year = Number(startYear);
   const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
   const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
-  if (!reign) return event ? `Probably already growing when ${event.text}.` : "";
+  if (!reign) return event ? { line: `Probably already growing when ${event.text}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON } : null;
   const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
-  return `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`;
+  return { line: `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`, icon: reign.icon };
+}
+
+function treeHistoryLine(startYear) {
+  const history = treeHistory(startYear);
+  return history ? history.line : "";
+}
+
+// The history card's picture: a monarch's portrait sits in a badge (the wrapper draws the disc and ring, the image is masked to it).
+function treeHistoryPictureHtml(icon) {
+  if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
+  return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
 }
 
 function showTreeDetails(tree, distance, label) {
@@ -499,8 +515,12 @@ function showTreeDetails(tree, distance, label) {
     return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>` : "";
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const historyLine = ageRow ? treeHistoryLine(treeHistoryStartYear(ageRow[1])) : "";
-  const historyHtml = historyLine ? `<p class="tree-history">${escapeHtml(historyLine)}</p>` : "";
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  const measurementStoryHtml = measurementRows.length
+    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
+    : "";
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -522,7 +542,7 @@ function showTreeDetails(tree, distance, label) {
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${historyHtml}${commentsHtml}</section>`;
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
 }
 
