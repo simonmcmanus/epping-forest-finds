@@ -223,6 +223,8 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 // no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
   await nearbyButton(page).click();
+  // Read the fit where it lands, not part-way through the ease that gets there.
+  await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
   return readCamera(page);
 }
 

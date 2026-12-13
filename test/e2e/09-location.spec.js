@@ -115,7 +115,22 @@ test.describe("Location and GPS — happy path", () => {
       // pulsing halo just outside the disc.
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
-        // The disc is anchored to the pointer tip of the pin that holds the tree (its own pin, or its group's).
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
         const holder = mapMarkersToPaint(toScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
         const p = holder ? holder.screenPt : toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
@@ -256,6 +271,22 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
         const p = toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
@@ -517,9 +548,10 @@ test.describe("Location and GPS — happy path", () => {
         // Pointers merge only where they overlap, so the framed view may hold groups only: zoom in about the
         // centre, a step at a time as a user pinching would, until a tree stands where a tap reaches it.
         let found = find();
-        for (let step = 0; step < 14 && !found; step++) {
+        for (let step = 0; step < 24 && !found; step++) {
           stopViewportAnimation();
-          const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+          const open = bestVisibleCanvasRect();
+          const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
           const world = screenToWorld(centre.x, centre.y);
           state.viewport.scale *= 1.3;
           for (let i = 0; i < 2; i++) {

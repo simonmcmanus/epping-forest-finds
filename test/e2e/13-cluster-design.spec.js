@@ -602,13 +602,17 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       stopViewportAnimation();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const world = screenToWorld(centre.x, centre.y);
+      // Only the groups the canvas paints a footprint for (their badge near it).
       const footprints = () => markerFootprints(buildActiveMapMarkers(worldToScreen), worldToScreenFlat,
-        tiltActive() ? tiltProjectScreenPoint : p => p);
-      for (let step = 0; step < 24; step++) {
+        tiltActive() ? tiltProjectScreenPoint : p => p).filter(({ marker }) => isNearCanvas(marker.screenPt, 84 * pixelRatio()));
+      for (let step = 0; step < 60; step++) {
         if (footprints().length >= 2) break;
+        // Zoom in on the biggest group, as a user pinching on it would, so it splits into the groups it holds.
+        const biggest = buildActiveMapMarkers(worldToScreen).sort((x, y) => y.items.length - x.items.length)[0];
+        const target = biggest ? biggest.worldPt : world;
         state.viewport.scale *= 1.25;
         for (let i = 0; i < 2; i++) {
-          const now = worldToScreen(world);
+          const now = worldToScreen(target);
           state.viewport.tx += centre.x - now.x;
           state.viewport.ty += centre.y - now.y;
         }

@@ -20,7 +20,7 @@ const FIND_GROUP = (preferSmall) => `(() => {
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     // A group small enough to open and, once expanded, to tell apart in the Nearby list.
-    if (marker.items.length > 60) continue;
+    if (marker.items.length > ${preferSmall === "largest" ? 400 : 60}) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -464,7 +464,7 @@ test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
     await setup(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    await tapGroupOnMap(page, "largest");
     const outer = await page.evaluate(GROUP_SUMMARY);
     const outerPre = await page.evaluate(() => state.preClusterWalkingDistanceMinutes);
     await drillIntoInnerGroup(page);
