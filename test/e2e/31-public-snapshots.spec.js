@@ -48,6 +48,16 @@ const CATEGORY_SNAPSHOTS = [
   { name: "nearby-pubs", path: "/nearby/pubs/" },
 ];
 
+// The town pages (/towns/<slug>/) are standalone static pages with no script, so one render covers JS on and off.
+// Each state a visitor can reach has its own snapshot: a full page with a parish border; an approximate border
+// with its note; a town with no walks and no nearby taxis or cycle parking. A town with a sourced story needs
+// its own snapshot the day the first story is written (no town has one yet, so that state cannot be reached).
+const TOWN_PAGE_SNAPSHOTS = [
+  { name: "town-page-loughton", label: "town page, Loughton", path: "/towns/loughton/", town: "Loughton", note: "Loughton parish border", walks: true },
+  { name: "town-page-approximate-border", label: "town page, approximate border", path: "/towns/chingford/", town: "Chingford", note: "Approximate boundary", walks: true },
+  { name: "town-page-no-walks", label: "town page, no walks", path: "/towns/theydon-bois/", town: "Theydon Bois", note: "Theydon Bois parish border", walks: false },
+];
+
 async function settlePublicPage(page) {
   await page.evaluate(async () => {
     if (document.fonts?.ready) await document.fonts.ready;
@@ -69,6 +79,21 @@ for (const snapshot of PUBLIC_SNAPSHOTS) {
     await page.goto(snapshot.path);
     await expect(page.locator(snapshot.ready)).toBeVisible();
     await snapshot.settled?.(page);
+    await settlePublicPage(page);
+    await expect(page).toHaveScreenshot(`${snapshot.name}.png`, { fullPage: true });
+  });
+}
+
+for (const snapshot of TOWN_PAGE_SNAPSHOTS) {
+  test(`snapshot: ${snapshot.label}`, async ({ page }) => {
+    await page.goto(snapshot.path);
+    await expect(page.getByRole("heading", { level: 1, name: snapshot.town })).toBeVisible();
+    await expect(page.getByRole("img", { name: new RegExp(`^Map of ${snapshot.town}`) })).toBeVisible();
+    await expect(page.getByText(snapshot.note, { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Nearby in ${snapshot.town}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Walks starting here" })).toHaveCount(snapshot.walks ? 1 : 0);
+    await expect(page.getByRole("heading", { name: "Getting there" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open in the app" })).toHaveAttribute("href", `/nearby?town=${snapshot.path.split("/")[2]}`);
     await settlePublicPage(page);
     await expect(page).toHaveScreenshot(`${snapshot.name}.png`, { fullPage: true });
   });
