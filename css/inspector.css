@@ -4074,9 +4074,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
 /* "How to identify": a real card, not a flat row like the Check button above it. The summary is a title row across the top (the label
    and species name on the left, the filled green "Explore" pill pinned to the right) over a lead strip: closed, a small stack of the
-   bark and leaf photos with the one-line hook to its right; tapping a photo opens the photo viewer without opening the card. Open, the
+   buds & fruit, bark and leaf photos (buds & fruit in front) with the one-line hook to its right; tapping a photo toggles the card. Open, the
    strip becomes the first row: the stack unstacks into the bark thumbnail with the bark description where the hook was, and the leaf and
-   Buds & fruit rows follow below, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
+   Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
 :root {
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
   --tree-guide-frame: #fff; /* the photo frame of the stack photos, which the thumbnails wear in flight */
@@ -4085,7 +4085,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
 }
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
-/* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is two photos --tree-guide-photo-w
+/* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is three photos --tree-guide-photo-w
    wide, the front one offset from the back by --tree-guide-stack-dx across and --tree-guide-stack-dy down; a single remaining photo is drawn at
    the thumbnail's size and place (no offset). The stack's box, the glyph's place and the lead strip's height all follow from those, and the strip's
    gap is worked out so the hook starts exactly where a row description will (the text column), whichever stack is showing. */
@@ -4097,7 +4097,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-hook-size: 0.82rem; --tree-guide-hook-leading: 1.3; --tree-guide-hook-lines: 2;
   --tree-guide-note-size: 0.78rem;
 }
-.tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) {
+.tree-guide:is(.tree-guide-stack-lone, .tree-guide-no-stack) {
   --tree-guide-photo-w: var(--tree-guide-thumb); --tree-guide-stack-dx: 0px; --tree-guide-stack-dy: 0px;
   --tree-guide-stack-ml: calc(var(--tree-inset) + var(--tree-guide-cue-border));
 }
@@ -4131,9 +4131,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: flex; align-items: center; box-sizing: border-box; margin-top: var(--tree-guide-row-gap); padding: var(--tree-guide-lead-pad-top) 0 var(--tree-guide-lead-pad-bottom); min-height: calc(var(--tree-guide-stack-h) + var(--tree-guide-lead-pad-top) + var(--tree-guide-lead-pad-bottom));
   gap: calc(var(--tree-inset) + var(--tree-guide-cue-border) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap) - var(--tree-guide-stack-ml) - var(--tree-guide-stack-w));
 }
-.tree-guide.tree-guide-no-bark.tree-guide-no-leaf .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
+.tree-guide.tree-guide-no-stack .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
 .tree-guide[open]:not(.tree-guide-moving) .tree-guide-lead { height: 0; min-height: 0; padding: 0; overflow: hidden; }
-/* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
+/* Three overlapping, tilted photos fanned from front left to back right: buds & fruit in front (slot 0, the most interesting), bark in the middle,
+   leaf behind. A photo that fails drops out and the rest close up (js/tree-guide.js renumbers the slots and sets the stack's count): two are the
+   front-left and back-right pair, one is drawn flat at the thumbnail's size and place. */
+.tree-guide-stack-photo { --tilt: 0deg; left: 0; top: 0; }
 .tree-guide-stack { position: relative; flex: none; width: var(--tree-guide-stack-w); height: var(--tree-guide-stack-h); margin-left: var(--tree-guide-stack-ml); }
 .tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
 /* Open, the stack's photos are hidden: they have unstacked into the rows. They are hidden the moment `open` is set and shown the moment
@@ -4144,9 +4147,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 2px solid var(--tree-guide-frame); border-radius: 8px; background: var(--tree-card); box-shadow: var(--tree-guide-photo-shadow);
   transform: rotate(var(--tilt, 0deg));
 }
-.tree-guide-stack-photo[data-photo="bark"] { --tilt: -5deg; left: 0; bottom: 0; z-index: 2; }
-.tree-guide-stack-photo[data-photo="leaf"] { --tilt: 5deg; right: 0; top: 0; z-index: 1; }
-.tree-guide-stack-single .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="0"] { --tilt: -5deg; left: 0; top: auto; bottom: 0; z-index: 3; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="1"] { --tilt: 1deg; left: calc(var(--tree-guide-stack-dx) / 2); top: calc(var(--tree-guide-stack-dy) / 2); z-index: 2; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="2"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
+.tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { --tilt: -5deg; left: 0; top: auto; bottom: 0; z-index: 2; }
+.tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="1"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
+.tree-guide-stack[data-count="1"] .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
 .tree-guide-summary-hook {
   flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--tree-guide-hook-size); line-height: var(--tree-guide-hook-leading);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
@@ -4186,7 +4192,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-credits > summary::before { transition: transform 150ms ease; }
   /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
-  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo[data-photo="bark"] { animation-delay: 120ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="1"] { animation-delay: 120ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 240ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 120ms; }
   .tree-guide-viewer[open] { animation: tree-guide-rise 200ms ease-out both; }
 }
 @media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
@@ -4194,14 +4202,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
-/* The travelling thumbnails keep the stack's layering for the whole move (bark in front of leaf, as the stack photos are), so neither
+/* The travelling thumbnails keep the stack's layering for the whole move (fruit in front of bark in front of leaf, as the stack photos are), so neither
    passes through the other at the handover. */
+.tree-guide-moving .tree-guide-row-btn[data-photo="fruit"] { z-index: 3; }
 .tree-guide-moving .tree-guide-row-btn[data-photo="bark"] { z-index: 2; }
 .tree-guide-moving .tree-guide-row-btn[data-photo="leaf"] { z-index: 1; }
 /* A photo row whose photo failed keeps its description in the text column, where the hook sits; a row with no photo at all (Shape, In the
    Forest) is full width, so there is never an empty column beside it. With no stack at all (both lead photos failed) the hook is full width too. */
 .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: calc(var(--tree-inset) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap)); }
-.tree-guide:is(.tree-guide-no-bark.tree-guide-no-leaf) .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: var(--tree-inset); }
+.tree-guide.tree-guide-no-stack .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: var(--tree-inset); }
 .tree-guide-species { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: var(--tree-guide-row-gap); }
