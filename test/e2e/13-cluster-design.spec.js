@@ -793,8 +793,10 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
   }
 
   async function findGroupOnScreen(page, { smallest = false } = {}) {
+    const build = 'buildMapMarkers(activeIconLookup(), worldToScreen)';
+    expect(FIND_GROUP, 'FIND_GROUP builds the markers the way this helper expects').toContain(build);
     const find = smallest
-      ? FIND_GROUP.replace('buildMapMarkers(activeIconLookup(), worldToScreen)', 'buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length)')
+      ? FIND_GROUP.replace(build, `${build}.sort((a, b) => a.items.length - b.items.length)`)
       : FIND_GROUP;
     const target = await page.evaluate(`(() => {
       stopViewportAnimation();
@@ -957,6 +959,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         const stillPainted = markerGroupingPaused() && opacity > PIN_ALPHA_VISIBLE_MIN && opacity < 1;
         // The impatient second tap lands on the badge where it is still painted, mid-flight: the camera
         // has moved since the first tap, and a large group moves a long way.
+        // No public signal says where the faded-out badge is painted now; the frozen set is what the renderer
+        // draws (and taps) until the fade ends.
         const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count);
         tap(2002, painted ? { x: painted.screenPt.x, y: painted.screenPt.y - 8 * dpr } : point);
         return { firstAnchor, stillPainted };

@@ -848,6 +848,7 @@ globalThis.__forestFindsTest = {
   clusterBadgeGeometry,
   clusterMarkerRect,
   markerCollisionBox,
+  setMarkerMergeRoundLimit,
   clusterPreviewEntries,
   clusterKindsByCategory,
   clusterOverflowEntries,
@@ -1562,6 +1563,51 @@ test("pins in far-apart cells never merge because their grid keys happen to coin
   const markers = app.buildMapMarkers(markerLookup([markerItem("tree", "near", 0.5 * unitW, 0.5 * unitH),
     markerItem("tree", "far", -0.5 * unitW, 4194304.5 * unitH)]), markerScreen);
   assert.equal(markers.length, 2);
+});
+
+test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
+  const items = markerScatter(400, 500, ["tree", "landmark", "cow", "path", "water"]);
+  const previous = app.state.emojiScaleAnimated;
+  try {
+    app.state.emojiScaleAnimated = 0.3;
+    for (const limit of [0, 1, 3]) {
+      app.setMarkerMergeRoundLimit(limit);
+      app.resetMarkerGroupMemory();
+      const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+      assert.equal(new Set(markers.flatMap(m => m.items)).size, items.length, `limit ${limit}: nothing dropped`);
+      assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, `limit ${limit}: nothing doubled`);
+      assertNoPaintedMarkerCovered(markers, `round limit ${limit}`);
+    }
+  } finally {
+    app.setMarkerMergeRoundLimit();
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+});
+
+test("in a tilted view, group faces and pins drawn at their tilt scales never cover one another", () => {
+  const items = markerScatter(300, 600, ["tree", "landmark", "cow"]);
+  const tiltAt = (point) => (point.x < 300 ? 0.4 : point.x < 450 ? 0.7 : 1);
+  const original = app.swapGlobalFunction("tiltPinScale", tiltAt);
+  try {
+    app.resetMarkerGroupMemory();
+    const markers = app.buildMapMarkers(markerLookup(items), markerScreen, "tilt-test", true);
+    app.resetMarkerGroupMemory();
+    assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "nothing dropped");
+    const dpr = app.pixelRatio();
+    const painted = markers.map(m => app.markerPaintedRects(m.screenPt.x, m.screenPt.y, m.items.length, dpr,
+      m.items.length > 1 ? Math.max(0.65, tiltAt(m.worldPt)) : app.mapEmojiScale() * tiltAt(m.worldPt)));
+    const depth = (a, b) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    for (let i = 0; i < markers.length; i += 1) {
+      for (let j = i + 1; j < markers.length; j += 1) {
+        const deepest = Math.max(...painted[i].flatMap(a => painted[j].map(b => depth(a, b))));
+        assert.ok(deepest <= 2 * dpr + 0.001, `tilted markers ${i} and ${j} overlap by ${deepest.toFixed(1)}px`);
+      }
+    }
+  } finally {
+    app.swapGlobalFunction("tiltPinScale", original);
+    app.resetMarkerGroupMemory();
+  }
 });
 
 test("a stack of a thousand items on one spot, and a zoomed-out frame of every item, group correctly and quickly", () => {

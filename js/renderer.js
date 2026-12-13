@@ -2535,7 +2535,10 @@ const MARKER_REACH_X = MARKER_PIN_K * 1.2 + 10;
 const MARKER_REACH_Y = MARKER_PIN_K * 2.3 + 6;
 const _shapeA = { left: 0, right: 0, top: 0, bottom: 0 };
 const _shapeB = { left: 0, right: 0, top: 0, bottom: 0 };
-let _markerMerged = false;
+// Components whose painted marker changed since they were last measured (their roots), and a flag per
+// index so each is listed once. The merge rounds re-measure only these.
+let _markerDirtyList = [];
+let _markerDirtyFlag = null;
 
 function markerShapeRect(out, index, x, y, unit, count) {
   const radius = MARKER_PIN_K * unit;
@@ -2553,9 +2556,25 @@ function markerShapeRect(out, index, x, y, unit, count) {
 // How deep the painted shapes of two markers overlap (the deepest of their rectangle pairs, on each
 // pair's shallower axis); negative is the gap. Two markers touch only when this exceeds the overlap
 // threshold. A lone pin has two rectangles, a group three.
-function markerPaintedDepth(ax, ay, aUnit, aCount, bx, by, bUnit, bCount) {
+function markerPaintedDepth(ax, ay, aUnit, aCount, bx, by, bUnit, bCount, floor) {
+  // Bounding boxes first: the shapes never overlap more deeply than the boxes that hold them, so a pair
+  // whose boxes are not deeper than `floor` (the depth the caller cares about) is dismissed at once.
   const reach = aUnit + bUnit;
   if (Math.abs(bx - ax) >= reach * MARKER_REACH_X || Math.abs(by - ay) >= reach * MARKER_REACH_Y) return -Infinity;
+  const aRadius = MARKER_PIN_K * aUnit, bRadius = MARKER_PIN_K * bUnit;
+  const aRight = aRadius * 1.2 + (aCount > 1 ? (aCount > 99 ? 10 : 7) * aUnit : 0);
+  const bRight = bRadius * 1.2 + (bCount > 1 ? (bCount > 99 ? 10 : 7) * bUnit : 0);
+  const aTop = aRadius * 2.3 + (aCount > 1 ? 6 * aUnit : 0), bTop = bRadius * 2.3 + (bCount > 1 ? 6 * bUnit : 0);
+  const boxX = Math.min(ax + aRight, bx + bRight) - Math.max(ax - aRadius * 1.2, bx - bRadius * 1.2);
+  if (boxX <= floor) return -Infinity;
+  const boxY = Math.min(ay, by) - Math.max(ay - aTop, by - bTop);
+  if (boxY <= floor) return -Infinity;
+  // The two faces decide most pairs outright: if they already overlap deeper than `floor` that is the answer
+  // the caller needs (the exact depth is the deepest of the shape pairs, so at least this).
+  const faceX = Math.min(ax + aRadius * 1.2, bx + bRadius * 1.2) - Math.max(ax - aRadius * 1.2, bx - bRadius * 1.2);
+  const faceY = Math.min(ay - aRadius * 0.3, by - bRadius * 0.3) - Math.max(ay - aRadius * 2.3, by - bRadius * 2.3);
+  const faceDepth = faceX < faceY ? faceX : faceY;
+  if (faceDepth > floor) return faceDepth;
   let best = -Infinity;
   const aShapes = aCount > 1 ? 3 : 2, bShapes = bCount > 1 ? 3 : 2;
   for (let i = 0; i < aShapes; i++) {
@@ -2588,15 +2607,18 @@ function markerUnion(nodes, aIndex, bIndex) {
   nodes[drop].parent = keep;
   nodes[keep].size += nodes[drop].size;
   if (nodes[nodes[drop].seed].rank < nodes[nodes[keep].seed].rank) nodes[keep].seed = nodes[drop].seed;
-  _markerMerged = true;
+  if (!_markerDirtyFlag[keep]) {
+    _markerDirtyFlag[keep] = 1;
+    _markerDirtyList.push(keep);
+  }
   return true;
 }
 
 // The painted marker of a component: its lone pin, or its group face at the seed's anchor.
-function markerDepthTo(nodes, node, otherRoot, nodeUnit, nodeCount) {
+function markerDepthTo(nodes, node, otherRoot, nodeUnit, nodeCount, floor) {
   const comp = nodes[otherRoot], seedNode = nodes[comp.seed];
   return markerPaintedDepth(node.sp.x, node.sp.y, nodeUnit, nodeCount, seedNode.sp.x, seedNode.sp.y,
-    comp.size > 1 ? seedNode.faceUnit : seedNode.loneUnit, comp.size);
+    comp.size > 1 ? seedNode.faceUnit : seedNode.loneUnit, comp.size, floor);
 }
 
 // Cell keys are numeric; a key shared by two far-apart cells only adds candidates the exact test
@@ -2635,6 +2657,11 @@ function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // past this many the remaining overlaps are resolved in one sweep that merges every overlapping pair
 // (so the no-covered-pointer invariant holds whatever the layout).
 const MARKER_MERGE_ROUND_LIMIT = 24;
+// Tests lower this to reach the final sweep with a small layout.
+let _markerMergeRoundLimit = MARKER_MERGE_ROUND_LIMIT;
+function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
+  _markerMergeRoundLimit = limit;
+}
 
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
 // confused with the live map regrouping (which the camera flight must not do).
@@ -2660,7 +2687,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       const faceUnit = dpr * (hasTiltScale ? Math.max(0.65, tiltPinScale(item.point)) : 1);
       nodes.push({ item, type, sp, order: index, density: 0, loneUnit, faceUnit,
         parent: index, size: 1, seed: index, rank: 0, heldBy: -1, isSeed: false,
-        cx: 0, cy: 0, gnext: -1, gcount: 1 });
+        cx: 0, cy: 0, gnext: -1, gcount: 1, dense: false });
       nodeOfItem.set(item, nodes[index]);
       const width = MARKER_PIN_K * 2.4 * loneUnit, height = MARKER_PIN_K * 2.3 * loneUnit;
       // The faces (2R tall) are what two lone pins on one spot are guaranteed to share.
@@ -2701,50 +2728,92 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   // arrays). A cell is at least the widest painted marker plus the hysteresis margin, so anything that
   // can overlap is within the 3x3 block. Every drawn scale is at most 1 (mapEmojiScale is clamped to
   // [0.3, 1] and tilt scales never exceed 1), so a group face at scale 1 is the widest there is.
-  const widest = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr, maxWidth, maxHeight);
-  const cell = widest + margin;
-  const grid = new Map();
-  for (let i = 0; i < nodes.length; i++) {
+  // Lone pins are what this grid compares (a group face is compared through the marker grid below, whose
+  // cell is the widest face).
+  const faceCell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
+  const cell = Math.max(maxWidth, maxHeight) + margin;
+  // The grid and the pair pass below read flat numeric arrays (one pass over contiguous memory), not the
+  // node objects: this is the part of the frame that touches every pair of neighbours.
+  const count = nodes.length;
+  const px = new Float64Array(count), py = new Float64Array(count), pu = new Float64Array(count);
+  const cellX = new Int32Array(count), cellY = new Int32Array(count);
+  const chain = new Int32Array(count), cellCount = new Int32Array(count).fill(1), dense = new Uint8Array(count);
+  const density = new Int32Array(count);
+  let minCx = Infinity, maxCx = -Infinity, minCy = Infinity, maxCy = -Infinity;
+  for (let i = 0; i < count; i++) {
     const node = nodes[i];
-    node.cx = Math.floor(node.sp.x / cell);
-    node.cy = Math.floor(node.sp.y / cell);
-    const key = markerCellKey(node.cx, node.cy);
-    const head = grid.get(key);
-    node.gnext = head === undefined ? -1 : head;
-    // The cell's head carries the cell's count, so occupancy is read without walking the chain.
-    if (head !== undefined) node.gcount = nodes[head].gcount + 1;
-    grid.set(key, i);
+    px[i] = node.sp.x; py[i] = node.sp.y; pu[i] = node.loneUnit;
+    const cx = Math.floor(px[i] / cell), cy = Math.floor(py[i] / cell);
+    cellX[i] = cx; cellY[i] = cy;
+    node.cx = cx; node.cy = cy;
+    if (cx < minCx) minCx = cx;
+    if (cx > maxCx) maxCx = cx;
+    if (cy < minCy) minCy = cy;
+    if (cy > maxCy) maxCy = cy;
   }
+  // A view that fits a flat table of cells (one cell of padding each side, so a 3x3 block never leaves it)
+  // uses one: a lookup is an index, not a hash. Items far off screen make that table too big, and they
+  // fall back to a Map keyed by cell.
+  const rowCells = maxCy - minCy + 3;
+  const flatCells = (maxCx - minCx + 3) * rowCells;
+  const flat = flatCells <= 8 * count + 4096 ? new Int32Array(flatCells).fill(-1) : null;
+  const grid = flat ? null : new Map();
+  const cellHead = (cx, cy) => {
+    if (flat) return flat[(cx - minCx + 1) * rowCells + (cy - minCy + 1)];
+    const head = grid.get(markerCellKey(cx, cy));
+    return head === undefined ? -1 : head;
+  };
+  for (let i = 0; i < count; i++) {
+    const head = cellHead(cellX[i], cellY[i]);
+    chain[i] = head;
+    // The cell's head carries the cell's count, so occupancy is read without walking the chain.
+    if (head >= 0) cellCount[i] = cellCount[head] + 1;
+    if (flat) flat[(cellX[i] - minCx + 1) * rowCells + (cellY[i] - minCy + 1)] = i;
+    else grid.set(markerCellKey(cellX[i], cellY[i]), i);
+  }
+  const overlaps = [];
   // Seed priority is the number of other items whose own pin overlaps the item's. In a crowded block
   // that exact count would be quadratic, so past DENSITY_EXACT_LIMIT the block's occupancy stands
   // in for it (always ranked above any exact count), keeping this linear in the item count.
-  for (const node of nodes) {
+  for (let i = 0; i < count; i++) {
     let occupancy = 0;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        const head = grid.get(markerCellKey(node.cx + dx, node.cy + dy));
-        if (head !== undefined) occupancy += nodes[head].gcount;
+        const head = cellHead(cellX[i] + dx, cellY[i] + dy);
+        if (head >= 0) occupancy += cellCount[head];
       }
     }
     if (occupancy > MARKER_DENSITY_EXACT_LIMIT) {
-      node.density = occupancy;
-      continue;
+      density[i] = occupancy;
+      dense[i] = 1;
     }
-    let count = 0;
+  }
+  // Each pair outside a crowded block is measured once, from its lower-numbered side, and counted for both.
+  // This exact pass also finds every overlap that touches a node outside a crowded block.
+  for (let i = 0; i < count; i++) {
+    if (dense[i]) continue;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        for (let i = grid.get(markerCellKey(node.cx + dx, node.cy + dy)); i !== undefined && i >= 0; i = nodes[i].gnext) {
-          const other = nodes[i];
-          if (other !== node && markerPaintedDepth(node.sp.x, node.sp.y, node.loneUnit, 1, other.sp.x, other.sp.y, other.loneUnit, 1) > threshold) count++;
+        for (let j = cellHead(cellX[i] + dx, cellY[i] + dy); j >= 0; j = chain[j]) {
+          if (j === i || (!dense[j] && j < i)) continue;
+          if (markerPaintedDepth(px[i], py[i], pu[i], 1, px[j], py[j], pu[j], 1, threshold) > threshold) {
+            density[i]++;
+            if (!dense[j]) density[j]++;
+            overlaps.push(i, j);
+          }
         }
       }
     }
-    node.density = count;
+  }
+  for (let i = 0; i < count; i++) {
+    nodes[i].density = density[i];
+    nodes[i].dense = dense[i] === 1;
   }
   // Seed order. Remembered groups keep their previous order and go first, then new groups densest
   // first, then remembered lone seeds, then the other lone items; ties by original order.
   const rememberedGroups = [];
   const rememberedLone = [];
+  const heldNodes = [];
   if (memory) {
     for (const [prevItem, heldItems] of memory) {
       const node = nodeOfItem.get(prevItem);
@@ -2752,7 +2821,10 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       node.isSeed = true;
       for (const heldItem of heldItems) {
         const member = nodeOfItem.get(heldItem);
-        if (member && member !== node) member.heldBy = node.order;
+        if (member && member !== node) {
+          if (member.heldBy < 0) heldNodes.push(member);
+          member.heldBy = node.order;
+        }
       }
       (node.density > 0 || heldItems.length > 1 ? rememberedGroups : rememberedLone).push(node);
     }
@@ -2763,70 +2835,80 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   for (let rank = 0; rank < seeds.length; rank++) seeds[rank].rank = rank;
 
   // --- merging (union-find; a component's `seed` is its lowest-ranked member) ---
-  _markerMerged = false;
+  _markerDirtyList = [];
+  _markerDirtyFlag = new Uint8Array(nodes.length);
+  for (let i = 0; i < overlaps.length; i += 2) markerUnion(nodes, overlaps[i], overlaps[i + 1]);
   // Pins whose anchors share one pin-sized cell overlap by more than the threshold on both axes by
   // construction, so a whole cell is one component without testing pairs (a stack on one spot, or a
   // fully zoomed-out view, stays linear). A unit is chained through `unext` from its head, whose
   // index also carries its anchors' bounds (typed arrays: one allocation, not an object per cell).
   const unitWidth = Math.max(minWidth - threshold, 1e-3), unitHeight = Math.max(minHeight - threshold, 1e-3);
-  const count = nodes.length;
-  const unitX = new Float64Array(count), unitY = new Float64Array(count);
-  const minX = new Float64Array(count), maxX = new Float64Array(count);
-  const minY = new Float64Array(count), maxY = new Float64Array(count);
-  const unext = new Int32Array(count).fill(-1), ulast = new Int32Array(count);
-  const unitsByCell = new Map();
-  const heads = [];
-  for (let i = 0; i < count; i++) {
-    const sp = nodes[i].sp;
-    unitX[i] = Math.floor(sp.x / unitWidth);
-    unitY[i] = Math.floor(sp.y / unitHeight);
-    const key = markerCellKey(unitX[i], unitY[i]);
-    const headIndex = unitsByCell.get(key);
-    // A key shared by two distinct far-apart cells is not the same unit: it stays its own unit.
-    if (headIndex === undefined || unitX[headIndex] !== unitX[i] || unitY[headIndex] !== unitY[i]) {
-      if (headIndex === undefined) unitsByCell.set(key, i);
-      minX[i] = maxX[i] = sp.x;
-      minY[i] = maxY[i] = sp.y;
-      ulast[i] = i;
-      heads.push(i);
-      continue;
+  let hasDense = false;
+  for (let i = 0; i < count && !hasDense; i++) hasDense = dense[i] === 1;
+  if (hasDense) {
+    const unitX = new Float64Array(count), unitY = new Float64Array(count);
+    const minX = new Float64Array(count), maxX = new Float64Array(count);
+    const minY = new Float64Array(count), maxY = new Float64Array(count);
+    const unext = new Int32Array(count).fill(-1), ulast = new Int32Array(count);
+    const unitsByCell = new Map();
+    const heads = [];
+    // Only nodes in a crowded block (past the exact count) come here: every other overlap was merged above.
+    for (let i = 0; i < count; i++) {
+      if (!nodes[i].dense) continue;
+      const sp = nodes[i].sp;
+      unitX[i] = Math.floor(sp.x / unitWidth);
+      unitY[i] = Math.floor(sp.y / unitHeight);
+      const key = markerCellKey(unitX[i], unitY[i]);
+      const headIndex = unitsByCell.get(key);
+      // A key shared by two distinct far-apart cells is not the same unit: it stays its own unit.
+      // Pins of different drawn scales are left to the exact test: the cell's guarantee holds for equal ones.
+      if (headIndex === undefined || unitX[headIndex] !== unitX[i] || unitY[headIndex] !== unitY[i]
+        || nodes[headIndex].loneUnit !== nodes[i].loneUnit) {
+        if (headIndex === undefined) unitsByCell.set(key, i);
+        minX[i] = maxX[i] = sp.x;
+        minY[i] = maxY[i] = sp.y;
+        ulast[i] = i;
+        heads.push(i);
+        continue;
+      }
+      markerUnion(nodes, headIndex, i);
+      unext[ulast[headIndex]] = i;
+      ulast[headIndex] = i;
+      if (sp.x < minX[headIndex]) minX[headIndex] = sp.x;
+      if (sp.x > maxX[headIndex]) maxX[headIndex] = sp.x;
+      if (sp.y < minY[headIndex]) minY[headIndex] = sp.y;
+      if (sp.y > maxY[headIndex]) maxY[headIndex] = sp.y;
     }
-    markerUnion(nodes, headIndex, i);
-    unext[ulast[headIndex]] = i;
-    ulast[headIndex] = i;
-    if (sp.x < minX[headIndex]) minX[headIndex] = sp.x;
-    if (sp.x > maxX[headIndex]) maxX[headIndex] = sp.x;
-    if (sp.y < minY[headIndex]) minY[headIndex] = sp.y;
-    if (sp.y > maxY[headIndex]) maxY[headIndex] = sp.y;
-  }
-  // Heads bucketed on a grid wide enough that anchors up to a unit apart still fall in the 3x3 block.
-  const unitCell = cell + 2 * Math.max(unitWidth, unitHeight);
-  const unitGrid = new Map();
-  const headNext = new Int32Array(count);
-  const gridX = new Float64Array(count), gridY = new Float64Array(count);
-  for (const headIndex of heads) {
-    const head = nodes[headIndex];
-    gridX[headIndex] = Math.floor(head.sp.x / unitCell);
-    gridY[headIndex] = Math.floor(head.sp.y / unitCell);
-    const key = markerCellKey(gridX[headIndex], gridY[headIndex]);
-    const first = unitGrid.get(key);
-    headNext[headIndex] = first === undefined ? -1 : first;
-    unitGrid.set(key, headIndex);
-  }
-  for (const headIndex of heads) {
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let o = unitGrid.get(markerCellKey(gridX[headIndex] + dx, gridY[headIndex] + dy)); o !== undefined && o >= 0; o = headNext[o]) {
-          if (o <= headIndex) continue;
-          if (markerFindRoot(nodes, headIndex) === markerFindRoot(nodes, o)) continue;
-          const gapX = Math.max(0, minX[headIndex] - maxX[o], minX[o] - maxX[headIndex]);
-          const gapY = Math.max(0, minY[headIndex] - maxY[o], minY[o] - maxY[headIndex]);
-          if (gapX >= maxWidth - threshold || gapY >= maxHeight - threshold) continue;
-          search:
-          for (let a = headIndex; a >= 0; a = unext[a]) {
-            for (let b = o; b >= 0; b = unext[b]) {
-              if (markerPaintedDepth(nodes[a].sp.x, nodes[a].sp.y, nodes[a].loneUnit, 1, nodes[b].sp.x, nodes[b].sp.y,
-                nodes[b].loneUnit, 1) > threshold) { markerUnion(nodes, a, b); break search; }
+    // Heads bucketed on a grid wide enough that anchors up to a unit apart still fall in the 3x3 block.
+    // Only lone pins are compared here, so the cell follows the widest pin, not the widest face.
+    const unitCell = Math.max(maxWidth, maxHeight) + 2 * Math.max(unitWidth, unitHeight);
+    const unitGrid = new Map();
+    const headNext = new Int32Array(count);
+    const gridX = new Float64Array(count), gridY = new Float64Array(count);
+    for (const headIndex of heads) {
+      const head = nodes[headIndex];
+      gridX[headIndex] = Math.floor(head.sp.x / unitCell);
+      gridY[headIndex] = Math.floor(head.sp.y / unitCell);
+      const key = markerCellKey(gridX[headIndex], gridY[headIndex]);
+      const first = unitGrid.get(key);
+      headNext[headIndex] = first === undefined ? -1 : first;
+      unitGrid.set(key, headIndex);
+    }
+    for (const headIndex of heads) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let o = unitGrid.get(markerCellKey(gridX[headIndex] + dx, gridY[headIndex] + dy)); o !== undefined && o >= 0; o = headNext[o]) {
+            if (o <= headIndex) continue;
+            if (markerFindRoot(nodes, headIndex) === markerFindRoot(nodes, o)) continue;
+            const gapX = Math.max(0, minX[headIndex] - maxX[o], minX[o] - maxX[headIndex]);
+            const gapY = Math.max(0, minY[headIndex] - maxY[o], minY[o] - maxY[headIndex]);
+            if (gapX >= maxWidth - threshold || gapY >= maxHeight - threshold) continue;
+            search:
+            for (let a = headIndex; a >= 0; a = unext[a]) {
+              for (let b = o; b >= 0; b = unext[b]) {
+                if (markerPaintedDepth(nodes[a].sp.x, nodes[a].sp.y, nodes[a].loneUnit, 1, nodes[b].sp.x, nodes[b].sp.y,
+                  nodes[b].loneUnit, 1, threshold) > threshold) { markerUnion(nodes, a, b); break search; }
+              }
             }
           }
         }
@@ -2838,41 +2920,96 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   // until clearly separated (the looser margin); this also runs inside the loop, since a seed's
   // marker changes as it merges.
   let rounds = 0;
-  do {
-    _markerMerged = false;
-    for (const node of nodes) {
-      if (node.heldBy < 0) continue;
+  const inWork = new Uint8Array(count);
+  const cellNext = new Int32Array(count);
+  // The marker grid's cells are group faces wide. Like the pin grid it is a flat table when it fits.
+  let faceMinX = Infinity, faceMaxX = -Infinity, faceMinY = Infinity, faceMaxY = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const fx = Math.floor(px[i] / faceCell), fy = Math.floor(py[i] / faceCell);
+    if (fx < faceMinX) faceMinX = fx;
+    if (fx > faceMaxX) faceMaxX = fx;
+    if (fy < faceMinY) faceMinY = fy;
+    if (fy > faceMaxY) faceMaxY = fy;
+  }
+  const faceRow = faceMaxY - faceMinY + 3;
+  const faceCells = (faceMaxX - faceMinX + 3) * faceRow;
+  const faceFlat = faceCells <= 8 * count + 4096 ? new Int32Array(faceCells) : null;
+  let rootList = [];
+  for (let i = 0; i < count; i++) if (nodes[i].parent === i) rootList.push(i);
+  let firstRound = true;
+  while (_markerDirtyList.length || firstRound) {
+    // The components whose marker changed since last measured (all of them, the first time).
+    const work = [];
+    for (const index of _markerDirtyList) {
+      _markerDirtyFlag[index] = 0;
+      const root = markerFindRoot(nodes, index);
+      if (!inWork[root]) {
+        inWork[root] = 1;
+        work.push(root);
+      }
+    }
+    _markerDirtyList = [];
+    for (const node of heldNodes) {
       const root = markerFindRoot(nodes, node.order), holderRoot = markerFindRoot(nodes, node.heldBy);
-      if (root === holderRoot) continue;
+      if (root === holderRoot || (!firstRound && !inWork[root] && !inWork[holderRoot])) continue;
       const holder = nodes[node.heldBy];
       const own = nodes[root].size > 1 ? nodes[nodes[root].seed] : node;
-      const near = markerPaintedDepth(node.sp.x, node.sp.y, node.loneUnit, 1, holder.sp.x, holder.sp.y, holder.loneUnit, 1) > -margin
-        || markerDepthTo(nodes, own, holderRoot, nodes[root].size > 1 ? own.faceUnit : own.loneUnit, nodes[root].size) > -margin;
+      const near = markerPaintedDepth(node.sp.x, node.sp.y, node.loneUnit, 1, holder.sp.x, holder.sp.y, holder.loneUnit, 1, -margin) > -margin
+        || markerDepthTo(nodes, own, holderRoot, nodes[root].size > 1 ? own.faceUnit : own.loneUnit, nodes[root].size, -margin) > -margin;
       if (near) markerUnion(nodes, root, holderRoot);
     }
-    const sweep = rounds >= MARKER_MERGE_ROUND_LIMIT;
+    for (const index of work) inWork[index] = 0;
+    firstRound = false;
+    const sweep = rounds >= _markerMergeRoundLimit;
     rounds++;
-    for (const node of nodes) {
-      if (node.parent !== node.order || node.size < 2) continue;
+    // The markers as they stand now, bucketed by their seed's coarse cell (one entry per marker, so a
+    // group's neighbours are other markers, not every member behind them). A merge made later in this
+    // round leaves a stale entry, which the seed check below skips; the merged marker is dirty and is
+    // measured against a fresh bucketing next round, and overlap is symmetric.
+    const markerGrid = faceFlat ? null : new Map();
+    if (faceFlat) faceFlat.fill(-1);
+    const live = [];
+    for (const i of rootList) {
+      if (nodes[i].parent !== i) continue;
+      live.push(i);
+      const seedIndex = nodes[i].seed, seedNode = nodes[seedIndex];
+      const fx = Math.floor(seedNode.sp.x / faceCell), fy = Math.floor(seedNode.sp.y / faceCell);
+      if (faceFlat) {
+        const slot = (fx - faceMinX + 1) * faceRow + (fy - faceMinY + 1);
+        cellNext[seedIndex] = faceFlat[slot];
+        faceFlat[slot] = seedIndex;
+      } else {
+        const first = markerGrid.get(markerCellKey(fx, fy));
+        cellNext[seedIndex] = first === undefined ? -1 : first;
+        markerGrid.set(markerCellKey(fx, fy), seedIndex);
+      }
+    }
+    rootList = live;
+    for (const index of work) {
+      const node = nodes[index];
+      if (node.parent !== index || node.size < 2) continue;
       const seedNode = nodes[node.seed];
       // One merge per group per round (all of them in the final sweep): the face changes with it, so
       // the next round measures it again.
+      const faceX = Math.floor(seedNode.sp.x / faceCell), faceY = Math.floor(seedNode.sp.y / faceCell);
       scan:
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
-          for (let i = grid.get(markerCellKey(seedNode.cx + dx, seedNode.cy + dy)); i !== undefined && i >= 0; i = nodes[i].gnext) {
+          let i = faceFlat ? faceFlat[(faceX + dx - faceMinX + 1) * faceRow + (faceY + dy - faceMinY + 1)] : markerGrid.get(markerCellKey(faceX + dx, faceY + dy));
+          if (i === undefined) i = -1;
+          for (; i >= 0; i = cellNext[i]) {
             const other = nodes[i];
             const otherRoot = markerFindRoot(nodes, i);
-            if (otherRoot === node.order || nodes[nodes[otherRoot].seed] !== other) continue;
-            if (markerDepthTo(nodes, seedNode, otherRoot, seedNode.faceUnit, node.size) > threshold) {
-              markerUnion(nodes, node.order, otherRoot);
+            if (otherRoot === index || nodes[nodes[otherRoot].seed] !== other) continue;
+            if (markerDepthTo(nodes, seedNode, otherRoot, seedNode.faceUnit, node.size, threshold) > threshold) {
+              markerUnion(nodes, index, otherRoot);
               if (!sweep) break scan;
             }
           }
         }
       }
     }
-  } while (_markerMerged);
+  }
 
   // Members of each component, chained through `mnext` in original order from its lowest index.
   const roots = [];
