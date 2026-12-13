@@ -348,6 +348,7 @@
   --nav-bar-bg: rgba(255, 255, 255, 0.86);
   --nav-bar-edge: rgba(31, 40, 48, 0.1);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 32px rgba(20, 28, 24, 0.16), 0 2px 6px rgba(20, 28, 24, 0.08);
+  --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.9) inset, var(--inspector-shadow-small);
   --nav-ink: #545b63;
   display: grid;
   /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the four tabs
@@ -361,7 +362,9 @@
   background: var(--nav-bar-bg);
   border: 1px solid var(--nav-bar-edge);
   border-radius: 24px;
-  box-shadow: var(--nav-bar-shadow);
+  /* Desktop: a small shadow so the bar does not spill onto the panel below it; the mobile bar
+     (css/map-ui.css) restores the full --nav-bar-shadow. */
+  box-shadow: var(--nav-bar-shadow-small);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
   backdrop-filter: blur(20px) saturate(1.5);
   z-index: 4;
@@ -2921,6 +2924,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   color: var(--ink);
 }
 
+.nearby-sunset { margin: 16px 0 0; text-align: center; }
+
 /* The Nearby footer control is a primary touch target at the foot of a long list. */
 .nearby-missing-footer {
   margin-top: 20px;
@@ -4959,6 +4964,16 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
 :root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }
 :root[data-theme="dark"] .community-empty { background: var(--surface-soft); border-color: var(--line); }
+/* Dark panel edges: a black drop shadow is invisible on a dark sheet, so cards get a lit top edge and a
+   clearer hairline instead, matching the lifted look of light mode. */
+:root[data-theme="dark"] :where(.settings-form > .settings-section, .community-check, .community-mine, .community-badge-tile:not([aria-pressed="true"]), .community-feedback-link:not(:hover), .community-account-card, .community-action-card, .report-form) {
+  border-color: rgba(157, 184, 211, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="dark"] .community-empty { border-color: rgba(157, 184, 211, 0.34); }
+/* Your Finds is a heading plus list on the sheet itself, not a card: no panel fill, edge or shadow of its own,
+   so it reads as the same surface as the box behind it. */
+:root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
 :root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; }
 :root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
@@ -5017,6 +5032,7 @@ body.nearby-missing-open { overflow: hidden; }
   --nav-bar-bg: rgba(28, 32, 37, 0.84);
   --nav-bar-edge: rgba(255, 255, 255, 0.09);
   --nav-bar-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.4);
+  --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.06) inset, var(--inspector-shadow-small);
   --nav-ink: #b4c0cc;
 }
 :root[data-theme="dark"] { --nav-active-fill: #323a43; --nav-active-ring: rgba(255, 255, 255, 0.1); --nav-active-ink: #f3f6f9; --nav-active-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }

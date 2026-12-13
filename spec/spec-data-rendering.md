@@ -430,18 +430,19 @@ When an item is selected, it gets a pulsing highlight overlay:
 ### Route Lines
 
 - **Selected mode:** Dashed line from user → selected target, following the walkable road/path network when possible rather than cutting straight through whatever lies between them (buildings, fences, the lakes and fenced grazing areas inside the forest). `selectedRoutePoints(target)` (js/renderer.js) asks `findRoutePoints` (js/routing.js) for a route across the lazily-built routing graph (see "Routing Graph (Lazy, Derived)" in spec-data-fetching.md) and draws the returned point sequence as a single multi-segment dashed line.
-  - **Where the route starts and ends.** The walker's own position snaps with a preference for the way they are heading: of two nodes about as near, the one ahead toward the destination wins over the one behind. The preference never picks a node more than 2.5 times as far as the truly nearest network node (otherwise the connector would cut straight across buildings or open ground); beyond that the nearest node is used. The directional preference is bounded by the 250m connector limit: if its chosen start node is too far away, routing retries the nearest node on the main connected network before giving up. An explicitly supplied connector limit is respected. This also allows endpoints up to 250m from a mapped vertex on sparsely mapped stretches. The destination snaps to its nearest node only; pulling it toward the start as well could collapse both ends onto one node between them, which refuses the route. `nearestRoutingNode` and `findRoutePoints` (`js/routing.js`) are covered by `test/forest-finds.test.js`.
-  - **The straight 2-point line is a fallback, never a placeholder.** It is drawn only once the
-    graph is built and the search has genuinely failed: either endpoint too far from any mapped
-    road/path (`maxSnapMetres`, 250m default), the two points on different connected parts of the
-    network, or the only route found a pathological detour (`maxDetourRatio`, 4x the straight-line
-    distance by default). While the graph is still building, `drawSelectedRoute` draws **nothing
-    at all** — a crow-flies line that flicks over to a winding route a second later reads as the
-    app changing its mind, and points the walker the wrong way in the meantime.
-    `selectedRouteIsFallback(target)` is the predicate; `ensureRoutingGraph`'s completion handler
-    (js/loader.js) already calls `requestDraw()`, so the line appears as soon as there is one to
-    draw. `selectedRoutePoints` itself still *returns* the straight line throughout, because the
-    distance chip and the camera fit need a figure to work from before routing resolves.
+  - **Where the route starts and ends.** Both ends join the network at the nearest points on nearby mapped paths or roads (up to six clear candidates per end, none more than 2.5 times, or 10m more than, the nearest clear one; the search picks the best pairing, with each connector costing three times its length so a far join wins only when it saves a lot, since the nearest edge is not always the one that leads anywhere). Each join is the foot of the perpendicular onto the edge, not only a vertex of it: vertices sit 20m or more apart, and a connector to a distant vertex cuts across gardens and houses. `findRoutePoints` (`js/routing.js`) adds temporary nodes at those points, each joined to both ends of its edge, searches, then removes them again. A walk over 4 times the straight gap is refused unless the plain-shortest walk is within 300m of the gap (short trips). A connector that would cross a building (`routeConnectorBlocked`, `js/renderer.js`, passed in as `connectorBlocked`) is skipped and the next nearest edge is tried; a building that contains one end of the connector (a pin on or in its own house) is not held against it, so a plaque can still be reached from outside; a connector that merely starts beside a house and runs through it is blocked. Buildings load lazily; until they have, nothing is blocked, and the cached route is recomputed once they arrive. No candidate within the 250m connector limit (an explicitly supplied limit is respected) means no route. `findRoutePoints` is covered by `test/forest-finds.test.js`.
+  - **When no walkable route exists, nothing is drawn and the walk chip says so.** Once the graph is
+    built and the search has genuinely failed (either endpoint with no building-free connector to a
+    mapped road/path within `maxSnapMetres`, 250m default, or the only route found a pathological
+    detour, `maxDetourRatio`, 4x the straight-line distance by default), `drawSelectedRoute` draws no
+    line and the place's walk chip reads "No walking route" (`walkNoRouteHtml`, `js/inspector.js`)
+    instead of a crow-flies distance and time for a walk nobody can take. While the graph is still
+    building, `drawSelectedRoute` also draws **nothing at all** and the chip keeps its straight-line
+    figure, because a line that flicks over to a winding route a second later reads as the app
+    changing its mind. `selectedRouteIsFallback(target)` is the predicate; `ensureRoutingGraph`'s
+    completion handler (js/loader.js) already calls `requestDraw()`, so the line appears as soon as
+    there is one to draw. `selectedRoutePoints` itself still *returns* the straight line throughout,
+    because the camera fit needs points to work from before routing resolves.
   - **The line always starts where the walker is standing now.** Only the route's *tail* — the
     junctions between here and the destination — is memoized (`state.selectedRouteCache.tail`);
     the head is re-read from `state.userLocation.point` on every call. Caching the whole point
@@ -1215,11 +1216,16 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 
 #### Cow Details
 
+- Opens with one warm line above the facts, "The Forest's longhorns are grazing here." (`COW_WARM_LINE`, `js/inspector.js`; `.cow-warm-line`, a `.details-description` paragraph under the distance and map-link row). It is the same for every cow: the Nofence data names no breed (its `type` is just "cattle"), so the line makes no per-animal claim.
 - Serial number, type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
 - Last update timestamp
 - Source attribution
 - Inspector title icon: `cow.png`
 - Live distance + walking time
+
+#### Nearby sunset line
+
+In the last two hours before sunset the Nearby list ends with one quiet line (`.source-note.nearby-sunset`, plain text, not a live region, so it is never re-announced as it counts down) after the results and before "Something missing from here?", so it never pushes the first results down: "Sunset is at 3:52pm. About 1 hour 20 minutes of light left." (under an hour, "About 40 minutes of light left."; minutes round to the nearest five, never below 5; whole hours read "About 2 hours"). Times are the device's own, 12-hour with lower-case am/pm. `sunsetTime` (`js/sunset.js`, pure) is the standard NOAA solar calculation for the Forest's centre (not the walker's position, so no location permission and no network), accurate to a couple of minutes and rounded to the minute; `sunsetLineText` returns "" before the window opens and from sunset on. The line is part of the Nearby list's identity key, and a once-a-minute check in `js/app.js` (`syncNearbySunsetLine`, also run when the app returns to the foreground) updates only the sunset paragraph in place (adds, rewrites or removes it) and never redraws the list, so an open filter card, the scroll position and the skeleton hold are untouched, with no per-frame cost. Covered by `test/e2e/77-small-touches.spec.js` and the `sunset` unit tests.
 
 #### Street (Road) Details
 

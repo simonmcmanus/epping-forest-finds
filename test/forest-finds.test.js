@@ -486,6 +486,7 @@ globalThis.__forestFindsTest = {
   createRoutingGraphBuilder,
   findRoutePoints,
   nearestRoutingNode,
+  routeConnectorBlocked,
   dijkstraPath,
   ensureRoutingGraph,
   selectedRoutePoints,
@@ -976,6 +977,8 @@ globalThis.__forestFindsTest = {
   communityAdventureCueHtml,
   estimateTreeAgeFromGirth,
   arrivalStep,
+  sunsetTime,
+  sunsetLineText,
   arrivalLineText,
   arrivalRadiusMetres,
   syncArrival,
@@ -1061,6 +1064,8 @@ globalThis.__forestFindsTest = {
   badgeMomentWrite,
   communityWeeksWalked,
   communityWeeksWalkedText,
+  communityTreesCheckedSince,
+  communitySinceLastVisitText,
   communityRefreshAccount,
   communityAnnounce,
   POINTS_HUD_MAX_PIECES,
@@ -1136,7 +1141,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -11886,7 +11891,7 @@ test("a long walk still follows the network when its endpoint is within 250 metr
     "an explicitly stricter snap limit remains respected");
 });
 
-test("a walk starts on the nearest footpath node, not a much further node straight ahead", () => {
+test("a walk joins the footpath at the nearest point on it, not at a much further vertex straight ahead", () => {
   // A footpath runs ~40m north of the walker; its next vertex is ~150m east, toward the destination.
   // Joining the walker to that far vertex would draw a straight connector across unmapped ground.
   const path = routingFeature("footway", [[51.65036, 0.0000], [51.65036, 0.0022], [51.65036, 0.0050]]);
@@ -11901,7 +11906,120 @@ test("a walk starts on the nearest footpath node, not a much further node straig
     app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
   );
   assert.ok(hop < 60, `the first hop from the walker must stay short, got ${Math.round(hop)}m`);
-  assert.equal(route[1], graph.nodes[0], "the walk joins the nearest footpath node first");
+  assert.ok(Math.abs(route[1].x - graph.nodes[0].x) < 1e-9 && Math.abs(route[1].y - graph.nodes[0].y) < 1e-9,
+    "the walk joins the footpath at its nearest point first");
+});
+
+test("a walk joins a path partway along it, at the foot of the perpendicular, not at a distant vertex", () => {
+  // One long straight footway with vertices only at its two ends, ~350m apart. The walker stands 20m
+  // off its middle: snapping to a vertex would draw a ~175m connector across whatever lies between.
+  const path = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.65018, 0.0025);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route);
+  const hop = app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude
+  );
+  assert.ok(hop < 25, `the connector from the walker to the path must be about 20m, got ${Math.round(hop)}m`);
+});
+
+test("a walk is found when the nearest path is only a long way round but one a little further off leads straight there", () => {
+  // The walker is 20m from a stub footway that only reaches the destination via a 3km loop, and 35m from
+  // a road that runs straight to it. Taking only the nearest edge would give no usable walk at all.
+  const stub = routingFeature("footway", [[51.65018, 0.0000], [51.65018, 0.0010], [51.6800, 0.0010], [51.6800, 0.0060], [51.6500, 0.0060]]);
+  const road = routingFeature("residential", [[51.64969, 0.0000], [51.64969, 0.0060], [51.6500, 0.0060]]);
+  const graph = app.buildRoutingGraph([road], [stub], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0005);
+  const to = routingWorldPoint(51.6500, 0.0060);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a straight walk along the road exists");
+  let metres = 0;
+  for (let i = 1; i < route.length; i += 1) {
+    const a = app.unprojectPoint(route[i - 1]);
+    const b = app.unprojectPoint(route[i]);
+    metres += app.distanceMetres(a.latitude, a.longitude, b.latitude, b.longitude);
+  }
+  assert.ok(metres < 600, `the walk should go along the road (~440m), got ${Math.round(metres)}m`);
+});
+
+test("a very short trip is not refused just because the nearest path is a few dozen metres off", () => {
+  const road = routingFeature("residential", [[51.6500, 0.0000], [51.6500, 0.0020]]);
+  const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
+  // 11m apart, each 33m off the road on opposite sides of a gap: the walk is ~80m, over 4x the gap.
+  const route = app.findRoutePoints(graph, routingWorldPoint(51.65030, 0.0005), routingWorldPoint(51.65030, 0.00057), routingOptions());
+  assert.ok(route, "a walk of under a hundred metres to a place 5m away must not read as unreachable");
+});
+
+test("a walk is refused when the only connector to the path would cross a building", () => {
+  const path = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.65018, 0.0025);
+  const to = routingWorldPoint(51.6500, 0.0050);
+  const route = app.findRoutePoints(graph, from, to, { ...routingOptions(), connectorBlocked: () => true });
+  assert.equal(route, null, "no clear connector means no walkable route, never a line through the building");
+});
+
+test("a walk uses a further path when the nearest one is behind a building", () => {
+  // Two parallel footways, 20m and 60m south of the walker. The nearer is walled off by a building.
+  const near = routingFeature("footway", [[51.64982, 0.0000], [51.64982, 0.0050]]);
+  const far = routingFeature("footway", [[51.64946, 0.0000], [51.64946, 0.0050]]);
+  const link = routingFeature("footway", [[51.64982, 0.0050], [51.64946, 0.0050]]);
+  const graph = app.buildRoutingGraph([], [near, far, link], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0025);
+  const to = routingWorldPoint(51.64946, 0.0000);
+  const nearY = app.projectLonLat(0, 51.64982).y;
+  const blockNear = (a, b) => Math.min(a.y, b.y) <= nearY && Math.max(a.y, b.y) >= nearY - 1e-9 && a.y !== b.y
+    && Math.abs(b.y - nearY) < 1e-9;
+  const route = app.findRoutePoints(graph, from, to, { ...routingOptions(), connectorBlocked: blockNear });
+  assert.ok(route, "the further path is still a walkable way in");
+  assert.ok(Math.abs(route[1].y - app.projectLonLat(0, 51.64946).y) < 1e-9, "the walk joins the unblocked path");
+});
+
+function buildingFeatureAround(lat, lon, halfMetres) {
+  const d = halfMetres / 111320;
+  const dLon = d / Math.cos(lat * Math.PI / 180);
+  const ring = [[lon - dLon, lat - d], [lon + dLon, lat - d], [lon + dLon, lat + d], [lon - dLon, lat + d], [lon - dLon, lat - d]];
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } };
+}
+
+test("a connector through a building is blocked, one beside it is not, and a pin on its own building is not", () => {
+  app.state.buildingFeatures = [buildingFeatureAround(51.6500, 0.0010, 10)];
+  try {
+    const west = routingWorldPoint(51.6500, 0.0000);
+    const east = routingWorldPoint(51.6500, 0.0020);
+    assert.equal(app.routeConnectorBlocked(west, east), true, "straight through the house");
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6510, 0.0000), routingWorldPoint(51.6510, 0.0020)), false,
+      "past the house");
+    assert.equal(app.routeConnectorBlocked(west, routingWorldPoint(51.6500, 0.0010)), false,
+      "a pin on the house itself is reached from outside, not blocked by that house");
+    // A pin exactly on a wall, or just outside it, walking away from the house is never blocked by it.
+    const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+    for (const offset of [0, -1e-6, -3 / 69000]) {
+      assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - dLon + offset), routingWorldPoint(51.6500, 0.0000)), false,
+        `west wall, pin ${offset} from it`);
+      assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 + dLon - offset), routingWorldPoint(51.6500, 0.0020)), false,
+        `east wall, pin ${offset} from it`);
+    }
+    // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
+      "beginning beside one wall and ending beside the other is still a walk through the house");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a routing request leaves the graph exactly as it found it", () => {
+  const path = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const edgesBefore = graph.adjacency.map((list) => list.length);
+  app.findRoutePoints(graph, routingWorldPoint(51.65018, 0.0010), routingWorldPoint(51.65018, 0.0040), routingOptions());
+  app.findRoutePoints(graph, routingWorldPoint(51.65018, 0.0010), routingWorldPoint(51.65018, 0.0040),
+    { ...routingOptions(), connectorBlocked: () => true });
+  assert.equal(graph.nodes.length, 2);
+  assert.deepEqual(graph.adjacency.map((list) => list.length), edgesBefore);
 });
 
 test("a long walk uses a nearby connected start when the preferred forward node is beyond the snap limit", () => {
@@ -11911,8 +12029,11 @@ test("a long walk uses a nearby connected start when the preferred forward node 
   const to = routingWorldPoint(51.6600, 0.0200);
   const route = app.findRoutePoints(graph, from, to, { ...routingOptions(), maxSnapMetres: 100 });
   assert.ok(route, "a 69m start connector must remain usable even if direction scoring prefers a node 276m away");
-  assert.equal(route[1], graph.nodes[0], "start on the nearby connected node");
   assert.equal(route[0], from);
+  assert.ok(app.distanceMetres(
+    app.unprojectPoint(route[0]).latitude, app.unprojectPoint(route[0]).longitude,
+    app.unprojectPoint(route[1]).latitude, app.unprojectPoint(route[1]).longitude) < 5,
+  "start on the road right beside the walker");
   assert.equal(route[route.length - 1], to);
 });
 
@@ -23911,6 +24032,9 @@ test("far from the forest no route line is drawn to a selected place, even with 
   useSmallForest(app);
   const place = { name: "Pub", categoryLabel: "Pub", ...makePoint(app, 51.6676, 0.0375) };
   app.state.selected = { type: "landmark", item: place };
+  // A real footway beside both ends, so the walker near the forest has a walkable route to draw.
+  const footway = { highway: "footway", segments: [[makePoint(app, 51.6675, 0.0370).point, makePoint(app, 51.6676, 0.0378).point]] };
+  app.state.routingGraph = app.buildRoutingGraph([], [footway], app.unprojectPoint, app.distanceMetres);
   app.state.routingGraphReady = true;
   app.state.selectedRouteCache = null;
   try {
@@ -23923,6 +24047,7 @@ test("far from the forest no route line is drawn to a selected place, even with 
     app.drawSelectedRoute(far.ctx);
     assert.equal(far.calls.moveTo.length, 0, "far away nothing is drawn");
   } finally {
+    app.state.routingGraph = null;
     app.state.routingGraphReady = false;
     app.state.selected = null;
     app.state.selectedRouteCache = null;
@@ -25191,6 +25316,82 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
   for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
+});
+
+// --- The Nearby sunset line (js/sunset.js) ---
+
+test("sunset at the Forest's centre matches the published times to within a few minutes", () => {
+  const known = [
+    ["2026-12-21T12:00:00Z", "2026-12-21T15:52:00Z"],
+    ["2026-06-21T12:00:00Z", "2026-06-21T20:21:00Z"],
+    ["2026-03-20T12:00:00Z", "2026-03-20T18:11:00Z"],
+    ["2026-11-01T12:00:00Z", "2026-11-01T16:35:00Z"],
+  ];
+  for (const [day, expected] of known) {
+    const gapMinutes = Math.abs(app.sunsetTime(new Date(day)).getTime() - Date.parse(expected)) / 60000;
+    assert.ok(gapMinutes <= 4, `${day} was ${gapMinutes} minutes off`);
+  }
+});
+
+// The line's clock text is the device's own time; pin the zone so the exact words can be asserted.
+function inZone(zone, run) {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  try { run(); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+}
+
+test("the sunset line reads in British Summer Time in summer and in the device's own zone elsewhere", () => {
+  const summer = new Date("2026-06-21T19:01:00Z"); // 80 minutes before an 8:21pm UTC sunset
+  inZone("Europe/London", () => assert.equal(app.sunsetLineText(summer), "Sunset is at 9:21pm. About 1 hour 20 minutes of light left."));
+  inZone("America/New_York", () => assert.equal(app.sunsetLineText(summer), "Sunset is at 4:21pm. About 1 hour 20 minutes of light left."));
+  const winter = new Date("2026-12-21T14:32:00Z");
+  inZone("Europe/London", () => assert.equal(app.sunsetLineText(winter), "Sunset is at 3:52pm. About 1 hour 20 minutes of light left."));
+});
+
+test("the sunset line appears in the last two hours of light, counts down in fives, and is gone before and after", () => {
+  const sunset = app.sunsetTime(new Date("2026-12-21T12:00:00Z")).getTime();
+  const at = (minutesBefore) => app.sunsetLineText(new Date(sunset - minutesBefore * 60000));
+  assert.match(at(80), /^Sunset is at \d{1,2}:\d{2}(am|pm)\. About 1 hour 20 minutes of light left\.$/);
+  assert.match(at(41), /\. About 40 minutes of light left\.$/);
+  assert.match(at(60), /\. About 1 hour of light left\.$/);
+  assert.match(at(118), /\. About 2 hours of light left\.$/);
+  assert.match(at(1), /\. About 5 minutes of light left\.$/);
+  assert.equal(at(121), "", "more than two hours before sunset");
+  assert.equal(at(-1), "", "after sunset");
+  assert.equal(app.sunsetLineText(new Date("2026-12-21T09:00:00Z")), "", "morning");
+});
+
+// --- Since you were last here (js/community.js) ---
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+test("since you were last here counts the trees with a check newer than the previous visit", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - DAY_MS }, "tree:2": { s: "questioned", t: now - 3 * DAY_MS }, "tree:3": { s: "confirmed", t: now - 1000 } };
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, {}), 2);
+});
+
+test("since you were last here says nothing on a first visit, within a day, or with nothing new", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - 1000 } };
+  assert.equal(app.communityTreesCheckedSince(0, now, entries, {}), 0, "first visit");
+  assert.equal(app.communityTreesCheckedSince(now - DAY_MS + 1000, now, entries, {}), 0, "less than a day");
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, { "tree:1": { s: "verified", t: now - 3 * DAY_MS } }, {}), 0, "nothing new");
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, {}, {}), 0, "empty overlay");
+});
+
+test("since you were last here leaves out trees the walker checked themselves since, and trees walkers added", () => {
+  const now = 100 * DAY_MS;
+  const entries = { "tree:1": { s: "verified", t: now - 1000 }, "tree:2": { s: "verified", t: now - 1000 }, "new:tree:9": { s: "new", t: now - 1000 } };
+  const local = { "tree:1": { ts: now - 5000, status: "VERIFIED" } };
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, local), 1);
+  assert.equal(app.communityTreesCheckedSince(now - 2 * DAY_MS, now, entries, { "tree:1": { ts: now - 5 * DAY_MS } }), 2, "an older own report does not hide it");
+});
+
+test("the since-you-were-last-here line is worded for one tree and for many, and empty for none", () => {
+  assert.equal(app.communitySinceLastVisitText(14), "Since you were last here: 14 trees checked in the Forest.");
+  assert.equal(app.communitySinceLastVisitText(1), "Since you were last here: 1 tree checked in the Forest.");
+  assert.equal(app.communitySinceLastVisitText(0), "");
 });
 
 runRegisteredTests().catch((error) => {
