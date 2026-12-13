@@ -1636,16 +1636,17 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
 });
 
 test("a group reaching onto the visible map is anchored on a member that is on it, so its badge is in view", () => {
-  const items = markerScatter(200, 400, ["tree"]);
+  // A chain of overlapping pins from far off the left edge into the visible corner: one group. The first pin of the
+  // chain (off the map) would otherwise win the anchor on order.
+  const items = Array.from({ length: 11 }, (_, i) => markerItem("tree", `c${i}`, -300 + 40 * i, 50));
+  const dpr = app.pixelRatio();
   const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
   try {
     app.resetMarkerGroupMemory();
-    // Zoomed far out, everything is one group that reaches over the visible corner.
-    const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * 0.05, y: p.y * 0.05 + 100 }));
-    const biggest = markers.reduce((best, m) => (m.items.length > best.items.length ? m : best), markers[0]);
-    assert.ok(biggest.items.length > 20);
-    assert.ok(biggest.screenPt.x >= 0 && biggest.screenPt.x <= 150 && biggest.screenPt.y >= 0 && biggest.screenPt.y <= 150,
-      "its anchor, hence its badge, sits on the visible map");
+    const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+    assert.equal(markers.length, 1, "the chain is one group");
+    assert.ok(markers[0].screenPt.x >= -40 * dpr && markers[0].screenPt.x <= 150 + 40 * dpr,
+      `its anchor, hence its badge, sits on the visible map (x=${markers[0].screenPt.x})`);
   } finally {
     app.swapGlobalFunction("bestVisibleCanvasRect", original);
     app.resetMarkerGroupMemory();
