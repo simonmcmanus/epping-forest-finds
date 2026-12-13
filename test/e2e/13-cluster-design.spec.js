@@ -598,7 +598,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     // Zoom in about the centre, step by step, to the first camera at which the one big badge has split
     // into two groups sitting close together; the data fixes which step that is, so the journey is the
     // same every run.
-    const scene = await page.evaluate(`(() => {
+    const sceneOnce = () => page.evaluate(`(() => {
       stopViewportAnimation();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const world = screenToWorld(centre.x, centre.y);
@@ -628,6 +628,17 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         // Stay in the canvas's upper-left quarter: the canvas is re-laid after the first frame, and only that
         // part is on it before and after.
         if (x < pad || y < pad || x > els.canvas.width / 2 - pad || y > els.canvas.height / 2 - pad) return false;
+        // And on the part of the map the sheet leaves open, where a finger reaches the canvas.
+        // A touch tap within a finger's width of the sheet is the sheet's, not the map's (isTouchTapBesidePanel).
+        const canvasBox = els.canvas.getBoundingClientRect();
+        const clientX = canvasBox.left + (x - state.canvasInsetX) / pixelRatio(), clientY = canvasBox.top + (y - state.canvasInsetY) / pixelRatio();
+        for (const panel of [els.inspector, els.inspectorActions]) {
+          if (!panel || panel.hidden) continue;
+          const r = panel.getBoundingClientRect();
+          if (r.width && r.height && clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 24) return false;
+        }
+        const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        if (x < open.x + pad || y < open.y + pad || x > open.x + open.width - pad || y > open.y + open.height - pad) return false;
         if (rects.some(r => x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad)) return false;
         const screen = { x, y };
         const world = screenToWorld(x, y);
@@ -674,6 +685,25 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }
       return { count: list.length, point, headsCovered };
     })()`);
+    // Zoom on further, a step at a time, until a footprint has open ground well inside it that a finger can reach
+    // (clear of the sheet), as a user looking for a spot to tap would.
+    let scene = await sceneOnce();
+    for (let extra = 0; extra < 30 && !scene.point; extra++) {
+      await page.evaluate(() => {
+        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const biggest = buildActiveMapMarkers(worldToScreen).sort((x, y) => y.items.length - x.items.length)[0];
+        const target = biggest ? biggest.worldPt : screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.25;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(target);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+      });
+      scene = await sceneOnce();
+    }
     expect(scene.count, 'two close groups both draw a footprint').toBeGreaterThanOrEqual(2);
     expect(scene.headsCovered, 'every member pin head sits inside its group footprint, none on bare ground').toBe(true);
     expect(scene.point, 'an open-ground spot inside a footprint, away from every face').not.toBeNull();
