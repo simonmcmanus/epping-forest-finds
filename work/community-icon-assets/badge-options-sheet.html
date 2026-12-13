@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Badge silhouette options</title>
+  <style>
+    :root { color-scheme: light; font-family: ui-rounded, "Avenir Next", system-ui, sans-serif; color:#2e3a46; background:#e7e5e1; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:28px 18px 56px; background:linear-gradient(135deg,#e7e5e1,#f6f5f2 48%,#d9e3dc); }
+    main { width:min(960px,100%); margin:auto; }
+    h1 { margin:0 0 8px; letter-spacing:-.05em; }
+    p { max-width:720px; margin:0 0 24px; color:#62706d; line-height:1.5; }
+    section { margin-top:18px; padding:22px; border-radius:22px; background:#fff; box-shadow:0 14px 38px rgb(32 51 42 / .12); }
+    section.dark { color:#f0f3f1; background:#1a2420; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
+    .option { display:grid; justify-items:center; gap:10px; min-width:0; text-align:center; }
+    .option img { width:150px; height:150px; object-fit:contain; filter:drop-shadow(0 8px 8px rgb(0 0 0 / .2)); }
+    .dark .option img { filter:drop-shadow(0 8px 8px rgb(0 0 0 / .42)); }
+    strong { font-size:.92rem; }
+    small { color:#62706d; font-size:.75rem; line-height:1.3; }
+    .dark small { color:#aabbb1; }
+    .sizes { display:flex; align-items:end; gap:24px; flex-wrap:wrap; }
+    .size { display:grid; justify-items:center; gap:5px; color:#62706d; font-size:.72rem; }
+    .dark .size { color:#aabbb1; }
+    .size img { width:var(--size); height:var(--size); object-fit:contain; }
+    @media (max-width:700px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .option img { width:122px; height:122px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Badge silhouette options</h1>
+    <p>One First-check concept rendered four ways. Each option keeps the dimensional metal and enamel language from the treasure coin, but deliberately leaves the circular reward-coin silhouette behind.</p>
+    <section>
+      <h2>Light surface</h2>
+      <div class="grid">
+        <div class="option"><img src="badge-options/shield.png" alt="Shield badge"><strong>Shield</strong><small>Heraldic and strongest for peak achievements</small></div>
+        <div class="option"><img src="badge-options/hex-enamel.png" alt="Rounded hexagonal enamel badge"><strong>Hex enamel</strong><small>Clean, modern, and clearly not a coin</small></div>
+        <div class="option"><img src="badge-options/rosette.png" alt="Scalloped rosette badge"><strong>Scalloped rosette</strong><small>Friendly collectible badge shape</small></div>
+        <div class="option"><img src="badge-options/ribbon-crest.png" alt="Ribbon crest badge"><strong>Ribbon crest</strong><small>Most badge-like, with a ceremonial feel</small></div>
+      </div>
+    </section>
+    <section class="dark">
+      <h2>Dark surface</h2>
+      <div class="grid">
+        <div class="option"><img src="badge-options/shield.png" alt="Shield badge"></div>
+        <div class="option"><img src="badge-options/hex-enamel.png" alt="Rounded hexagonal enamel badge"></div>
+        <div class="option"><img src="badge-options/rosette.png" alt="Scalloped rosette badge"></div>
+        <div class="option"><img src="badge-options/ribbon-crest.png" alt="Ribbon crest badge"></div>
+      </div>
+    </section>
+    <section>
+      <h2>Small-size check</h2>
+      <div class="sizes">
+        <span class="size" style="--size:22px"><img src="badge-options/shield.png" alt="">22px</span>
+        <span class="size" style="--size:40px"><img src="badge-options/hex-enamel.png" alt="">40px</span>
+        <span class="size" style="--size:56px"><img src="badge-options/rosette.png" alt="">56px</span>
+        <span class="size" style="--size:80px"><img src="badge-options/ribbon-crest.png" alt="">80px</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
