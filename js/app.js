@@ -3687,10 +3687,9 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
-// only when it is on (the static page's links carry it too).
+// A chip is a pill: icon and label. On, it is filled dark (CSS) and aria-pressed says so; the fill is the only state mark.
 function railChipHtml(subfilter, on) {
-  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
 }
 
 // Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips
@@ -3720,8 +3719,7 @@ function filterRailHtml() {
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
-    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).

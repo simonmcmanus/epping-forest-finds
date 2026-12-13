@@ -1488,6 +1488,14 @@ function setupRailScrollClose() {
     railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
     railScroll.intentUntil = 0;
     railScroll.holdUntil = 0;
+    // A focused chip is scrolled clear of the fade at the row's end (the browser stops at the edge itself).
+    const chip = event.target.closest?.(".rail-chip");
+    const row = chip && chip.closest(".rail-peek-chips");
+    if (row) {
+      const fade = 28;
+      const over = chip.getBoundingClientRect().right - (row.getBoundingClientRect().right - fade);
+      if (over > 0) row.scrollLeft += over;
+    }
   }, { passive: true });
 
   scroller.addEventListener("scroll", () => {
@@ -1699,7 +1707,6 @@ function setupSearchAndNavHandlers() {
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
       if (railSub) toggleRailSubfilter(railSub);
-      else if (railAct === "peek-close") closeRailPeek();
       else if (railAct === "fold") toggleRailCollapsed();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });

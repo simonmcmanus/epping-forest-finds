@@ -1449,8 +1449,9 @@ function applyRailPeekState(card, next) {
   card.hidden = next.hidden;
   card.dataset.railPeek = next.dataset.railPeek;
   card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
-  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
-  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  const chips = card.querySelector(".rail-peek-chips");
+  chips.innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  chips.scrollLeft = 0; // a different group's row starts from its first chip
   syncRailPeekContents(card, next);
 }
 

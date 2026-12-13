@@ -1976,19 +1976,19 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   opacity: 1;
 }
 
-/* The peek card. Its wrapper claims the space; the card is hidden while no group is open. */
+/* The peek rail. Its wrapper claims the space; the rail is hidden while no group is open. An open group's chips are ONE
+   row that scrolls sideways (like a map app's filter chips): no card, no header, no close button (tapping the open group's
+   icon again closes it). The group's name stays as the visually hidden label the row is named by. */
 .rail-peek-wrap {
   position: relative;
   display: flow-root;
 }
 
-/* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
 .rail-peek {
-  margin: 0 8px 6px;
-  padding: 0 7px 8px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--tile-radius);
-  background: var(--surface-soft);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   box-shadow: none;
 }
 
@@ -1996,40 +1996,16 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   display: none;
 }
 
-/* While the chips slide the card clips them; at rest nothing is clipped, so focus rings stay whole. */
+/* While the chips slide the rail clips them; at rest nothing is clipped, so focus rings stay whole. */
 .rail-peek.is-moving {
   position: relative;
   overflow: hidden;
 }
 
-.rail-peek-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0 8px;
-  min-height: 36px;
-}
-
-.rail-peek-title {
-  display: inline-flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--tile-name-size);
-}
-
-.rail-peek-title b {
-  font-weight: 600;
-}
-
-.rail-peek-title .app-icon {
-  width: 20px;
-  height: 20px;
-}
-
-/* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
-   visually hidden live region so a screen reader still hears it change after a toggle. */
+/* The group's name and the live count are not drawn (owner feedback O9 for the count; the open icon carries the group
+   now). Both stay as persistent, visually hidden nodes: the name labels the group, the count is the rail's live
+   region so a screen reader hears a toggle. */
+.rail-peek-title,
 .rail-peek-count,
 .rail-chip-state {
   position: absolute;
@@ -2047,113 +2023,71 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   pointer-events: none;
 }
 
-/* A 28px visual circle (1.75rem, so it grows with the text size) with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
-.rail-peek-x,
-.rail-peek-x.rail-ph {
-  position: static;
-  flex: none;
-  width: max(28px, 1.75rem);
-  height: max(28px, 1.75rem);
-  margin: 0 -4px 0 0;
-  z-index: 1;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: inherit;
-  font: inherit;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* The hit area is anchored to the head (the button is not positioned), so it starts at the head's top edge, never above the
-   card, and reaches 7px right (the card's padding) so it stays inside the card. */
-.rail-peek-x::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: -7px;
-  width: 44px;
-  height: 44px;
-}
-
+/* The one scrolling row. The block padding keeps the 3px focus ring (plus its 2px offset) whole inside the clip; the
+   end padding is the width of the fade, so the last chip clears it when scrolled to the end. The fade says "more this way". */
 .rail-peek-chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px 6px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 6px 28px 6px 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px 28px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.rail-peek-chips::-webkit-scrollbar {
+  display: none;
 }
 
 .rail-chip {
-  /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
-     UI boundary). Only the circle at the end says which are shown. */
+  /* Off: white, ink text, full-colour icon, a soft outline (3:1 against the page, as a UI boundary). On: the same pill
+     filled with the ink (see .is-on), with aria-pressed carrying the state for assistive technology. */
   display: inline-flex;
+  flex: none;
   align-items: center;
   position: relative;
   gap: 6px;
   box-sizing: border-box;
   min-height: 36px;
   margin: 0;
-  /* Icon at the start, tick circle at the end: both are round and about the same size, so the sides match. */
   padding-block: 0;
-  padding-inline: 10px 9px;
+  padding-inline: 10px 14px;
   border: 1px solid var(--chip-outline);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink);
   font: inherit;
   font-size: 0.9375rem;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .rail-chip::before {
   content: "";
   position: absolute;
-  /* 6px reaches the middle of the 12px row gap; 7px overlaps the next row's by a pixel so the exact midpoint (which
-     lands on a fraction of a pixel) is never a dead spot. */
-  inset: -7px 0;
+  /* Grows the 36px chip to a 48px tap target (the row's 6px padding above and below). */
+  inset: -6px 0;
 }
 
-/* Selected: the same chip with a slightly stronger forest outline. No fill, no bold. */
+/* Selected: filled with the ink and the panel colour for text (about 15:1 in light, and the same pair swapped in dark),
+   so it reads as chosen at a glance and its boundary is far over 3:1. The icon sits on a panel-coloured disc so its
+   colours stay readable on the fill. */
 .rail-chip.is-on {
-  border-color: var(--verified-green);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--panel);
 }
 
-/* The checkbox-like circle that says a chip is on without relying on colour: always drawn, so a chip is the same
-   width on or off and a toggle cannot reflow rows. Off it is a hollow 1.5px muted ring; on it is a filled forest disc
-   with a white tick. */
-.rail-chip-check {
-  display: block;
-  flex: none;
-  width: calc(16px * var(--icon-scale));
-  height: calc(16px * var(--icon-scale));
-  margin-inline-start: 4px;
-}
-
-.rail-chip-ring {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1.5;
-}
-
-.rail-chip-tick {
-  visibility: hidden;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.rail-chip.is-on .rail-chip-ring {
-  fill: var(--verified-green);
-  stroke: var(--verified-green);
-}
-
-.rail-chip.is-on .rail-chip-tick {
-  visibility: visible;
+.rail-chip.is-on .app-icon {
+  border-radius: 50%;
+  background: var(--panel);
 }
 
 /* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
@@ -2294,7 +2228,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   }
 
   .rail-chip.is-on:hover {
-    border-color: #245d3e;
+    border-color: var(--ink);
   }
 }
 
@@ -5100,11 +5034,8 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
-/* The turned-on rail chip: white on the dark --verified-green disc is ~2.4:1, so the tick takes the dark ink (~7.6:1). Its hover
-   outline and the current Nearby link's hover keep the dark palette (the light #245d3e is ~2:1 on the dark surface). */
-:root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; }
+/* The current Nearby link's hover keeps the dark palette (the light #245d3e is ~2:1 on the dark surface). */
 @media (hover: hover) {
-  :root[data-theme="dark"] .rail-chip.is-on:hover { border-color: var(--verified-green); }
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
 
