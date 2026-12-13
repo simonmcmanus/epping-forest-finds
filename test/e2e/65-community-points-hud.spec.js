@@ -394,7 +394,7 @@ async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = 
   expect(g.coin.hidden, `${label}: the coin is decorative`).toBe("true");
   expect(g.coin.before, `${label}: the coin comes before the number`).toBe(true);
   expect(g.coin.width, `${label}: the coin is small`).toBeGreaterThan(9);
-  expect(g.coin.width, `${label}: the coin is small`).toBeLessThanOrEqual(13);
+  expect(g.coin.width, `${label}: the coin is small`).toBeLessThanOrEqual(14);
   if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot`).toBe(false);
 }
 
@@ -618,8 +618,10 @@ test.describe("Community tab face and points total", () => {
     await expect(tab.locator("#navPoints")).toHaveCount(0);
     await expect(tab).toHaveAccessibleName("Community");
     await expect(tab).toHaveAccessibleDescription("7 coins");
-    await expect(page.locator("#navPoints svg.nav-points-coin")).toHaveCount(1);
-    await expect(page.locator("#navPoints svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator("#navPoints img.nav-points-coin")).toHaveCount(1);
+    await expect(page.locator("#navPoints svg")).toHaveCount(0);
+    await expect(page.locator("#navPoints img.nav-points-coin")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator("#navPoints img.nav-points-coin")).toHaveAttribute("alt", "");
     await expect(page.locator("#navPoints .nav-points-num")).toHaveText("7");
     await expect(page.locator("#navPoints .nav-points-text")).toHaveText("7 coins");
     await expectBadgeOnFace(page, "7 coins");

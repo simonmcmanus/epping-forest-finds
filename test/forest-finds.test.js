@@ -1013,6 +1013,9 @@ globalThis.__forestFindsTest = {
   pointsCurrencyWord,
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
+  pointsCurrencyShimmerHtml,
+  pointsCurrencyBackHtml,
+  pointsHudSparkPlan,
   communityPointsChipHtml,
   communityIcon,
   pointsHudFormat,
@@ -18251,16 +18254,22 @@ test("contributors move up from Seedling to Warden by points", () => {
   assert.equal(app.communityRank(3).next.name, "Sapling");
 });
 
+// A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
+function assertShowsCoinImage(html, message) {
+  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/coin-front-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
+  assert.ok(!/<svg/.test(html) && !html.includes("\u2605"), `${message}: no SVG or star glyph`);
+}
+
 test("each rank gets its own medal and the points chip shows what a check earns", () => {
   for (const name of ["Seedling", "Sapling", "Woodward", "Warden"]) {
     assertHasElement(app.communityMedalHtml(app.communityRank(name === "Seedling" ? 0 : name === "Sapling" ? 5 : name === "Woodward" ? 20 : 50)), `.community-medal-${name.toLowerCase()}`);
   }
   assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near")), "+1");
-  assert.ok(app.communityPointsChipFor("NOT_HERE", "near").includes(app.POINTS_CURRENCY.iconShapes), "the up-to chip shows the coin");
+  assertShowsCoinImage(app.communityPointsChipFor("NOT_HERE", "near"), "the up-to chip shows the coin");
   assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 coins from this check");
   const later = app.communityFindPointsHtml({ total: 0, earned: [], later: [["Another walker agrees", 2, true]], unknown: [], maybe: [], none: "", final: false, atLeast: false }, "f", true);
   assertShowsText(later, "up to +2 coins", "the find panel's later list names the coin like the chip");
-  assert.ok(later.includes(app.POINTS_CURRENCY.iconShapes));
+  assertShowsCoinImage(later, "the later list shows the coin");
   assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2 coins");
   assertElementText(app.communityPointsChipFor("VERIFIED", "far"), ".is-zero", "+0");
   assertHasElement(app.communityPointsChipFor("VERIFIED", "none"), ".is-zero");
@@ -19056,8 +19065,9 @@ test("a high-value tree's check card says plainly what a check earns, only while
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
-    assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
+    assert.ok(/<span class="community-points-inline"><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
+    assert.ok(/class="community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
+    assert.ok(/community-points-coin-glint/.test(never) && /coin-front-shimmer-\d+\.png/.test(never), "the folded row's chip glints its coin once to draw the eye");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 coin from this check");
@@ -20563,6 +20573,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     ".nav-points-body": makeNode(),
     ".nav-points-burst": makeNode(),
     ".nav-points-ring": makeNode(),
+    ".nav-points-coin-slot": makeNode(),
   };
   root.querySelector = (sel) => parts[sel] || null;
   parts[".nav-points-body"].rect = { left: 300, top: 740, width: 56, height: 20 }; // bottom right of a phone
@@ -20579,7 +20590,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const accountHost = makeNode();
   const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
   accountHost.querySelector = (sel) => accountParts[sel] || null;
-  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"] });
+  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"], coinSlot: parts[".nav-points-coin-slot"] });
 
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
@@ -20618,7 +20629,9 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     accessibleText: () => parts[".nav-points-text"].textContent,
     chips: () => layer.children.filter((node) => node.className !== "points-hud-coin"),
     coins: () => layer.children.filter((node) => node.className === "points-hud-coin"),
-    pieces: () => parts[".nav-points-burst"].children,
+    pieces: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-piece"),
+    sparks: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-spark"),
+    coinLayers: () => parts[".nav-points-coin-slot"].children,
     bump: () => animations.filter((a) => a.node === parts[".nav-points-body"]),
     ringAnimations: () => animations.filter((a) => a.node === parts[".nav-points-ring"]),
     celebrating: () => root.dataset.celebrating === "1",
@@ -21022,7 +21035,8 @@ test("a verify sends four coins along with the chip, which reach the total as it
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.coins().length, 4);
-    assert.ok(fx.coins().every((node) => /<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin icon, not a star character");
+    assert.ok(fx.coins().every((node) => /<img\b/.test(node.innerHTML || "") && !/<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin image, not an SVG or a star character");
+    assert.ok(fx.coins().every((node) => /coin-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /coin-front-shimmer-\d+\.png/.test(node.innerHTML)), "each flying coin turns over from front to back and glints with the baked shimmer frame");
     const chipDuration = chipAnimations(fx)[0].options.duration;
     const coins = coinAnimations(fx);
     assert.equal(coins.length, 4);
@@ -21063,6 +21077,71 @@ test("a +10 reward the server confirmed shows the +10 chip, the big burst of six
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
     fx.settle();
+    assert.equal(fx.shown(), "13");
+    assert.equal(fx.accessibleText(), "13 coins");
+  });
+});
+
+test("a coin landing on the total pops and glints the pill's coin with the baked shimmer, then leaves nothing behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.coinLayers().length, 0, "nothing is added to the coin before the chip lands");
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    const layers = fx.coinLayers();
+    assert.equal(layers.length, 1, "one glint layer over the coin");
+    assert.ok(/coin-front-shimmer-\d+\.png/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the baked shimmer frame, decorative");
+    assert.equal(fx.sparks().length, 0, "an ordinary coin scatters no sparks");
+    assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /scale/.test(a.keyframes[1].transform)), "the coin pops");
+    assert.ok(!fx.animations.some((a) => a.node === fx.coinSlot && /rotateY/.test(a.keyframes[1].transform)), "an ordinary coin does not flip");
+    fx.settle();
+    assert.equal(fx.coinLayers().length, 0, "the glint removes itself");
+    assert.equal(fx.shown(), "5");
+    assert.equal(fx.accessibleText(), "5 coins", "the announced total does not depend on the motion");
+  });
+});
+
+test("the big adventure reward also flips the pill's coin over and scatters eight sparks, all removed when done and inside the piece cap", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    assert.equal(fx.sparks().length, 8);
+    assert.ok(fx.pieces().length + fx.sparks().length <= app.POINTS_HUD_MAX_PIECES, "sparks count against the confetti's cap");
+    assert.ok(fx.coinLayers().some((node) => /coin-back-\d+\.png/.test(node.innerHTML)), "the reverse is there for the flip");
+    assert.ok(fx.coinSlot.classList.contains("is-flipping"));
+    assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /rotateY\(360deg\)/.test(a.keyframes[2].transform)), "the coin flips a full turn");
+    fx.settle();
+    assert.equal(fx.sparks().length, 0);
+    assert.equal(fx.coinLayers().length, 0);
+    assert.equal(fx.coinSlot.classList.contains("is-flipping"), false);
+    assert.equal(fx.pieces().length, 0);
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.celebrating(), false);
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("the coin spark plan is the same every time and never random", () => {
+  const plan = app.pointsHudSparkPlan();
+  assert.equal(plan.length, 8);
+  assert.deepEqual(app.pointsHudSparkPlan(), plan);
+  assert.equal(new Set(plan.map((s) => `${s.dx},${s.dy}`)).size, 8, "the sparks leave in eight different directions");
+});
+
+test("under reduced motion a coin earned draws no coin, glint, flip or spark, and the total and announcement still arrive", async () => {
+  await withPointsHud({ reducedMotion: true }, async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    assert.equal(fx.coins().length, 0);
+    assert.equal(fx.coinLayers().length, 0);
+    assert.equal(fx.sparks().length, 0);
+    assert.equal(fx.animations.filter((a) => a.node === fx.coinSlot).length, 0);
     assert.equal(fx.shown(), "13");
     assert.equal(fx.accessibleText(), "13 coins");
   });
@@ -21292,12 +21371,15 @@ test("what a person earns is called a coin, with one coin icon, everywhere a cou
   assert.equal(app.pointsCurrencyWord(2), "coins");
   assert.equal(app.pointsCurrencyPhrase(1), "1 coin");
   assert.equal(app.pointsCurrencyPhrase(1234, "1,234"), "1,234 coins");
-  const icon = app.pointsCurrencyIconHtml("some-class");
-  assert.ok(icon.includes(app.POINTS_CURRENCY.iconShapes) && icon.includes('aria-hidden="true"') && icon.includes('class="some-class"'));
-  assert.ok(!icon.includes("m12 3 2.8 5.7"), "the old star path is gone");
+  const icon = app.pointsCurrencyIconHtml("some-class", 14);
+  assertShowsCoinImage(icon, "the icon");
+  assert.ok(icon.includes('class="some-class"') && icon.includes('width="14"') && icon.includes('height="14"') && icon.includes('decoding="async"'));
+  assert.ok(!icon.includes("<svg") && !icon.includes("m12 3 2.8 5.7"), "no SVG or star path is left");
+  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(icon) && /coin-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
+  assert.ok(/coin-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
+  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14)) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
   // The gold chip carries that same icon.
-  const chip = app.communityPointsChipHtml(3);
-  assert.ok(chip.includes("<svg") && chip.includes(app.POINTS_CURRENCY.iconShapes), "the chip shows the coin");
+  assertShowsCoinImage(app.communityPointsChipHtml(3), "the chip shows the coin");
 });
 
 test("a check earns what the total rose by, never less than nothing", () => {

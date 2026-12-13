@@ -52,7 +52,13 @@ function communityMedalHtml(rank) {
 
 // The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
 function communityPointsCoinHtml() {
-  return pointsCurrencyIconHtml("community-points-coin");
+  return pointsCurrencyIconHtml("community-points-coin", 14);
+}
+
+// The coin with a one-time glint over it (css/inspector.css, "coin motion"): where the app wants the eye on the reward,
+// the "+N" chip of a tree worth finding. A still coin under reduced motion.
+function communityPointsCoinShimmerHtml() {
+  return `<span class="community-points-coin-shimmer">${communityPointsCoinHtml()}${pointsCurrencyShimmerHtml("community-points-coin-glint", 14)}</span>`;
 }
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
@@ -1887,7 +1893,7 @@ function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
   const max = communityMaxVerifyPoints(highValue);
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsCoinHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
+  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsCoinShimmerHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
 }
 
 // Put the chip in, or take it out, and keep the folded row's supporting line in step with the card.
@@ -4065,7 +4071,7 @@ function communityContributionsHtml() {
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
           </div>
-          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
+          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin", 26)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
@@ -4339,7 +4345,7 @@ function communityFindPointsHtml(points, id, open) {
   const later = points.later.length
     ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityPointsCoinHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
     : "";
-  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
+  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin", 16)}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
 
 function communityFindChipHtml(points) {

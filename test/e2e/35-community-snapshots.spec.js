@@ -107,21 +107,24 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
   });
 
-  test("a Community screen with no coins shows the hero coin's centre muted, and gold once there are coins", async ({ page }) => {
-    const fill = () => page.locator(".community-points-big-coin").evaluate((el) => getComputedStyle(el).fill);
+  test("a Community screen with no coins shows the hero coin muted, and in full colour once there are coins", async ({ page }) => {
+    const look = () => page.locator(".community-points-big-coin").evaluate((el) => { const c = getComputedStyle(el); return { filter: c.filter, opacity: c.opacity }; });
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
     await setup(page, "/community");
     await expect(page.locator(".community-rank-points")).toContainText("0 coins");
-    expect(await fill()).not.toBe(await token(page, "c-reward"));
+    expect(await look()).toEqual({ filter: "grayscale(1)", opacity: "0.55" });
   });
 
-  test("a Community screen with coins shows the hero coin's centre in gold", async ({ page }) => {
+  test("a Community screen with coins shows the hero coin in full colour", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await expect(page.locator(".community-rank-points")).toContainText("7 coins");
-    expect(await page.locator(".community-points-big-coin").evaluate((el) => getComputedStyle(el).fill)).toBe(await token(page, "c-reward"));
+    const big = page.locator(".community-points-big-coin");
+    await expect(big).toHaveAttribute("alt", "");
+    await expect(big).toHaveAttribute("aria-hidden", "true");
+    expect(await big.evaluate((el) => { const c = getComputedStyle(el); return { filter: c.filter, opacity: c.opacity }; })).toEqual({ filter: "none", opacity: "1" });
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
@@ -139,7 +142,7 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-rank-points")).toContainText("7 coins");
     // One coin icon beside the big score and on every gold chip.
-    await expect(page.locator(".community-points-big svg")).toHaveCount(1);
+    await expect(page.locator(".community-points-big img.community-points-big-coin")).toHaveCount(1);
     await expect(page.locator(".community-points-big")).toContainText("7");
     await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();

@@ -88,7 +88,7 @@ The state of the Nearby map, a selected place's map, or the map behind the Searc
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
 **Coins**
-What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin image (gold, oak leaf and acorn, PNGs in `data/icons/coin/`) are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 **Badge moment**
 The one-time card that celebrates a newly earned community badge or a newly reached rank, with a confetti burst and a Keep exploring button (no Share). Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
