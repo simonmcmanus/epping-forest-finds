@@ -7,6 +7,7 @@ This local pack contains transparent community points artwork. The `rendered/` P
 - `briefed/ranks/`: `seedling.svg`, `sapling.svg`, `woodward.svg`, and `warden.svg`
 - `briefed/badges/`: ten earned badge SVGs plus matching `-locked.svg` variants
 - `rendered/ranks/`: four complete rendered rank medals as transparent PNGs
+- `rendered/coins/coin-simple.png`: a quieter reward coin with one bold oak leaf and acorn
 - `rendered/badges/`: ten complete rendered earned badge medals as transparent PNGs
 - `rendered/badges-noncoin/`: the meaning-led badge system with shield, rosette, hex-enamel, and ribbon-crest silhouettes
 - `briefed/manifest.json`: stable IDs, labels, file paths, and palette tokens
