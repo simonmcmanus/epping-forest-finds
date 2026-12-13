@@ -406,7 +406,7 @@
       "properties": {
         "era": {
           "year": null,
-          "reason": "Plaque erection year not found.",
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       },
@@ -516,7 +516,7 @@
       "properties": {
         "era": {
           "year": null,
-          "reason": "Plaque erection year not found.",
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       },
