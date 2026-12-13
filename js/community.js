@@ -657,12 +657,35 @@ function communityOpenBadgeLook(button) {
     el.inert = true;
     madeInert.push(el);
   }
+  // This open's own token marks its history entry. Only an entry carrying this exact token keeps the look open, so a stale
+  // entry (reached by Forward, or kept across a reload) can never hold it up; a stale mark is dropped before pushing.
+  const token = `look-${Date.now()}-${(communityOpenBadgeLook.opened = (communityOpenBadgeLook.opened || 0) + 1)}`;
+  const mine = () => Boolean(history.state) && history.state.badgeLook === token;
   let pushed = false;
-  try { history.pushState({ ...(history.state || {}), badgeLook: true }, "", location.href); pushed = true; } catch {}
+  try {
+    if (history.state && history.state.badgeLook) { const { badgeLook, ...rest } = history.state; history.replaceState(rest, "", location.href); }
+    history.pushState({ ...(history.state || {}), badgeLook: token }, "", location.href);
+    pushed = true;
+  } catch {}
   let open = true;
+  let closing = false;
+  // Nodes added to the page while the look is open (a toast, another overlay) are put out of reach too.
+  let watcher = null;
+  try {
+    watcher = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || node === overlay || node.inert || /^(SCRIPT|STYLE|LINK)$/.test(node.tagName)) continue;
+        node.inert = true;
+        madeInert.push(node);
+      }
+    });
+    watcher.observe(document.body, { childList: true });
+  } catch { watcher = null; }
   function teardown() {
     if (!open) return;
     open = false;
+    closing = true;
+    if (watcher) watcher.disconnect();
     window.removeEventListener("popstate", onPop);
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
@@ -674,12 +697,18 @@ function communityOpenBadgeLook(button) {
     // A new-badge card that was waiting behind this one is found now.
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   }
-  // Back (or any traversal off the look's own entry) closes it; the route underneath is the same URL, so nothing else moves.
-  function onPop() { if (!(history.state && history.state.badgeLook)) teardown(); }
+  // Back (or any traversal off this open's own entry) closes it; the route underneath is the same URL, so nothing else moves.
+  function onPop() { if (!mine()) teardown(); }
+  // Runs once however it is asked (a double tap, Escape then the cross, key repeat): one step back at most, so the walker's
+  // own previous screen is never reached.
   function dismiss() {
-    // Step our entry back so none is left behind; the popstate then closes it. Without an entry, close directly.
-    if (pushed && history.state && history.state.badgeLook) history.back();
-    else teardown();
+    if (closing) return;
+    closing = true;
+    if (pushed && mine()) {
+      history.back();
+      // Where no popstate follows, it still closes.
+      setTimeout(teardown, 400);
+    } else teardown();
   }
   window.addEventListener("popstate", onPop);
   cross.addEventListener("click", dismiss);

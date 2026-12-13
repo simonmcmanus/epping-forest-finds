@@ -489,31 +489,32 @@ test.describe("Badge artwork and the close look", () => {
     await expect(chip).toBeFocused();
   });
 
-  for (const [w, h] of [[640, 360], [360, 640]]) {
-    test(`the close look keeps Close and all its words reachable on a ${w}x${h} screen`, async ({ page }) => {
+  for (const [w, h, big] of [[640, 360, false], [360, 640, false], [320, 480, true]]) {
+    test(`the close look keeps Close and all its words reachable on a ${w}x${h} screen${big ? " with 200% text" : ""}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await openApp(page, COMMUNITY_PATH);
       await page.locator(CHIP).first().click();
       const card = page.locator("#badgeLookOverlay .badge-look-card");
       await expect(card).toBeVisible();
+      if (big) {
+        await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
       const close = card.getByRole("button", { name: "Close", exact: true }).last();
-      await close.scrollIntoViewIfNeeded();
-      const box = await close.boundingBox();
-      const view = page.viewportSize();
-      expect(box && box.y >= 0 && box.y + box.height <= (view?.height || 0)).toBe(true);
-      // The card is never taller than the screen, and everything in it can be scrolled to.
+      const inside = async (/** @type {import("@playwright/test").Locator} */ el) => {
+        const box = await el.boundingBox();
+        return Boolean(box) && /** @type {any} */ (box).y >= 0 && /** @type {any} */ (box).y + /** @type {any} */ (box).height <= h;
+      };
+      // By keyboard, Close is reachable and ends up on screen.
+      await page.keyboard.press("Tab");
+      for (let i = 0; i < 3 && !(await close.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      expect(await inside(close)).toBe(true);
+      // By touch or wheel, the card scrolls to its end, where the words and Close are both on screen.
       const cardBox = await card.boundingBox();
-      expect((cardBox?.height || 0) <= (view?.height || 0)).toBe(true);
-      await card.locator(".badge-look-text span").scrollIntoViewIfNeeded();
-      const text = await card.locator(".badge-look-text span").boundingBox();
-      expect(text && text.y >= 0 && text.y + text.height <= (view?.height || 0)).toBe(true);
-      // What does not fit can be scrolled to by a finger: the card scrolls, and nothing blocks a touch pan.
-      const reach = await card.evaluate((el) => ({ overflowing: el.scrollHeight > el.clientHeight + 1, overflowY: getComputedStyle(el).overflowY, touch: getComputedStyle(el.parentElement).touchAction }));
-      if (reach.overflowing) expect(["auto", "scroll"]).toContain(reach.overflowY);
-      expect(reach.touch).not.toBe("none");
-      // The picture is sized by the height too, so on a short screen it leaves room for the words.
-      const art = await card.locator(".badge-look-art .community-badge-art").boundingBox();
-      expect((art?.height || 0) <= (view?.height || 0) * 0.41).toBe(true);
+      await page.mouse.move((cardBox?.x || 0) + (cardBox?.width || 0) / 2, (cardBox?.y || 0) + 40);
+      await page.mouse.wheel(0, 3000);
+      await expect.poll(async () => (await inside(card.locator(".badge-look-text span"))) && (await inside(close))).toBe(true);
       await close.click();
       await expect(page.locator("#badgeLookOverlay")).toHaveCount(0);
     });
@@ -530,28 +531,86 @@ test.describe("Badge artwork and the close look", () => {
     await expect(page.locator(CHIP).first()).toBeFocused();
   });
 
-  test("closing the close look leaves no history entry behind", async ({ page }) => {
-    await openApp(page, COMMUNITY_PATH);
-    const before = await page.evaluate(() => history.length);
-    const url = page.url();
-    for (const how of ["button", "escape", "backdrop"]) {
+  const LOOK = "#badgeLookOverlay";
+  const closeButton = (/** @type {import("@playwright/test").Page} */ page) => page.locator(`${LOOK} .badge-look-close`);
+  // A marker entry is pushed under the look; afterwards it must be the current entry, one Back from the previous one.
+  const putMarker = (/** @type {import("@playwright/test").Page} */ page) => page.evaluate(() => { history.pushState({ ...history.state, marker: "under" }, "", location.href); return /** @type {any} */ (window).navigation.currentEntry.index; });
+  const position = (/** @type {import("@playwright/test").Page} */ page) => page.evaluate(() => ({ index: /** @type {any} */ (window).navigation.currentEntry.index, marker: history.state && history.state.marker, look: Boolean(history.state && history.state.badgeLook) }));
+  const CLOSERS = {
+    button: (/** @type {import("@playwright/test").Page} */ page) => closeButton(page).click(),
+    escape: (/** @type {import("@playwright/test").Page} */ page) => page.keyboard.press("Escape"),
+    backdrop: (/** @type {import("@playwright/test").Page} */ page) => page.mouse.click(3, 3),
+    cross: (/** @type {import("@playwright/test").Page} */ page) => page.locator(`${LOOK} .onboarding-close`).click(),
+    "double Escape": async (/** @type {import("@playwright/test").Page} */ page) => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); },
+    "Close then Escape": async (/** @type {import("@playwright/test").Page} */ page) => { await closeButton(page).dispatchEvent("click"); await page.keyboard.press("Escape"); },
+    "double tap on Close": (/** @type {import("@playwright/test").Page} */ page) => closeButton(page).dblclick(),
+    "Escape then the cross": async (/** @type {import("@playwright/test").Page} */ page) => { await page.keyboard.press("Escape"); await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector("#badgeLookOverlay .onboarding-close"))?.click()); },
+  };
+  for (const [how, close] of Object.entries(CLOSERS)) {
+    test(`closing the close look with ${how} leaves the history exactly as it was`, async ({ page }) => {
+      await openApp(page, COMMUNITY_PATH);
+      const url = page.url();
+      const markerIndex = await putMarker(page);
       await page.locator(CHIP).first().click();
-      const look = page.locator("#badgeLookOverlay");
-      await expect(look).toBeVisible();
-      if (how === "button") await look.getByRole("button", { name: "Close", exact: true }).last().click();
-      else if (how === "escape") await page.keyboard.press("Escape");
-      else await page.mouse.click(3, 3);
-      await expect(look).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => history.state && history.state.badgeLook === true)).toBe(false);
+      await expect(page.locator(LOOK)).toBeVisible();
+      await close(page);
+      await expect(page.locator(LOOK)).toHaveCount(0);
+      await page.waitForTimeout(600);
+      expect(await position(page)).toEqual({ index: markerIndex, marker: "under", look: false });
       expect(page.url()).toBe(url);
-    }
-    await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 3);
-    // Back after a Close goes where it would have gone: not to a stale look entry.
-    await page.evaluate(() => history.pushState({ marker: 1 }, "", location.href));
+      await expect(page.locator(CHIP).first()).toBeFocused();
+    });
+  }
+
+  test("a look opened again after Back and Forward closes on the first press and leaves the history as it was", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    const url = page.url();
+    const markerIndex = await putMarker(page);
     await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    await page.goForward();
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    expect((await position(page)).index).toBe(markerIndex + 1);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await closeButton(page).click();
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    await page.waitForTimeout(600);
+    const after = await position(page);
+    expect(after.look).toBe(false);
+    expect(page.url()).toBe(url);
+    // One Back from here is the entry just before it, not another look entry.
+    await page.goBack();
+    expect((await position(page)).index).toBe(after.index - 1);
+    await expect(page.locator(LOOK)).toHaveCount(0);
+  });
+
+  test("a look opened on a page that was reloaded while on its entry still closes on the first press", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await page.reload();
+    await expect(page.locator(CHIP).first()).toBeVisible();
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("#badgeLookOverlay")).toHaveCount(0);
-    expect(await page.evaluate(() => history.state && history.state.marker)).toBe(1);
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect((await position(page)).look).toBe(false);
+  });
+
+  test("something added to the page while the close look is open is out of reach too", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await page.evaluate(() => { const n = document.createElement("div"); n.id = "lateToast"; n.innerHTML = "<button>Late</button>"; document.body.append(n); });
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (document.getElementById("lateToast")).inert)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    expect(await page.evaluate(() => /** @type {any} */ (document.getElementById("lateToast")).inert)).toBe(false);
   });
 
   test("while the close look is open the rest of the page is out of reach, and the dialog is described by its words", async ({ page }) => {
@@ -571,10 +630,12 @@ test.describe("Badge artwork and the close look", () => {
     const chip = page.locator(CHIP).first();
     await expect(chip.locator("svg")).toBeVisible();
     await expect(chip.locator("img")).toHaveCount(0);
+    expect(await chip.evaluate((el) => parseFloat(getComputedStyle(el, "::before").width))).toBeGreaterThanOrEqual(44);
     await chip.click();
     const look = page.locator("#badgeLookOverlay");
     await expect(look.locator("svg").first()).toBeVisible();
     await expect(look.locator("img")).toHaveCount(0);
+    expect((await look.locator(".badge-moment-badge").boundingBox())?.width).toBeGreaterThan(150);
     await page.keyboard.press("Escape");
     await expect(look).toHaveCount(0);
     await page.evaluate(() => { badgeMomentWrite({ badges: [], rank: 1 }); badgeMomentCheck(); });
@@ -642,6 +703,18 @@ test.describe("Badge close look snapshots, landscape", () => {
     await expect.poll(() => loaded(card.locator("img"))).toBe(true);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("community-badge-close-look-landscape.png");
+  });
+});
+
+test.describe("Badge fallback snapshot", () => {
+  test("snapshot: community screen, earned badge chip when its picture fails", async ({ page }) => {
+    await page.route("**/data/icons/badges/**", (route) => route.abort());
+    await openApp(page, COMMUNITY_PATH);
+    const chip = page.locator(CHIP).first();
+    await expect(chip.locator("svg")).toBeVisible();
+    await expect(chip.locator("img")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await expect(page.locator(".community-hero-badges")).toHaveScreenshot("community-earned-badge-chip-picture-failed.png");
   });
 });
 

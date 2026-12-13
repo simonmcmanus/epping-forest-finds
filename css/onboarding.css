@@ -807,8 +807,11 @@
 .badge-look-overlay { overscroll-behavior: contain; }
 .badge-look-card { align-items: center; text-align: center; gap: 12px; max-width: 380px; /* the card scrolls where the screen is too short or the text too large */ overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .badge-look-art { margin-top: 28px; display: grid; place-items: center; }
-.badge-look-art { flex: none; }
-.badge-look-art .community-badge-art { width: min(72vw, 320px, 40vh, 40dvh); height: min(72vw, 320px, 40vh, 40dvh); }
+.badge-look-art { flex: none; --look-size: min(72vw, 320px, 40vh, 40dvh); }
+.badge-look-art .community-badge-art { width: var(--look-size); height: var(--look-size); }
+/* The icon shown when the picture cannot load is the same size as the picture would have been. */
+.badge-look-art .badge-moment-badge { width: var(--look-size); height: var(--look-size); }
+.badge-look-art .badge-moment-icon { width: 48%; height: 48%; }
 .badge-look-text, .badge-look-close { flex: none; }
 .badge-look-text { margin: 0; display: grid; gap: 4px; font-size: 0.98rem; line-height: 1.45; color: var(--muted); }
 .badge-look-text strong { font-size: 1.25rem; line-height: 1.25; color: var(--ink); }
