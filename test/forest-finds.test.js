@@ -626,6 +626,7 @@ globalThis.__forestFindsTest = {
   endZoomGesture,
   mapPinFadeOpacity,
   buildActiveMapMarkers,
+  groupsReachingCanvas,
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
@@ -1651,6 +1652,64 @@ test("a group reaching onto the visible map is anchored on a member that is on i
     app.swapGlobalFunction("bestVisibleCanvasRect", original);
     app.resetMarkerGroupMemory();
   }
+});
+
+test("a heading-up or tilted redraw with an unchanged camera reuses the markers, and a moving camera regroups at most every 150 ms", () => {
+  setUpWheelNearby(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.resetMarkerGroupMemory();
+  let angle = 0.2;
+  const rotated = (point) => {
+    const p = app.worldToScreen(point);
+    return { x: 300 + (p.x - 300) * Math.cos(angle) - (p.y - 300) * Math.sin(angle), y: 300 + (p.x - 300) * Math.sin(angle) + (p.y - 300) * Math.cos(angle) };
+  };
+  withAppClock(({ at }) => {
+    withCountedCalls(["buildMapMarkers"], (counts) => {
+      at(0);
+      const first = app.buildActiveMapMarkers(rotated, true);
+      assert.ok(first.length > 0, "fixture: the nearby trees are pins");
+      for (let frame = 0; frame < 20; frame += 1) {
+        at(1000 + frame * 16);
+        app.buildActiveMapMarkers(rotated, true);
+      }
+      assert.equal(counts.buildMapMarkers, 1, "redraws with an unchanged camera do not group again, however long they go on");
+      const before = first.map((marker) => ({ ...marker.screenPt }));
+      angle = 0.25;
+      at(1400);
+      const during = app.buildActiveMapMarkers(rotated, true);
+      assert.equal(counts.buildMapMarkers, 2, "a changed camera regroups once the last build is old enough");
+      angle = 0.3;
+      at(1450);
+      const between = app.buildActiveMapMarkers(rotated, true);
+      assert.equal(counts.buildMapMarkers, 2, "a camera still turning does not regroup within 150 ms");
+      assert.equal(between.length, during.length, "no pointer is dropped between regroups");
+      between.forEach((marker) => {
+        const p = rotated(marker.worldPt);
+        assert.equal(marker.screenPt.x, p.x, "each pin is re-projected to where its ground now is");
+        assert.equal(marker.screenPt.y, p.y);
+      });
+      assert.notDeepEqual(between.map((marker) => ({ ...marker.screenPt })), before, "the pins turned with the map");
+      at(1700);
+      app.buildActiveMapMarkers(rotated, true);
+      assert.equal(counts.buildMapMarkers, 3, "and regroups once 150 ms have passed");
+    });
+  });
+});
+
+test("a group whose anchor is off the canvas but whose members reach it still paints; an unprojectable member box is never dropped", () => {
+  const rect = app.visibleCanvasRect();
+  const items = [markerItem("tree", "a", -400, 50), markerItem("tree", "b", rect.x + 20, 50)].map((entry) => entry.item);
+  const group = { items, screenPt: { x: -400, y: 50 }, worldPt: items[0].point };
+  const lone = { items: [items[0]], screenPt: { x: -400, y: 50 }, worldPt: items[0].point };
+  const farItems = [markerItem("tree", "c", -900, 50), markerItem("tree", "d", -800, 50)].map((entry) => entry.item);
+  const far = { items: farItems, screenPt: { x: -900, y: 50 }, worldPt: farItems[0].point };
+  const reaching = app.groupsReachingCanvas([group, lone, far], [], markerScreen);
+  assert.equal(reaching.length, 1, "only the group whose members meet the canvas, and never a lone pin");
+  assert.equal(reaching[0], group);
+  const behindCamera = (p) => (p.x < -500 ? { x: NaN, y: NaN } : p);
+  const unprojectable = app.groupsReachingCanvas([far], [], behindCamera);
+  assert.equal(unprojectable.length, 1, "a corner that does not project is treated as reaching, not excluded");
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {

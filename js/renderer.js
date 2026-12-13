@@ -2312,7 +2312,7 @@ function markerMemoryKey() {
 // on the flat main-canvas projection the last build is reused and only translated while everything
 // except the viewport's tx/ty is unchanged: scale, canvas size, pixel ratio, the pin scale, the
 // lookup (identity), the memory context and the memory epoch. The rotated (heading-up) and tilted
-// projections move markers non-uniformly, so they always rebuild.
+// projections move markers non-uniformly: they reuse or re-project the last build (buildRotatedOrTiltedMarkers).
 //
 // While marker grouping is paused (a zoom gesture, or a scale-changing camera tween or browse-origin
 // slide: markerGroupingPaused, js/nav.js) nothing is built at all: no in-radius scan, no grouping,
@@ -2328,6 +2328,80 @@ function cloneMarkersForReuse(markers) {
   return markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } }));
 }
 
+// The rotated (heading-up) and tilted projections move markers non-uniformly, so they cannot be translated.
+// Instead the last build is reused while nothing it depends on has changed, and while the camera keeps
+// changing (a compass sweep, a tilt) it is regrouped at most every MARKER_REBUILD_MIN_MS: between rebuilds every
+// marker is re-projected from its world point, so each still paints and taps where its ground is, and a trailing
+// redraw regroups once the camera settles. A zoom or anything that feeds the grouping rebuilds at once.
+const MARKER_REBUILD_MIN_MS = 150;
+const MARKER_PROBE_COUNT = 4;
+let _projectedMarkerCache = null;
+let _projectedRebuildTimer = null;
+
+function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
+  const view = state.viewport;
+  const dpr = pixelRatio();
+  const emojiScale = mapEmojiScale();
+  const rect = bestVisibleCanvasRect();
+  const now = performance.now();
+  const cache = _projectedMarkerCache;
+  if (cache && cache.toScreen === toScreen && cache.tilted === tilted && cache.lookup === lookup
+      && cache.memoryKey === memoryKey && cache.epoch === _markerMemoryEpoch && cache.scale === view.scale
+      && cache.dpr === dpr && cache.emojiScale === emojiScale
+      && cache.width === state.canvasLogicalWidth && cache.height === state.canvasLogicalHeight
+      && cache.rect.x === rect.x && cache.rect.y === rect.y
+      && cache.rect.width === rect.width && cache.rect.height === rect.height) {
+    // The camera is whatever places a few fixed ground points: if they land where they did, nothing moved.
+    let moved = false;
+    for (const probe of cache.probes) {
+      const at = toScreen(probe.world);
+      if (!Object.is(at.x, probe.x) || !Object.is(at.y, probe.y)) { moved = true; break; }
+    }
+    // Re-projected since the last grouping: once the camera has stopped, the settled layout is grouped afresh.
+    if (!moved && !(cache.regroupDue && now - cache.builtAt >= MARKER_REBUILD_MIN_MS)) return cache.view || cache.markers;
+    if (moved && now >= cache.builtAt && now - cache.builtAt < MARKER_REBUILD_MIN_MS) {
+      cache.regroupDue = true;
+      const shown = cache.view || (cache.view = cloneMarkersForReuse(cache.markers));
+      for (let i = 0; i < shown.length; i += 1) {
+        const point = toScreen(shown[i].worldPt);
+        shown[i].screenPt.x = point.x;
+        shown[i].screenPt.y = point.y;
+      }
+      for (const probe of cache.probes) {
+        const at = toScreen(probe.world);
+        probe.x = at.x;
+        probe.y = at.y;
+      }
+      if (!_projectedRebuildTimer && typeof setTimeout === "function") {
+        _projectedRebuildTimer = setTimeout(() => {
+          _projectedRebuildTimer = null;
+          if (typeof requestDraw === "function") requestDraw();
+        }, MARKER_REBUILD_MIN_MS - (now - cache.builtAt) + 1);
+      }
+      return shown;
+    }
+  }
+  const markers = buildMapMarkers(lookup, toScreen, memoryKey, tilted);
+  const probes = [];
+  if (markers.length) {
+    const seen = new Set();
+    for (let k = 0; k < MARKER_PROBE_COUNT; k += 1) {
+      const index = Math.floor((k * (markers.length - 1)) / (MARKER_PROBE_COUNT - 1));
+      if (seen.has(index)) continue;
+      seen.add(index);
+      const at = toScreen(markers[index].worldPt);
+      probes.push({ world: markers[index].worldPt, x: at.x, y: at.y });
+    }
+  }
+  _projectedMarkerCache = {
+    toScreen, tilted, lookup, memoryKey, epoch: _markerMemoryEpoch, scale: view.scale, dpr, emojiScale,
+    width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    builtAt: now, markers, probes, view: null, regroupDue: false,
+  };
+  return markers;
+}
+
 function buildActiveMapMarkers(toScreen, tilted = false) {
   if (markerGroupingPaused()) return [];
   const lookup = activeIconLookup();
@@ -2336,8 +2410,9 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
   const translatable = toScreen === worldToScreen && !tilted && !tiltActive() && !flatProjectionFrame().rotating;
   if (!translatable) {
     _panMarkerCache = null;
-    return (_lastMarkerBuild = buildMapMarkers(lookup, toScreen, memoryKey, tilted));
+    return (_lastMarkerBuild = buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted));
   }
+  _projectedMarkerCache = null;
   const dpr = pixelRatio();
   const emojiScale = mapEmojiScale();
   const cache = _panMarkerCache;
@@ -2668,7 +2743,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX * dpr;
   const margin = MARKER_SPLIT_MARGIN_CSS_PX * dpr;
   const hasTiltScale = tilted && typeof tiltPinScale === "function";
-    // The part of the map the reader can see (not under the sheet), for ranking on-screen items first (null when
+  // The part of the map the reader can see (not under the sheet), for ranking on-screen items first (null when
   // there is no canvas to ask). Anchoring on an item in it keeps a big group's badge in view and tappable.
   const canvasRect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
   const badgePad = 40 * pixelRatio();
@@ -3855,24 +3930,50 @@ function pinsHiddenBySelection(tilted) {
 let _drawnMarkerSpecs = [];
 let _drawnTransitionSpecs = [];
 
+// The world-space box round a group's members, kept per member list (clones and pan copies of a marker share
+// it), so deciding whether a group reaches the screen never walks its members again.
+const _memberBoundsCache = new WeakMap();
+function memberWorldBounds(marker) {
+  let bounds = _memberBoundsCache.get(marker.items);
+  if (bounds) return bounds;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const item of marker.items) {
+    const p = item.point;
+    if (!p) continue;
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  bounds = { minX, minY, maxX, maxY };
+  _memberBoundsCache.set(marker.items, bounds);
+  return bounds;
+}
+
 // The groups whose anchor is off the canvas (so they are not in `visible`) but whose members' bounds meet it:
-// their hull can lie across the screen even when no member does.
+// their hull can lie across the screen even when no member does. One box test per group, not per member: the
+// screen box of the member box's four corners holds every member (rotation is affine; the tilt's perspective
+// maps a convex box to the hull of its corners while all of it is in front of the camera). A corner that
+// does not project to a finite point is treated as reaching, never silently excluded.
 function groupsReachingCanvas(markers, visible, toScreen) {
   const drawn = new Set(visible);
   const rect = visibleCanvasRect();
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2 || drawn.has(marker)) continue;
+    const b = memberWorldBounds(marker);
+    if (!(b.minX <= b.maxX)) continue;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const item of marker.items) {
-      if (!item.point) continue;
-      const p = toScreen(item.point);
+    let finite = true;
+    for (let corner = 0; corner < 4; corner += 1) {
+      const p = toScreen({ x: corner & 1 ? b.maxX : b.minX, y: corner & 2 ? b.maxY : b.minY });
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { finite = false; break; }
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y;
       if (p.y > maxY) maxY = p.y;
     }
-    if (maxX >= rect.x && minX <= rect.x + rect.width && maxY >= rect.y && minY <= rect.y + rect.height) result.push(marker);
+    if (!finite || (maxX >= rect.x && minX <= rect.x + rect.width && maxY >= rect.y && minY <= rect.y + rect.height)) result.push(marker);
   }
   return result;
 }
