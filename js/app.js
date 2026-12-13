@@ -1837,9 +1837,9 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
 const VIEWPORT_ANIMATION_SAME_TARGET_SCALE_RATIO = 0.005;
 // How far a camera tween must change the scale before marker grouping pauses for it (see
 // markerGroupingPaused, js/nav.js). Grouping is hysteretic: a group only splits once its members
-// spread beyond MARKER_SPLIT_BOX_FACTOR (1.25x) of the box that merged them, so a remembered group
-// is not split by a scale change well inside that. 1.1x (a tenth, under half the 25% tolerance)
-// leaves that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
+// spread more than MARKER_SPLIT_MARGIN_CSS_PX (6 CSS px) apart, so a remembered group
+// is not split by a small scale change. 1.1x (a tenth, about 5 CSS px on a pin's width)
+// stays inside that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
 // their live pins, while a deliberate zoom (a refit to a new radius, a cluster zoom, an arc) is far over.
 // Below the threshold the pins are rebuilt live as usual. That is not a guarantee nothing regroups:
 // never-grouped pins near the merge boundary can still merge mid-move (with the join animation), and

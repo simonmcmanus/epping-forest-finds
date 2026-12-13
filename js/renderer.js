@@ -2270,18 +2270,22 @@ const MARKER_TYPES = ["tree", "landmark", "cow", "path", "water"];
 // as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
 const COMMUNITY_MARKER_TYPE = "community";
 const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE];
-// Breathing room added around every marker's collision box.
+// Tap geometry only (the frozen set during a zoom fade): breathing room around the box, and the
+// smallest comfortable touch target. Neither takes part in deciding what merges.
 const MARKER_COLLISION_GAP_CSS_PX = 4;
-// Keep a lone pin's collision target comfortably tappable after its artwork shrinks with zoom.
 const MARKER_MIN_COLLISION_SIZE_CSS_PX = 44;
+// Two markers merge only when their painted rectangles overlap by more than this: just past the
+// pin's own 1 CSS-px-ish outline, so pins that merely touch edges stay separate and anything that
+// visibly overlaps becomes one cluster.
+const MARKER_OVERLAP_THRESHOLD_CSS_PX = 2;
 // Past this many items in a seed's 3x3 cell block, occupancy replaces the exact overlap count.
 const MARKER_DENSITY_EXACT_LIMIT = 32;
 
 // Grouping remembers the last build (see buildMapMarkers) so a pinch or wheel zoom does not make
 // items hop between neighbouring groups or a group split and re-merge frame to frame. An item
-// stays with the seed it had last time until it leaves this larger "split" box (this multiple of
-// the normal collision box on each axis).
-const MARKER_SPLIT_BOX_FACTOR = 1.25;
+// stays with the marker of the seed it had last time until it is clearly separated: until the gap
+// between their painted rectangles exceeds this, rather than merely stops overlapping.
+const MARKER_SPLIT_MARGIN_CSS_PX = 6;
 // Memory per lookup context (see markerMemoryKey): { seeds }, seeds a Map of seed item -> the items
 // it held, in seed order. Replaced wholesale by every build in its context, so it never outlives
 // the items.
@@ -2452,9 +2456,9 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   return false;
 }
 
-// The rectangle a compact cluster face covers with its tail and its count chip, relative to the
-// anchor point. A lone pin uses this same conservative shape at its drawn scale, with a minimum
-// touch-sized box; a group always passes scale 1 because its face stays fixed across map zoom.
+// A touch-sized box at the anchor, used only to tap a marker still painted during the zoom fade
+// (tapLandsOnFrozenPaintedMarker). It plays no part in grouping: merging uses the painted rectangle
+// (markerPaintedExtent).
 function markerCollisionBox(dpr, scale = 1) {
   const left = markerCollisionLeft(dpr, scale);
   const right = markerCollisionRight(dpr, scale);
@@ -2520,32 +2524,61 @@ function markerLoneScale(item, tilted = false) {
   return mapMarkerPinScale(item, tilted);
 }
 
-function markerCollisionBoxesOverlap(a, b, aBox = a.collisionBox, bBox = b.collisionBox) {
-  const aLeft = aBox ? aBox.left : a.collisionLeft;
-  const aRight = aBox ? aBox.right : a.collisionRight;
-  const aTop = aBox ? aBox.top : a.collisionTop;
-  const bLeft = bBox ? bBox.left : b.collisionLeft;
-  const bRight = bBox ? bBox.right : b.collisionRight;
-  const bTop = bBox ? bBox.top : b.collisionTop;
-  return a.sp.x - aLeft < b.sp.x + bRight
-    && b.sp.x - bLeft < a.sp.x + aRight
-    && a.sp.y - aTop < b.sp.y
-    && b.sp.y - bTop < a.sp.y;
+// The painted rectangle of a lone pin or a group face relative to its anchor (the tail tip): `left` and
+// `right` reach sideways, `top` upwards (the rectangle's bottom is the anchor). Numeric and allocation
+// free, because the grouping pass measures every item on every animation frame. A lone pin is its head
+// and tail at its drawn zoom `scale`; a group is the compact face and tail plus the protruding count
+// chip at its real label width (`99+` only past 99), at the face's own drawn scale. These match
+// markerPaintedRects / clusterBadgeGeometry, which draw them.
+function markerPaintedExtent(out, dpr, scale, count) {
+  const unit = dpr * scale;
+  const radius = MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * unit * 0.32;
+  out.left = radius * 1.2;
+  out.right = radius * 1.2;
+  out.top = radius * 2.3;
+  if (count > 1) {
+    out.right += (count > 99 ? 10 : 7) * unit;
+    out.top += 6 * unit;
+  }
+  return out;
 }
 
-// Seed-anchored, single pass, deliberately not transitive (chaining A-near-B-near-C walked across
-// whole dense views and merged the lot into one badge):
-//  - seeds that were seeds on the previous build and are still present go first, in their previous
-//    order; the other candidates follow densest first (most other items inside their own box),
-//    ties broken by category then original order;
-//  - a seed claims every still-unclaimed item, of any category, whose box overlaps its own, and
-//    also keeps any item that was its member last time while it is inside the 1.25x split box
-//    (so a kept member can sit up to that far from its seed);
-//  - the marker is anchored at the seed item's own point, not at an average.
-// An item that no earlier seed claimed is outside every earlier seed's box by construction, so no
-// two markers can overlap (a remembered seed inside an earlier seed's box is simply absorbed).
-// Building twice on the same input gives the same markers, and a pure pan never regroups.
-// Grid-bounded: this runs every animation frame.
+// The depth by which two painted rectangles (anchor x/y plus extents) overlap on their shallower axis;
+// negative is the gap between them. Two markers touch only when this exceeds the overlap threshold.
+function markerOverlapDepth(ax, ay, a, bx, by, b) {
+  const depthX = Math.min(ax + a.right, bx + b.right) - Math.max(ax - a.left, bx - b.left);
+  const depthY = Math.min(ay, by) - Math.max(ay - a.top, by - b.top);
+  return Math.min(depthX, depthY);
+}
+
+function markerFindRoot(nodes, index) {
+  let root = index;
+  while (nodes[root].parent !== root) root = nodes[root].parent;
+  while (nodes[index].parent !== root) {
+    const next = nodes[index].parent;
+    nodes[index].parent = root;
+    index = next;
+  }
+  return root;
+}
+
+// Seed-anchored overlap clustering (see the spec's "Clustering"). Nothing is ever hidden or dropped:
+//  - a marker is painted at its true size (markerPaintedExtent), and two markers merge exactly when
+//    their painted rectangles overlap by more than the small overlap threshold, so pins that only
+//    graze, or do not touch, stay separate pins;
+//  - merging is transitive through real overlap and repeats until no two painted markers overlap: a
+//    merged group is drawn as one fixed-size face, which can reach a pin it did not cover before,
+//    and that pin then joins too. So no painted pointer is ever covered by another one;
+//  - a component is anchored at its seed item's own point, not an average: the remembered seed first
+//    (in its previous order), otherwise the densest member (most other items overlapping its own
+//    pin), ties by category then original order;
+//  - hysteresis: an item a seed held last time stays with that seed's marker until it is clearly
+//    separated (a gap of MARKER_SPLIT_MARGIN_CSS_PX instead of the overlap threshold).
+// Building twice on the same input gives the same markers, and a pure pan never regroups. Every item
+// is in exactly one marker. Grid-bounded (this runs every animation frame): lone pins that share a
+// pin-sized cell overlap by construction and are merged wholesale, cells are then tested pairwise
+// only where their anchors' bounds allow an overlap, and each merge round queries the 3x3 cells
+// around a group instead of every marker.
 //
 // Returns [{ items, itemsByType, itemType, screenPt, worldPt }]. `itemType` is the one category of
 // the group, or "_mega" when the group mixes categories. A group that claimed nothing is an
@@ -2559,12 +2592,11 @@ function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   let memory = _markerMemory.get(memoryKey);
   const dpr = pixelRatio();
-  const groupBox = markerCollisionBox(dpr);
-  const groupBoxW = groupBox.width, groupBoxH = groupBox.height;
-  const splitW = groupBoxW * MARKER_SPLIT_BOX_FACTOR, splitH = groupBoxH * MARKER_SPLIT_BOX_FACTOR;
-  const cell = Math.max(groupBoxW, groupBoxH);
+  const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX * dpr;
+  const margin = MARKER_SPLIT_MARGIN_CSS_PX * dpr;
   const nodes = [];
   const nodeOfItem = new Map();
+  let maxScale = 0, minWidth = Infinity, minHeight = Infinity, maxWidth = 0, maxHeight = 0;
   for (const type of MARKER_LOOKUP_TYPES) {
     const set = lookup && lookup[type];
     if (!set) continue;
@@ -2573,13 +2605,20 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       const sp = toScreen(item.point);
       if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
       const loneScale = markerLoneScale(item, tilted);
-      const node = { item, type, sp, order: nodes.length, density: 0,
-        collisionLeft: markerCollisionLeft(dpr, loneScale),
-        collisionRight: markerCollisionRight(dpr, loneScale),
-        collisionTop: markerCollisionTop(dpr, loneScale),
-        claimed: false, isSeed: false, cx: Math.floor(sp.x / cell), cy: Math.floor(sp.y / cell) };
+      const lone = markerPaintedExtent({}, dpr, loneScale, 1);
+      const index = nodes.length;
+      // A group's face is drawn at the seed's tilt scale, floored (drawMapMarkers).
+      const faceScale = tilted && typeof tiltPinScale === "function" ? Math.max(0.65, tiltPinScale(item.point)) : 1;
+      const node = { item, type, sp, order: index, density: 0, lone, faceScale,
+        parent: index, size: 1, seed: index, rank: 0, held: null, heldBy: -1, isSeed: false,
+        cx: 0, cy: 0 };
       nodes.push(node);
       nodeOfItem.set(item, node);
+      maxScale = Math.max(maxScale, faceScale);
+      minWidth = Math.min(minWidth, lone.left + lone.right);
+      minHeight = Math.min(minHeight, lone.top);
+      maxWidth = Math.max(maxWidth, lone.left + lone.right);
+      maxHeight = Math.max(maxHeight, lone.top);
     }
   }
   if (!nodes.length) {
@@ -2609,18 +2648,23 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       memory = memory.seeds;
     }
   }
-  // Numeric cell keys (a collision between two far-apart cells only adds candidates the exact
-  // box test below rejects). A cell edge equal to the box's longer side guarantees an overlapping
-  // item is never more than one cell away on either axis, so a 3x3 block never misses one.
+  // Coarse grid (numeric keys; a collision between two far-apart cells only adds candidates the
+  // exact test rejects): a cell is at least the widest painted marker (a `99+` face at the largest
+  // face scale) plus the hysteresis margin, so anything that can overlap is within the 3x3 block.
+  const widest = markerPaintedExtent({}, dpr, maxScale, 100);
+  const cell = Math.max(widest.left + widest.right, widest.top, maxWidth, maxHeight) + margin;
   const cellKey = (cx, cy) => cx * 4194304 + cy;
   const grid = new Map();
   for (const node of nodes) {
+    node.cx = Math.floor(node.sp.x / cell);
+    node.cy = Math.floor(node.sp.y / cell);
     const key = cellKey(node.cx, node.cy);
     const bucket = grid.get(key);
     if (bucket) bucket.push(node);
     else grid.set(key, [node]);
   }
-  // Seed priority is the number of other items inside the item's own box. In a crowded block
+  const loneOverlap = (a, b) => markerOverlapDepth(a.sp.x, a.sp.y, a.lone, b.sp.x, b.sp.y, b.lone);
+  // Seed priority is the number of other items whose own pin overlaps the item's. In a crowded block
   // that exact count would be quadratic, so past DENSITY_EXACT_LIMIT the block's occupancy stands
   // in for it (always ranked above any exact count), keeping this linear in the item count.
   for (const node of nodes) {
@@ -2641,71 +2685,162 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
         const bucket = grid.get(cellKey(node.cx + dx, node.cy + dy));
         if (!bucket) continue;
         for (const other of bucket) {
-          if (other !== node && markerCollisionBoxesOverlap(node, other)) count++;
+          if (other !== node && loneOverlap(node, other) > threshold) count++;
         }
       }
     }
     node.density = count;
   }
-  // Group-sized seeds must claim before lone remembered seeds. A lone seed can be earlier in
-  // memory than a seed that has just become a group (for example, when a distant item moves next
-  // to the latter without changing the item count). If the lone seed claims itself first, the
-  // later group's fixed face can overlap it even though the group box would have claimed it.
-  // Keep the previous order within remembered groups, then use densest-first for new groups; the
-  // same ordering is applied to lone seeds after all group-sized exclusions have been reserved.
+  // Seed order. Remembered groups keep their previous order and go first, then new groups densest
+  // first, then remembered lone seeds, then the other lone items; ties by original order.
   const rememberedGroups = [];
   const rememberedLone = [];
   if (memory) {
-    for (const prevItem of memory.keys()) {
+    for (const [prevItem, heldItems] of memory) {
       const node = nodeOfItem.get(prevItem);
-      if (node && !node.isSeed) {
-        node.isSeed = true;
-        const held = memory.get(prevItem);
-        (node.density > 0 || (held && held.length > 1) ? rememberedGroups : rememberedLone).push(node);
+      if (!node || node.isSeed) continue;
+      node.isSeed = true;
+      node.held = heldItems;
+      for (const heldItem of heldItems) {
+        const member = nodeOfItem.get(heldItem);
+        if (member && member !== node) member.heldBy = node.order;
       }
+      (node.density > 0 || heldItems.length > 1 ? rememberedGroups : rememberedLone).push(node);
     }
   }
   const fresh = nodes.filter(node => !node.isSeed).sort((a, b) => b.density - a.density || a.order - b.order);
-  const freshGroups = fresh.filter(node => node.density > 0);
-  const freshLone = fresh.filter(node => node.density === 0);
-  const seeds = [...rememberedGroups, ...freshGroups, ...rememberedLone, ...freshLone];
-  const markers = [];
-  const nextMemory = new Map();
-  for (const seed of seeds) {
-    if (seed.claimed) continue;
-    seed.claimed = true;
-    const members = [seed];
-    const held = memory && memory.get(seed.item);
-    const isGroup = seed.density > 0 || (held && held.length > 1);
-    // New members must stand inside the group face footprint; members this seed held last time
-    // are kept up to the split box (looked up directly, not through the grid).
-    if (isGroup) {
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          const bucket = grid.get(cellKey(seed.cx + dx, seed.cy + dy));
-          if (!bucket) continue;
-          for (const other of bucket) {
-            // Membership is by location: a neighbour joins only when its own point lies inside
-            // this group's face footprint. A neighbour whose box merely overlaps the face stays
-            // its own pin and may draw over the face.
-            if (other.claimed) continue;
-            const offX = other.sp.x - seed.sp.x, offY = other.sp.y - seed.sp.y;
-            if (offX < -groupBox.left || offX > groupBox.right || offY < -groupBox.top || offY > groupBox.top) continue;
-            other.claimed = true;
-            members.push(other);
+  const seeds = [...rememberedGroups, ...fresh.filter(node => node.density > 0),
+    ...rememberedLone, ...fresh.filter(node => node.density === 0)];
+  seeds.forEach((node, rank) => { node.rank = rank; });
+
+  // --- merging (union-find; a component's `seed` is its lowest-ranked member) ---
+  let merged = false;
+  const union = (aIndex, bIndex) => {
+    const a = markerFindRoot(nodes, aIndex), b = markerFindRoot(nodes, bIndex);
+    if (a === b) return false;
+    const keep = nodes[a].size >= nodes[b].size ? a : b, drop = keep === a ? b : a;
+    nodes[drop].parent = keep;
+    nodes[keep].size += nodes[drop].size;
+    if (nodes[nodes[drop].seed].rank < nodes[nodes[keep].seed].rank) nodes[keep].seed = nodes[drop].seed;
+    merged = true;
+    return true;
+  };
+  // Pins whose anchors share one pin-sized cell overlap by more than the threshold on both axes by
+  // construction, so a whole cell is one component without testing pairs (a stack on one spot, or a
+  // fully zoomed-out view, stays linear). Cells are then tested against their neighbours only when
+  // the bounds of their anchors leave room for an overlap, and the exact test stops at the first hit.
+  const unitWidth = Math.max(minWidth - threshold, 1e-3), unitHeight = Math.max(minHeight - threshold, 1e-3);
+  const unitsByCell = new Map();
+  const units = [];
+  for (const node of nodes) {
+    const key = cellKey(Math.floor(node.sp.x / unitWidth), Math.floor(node.sp.y / unitHeight));
+    let unit = unitsByCell.get(key);
+    if (!unit) {
+      unit = { id: units.length, nodes: [], minX: node.sp.x, maxX: node.sp.x, minY: node.sp.y, maxY: node.sp.y,
+        gx: 0, gy: 0 };
+      unitsByCell.set(key, unit);
+      units.push(unit);
+    } else {
+      union(unit.nodes[0].order, node.order);
+      unit.minX = Math.min(unit.minX, node.sp.x); unit.maxX = Math.max(unit.maxX, node.sp.x);
+      unit.minY = Math.min(unit.minY, node.sp.y); unit.maxY = Math.max(unit.maxY, node.sp.y);
+    }
+    unit.nodes.push(node);
+  }
+  // Unit anchors differ from their first node's by less than one unit, hence the wider cell.
+  const unitCell = cell + 2 * Math.max(unitWidth, unitHeight);
+  const unitGrid = new Map();
+  for (const unit of units) {
+    unit.gx = Math.floor(unit.nodes[0].sp.x / unitCell);
+    unit.gy = Math.floor(unit.nodes[0].sp.y / unitCell);
+    const key = cellKey(unit.gx, unit.gy);
+    const bucket = unitGrid.get(key);
+    if (bucket) bucket.push(unit);
+    else unitGrid.set(key, [unit]);
+  }
+  for (const unit of units) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = unitGrid.get(cellKey(unit.gx + dx, unit.gy + dy));
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (other.id <= unit.id) continue;
+          if (markerFindRoot(nodes, unit.nodes[0].order) === markerFindRoot(nodes, other.nodes[0].order)) continue;
+          const gapX = Math.max(0, unit.minX - other.maxX, other.minX - unit.maxX);
+          const gapY = Math.max(0, unit.minY - other.maxY, other.minY - unit.maxY);
+          if (gapX >= maxWidth - threshold || gapY >= maxHeight - threshold) continue;
+          search:
+          for (const a of unit.nodes) {
+            for (const b of other.nodes) {
+              if (loneOverlap(a, b) > threshold) { union(a.order, b.order); break search; }
+            }
           }
         }
       }
     }
-    if (held) {
-      for (const heldItem of held) {
-        const other = nodeOfItem.get(heldItem);
-        if (!other || other.claimed || Math.abs(other.sp.x - seed.sp.x) >= splitW || Math.abs(other.sp.y - seed.sp.y) >= splitH) continue;
-        other.claimed = true;
-        members.push(other);
+  }
+  // The painted extent of the marker a component draws: its lone pin, or a group's face at the seed.
+  const faceExtent = {}, otherExtent = {}, ownExtent = {};
+  const extentOf = (out, root) => {
+    const comp = nodes[root], seedNode = nodes[comp.seed];
+    return comp.size > 1 ? markerPaintedExtent(out, dpr, seedNode.faceScale, comp.size) : seedNode.lone;
+  };
+  // Faces are bigger than the pins they replaced, so merged groups can now reach further markers:
+  // repeat until no two painted markers overlap. Remembered members stay with their seed's marker
+  // until clearly separated (the looser margin); this also runs inside the loop, since a seed's
+  // marker changes as it merges.
+  do {
+    merged = false;
+    for (const node of nodes) {
+      if (node.heldBy < 0) continue;
+      const root = markerFindRoot(nodes, node.order), holderRoot = markerFindRoot(nodes, node.heldBy);
+      if (root === holderRoot) continue;
+      const holder = nodes[node.heldBy];
+      const seedNode = nodes[nodes[holderRoot].seed];
+      const own = nodes[root].size > 1 ? nodes[nodes[root].seed] : node;
+      const near = loneOverlap(node, holder) > -margin
+        || markerOverlapDepth(own.sp.x, own.sp.y, extentOf(ownExtent, root), seedNode.sp.x, seedNode.sp.y,
+          extentOf(otherExtent, holderRoot)) > -margin;
+      if (near) union(root, holderRoot);
+    }
+    for (const node of nodes) {
+      if (node.parent !== node.order || node.size < 2) continue;
+      const seedNode = nodes[node.seed];
+      const face = markerPaintedExtent(faceExtent, dpr, seedNode.faceScale, node.size);
+      // One merge per group per round: the face changes with it, so the next round measures it again.
+      scan:
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = grid.get(cellKey(seedNode.cx + dx, seedNode.cy + dy));
+          if (!bucket) continue;
+          for (const other of bucket) {
+            const otherRoot = markerFindRoot(nodes, other.order);
+            if (otherRoot === node.order || nodes[nodes[otherRoot].seed] !== other) continue;
+            if (markerOverlapDepth(seedNode.sp.x, seedNode.sp.y, face, other.sp.x, other.sp.y,
+              extentOf(otherExtent, otherRoot)) > threshold) {
+              union(node.order, otherRoot);
+              break scan;
+            }
+          }
+        }
       }
     }
-    if (members.length > 1) members.sort((a, b) => a.order - b.order);
+  } while (merged);
+
+  const roots = [];
+  const membersOf = new Map();
+  for (const node of nodes) {
+    const root = markerFindRoot(nodes, node.order);
+    const list = membersOf.get(root);
+    if (list) list.push(node);
+    else { membersOf.set(root, [node]); roots.push(root); }
+  }
+  roots.sort((a, b) => nodes[nodes[a].seed].rank - nodes[nodes[b].seed].rank);
+  const markers = [];
+  const nextMemory = new Map();
+  for (const root of roots) {
+    const members = membersOf.get(root);
+    const seed = nodes[nodes[root].seed];
     const itemsByType = {};
     const items = new Array(members.length);
     for (let i = 0; i < members.length; i++) {
