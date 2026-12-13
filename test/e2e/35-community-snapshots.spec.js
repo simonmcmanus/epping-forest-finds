@@ -223,13 +223,13 @@ test.describe("Community screen snapshots", () => {
     await expect(rows).toHaveCount(3);
     const treeRow = rows.filter({ hasText: "English Oak" });
     await expect(treeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(treeRow.locator("img")).toBeVisible();
+    await expect(treeRow.locator("img.community-log-cat-icon")).toBeVisible();
     const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
     await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(placeRow.locator("img")).toBeVisible();
+    await expect(placeRow.locator("img.community-log-cat-icon")).toBeVisible();
     const feedbackRow = rows.filter({ hasText: "A note" });
     await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    await expect(feedbackRow.locator("img.community-log-cat-icon")).toHaveCount(0);
     const log = page.locator("#communityLog");
     await log.scrollIntoViewIfNeeded();
     await settle(page);

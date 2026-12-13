@@ -298,11 +298,11 @@ test.describe("Community tree verification", () => {
     await expect(treeRow.locator("img[src*='oak']")).toBeVisible();
     const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
     await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(placeRow.locator("img")).toBeVisible();
+    await expect(placeRow.locator("img.community-log-cat-icon")).toBeVisible();
     // Feedback has no category, so it shows only the status icon.
     const feedbackRow = rows.filter({ hasText: "A note" });
     await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    await expect(feedbackRow.locator("img.community-log-cat-icon")).toHaveCount(0);
   });
 
   test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
