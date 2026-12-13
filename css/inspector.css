@@ -928,7 +928,7 @@ button.settings-toggle.has-update::after {
   box-shadow: 0 0 0 2px currentColor;
 }
 
-/* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small star
+/* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small coin
    before the number. It is centred over the rightmost tab and straddles the card's top edge (14px above it, 6px in), so it floats
    in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
    grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
@@ -951,13 +951,11 @@ button.settings-toggle.has-update::after {
   font-variant-numeric: tabular-nums;
 }
 
-.nav-points-star-slot { display: contents; }
-.nav-points-star {
-  width: 11px;
-  height: 11px;
-  flex: none;
-  margin-right: 3px;
-}
+/* The coin (js/points-currency.js, a PNG): a 14px box holding the coin, with room for the glint and reverse that
+   js/points-hud.js adds for a moment when a coin lands (the coin motion section at the end of the inspector styles). */
+.nav-points-coin-slot { display: inline-grid; flex: none; width: 14px; height: 14px; margin-right: 3px; transform-style: preserve-3d; }
+.nav-points-coin-slot > * { grid-area: 1 / 1; display: block; width: 14px; height: 14px; }
+.nav-points-coin-slot img { display: block; width: 14px; height: 14px; }
 
 .nav-points .nav-points-body {
   position: relative;
@@ -2465,8 +2463,9 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
-/* The one star (js/points-currency.js) after the chip's number: sized to the text, sitting on its baseline. */
-.community-points-chip-star { flex: none; width: 0.9em; height: 0.9em; margin-left: 2px; position: relative; top: -0.04em; }
+/* The one coin (js/points-currency.js) after the chip's number: sized to the text, sitting on its baseline. */
+.community-points-chip-coin { flex: none; width: 0.9em; height: 0.9em; margin-left: 2px; position: relative; top: -0.04em; }
+/* The coin is a picture, so a muted (zero) coin is greyed and faded rather than recoloured. */
 .community-points-chip-word { margin-left: 3px; white-space: nowrap; }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
@@ -2478,11 +2477,15 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
   box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
 }
-/* Stars that ride along with the chip and arrive with it; placed by their animation alone. */
-.points-hud-star {
-  position: absolute; left: 0; top: 0; margin: 0; font-size: 1.7rem; line-height: 1; opacity: 0;
-  color: var(--c-reward); text-shadow: 0 0 1px #7a5400, 0 1px 1px #7a5400, 0 -1px 1px #7a5400, 1px 0 1px #7a5400, -1px 0 1px #7a5400, 0 0 6px var(--c-reward-ring); will-change: transform, opacity;
+/* Coins that ride along with the chip and arrive with it; placed by their animation alone. */
+.points-hud-coin {
+  position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin: 0; opacity: 0;
+  filter: drop-shadow(0 1px 2px rgba(52, 34, 8, 0.45)); transform-style: preserve-3d; will-change: transform, opacity;
 }
+.points-hud-flight-coin { display: grid; width: 100%; height: 100%; transform-style: preserve-3d; }
+.points-hud-flight-face { grid-area: 1 / 1; display: block; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.points-hud-flight-back { transform: rotateY(180deg); }
+.points-hud-flight-glint { opacity: 0; animation: coin-motion-shimmer 600ms linear both; }
 @media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } .nav-points-num { animation: none; } }
 
 .community-check {
@@ -2671,7 +2674,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
 /* The first-location adventure's card reads like its Nearby cue: the cue's reward tint (same 0.12 as .nearest-item.is-cue),
    the title in the reward ink and the age line under it. Scoped to the adventure card, at any tier (the far tier shows
-   the quiet toggle's title, the others the head's). The pill, the stars lead and the sentence stay off. */
+   the quiet toggle's title, the others the head's). The pill, the coins lead and the sentence stay off. */
 .community-check[data-adventure="1"][data-tier] {
   background: linear-gradient(rgba(var(--c-reward-rgb), 0.12), rgba(var(--c-reward-rgb), 0.12)), var(--surface);
 }
@@ -2683,9 +2686,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
 .community-verify-note { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
 .community-points-inline { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
-.community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; color: var(--c-reward-ink); }
-.community-points-chip .community-points-star { margin-right: 3px; }
-.community-points-chip.is-zero .community-points-star { color: var(--muted); }
+.community-points-coin { width: 0.95em; height: 0.95em; flex: none; align-self: center; }
+.community-points-chip .community-points-coin { margin-right: 3px; }
 .community-quiet-subrow { display: contents; }
 .community-quiet-subrow small { display: block; }
 /* The folded far row is one grid on the toggle: shield tile | title | chip | chevron. Row 1 is the title with the gold chip centred on its line,
@@ -2707,8 +2709,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-toggle .community-sub-line.community-sub-walk { grid-column: 1 / -1; margin-top: 18px; margin-bottom: 0; }
 .community-quiet-toggle > .community-quiet-chevron { grid-column: 4; grid-row: 1 / span 2; justify-self: end; }
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
-.community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
-/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so a narrow title column keeps room for the chip. */
+.community-quiet-subrow .community-points-chip .community-points-coin { width: 14px; height: 14px; margin-right: 3px; }
+/* On the narrowest phones the folded chip keeps only "up to +2" and its coin (the aria-label still says "coins") so a narrow title column keeps room for the chip. */
 /* Under about 200px of copy at default text size (a 320px phone; it scales with text size) the title would be squeezed to a three-line sliver beside the chip, so the chip takes its own row under the title. */
 @container (max-width: calc(12.4em + 72px)) {
   .community-quiet-toggle .community-high-value-lead { grid-column: 2; grid-row: 2; justify-self: start; margin: 2px 0; }
@@ -3306,7 +3308,7 @@ dd {
 .nearest-cue-title { font-size: 1rem; font-weight: 800; line-height: 1.25; color: var(--c-reward-ink); }
 .nearest-cue-age { font-size: .9rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .nearest-cue-age strong { font-size: 1.35rem; font-weight: 800; line-height: 1.1; color: var(--gold-ink); }
-/* The footer is one pill: the invitation on the first line with the chevron on the right edge, the stars note small
+/* The footer is one pill: the invitation on the first line with the chevron on the right edge, the coins note small
    beneath it. Always two deliberate lines, so the note never wraps by accident. The tap wrapper dissolves
    (display: contents) so its text, the note and the chevron share one grid. */
 .nearest-cue-action {
@@ -3488,7 +3490,7 @@ dd {
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
 .community-find-total strong { font-size: 0.95rem; }
-.community-find-total-star { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; color: var(--c-reward-ink); }
+.community-find-total-coin { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; }
 .community-find-none, .community-find-later-title { color: var(--muted); }
 .community-find-later-title { font-weight: 700; margin-top: 6px; }
 .community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
@@ -3521,9 +3523,10 @@ dd {
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; }
 .community-points-big { display: grid; justify-items: end; line-height: 1; }
-.community-points-big-row { display: inline-flex; align-items: center; gap: 4px; }
-.community-points-big-star { flex: none; width: 1.6rem; height: 1.6rem; color: var(--tree); }
+.community-points-big-row { display: inline-flex; align-items: center; gap: 6px; }
+.community-points-big-coin { flex: none; width: 3rem; height: 3rem; }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
+@media (max-width: 359px) { .community-points-big-coin { width: 2.2rem; height: 2.2rem; } .community-points-big strong { font-size: 1.8rem; } }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
@@ -4339,7 +4342,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-history-badge .tree-history-portrait { display: block; width: 100%; height: 100%; margin: 0; }
 /* The card arrives once, when it is inserted: age, girth, then the sentence fade up in turn; then the badge pops, its disc grows from the
    centre, the head rises, the ring draws round and a shine crosses it. Only transform, opacity and the ring's mask move, and nothing replays
-   when the card is patched in place. With reduced motion the finished state shows at once. */
+   when the card is patched in place. Each animation fills backwards only (the `from` state holds through its delay); every keyframe's end is the
+   resting style, so a finished animation drops out of document.getAnimations(). With reduced motion the finished state shows at once. */
 @property --tree-history-sweep { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
 @keyframes tree-history-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes tree-history-pop { 0% { transform: scale(0.55); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
@@ -4348,20 +4352,20 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-history-ring-draw { from { --tree-history-sweep: 0deg; } to { --tree-history-sweep: 360deg; } }
 @keyframes tree-history-shine-sweep { 0% { left: -60%; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: 120%; opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .tree-measurement-story .tree-measurements .row:nth-child(1) { animation: tree-history-fade-up 0.35s ease-out 0s both; }
-  .tree-measurement-story .tree-measurements .row:nth-child(2) { animation: tree-history-fade-up 0.35s ease-out 0.11s both; }
-  .tree-measurement-story .tree-history p { animation: tree-history-fade-up 0.38s ease-out 0.25s both; }
-  .tree-history-badge { animation: tree-history-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.38s both; }
-  .tree-history-disc { animation: tree-history-iris 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) 0.38s both; }
-  .tree-history-badge .tree-history-portrait { animation: tree-history-head-rise 0.46s cubic-bezier(0.2, 0.9, 0.25, 1) 0.5s both; }
+  .tree-measurement-story .tree-measurements .row:nth-child(1) { animation: tree-history-fade-up 0.35s ease-out 0s backwards; }
+  .tree-measurement-story .tree-measurements .row:nth-child(2) { animation: tree-history-fade-up 0.35s ease-out 0.11s backwards; }
+  .tree-measurement-story .tree-history p { animation: tree-history-fade-up 0.38s ease-out 0.25s backwards; }
+  .tree-history-badge { animation: tree-history-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.38s backwards; }
+  .tree-history-disc { animation: tree-history-iris 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) 0.38s backwards; }
+  .tree-history-badge .tree-history-portrait { animation: tree-history-head-rise 0.46s cubic-bezier(0.2, 0.9, 0.25, 1) 0.5s backwards; }
   .tree-history-ring {
     -webkit-mask: conic-gradient(#000 var(--tree-history-sweep), transparent 0); mask: conic-gradient(#000 var(--tree-history-sweep), transparent 0);
-    animation: tree-history-ring-draw 0.69s ease-in-out 0.42s both;
+    animation: tree-history-ring-draw 0.69s ease-in-out 0.42s backwards;
   }
   .tree-history-shine::before {
     content: ""; position: absolute; top: -20%; bottom: -20%; width: 40%; left: -60%; opacity: 0; transform: skewX(-20deg);
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-    animation: tree-history-shine-sweep 0.69s ease-in-out 0.92s both;
+    animation: tree-history-shine-sweep 0.69s ease-in-out 0.92s backwards;
   }
 }
 @media (max-width: 340px) {
@@ -4880,18 +4884,13 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector-title-section:has(.community-signout:not([hidden])) { padding-right: 84px; }
 .community-account-line[hidden] { display: none; }
 
-/* The shared star (js/points-currency.js) has a gold centre, the same reward gold as the chips; its outline stays the
-   text colour. At zero (the pill's and the chip's muted state) the centre is a faint wash of the muted text colour. */
-.nav-points-star,
-.community-points-star,
-.community-points-chip-star,
-.community-points-big-star,
-.community-find-total-star { fill: var(--c-reward); }
-.nav-points-body.is-zero .nav-points-star,
-.community-points-chip.is-zero .community-points-chip-star,
-.community-points-chip.is-zero .community-points-star,
-.community-points-big.is-zero .community-points-big-star,
-.community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+/* The shared coin (js/points-currency.js) is a PNG; at zero (the pill's, the chip's, the hero's and the find total's muted
+   state) it is greyed and faded so it reads as muted, light or dark. */
+.nav-points-body.is-zero .nav-points-coin,
+.community-points-chip.is-zero .community-points-chip-coin,
+.community-points-chip.is-zero .community-points-coin,
+.community-points-big.is-zero .community-points-big-coin,
+.community-find-total.is-zero .community-find-total-coin { filter: grayscale(1); opacity: 0.55; }
 
 /* A tree people say has moved (js/community.js communityMovedBlockHtml): the questioned card with the two spots
    drawn side by side, how to see the reported spot and, for a walker who can still verify it, the one primary action.
@@ -4921,7 +4920,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: var(--ok-ink); }
 .community-moved-reported .community-icon { flex: none; width: 20px; height: 20px; }
 /* The Nearby row of a tree at its reported spot: the row's own gold edge, strengthened (thicker, a stronger glow),
-   and the gold "+10 stars" chip in its header. The words "Reported here" are visible in the row's meta line. */
+   and the gold "+10 coins" chip in its header. The words "Reported here" are visible in the row's meta line. */
 .nearest-item.is-moved-offer:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   border-width: 2px; inset: -2px; box-shadow: 0 0 9px 2px rgba(var(--c-reward-halo-rgb), 0.6);
 }
@@ -5113,3 +5112,32 @@ body.nearby-missing-open { overflow: hidden; }
 @media (max-width: 340px) { .place-era > .tree-history-icon { width: 56px; height: 56px; } }
 /* The badge's portrait rises above its disc, so it needs 24px of head-room above (the tree card uses 20px beside a measurements card). */
 .place-era:has(.tree-history-badge) { margin-top: 24px; }
+
+
+/* ---- Coin motion (js/points-hud.js; ported from the coin art pack's motion styles) ----
+   The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving
+   streak. Motion is only ever a second cue: the number, the count-up and the live-region announcement carry the news.
+   Reduced motion draws none of it. */
+.nav-points-coin-glint,
+.nav-points-coin-back { pointer-events: none; }
+.nav-points-coin-glint { opacity: 0; z-index: 2; }
+.nav-points-coin-back { transform: rotateY(180deg); }
+.nav-points-coin-slot.is-flipping > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.nav-points-spark {
+  position: absolute; left: 0; top: 0; display: block; border-radius: 2px; opacity: 0; pointer-events: none;
+  background: var(--c-reward); box-shadow: 0 0 6px rgba(255, 228, 139, 0.7);
+}
+/* A one-time glint on the coin of the "+N" chip where the app wants the eye (a tree worth finding). */
+.community-points-coin-shimmer { position: relative; display: inline-flex; flex: none; align-self: center; margin-right: 3px; }
+.community-points-chip .community-points-coin-shimmer > .community-points-coin { margin-right: 0; }
+.community-points-coin-glint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; animation: coin-motion-shimmer 980ms cubic-bezier(0.2, 0.7, 0.3, 1) 700ms both; }
+@keyframes coin-motion-shimmer {
+  0%, 12% { opacity: 0; }
+  42% { opacity: 0.32; }
+  62% { opacity: 0.82; }
+  82%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .community-points-coin-glint,
+  .points-hud-flight-glint { animation: none; display: none; }
+}

@@ -714,7 +714,7 @@ test.describe("Settings Your access", () => {
   test("a beta member who is not signed in sees Sign in and no sign-up link", async ({ page }) => {
     await openAccess(page, { community: true });
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("You have early access to Community. Sign in to keep your stars on any device.");
+    await expect(access).toContainText("You have early access to Community. Sign in to keep your coins on any device.");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });
@@ -741,7 +741,7 @@ test.describe("Settings Your access", () => {
     const { accountAnswered } = await openAnswerPending(page);
     const access = page.locator("#settingsAccount");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
     await accountAnswered;
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
@@ -761,7 +761,7 @@ test.describe("Settings Your access", () => {
     // request, so one task later it has run (the render leaves identical markup alone, so no mutation shows it).
     await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
     await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
-    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
     await expect(access).not.toContainText("Community features are in early access");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });

@@ -7,7 +7,7 @@ The panel that sits above the map. Called "modal" in user-facing language and "i
 The map canvas in the background, visible in the area not covered by the inspector.
 
 **Navigation buttons**
-The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a star floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
+The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a coin floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
 The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
@@ -87,8 +87,8 @@ The state of the Nearby map, a selected place's map, or the map behind the Searc
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
-**Stars**
-What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+**Coins**
+What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin image (gold, oak leaf and acorn, PNGs in `data/icons/coin/`) are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 **Badge moment**
 The one-time card that celebrates a newly earned community badge or a newly reached rank, with a confetti burst and a Keep exploring button (no Share). Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.

@@ -771,6 +771,14 @@ test("the species identification photos are precached so the open card works off
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
+test("every coin picture is precached so the coin still shows offline", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "icons", "coin")).filter((f) => f.endsWith(".png"));
+  assert.ok(onDisk.length >= 9, "front, back and shimmer faces at each stored size");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/icons/coin/${file}`), `${file} is precached`);
+});
+
 test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
   const sw = loadServiceWorker();
   const all = Array.from(sw.constant("ALL_DATA_URLS"));

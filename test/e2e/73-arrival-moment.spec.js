@@ -1,7 +1,7 @@
 // Walking to a selected tree or place is rewarded: "You've arrived" appears once the real fix is within
 // reach (a tree's 10m, the same reach as verifying it), "You're here" when the walker was already standing
 // there, and it stays through GPS wobble. The check card stops saying "you're near" under it and, before
-// arrival, says what the check is worth rather than "0 stars". A tree old enough carries one line of history
+// arrival, says what the check is worth rather than "0 coins". A tree old enough carries one line of history
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
@@ -113,32 +113,32 @@ test.describe("walking up to a selected tree", () => {
     await expect(page.locator(LINE)).toBeHidden();
   });
 
-  test("a tree you are still far from says what the check is worth, never 0 stars", async ({ page }) => {
+  test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
     await setup(page, TREE_HASH);
     const range = page.locator("#inspectorBody .community-range");
-    await expect(range).toContainText("Worth 2 stars when you're within 10m");
-    await expect(range).not.toContainText("0 stars");
+    await expect(range).toContainText("Worth 2 coins when you're within 10m");
+    await expect(range).not.toContainText("0 coins");
     await expect(range).toContainText("Walk within 10m to verify");
   });
 
   test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 coins when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("changing a 'no tree' report says the report is worth up to 2 stars when you are within 10m", async ({ page }) => {
+  test("changing a 'no tree' report says the report is worth up to 2 coins when you are within 10m", async ({ page }) => {
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
   });
 
   test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 stars when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth-up-to.png", { fullPage: false });
@@ -355,41 +355,50 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
 
   const STORY = "#inspectorBody .tree-measurement-story";
   const TREE_HISTORY_ANIMATIONS = ["tree-history-fade-up", "tree-history-head-rise", "tree-history-iris", "tree-history-pop", "tree-history-ring-draw", "tree-history-shine-sweep"];
-  // CSS animations only: a colour transition elsewhere in the card (the arrival line) is not the entrance.
-  const animations = (page) => page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).filter((a) => a.animationName).map((a) => ({ name: a.animationName, state: a.playState, start: a.startTime })), STORY);
-  const finishAnimations = (page) => page.evaluate((story) => Promise.all(document.querySelector(story).getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true), STORY);
+  // Records every CSS animation the card starts and ends (events bubble to the document), so the test needs no timing and no finished
+  // animation to stay listed: a finished entrance leaves document.getAnimations(), which other specs wait on.
+  const recordAnimationEvents = (page) => page.addInitScript(() => {
+    const log = { started: [], ended: [] };
+    window.__treeHistoryAnimations = log;
+    document.addEventListener("animationstart", (e) => log.started.push(e.animationName), true);
+    document.addEventListener("animationend", (e) => log.ended.push(e.animationName), true);
+  });
+  const animationLog = (page) => page.evaluate(() => ({ started: [...window.__treeHistoryAnimations.started], ended: [...window.__treeHistoryAnimations.ended] }));
+  const treeHistoryNames = (names) => [...new Set(names.filter((n) => n.startsWith("tree-history-")))].sort();
 
   test("with motion allowed the card and badge animate in, then rest fully visible and in place", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordAnimationEvents(page);
     await openTreeStartedAround(page, 1863);
-    const started = await animations(page);
-    expect([...new Set(started.map((a) => a.name))].sort()).toEqual(TREE_HISTORY_ANIMATIONS);
-    await finishAnimations(page);
-    expect((await animations(page)).filter((a) => a.state === "running")).toEqual([]);
+    await expect.poll(async () => treeHistoryNames((await animationLog(page)).ended)).toEqual(TREE_HISTORY_ANIMATIONS);
+    expect(treeHistoryNames((await animationLog(page)).started)).toEqual(TREE_HISTORY_ANIMATIONS);
     const badge = page.locator("#inspectorBody .tree-history-badge");
     await expect(badge).toHaveCSS("opacity", "1");
     await expectHistoryIcon(page, "monarch-queen-victoria");
     const box = await badge.boundingBox();
     expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
+    // A finished entrance holds nothing: nothing in the document is still animating (other specs wait on that).
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).length)).toBe(0);
   });
 
   test("a patch inside the open card (walking up to the tree) does not replay the entrance", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordAnimationEvents(page);
     await openTreeStartedAround(page, 1863);
-    await finishAnimations(page);
-    const before = await animations(page);
+    await expect.poll(async () => treeHistoryNames((await animationLog(page)).ended)).toEqual(TREE_HISTORY_ANIMATIONS);
+    const before = await animationLog(page);
     await page.evaluate((story) => { document.querySelector(story).dataset.sameNode = "yes"; }, STORY);
     await walkTo(page, context, 6);
     await expect(page.locator(LINE)).toHaveText("You've arrived");
     await waitForFrames(page, 3);
     await expect(page.locator(STORY)).toHaveAttribute("data-same-node", "yes");
-    expect(await animations(page)).toEqual(before);
+    expect(await animationLog(page)).toEqual(before);
   });
 
   test("with reduced motion the card has no animation at all, so the badge is simply there", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeStartedAround(page, 1863);
-    expect(await animations(page)).toEqual([]);
+    expect(await page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).length, STORY)).toBe(0);
     await expectHistoryIcon(page, "monarch-queen-victoria");
   });
 

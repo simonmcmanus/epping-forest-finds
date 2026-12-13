@@ -298,11 +298,11 @@ test.describe("Community tree verification", () => {
     await expect(treeRow.locator("img[src*='oak']")).toBeVisible();
     const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
     await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(placeRow.locator("img")).toBeVisible();
+    await expect(placeRow.locator("img.community-log-cat-icon")).toBeVisible();
     // Feedback has no category, so it shows only the status icon.
     const feedbackRow = rows.filter({ hasText: "A note" });
     await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    await expect(feedbackRow.locator("img.community-log-cat-icon")).toHaveCount(0);
   });
 
   test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
@@ -1454,7 +1454,7 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.evaluate(() => communityNudgeCheck());
     const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
     await expect(row).toHaveClass(/is-cue/);
-    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ stars? now/);
+    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ coins? now/);
     // The figure is the one a verify pays (the same one the check card shows), never a fixed number.
     const earns = await page.evaluate(() => communityPointsPhrase(communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0])))));
     await expect(row.locator(".nearest-cue")).toContainText(`earn ${earns} now`);
@@ -1536,7 +1536,7 @@ test.describe("Recovery code", () => {
     await expect(page.locator("#communityRecoveryStatus")).toContainText("Restored. 1 report found");
     expect(await page.evaluate(() => localStorage.getItem("ff-community-device-v1"))).toBe("restoredid1234567890abcd");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
-    await expect(page.locator(".community-rank-points")).toContainText("12 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("12 coins");
   });
 });
 
@@ -1555,11 +1555,11 @@ test.describe("Reporting from too far away", () => {
       await page.route(OVERLAY_URL, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-      await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
-      await expect(page.locator(".community-range")).not.toContainText("0 stars");
+      await expect(page.locator(".community-range")).toContainText("Worth 2 coins when you're within 10m");
+      await expect(page.locator(".community-range")).not.toContainText("0 coins");
     });
 
-    test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
+    test("it says how far away you are, still lets you report, and notes that it will not earn coins", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
       // A never-checked tree: the card's sentence carries the points, so the quiet row only says how far and to walk within 10 m.
@@ -1577,8 +1577,8 @@ test.describe("Reporting from too far away", () => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
-    await expect(page.locator(".community-range")).not.toContainText("0 stars");
+    await expect(page.locator(".community-range")).toContainText("Worth 2 coins when you're within 10m");
+    await expect(page.locator(".community-range")).not.toContainText("0 coins");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1589,7 +1589,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
+    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn coins.");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -2182,7 +2182,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 4, verified: 3, confirmed: 0, generatedAt: 1 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("5 coins");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -2190,7 +2190,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 5, verified: 4, confirmed: 0, generatedAt: Date.now() + 60000 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("5 coins");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -2201,7 +2201,7 @@ test.describe("Optimistic score", () => {
       "tree:2": { id: "b", status: "VERIFIED", ts: Date.now(), far: true },
     }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("0 coins");
   });
 });
 
@@ -2855,7 +2855,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.05, point: projectLonLat(state.userLocation.longitude, state.userLocation.latitude + 0.05) }; });
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator("#communityThanks")).toHaveText("Verified. No stars from this distance.");
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. No coins from this distance.");
   });
 
   test("a pointer tap on Verify does not move focus onto the row", async ({ page }) => {
@@ -2987,7 +2987,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.overviewFilters = ["cows"]; });
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
-    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No stars from this distance.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No coins from this distance.");
     expect(errors).toEqual([]);
   });
 });
