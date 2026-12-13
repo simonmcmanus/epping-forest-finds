@@ -3,9 +3,9 @@
 const POINTS_CURRENCY = {
   singular: "coin",
   plural: "coins",
-  // A coin from Dick Turpin's hoard: a rim, an inner ring and a small oak leaf stamped in the centre. SVG shapes for
+  // A coin from Dick Turpin's hoard: a rim with a leaf stamped in the centre. SVG shapes for
   // a 24x24 viewBox; the stroke is currentColor and the CSS fills the whole glyph with the reward gold.
-  iconShapes: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="6" fill="none"/><path d="M10.4 13.6c0-2 1.2-3.2 3.2-3.2 0 2-1.2 3.2-3.2 3.2Z"/>',
+  iconShapes: '<circle cx="12" cy="12" r="9.5"/><path d="M8.5 15.5c-.4-4 1.6-6.7 6.8-7 .3 4.600-2.200 6.900-6.800 7Z" fill="none"/><path d="M8.5 15.5l4-4" fill="none"/>',
 };
 
 // "coin" for exactly 1, otherwise "coins".

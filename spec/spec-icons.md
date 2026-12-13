@@ -443,7 +443,7 @@ white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a pill above the Community tab with
 a small decorative inline-SVG coin before the number. That coin (and every other coin beside a points count) is drawn by
-`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the coin icon (a rim, an inner ring and a small oak leaf, from `POINTS_CURRENCY.iconShapes`) and the word "coin".
+`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the coin icon (a gold coin: a rim with an oak leaf stamped in the centre, from `POINTS_CURRENCY.iconShapes`) and the word "coin".
 
 The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
 the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
