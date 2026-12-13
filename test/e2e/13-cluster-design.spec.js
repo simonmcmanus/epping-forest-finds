@@ -907,12 +907,10 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    // On the phone the default view is one big badge whose flight outlasts the impatient second tap's
-    // premise, so zoom in about the centre until every badge is a small one and tap the smallest. The wide
-    // desktop view keeps the default view.
+    // The default view is one big badge whose flight outlasts the impatient second tap's premise, so zoom in
+    // about the centre until every badge is a small one and tap the smallest.
     await page.evaluate((phone) => {
       stopViewportAnimation();
-      if (!phone) return;
       for (let step = 0; step < 16; step++) {
         const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length > 1);
         if (groups.length && groups.every(m => m.items.length <= 12)) break;
@@ -928,7 +926,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }
       draw();
     }, isMobile);
-    const target = await findGroupOnScreen(page, { smallest: isMobile });
+    const target = await findGroupOnScreen(page, { smallest: true });
     // Both taps in one round trip: a Playwright round trip alone can outlast the 120ms fade-out.
     const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;
@@ -950,6 +948,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const realNow = performance.now.bind(performance);
       const start = realNow();
       performance.now = () => start + 40;
+      // The badge is told apart by its first member: several small badges can share a count.
+      const firstHit = findClusterHit(point);
+      const firstItem = firstHit && firstHit.items[0];
       try {
         tap(2001);
         const firstAnchor = { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude };
@@ -961,7 +962,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         // has moved since the first tap, and a large group moves a long way.
         // No public signal says where the faded-out badge is painted now; the frozen set is what the renderer
         // draws (and taps) until the fade ends.
-        const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count);
+        const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count && m.items[0] === firstItem);
         tap(2002, painted ? { x: painted.screenPt.x, y: painted.screenPt.y - 8 * dpr } : point);
         return { firstAnchor, stillPainted };
       } finally {
