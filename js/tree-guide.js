@@ -6,7 +6,7 @@
 // LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
 // Trust pages were opened and read on 2026-12-11. The pollards page explains pollard, coppice and coppard, and is linked only beside the form
 // note of a tree recorded as one of those. The main-trees page is the source the "In the Forest" notes are paraphrased from; it is credited in
-// the photo credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
+// the image credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
 // in "/". Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
@@ -17,33 +17,9 @@ const TREE_GUIDE_POLLARDS_LINK = { label: "Epping Forest Heritage Trust: pollard
 
 const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
-// Photo credits, keyed "<guide.key>-<bark|leaf|fruit>". All from Wikimedia Commons, cropped to 4:3 and resized to 320x240. Every licence was
-// checked against Commons' own file metadata (LicenseShortName, Copyrighted) on 2026-12-11.
-// CC BY and CC BY-SA need the title, author, licence (linked) and a note of changes; the credit disclosure prints them. A CC0 or public
-// domain photo carries `attribution: false`: it still has its entry in the credits disclosure, but the photo viewer shows no credit line under it.
-const TREE_GUIDE_PHOTO_CREDITS = {
-  "beech-bark": { title: "Old tree bark patterns, Beech (Fagus sylvatica), Anderson's Mount, Stewarton", author: "Rosser1954", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Old_tree_bark_patterns,_Beech_(Fagus_sylvatica),_Anderson%27s_Mount,_Stewarton.jpg" },
-  "beech-leaf": { title: "Blad van beuk (Fagus sylvatica) 02", author: "Dominicus Johannes Bergsma", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Blad_van_beuk_(Fagus_sylvatica)_02.JPG" },
-  "beech-fruit": { title: "Ricci o capsule di faggio", author: "Maurizio", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Ricci_o_capsule_di_faggio.JPG" },
-  "oak-bark": { title: "Oak tree Quercus robur bark at High Beach, Essex, England", author: "Acabashi", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Oak_tree_Quercus_robur_bark_at_High_Beach,_Essex,_England.jpg" },
-  "oak-leaf": { title: "Quercus robur acorns and leaves", author: "Mannivu", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Quercus_robur_acorns_and_leaves.jpg" },
-  "oak-fruit": { title: "Chêne glands", author: "Jebulon", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Ch%C3%AAne_glands.jpg" },
-  "hornbeam-bark": { title: "Carpinus betulus bark Křivoklátsko", author: "Nefronus", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_bark_K%C5%99ivokl%C3%A1tsko.jpg" },
-  "hornbeam-leaf": { title: "Carpinus betulus Aberystwyth 2024", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Carpinus_betulus_Aberystwyth_2024.jpg" },
-  "hornbeam-fruit": { title: "20160831Carpinus betulus4", author: "AnRo0002", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:20160831Carpinus_betulus4.jpg" },
-  "holly-bark": { title: "Ilex aquifolium bark Hochrüti", author: "Hubi47", license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/", url: "https://commons.wikimedia.org/wiki/File:Ilex_aquifolium_bark_Hochr%C3%BCti.jpg" },
-  "holly-leaf": { title: "Holly berries and leaves", author: "Balise42", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Holly_berries_and_leaves.jpg" },
-  "holly-fruit": { title: "Holly berries, Nienburg", author: "Gerda Arendt", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Holly_berries,_Nienburg.jpg" },
-  "wild-service-bark": { title: "Sorbus torminalis bark", author: "E Wusk", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_bark.jpg" },
-  "wild-service-leaf": { title: "Sorbus torminalis leaves kz", author: "Kenraiz", license: "Public domain", licenseUrl: null, attribution: false, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_leaves_kz.jpg" },
-  "wild-service-fruit": { title: "Sorbus torminalis fruits-001", author: "Amada44", license: "Public domain", licenseUrl: null, attribution: false, url: "https://commons.wikimedia.org/wiki/File:Sorbus_torminalis_fruits-001.jpg" },
-  "field-maple-bark": { title: "Acer campestre bark 1", author: "Spiritia", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_bark_1.jpg" },
-  "field-maple-leaf": { title: "Acer campestre leaves 01 by Line1", author: "Liné1", license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/", url: "https://commons.wikimedia.org/wiki/File:Acer_campestre_leaves_01_by_Line1.jpg" },
-  "field-maple-fruit": { title: "20160830Acer campestre1", author: "AnRo0002", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:20160830Acer_campestre1.jpg" },
-  "ash-bark": { title: "Pörtschach Hans-Pruscha-Weg Park Esche Borke 03032022 2252", author: "Johann Jaritz", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", url: "https://commons.wikimedia.org/wiki/File:P%C3%B6rtschach_Hans-Pruscha-Weg_Park_Esche_Borke_03032022_2252.jpg" },
-  "ash-leaf": { title: "Fraxinus excelsior Lincolnshire 2026 Leaf", author: "Kieran Roy Powell", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", url: "https://commons.wikimedia.org/wiki/File:Fraxinus_excelsior_Lincolnshire_2026_Leaf.jpg" },
-  "ash-fruit": { title: "Lamiales - Fraxinus excelsior 1", author: "Dénes Emőke", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", attribution: false, url: "https://commons.wikimedia.org/wiki/File:Lamiales_-_Fraxinus_excelsior_1.jpg" },
-};
+// The 21 guide images are generated for Epping Forest Finds, cropped to 4:3 and resized to 320x240.
+const TREE_GUIDE_IMAGE_CREDIT = "Generated for Epping Forest Finds.";
+const TREE_GUIDE_IMAGE_CREDITS_NOTE = `All three images use this attribution: ${TREE_GUIDE_IMAGE_CREDIT} No external photo licence applies.`;
 
 const TREE_GUIDES = [
   {
@@ -175,7 +151,7 @@ const TREE_GUIDES = [
   },
 ];
 
-// Bark, Leaf and Buds & fruit photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them). The closed card's
+// Bark, Leaf and Buds & fruit images are bundled under data/trees/guide/ so they work offline (sw.js caches them opportunistically). The closed card's
 // stack shows only the first two (TREE_GUIDE_STACK_KINDS); the third is a row thumbnail in the open card and a photo in the viewer.
 const TREE_GUIDE_KINDS = ["bark", "leaf", "fruit"];
 const TREE_GUIDE_STACK_KINDS = ["bark", "leaf"];
@@ -195,33 +171,23 @@ function treeGuideStackHtml(guide) {
 }
 
 
-// The credit sentence for one photo (title, author, linked licence, what was done to it), shared by the credits disclosure and the viewer.
-function treeGuideCreditTextHtml(guide, kind) {
-  const c = TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-  const title = `<a href="${escapeHtml(c.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(c.title)}, photo credit (opens in a new tab)">“${escapeHtml(c.title)}”</a>`;
-  const licence = c.licenseUrl
-    ? `<a href="${escapeHtml(c.licenseUrl)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(c.license)} licence (opens in a new tab)">${escapeHtml(c.license)}</a>`
-    : escapeHtml(c.license);
-  return `${title} by ${escapeHtml(c.author)} (${licence}), from Wikimedia Commons, cropped and resized.`;
+function treeGuideCreditItemHtml(kind) {
+  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${TREE_GUIDE_IMAGE_CREDIT}</li>`;
 }
 
-function treeGuideCreditItemHtml(guide, kind) {
-  return `<li data-photo="${kind}"><strong>${treeGuideKindLabel(kind)}:</strong> ${treeGuideCreditTextHtml(guide, kind)}</li>`;
-}
-
-// The credits disclosure: the photo credits (they go together when every photo has failed) and the plain-text attribution for the
+// The credits disclosure: the image credits (they go together when every photo has failed) and the plain-text attribution for the
 // "In the Forest" notes, which stays as long as those notes are shown.
-function treeGuideCreditsHtml(guide) {
+function treeGuideCreditsHtml() {
   const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
   const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
-  return `<details class="tree-guide-credits"><summary>Photo credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(guide, kind)).join("")}</ul><p>Each photo stays under its own licence.</p></div>${attribution}</details>`;
+  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(kind)).join("")}</ul><p>${TREE_GUIDE_IMAGE_CREDITS_NOTE}</p></div>${attribution}</details>`;
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);
 
 // A photo that cannot load (offline before it was cached, blocked) must not show a broken-image icon. Its stack photo, its row
 // button, its credit line and the viewer's photo go, but its description row stays as text. With both stack photos gone the stack goes
-// too, and with all three gone so do the photo credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
+// too, and with all three gone so do the image credits (the disclosure stays for the Forest notes' attribution and is just called "Credits").
 // If keyboard focus was inside something that gets hidden it moves to the card's summary. "error" does not
 // bubble, so one capture-phase listener on the document covers photos drawn later. No inline handler (CSP).
 function treeGuidePhotoFailed(img) {
@@ -282,9 +248,8 @@ function treeGuideViewerSync(dialog, card, announce = false) {
   const detail = guide.details && guide.details[kind] ? guide.details[kind] : "";
   dialog.querySelector(".tree-guide-viewer-detail").textContent = detail;
   const credit = dialog.querySelector(".tree-guide-viewer-credit");
-  const credited = !failed && TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`].attribution !== false;
-  credit.hidden = !credited;
-  credit.innerHTML = !credited ? "" : `<span class="tree-guide-viewer-credit-label">Photo credit</span> ${treeGuideCreditTextHtml(guide, kind)}`;
+  credit.hidden = failed;
+  credit.innerHTML = failed ? "" : `<span class="tree-guide-viewer-credit-label">Image credit</span> ${TREE_GUIDE_IMAGE_CREDIT}`;
   // One "See ..." button for each of the other two photos, in the usual order, so a button keeps its place (and focus) when it swaps.
   const others = TREE_GUIDE_KINDS.filter((k) => k !== kind);
   dialog.querySelectorAll(".tree-guide-viewer-other").forEach((button, index) => {
@@ -811,7 +776,7 @@ function treeGuideHtml(tree) {
   // Native <details>, closed by default. The summary is the title row (label, species, the Explore/Close pill) over a lead strip (the photo
   // stack and the one-line hook), and its text is its accessible name ("How to identify Common Beech Explore ..."): the pill's visible word is in the name (label in name, WCAG 2.5.3), and only the visible one, because CSS hides the other with visibility. No heading inside: unreliable for
   // screen readers. Open, the lead strip is collapsed and the first cue row takes its place (see treeGuideToggleAnimated).
-  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml(guide)}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml()}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }
 
 // Larger text (any root font over the usual 16px): the header's hook is not clamped, so the words are never cut off (the clamp is sized for

@@ -49,6 +49,24 @@
   path = "/api/*"
   excludedPath = ["/api/admin/*", "/api/auth/*", "/api/community/rebuild", "/api/community/validate"]
 
+# The native sign-in's token calls (bearer token in an Authorization header) are the only /api/auth paths opened.
+# login, callback and logout stay browser-navigated and are never CORS-enabled.
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-token"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-logout"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/me"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/link"
+
 [[edge_functions]]
   function = "native-cors"
   path = "/.netlify/functions/report-missing-data"
@@ -243,6 +261,18 @@
 [[redirects]]
   from = "/api/auth/link"
   to = "/.netlify/functions/auth-link"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/native-token"
+  to = "/.netlify/functions/auth-native-token"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/native-logout"
+  to = "/.netlify/functions/auth-native-logout"
   status = 200
   force = true
 
