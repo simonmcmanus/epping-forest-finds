@@ -11967,6 +11967,9 @@ test("a connector through a building is blocked, one beside it is not, and a pin
       "past the house");
     assert.equal(app.routeConnectorBlocked(west, routingWorldPoint(51.6500, 0.0010)), false,
       "a pin on the house itself is reached from outside, not blocked by that house");
+    // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
+      "beginning beside one wall and ending beside the other is still a walk through the house");
   } finally {
     app.state.buildingFeatures = [];
   }

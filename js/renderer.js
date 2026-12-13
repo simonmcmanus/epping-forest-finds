@@ -1950,29 +1950,22 @@ const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 
 // True when the straight walk from world point `a` to world point `b` would pass through a building.
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
-// a connector through a house is not a walk anyone can take. A building the connector starts or ends
-// in, or within a few metres of, is ignored: a pin sits on its own building (a plaque on a house wall)
-// and a walker's fix inside a garden can land on a shed's outline. Buildings that have not loaded
-// yet block nothing.
-const ROUTE_CONNECTOR_OWN_BUILDING_METRES = 6;
-
+// a connector through a house is not a walk anyone can take. A building that holds one of the ends
+// is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
+// somewhere. Buildings that have not loaded yet block nothing.
 function routeConnectorBlocked(a, b) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
-  const origin = unprojectPoint(a);
-  const east = unprojectPoint({ x: a.x + 1e-4, y: a.y });
-  const worldPerMetre = 1e-4 / Math.max(distanceMetres(origin.latitude, origin.longitude, east.latitude, east.longitude), 1e-9);
-  const tolerance = ROUTE_CONNECTOR_OWN_BUILDING_METRES * worldPerMetre;
   const view = {
-    minX: Math.min(a.x, b.x) - tolerance, maxX: Math.max(a.x, b.x) + tolerance,
-    minY: Math.min(a.y, b.y) - tolerance, maxY: Math.max(a.y, b.y) + tolerance,
+    minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+    minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
   for (const feature of environmentFeaturesInView(buildings, view)) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) {
       const ring = polygon[0];
-      if (!ring || ring.length < 8) continue;
-      if (routePointNearRing(ring, a, tolerance) || routePointNearRing(ring, b, tolerance)) continue;
+      if (!ring || ring.length < 6) continue;
+      if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
       if (routeSegmentCrossesRing(ring, a, b)) return true;
     }
   }
@@ -1989,21 +1982,6 @@ function routePointInRing(ring, p) {
   return inside;
 }
 
-function routePointNearRing(ring, p, tolerance) {
-  if (routePointInRing(ring, p)) return true;
-  const n = ring.length / 2;
-  const toleranceSq = tolerance * tolerance;
-  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
-    const ax = ring[j * 2], ay = ring[j * 2 + 1], bx = ring[i * 2], by = ring[i * 2 + 1];
-    const dx = bx - ax, dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
-    const ex = ax + dx * t - p.x, ey = ay + dy * t - p.y;
-    if (ex * ex + ey * ey <= toleranceSq) return true;
-  }
-  return false;
-}
-
 function routeSegmentCrossesRing(ring, a, b) {
   const n = ring.length / 2;
   const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
@@ -2013,7 +1991,9 @@ function routeSegmentCrossesRing(ring, a, b) {
     const o2 = orient(a.x, a.y, b.x, b.y, dx, dy);
     const o3 = orient(cx, cy, dx, dy, a.x, a.y);
     const o4 = orient(cx, cy, dx, dy, b.x, b.y);
-    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) return true;
+    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) {
+      return true;
+    }
   }
   return false;
 }
