@@ -368,6 +368,8 @@ must match `COMMUNITY_RANKS`. They stay `.info-card`s, so the page keeps exactly
 `coins/coin-simple.png` (96px, from the app's front coin) sits as a decorative 22px icon
 before each value in the points list.
 
+The `/contribute` closing "Ready to help?" panel is the only `.cta-panel` with decorative art: it adds `.cta-panel-art`, which scopes the coin and badge pictures, and below 760px pads the heading so the coin never overlaps text (checked at 320px, 200% text).
+
 The `/contribute` hero carries a decorative `.coin-fan` of the seven rank coins (empty alt,
 slightly overlapping, wrapping and shrinking on phones with no horizontal overflow). Below
 Coins and ranks, a Badges section (`#badges-heading`) says badges are earned on the

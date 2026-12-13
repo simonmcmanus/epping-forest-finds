@@ -376,13 +376,15 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .badge-card img { display: block; width: 80px; height: 80px; margin: 0 auto 10px; }
 .badge-card h3 { margin: 0 0 4px; font-size: 1rem; line-height: 1.25; }
 .badge-card p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.45; }
-.cta-panel { position: relative; overflow: hidden; }
-.cta-art { position: absolute; width: 56px; height: 56px; opacity: .9; pointer-events: none; }
-.cta-coin { top: 14px; right: 14px; }
-.cta-badge { display: none; }
+.cta-panel-art { position: relative; overflow: hidden; }
+.cta-panel-art h2 { padding-right: 84px; }
+.cta-panel-art .cta-art { position: absolute; width: 56px; height: 56px; opacity: .9; pointer-events: none; }
+.cta-panel-art .cta-coin { top: 14px; right: 14px; }
+.cta-panel-art .cta-badge { display: none; }
 @media (min-width: 760px) {
-  .cta-panel { padding-right: 190px; }
-  .cta-art { width: 72px; height: 72px; }
-  .cta-coin { top: 24px; right: 100px; }
-  .cta-badge { display: block; top: 44px; right: 28px; }
+  .cta-panel-art { padding-right: 190px; }
+  .cta-panel-art h2 { padding-right: 0; }
+  .cta-panel-art .cta-art { width: 72px; height: 72px; }
+  .cta-panel-art .cta-coin { top: 24px; right: 100px; }
+  .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }

@@ -916,6 +916,9 @@ test.describe("contribute and community icons", () => {
     await expect(badges.getByRole("heading", { level: 3 })).toHaveCount(10);
     await expectDistinctLoaded(badges.locator("img"), 10);
     await expect(badges.getByRole("img")).toHaveCount(0); // decorative: the name and how-earned text are visible
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
   });
 });
