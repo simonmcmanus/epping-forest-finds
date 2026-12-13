@@ -15889,7 +15889,9 @@ test("tapping a cluster while already on Nearby actually refreshes the rendered 
   const cluster = { itemType: "tree", items: [oak1, oak2] };
   app.focusNearbyOnClusterGroup(cluster);
 
-  const rendered = app.els.inspectorBody.innerHTML;
+  // The Nearby sunset line appears only in the last two hours of light, so it depends on the wall clock;
+  // it is not part of the list under test.
+  const rendered = app.els.inspectorBody.innerHTML.replace(/<p class="source-note nearby-sunset">[^<]*<\/p>/, "");
   assert.equal(rendered, app.overviewNearestHtml(),
     "the rendered markup was actually replaced, not left showing whatever was there before the tap");
   assert.ok(rendered.includes(app.treeHashKey(oak1)) && rendered.includes(app.treeHashKey(oak2)),
