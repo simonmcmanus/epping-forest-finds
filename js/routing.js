@@ -428,26 +428,32 @@ function attachVirtualNodes(graph, fromGroup, toGroup) {
       return { id, candidate };
     });
   }
-  const start = addNode({ x: 0, y: 0 });
-  const end = addNode({ x: 0, y: 0 });
-  const fromNodes = attachGroup(fromGroup, start, false);
-  const toNodes = attachGroup(toGroup, end, true);
-  // Two snaps on the same edge must connect directly, not by walking out to a vertex and back.
-  for (const f of fromNodes) {
-    for (const t of toNodes) {
-      if (f.candidate.a !== t.candidate.a || f.candidate.b !== t.candidate.b) continue;
-      const edge = graph.adjacency[f.candidate.a].find((e) => e.to === f.candidate.b);
-      const span = Math.abs(f.candidate.t - t.candidate.t);
-      link(f.id, t.id, edge.metres * span, edge.cost * span);
-      link(t.id, f.id, edge.metres * span, edge.cost * span);
+  const detach = () => { for (let i = undo.length - 1; i >= 0; i -= 1) undo[i](); };
+  let start;
+  let end;
+  try {
+    start = addNode({ x: 0, y: 0 });
+    end = addNode({ x: 0, y: 0 });
+    const fromNodes = attachGroup(fromGroup, start, false);
+    const toNodes = attachGroup(toGroup, end, true);
+    // Two snaps on the same edge must connect directly, not by walking out to a vertex and back.
+    for (const f of fromNodes) {
+      for (const t of toNodes) {
+        if (f.candidate.a !== t.candidate.a || f.candidate.b !== t.candidate.b) continue;
+        const edge = graph.adjacency[f.candidate.a].find((e) => e.to === f.candidate.b);
+        const span = Math.abs(f.candidate.t - t.candidate.t);
+        link(f.id, t.id, edge.metres * span, edge.cost * span);
+        link(t.id, f.id, edge.metres * span, edge.cost * span);
+      }
     }
+  } catch (error) {
+    detach();
+    throw error;
   }
   return {
     start,
     end,
-    detach() {
-      for (let i = undo.length - 1; i >= 0; i -= 1) undo[i]();
-    },
+    detach,
   };
 }
 
@@ -537,10 +543,11 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
   const toPicks = pickSnaps(toPoint);
   if (!toPicks.length) return null;
 
-  const virtual = attachVirtualNodes(graph, fromPicks, toPicks);
+  let virtual = null;
   let path;
   let routeMetres;
   try {
+    virtual = attachVirtualNodes(graph, fromPicks, toPicks);
     const fromId = virtual.start;
     const toId = virtual.end;
     path = dijkstraPath(graph, fromId, toId);
@@ -560,7 +567,7 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
     const points = path.nodeIds.slice(1, -1).map((id) => graph.nodes[id]);
     return [fromPoint, ...points, toPoint];
   } finally {
-    virtual.detach();
+    if (virtual) virtual.detach();
   }
 }
 
