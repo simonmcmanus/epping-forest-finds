@@ -4304,12 +4304,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
-  margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: 0; background: transparent;
+  margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
-/* With a portrait the row is tight under the divider and the badge is lifted so its head crosses the hairline; the row's height follows the
-   text (or the badge's lower part), so a one-line sentence leaves no dead space. */
-.tree-measurement-story .tree-history:has(.tree-history-badge) { padding-top: 4px; }
+/* There is no rule between the age/girth row and the sentence, only a gap. With a portrait the badge is lifted so its head rises into that gap;
+   the row's height follows the text (or the badge's lower part), so a one-line sentence leaves no dead space. */
+.tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: 20px; }
 /* A monarch's portrait sits on a sage badge outlined in forest green. The wrapper (.tree-history-badge) draws the disc and ring; the image is
    masked to the disc's inner edge plus a column above it, so the head and crown rise above the badge while the shoulders follow the circle. */
 .tree-history-badge {

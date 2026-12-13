@@ -226,8 +226,11 @@ async function expectHistoryStoryLayout(page) {
   // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
-  // A portrait's head may cross the divider above the history row, but never reaches the age and girth values.
+  // A portrait's head may rise into the gap above the history row, but never reaches the age and girth values or the card's content above.
   expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - 24);
+  expect(iconBox.y).toBeGreaterThanOrEqual(Math.max(bottom(ageBox), bottom(girthBox)) - 4);
+  // The two groups read apart without a rule: the sentence starts a clear gap below the measurements.
+  expect(textBox.y - Math.max(bottom(ageBox), bottom(girthBox))).toBeGreaterThanOrEqual(8);
   for (const value of await story.locator(".tree-measurements dd").all()) {
     const valueBox = await value.boundingBox();
     const overlaps = iconBox.x < right(valueBox) && right(iconBox) > valueBox.x && iconBox.y < bottom(valueBox) && bottom(iconBox) > valueBox.y;
