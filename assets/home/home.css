@@ -380,7 +380,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .cta-panel-art h2 { padding-right: 84px; }
 .cta-panel-art .cta-art { position: absolute; width: 56px; height: 56px; opacity: .9; pointer-events: none; }
 .cta-panel-art .cta-coin { top: 14px; right: 14px; }
-.cta-panel-art .cta-badge { display: none; }
+.cta-panel-art .cta-badge { display: none; background: url("/assets/home/badges/first-check.png") center / contain no-repeat; }
 @media (min-width: 760px) {
   .cta-panel-art { padding-right: 190px; }
   .cta-panel-art h2 { padding-right: 0; }
