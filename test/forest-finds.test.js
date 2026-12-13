@@ -1602,6 +1602,9 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
   const partition = (markers) => markers.map(m => m.items.map(i => i.id).sort().join(",")).sort().join("|");
   const previous = app.state.emojiScaleAnimated;
   let regrouped = 0, total = 0, first = "";
+  // Which items are on screen only steers which member anchors a new group; hold the visible map over every pin so
+  // this test is about the grid alone.
+  const originalRect = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: -1e9, y: -1e9, width: 2e9, height: 2e9 }));
   try {
     for (const scale of [0.3, 0.65, 1]) {
       app.state.emojiScaleAnimated = scale;
@@ -1625,10 +1628,28 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
       }
     }
   } finally {
+    app.swapGlobalFunction("bestVisibleCanvasRect", originalRect);
     app.state.emojiScaleAnimated = previous;
     app.resetMarkerGroupMemory();
   }
   assert.equal(regrouped, 0, `${regrouped} of ${total} layouts regrouped on a pure pan (first: ${first})`);
+});
+
+test("a group reaching onto the visible map is anchored on a member that is on it, so its badge is in view", () => {
+  const items = markerScatter(200, 400, ["tree"]);
+  const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
+  try {
+    app.resetMarkerGroupMemory();
+    // Zoomed far out, everything is one group that reaches over the visible corner.
+    const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * 0.05, y: p.y * 0.05 + 100 }));
+    const biggest = markers.reduce((best, m) => (m.items.length > best.items.length ? m : best), markers[0]);
+    assert.ok(biggest.items.length > 20);
+    assert.ok(biggest.screenPt.x >= 0 && biggest.screenPt.x <= 150 && biggest.screenPt.y >= 0 && biggest.screenPt.y <= 150,
+      "its anchor, hence its badge, sits on the visible map");
+  } finally {
+    app.swapGlobalFunction("bestVisibleCanvasRect", original);
+    app.resetMarkerGroupMemory();
+  }
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {

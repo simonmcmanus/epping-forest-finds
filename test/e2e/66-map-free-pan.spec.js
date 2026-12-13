@@ -177,7 +177,11 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await waitForPanSettled(page);
     expect(await pinsBeyondRing(page), "pins out there are on the map").toBeGreaterThan(0);
     const total = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).reduce((sum, marker) => sum + marker.items.length, 0));
-    expect(total, "the tree budget still bounds what is drawn").toBeLessThanOrEqual(400);
+    // Nothing is sampled out: every tree the panned map scanned is a pin or inside a group's count.
+    const scanned = await page.evaluate(() => buildNearbyIconLookup().tree.size);
+    const treesDrawn = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).reduce((sum, marker) => sum + (marker.itemsByType.tree ? marker.itemsByType.tree.length : 0), 0));
+    expect(treesDrawn, "every scanned tree is a pointer or inside a group's count").toBe(scanned);
+    expect(scanned, "far more trees than the old cap").toBeGreaterThan(400);
   });
 
   test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
@@ -247,6 +251,26 @@ test.describe("Free pan, pins and the Nearby view", () => {
       await dragMap(page, box, found.nearest.dx, found.nearest.dy);
       await waitForPanSettled(page);
       found = await findTarget(clearOnly);
+    }
+    // Pointers merge only where they overlap, so out there may be groups only: zoom in about the middle of the open
+    // map, a step at a time as a user would, until a pin stands alone, then let the pan settle.
+    for (let step = 0; step < 12 && !found.target; step += 1) {
+      await page.evaluate(() => {
+        const rect = bestVisibleCanvasRect();
+        const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.4;
+        for (let i = 0; i < 2; i += 1) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        settlePan();
+        draw();
+      });
+      await waitForPanSettled(page);
+      found = await findTarget(false);
     }
     expect(found.target, "a far pin is on screen and tappable").toBeTruthy();
     await tapCanvasPoint(page, found.target, { alreadyClient: true });

@@ -2668,9 +2668,10 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX * dpr;
   const margin = MARKER_SPLIT_MARGIN_CSS_PX * dpr;
   const hasTiltScale = tilted && typeof tiltPinScale === "function";
-    // The canvas, padded by a badge, for ranking on-screen items first (null when there is no canvas to ask).
-  const canvasRect = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : null;
-  const badgePad = 84 * pixelRatio();
+    // The part of the map the reader can see (not under the sheet), for ranking on-screen items first (null when
+  // there is no canvas to ask). Anchoring on an item in it keeps a big group's badge in view and tappable.
+  const canvasRect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  const badgePad = 40 * pixelRatio();
   const screenRect = canvasRect && canvasRect.width > 0 && canvasRect.height > 0
     ? { left: canvasRect.x - badgePad, top: canvasRect.y - badgePad, right: canvasRect.x + canvasRect.width + badgePad, bottom: canvasRect.y + canvasRect.height + badgePad }
     : null;
