@@ -244,16 +244,36 @@ async function loadMapData() {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
-  // The towns (data/towns.json) say which town a place is in, for a town category's list. A small optional extra:
-  // a failed or offline fetch leaves a town path showing its whole category rather than waiting for it.
-  const townsPromise = fetchMapData(TOWNS_URL, undefined, 4000)
+  // The towns (data/towns.json) say which town a place is in, for a town category's list, and the next stage reads them
+  // on every route, so every boot fetches them. A small optional extra, so it is NOT part of placesPromise: a stalled
+  // file must not delay a /find/<slug>/ landing or a #place reveal. The first attempt is bounded (4 s); if it fails
+  // or runs out, `failed` is set at once (a town path then shows its ordinary Nearby list) and one slower retry runs
+  // in the background, and again when the browser comes back online. Whatever arrives late is applied the moment it
+  // lands: setLoadedTowns clears `failed` and notifyInteractiveDataChange re-renders the town-scoped list.
+  const fetchTowns = (timeoutMs) => fetchMapData(TOWNS_URL, undefined, timeoutMs)
     .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null)
-    .then((doc) => {
-      setLoadedTowns(doc);
-      notifyInteractiveDataChange();
-      return doc;
+    .catch(() => null);
+  const applyTowns = (doc) => {
+    setLoadedTowns(doc);
+    notifyInteractiveDataChange();
+    return doc;
+  };
+  let townsRetryPending = false;
+  const retryTowns = (timeoutMs) => {
+    if (loadedTowns() || townsRetryPending) return;
+    townsRetryPending = true;
+    fetchTowns(timeoutMs).then((doc) => {
+      townsRetryPending = false;
+      if (doc && !loadedTowns()) applyTowns(doc);
     });
+  };
+  fetchTowns(4000).then((doc) => {
+    applyTowns(doc);
+    if (!doc) {
+      retryTowns(60000);
+      window.addEventListener("online", () => retryTowns(60000));
+    }
+  });
 
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees
@@ -320,7 +340,7 @@ async function loadMapData() {
     state.landmarks = state.landmarks.map((place) => {
       const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null } : place;
+      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null } : place;
     });
     if (state.selected?.type === "landmark") {
       const updated = state.landmarks.find((place) => place.id === state.selected.item.id);
@@ -373,6 +393,7 @@ async function loadMapData() {
         point: projectLonLat(longitude, latitude),
         findSlug: business?.slug || null,
         verifiedAt: business?.verifiedAt || null,
+        businessAddress: business?.address || null,
       };
     });
 
@@ -404,7 +425,7 @@ async function loadMapData() {
       appendLandmarks(normalizeFolkloreLocations(data).map((place) => {
         const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-        return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null };
+        return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
       }));
       return data;
     });
@@ -496,7 +517,7 @@ async function loadMapData() {
     }));
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
-  const placesPromise = Promise.all([businessSlugsPromise, townsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
   // The Places step finishes with the place sources alone, not with trees, paths or roads.
   placesPromise.then(() => {
     setLoadStep("places", "done", state.landmarks.length);

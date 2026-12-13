@@ -88,19 +88,45 @@ function townForPoint(towns, lon, lat) {
 }
 
 /**
- * The places a town category lists: those whose own town (townForPoint, so overlapping borders resolve the same
- * way as on the town page) is `townSlug` and whose chip (`labelKeyFor`, the app's placeLabelFilterKey) is one of
- * `filterKeys`. The one rule behind the static list, the town page's count and the live app's list.
+ * Every place the town categories could list, grouped by the town it is in: Map<town slug, [{ place, key }]> in the
+ * order of `places`. `keys` are the chips of interest (a place under any other chip is left out); `key` is the chip
+ * `labelKeyFor` (the app's placeLabelFilterKey) gives the place. A place's town is townForPoint, so overlapping
+ * borders resolve the same way as on the town page, and each place is border-tested once, however many categories
+ * then ask for it (townIndexPlaces).
  */
-function townCategoryPlaces(places, towns, townSlug, filterKeys, labelKeyFor) {
-  return places.filter((place) => {
+function townPlaceIndex(places, towns, labelKeyFor, keys) {
+  const byTown = new Map();
+  for (const place of places) {
     const key = labelKeyFor(place);
-    if (!key || !filterKeys.includes(key)) return false;
+    if (!key || !keys.includes(key)) continue;
     const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-    return Boolean(town) && town.slug === townSlug;
-  });
+    if (!town) continue;
+    if (!byTown.has(town.slug)) byTown.set(town.slug, []);
+    byTown.get(town.slug).push({ place, key });
+  }
+  return byTown;
 }
 
+/** The places of one town under any of `filterKeys` out of a townPlaceIndex, in data order. */
+function townIndexPlaces(index, townSlug, filterKeys) {
+  return (index.get(townSlug) || []).filter((entry) => filterKeys.includes(entry.key)).map((entry) => entry.place);
+}
+
+/**
+ * The places a town category lists: those whose own town is `townSlug` and whose chip is one of `filterKeys`. The
+ * one rule behind the static list, the town page's count and the live app's list.
+ */
+function townCategoryPlaces(places, towns, townSlug, filterKeys, labelKeyFor) {
+  return townIndexPlaces(townPlaceIndex(places, towns, labelKeyFor, filterKeys), townSlug, filterKeys);
+}
+
+/**
+ * The address a town category row shows: the place's own, else the one the business index (data/business-slugs.json)
+ * holds for it. The static list and the live list both go through this, so a row reads the same before and after boot.
+ */
+function townPlaceAddress(place, businessAddress) {
+  return (place && place.address) || businessAddress || "";
+}
 
 /** The heading over a category page's list: "Pubs, nearest the centre first". */
 function townCategoryResultsHeading(def) {
@@ -135,8 +161,10 @@ function townSubfilterMarkup(town, entries, currentKey, escape) {
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
-// `towns` is null until the file arrives; `failed` once it could not be read (offline and never cached), after
-// which a town path simply shows the whole category rather than waiting for data that is not coming.
+// `towns` is null until the file arrives; `failed` once the first attempt could not be read in time (offline and
+// never cached, or slower than the loader's bound), after which a town path shows the ordinary Nearby list for its
+// category rather than waiting. A later arrival (the loader's one retry, or the browser coming back online) is applied
+// all the same: setLoadedTowns with a good document clears `failed` and the town-scoped list takes over.
 const townsRegistry = { towns: null, failed: false };
 
 function setLoadedTowns(doc) {
@@ -167,7 +195,10 @@ if (typeof module !== "undefined" && module.exports) {
     pointInRing,
     pointInTown,
     townForPoint,
+    townPlaceIndex,
+    townIndexPlaces,
     townCategoryPlaces,
+    townPlaceAddress,
     townCategoryResultsHeading,
     townCrumbMarkup,
     townSubfilterMarkup,
