@@ -3752,6 +3752,10 @@ function footprintClipConvex(subject, clip) {
 // A cluster's members split by the world cell they stand in (cells are `marker.cellWidth` wide, the grid the cluster was
 // cut along): [{ cx, cy, items }]. Fixed for a marker, so memoised. A marker built without a grid is one piece.
 const _footprintPieces = new WeakMap();
+const _footprintOwners = new WeakMap();
+const _footprintMemo = new WeakMap();
+// The face boxes of one marker set, for one camera (keyed by where its first group projects).
+let _footprintFaces = null;
 function footprintPieces(marker) {
   let pieces = _footprintPieces.get(marker);
   if (pieces) return pieces;
@@ -3785,18 +3789,27 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
   // Which cluster stands in each world cell (a cell has one owner).
-  const owners = new Map();
-  for (const marker of markers) {
-    if (marker.items.length < 2 || !(marker.cellWidth > 0)) continue;
-    for (const piece of footprintPieces(marker)) owners.set(`${piece.cx},${piece.cy}`, marker);
+  // (Per marker set: the markers of one build never change.)
+  let owners = _footprintOwners.get(markers);
+  if (!owners) {
+    owners = new Map();
+    for (const marker of markers) {
+      if (marker.items.length < 2 || !(marker.cellWidth > 0)) continue;
+      for (const piece of footprintPieces(marker)) owners.set(`${piece.cx},${piece.cy}`, marker);
+    }
+    _footprintOwners.set(markers, owners);
   }
   let faces = null;
   const faceGrid = () => {
     if (faces) return faces;
+    const first = markers.find((m) => m.items.length > 1 && m.worldPt);
+    const probe = first ? project(toFlat(first.worldPt)) : null;
+    const stamp = probe ? `${probe.x.toFixed(2)},${probe.y.toFixed(2)},${dpr},${tilted}` : "";
+    if (_footprintFaces && _footprintFaces.markers === markers && _footprintFaces.stamp === stamp && stamp) return (faces = _footprintFaces.grid);
     faces = new Map();
     const cell = 160 * dpr;
     for (const marker of markers) {
-      if (marker.items.length < 2) continue;
+      if (marker.items.length < 2 || !marker.worldPt) continue;
       const at = project(toFlat(marker.worldPt));
       if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) continue;
       const rect = clusterMarkerRect(at.x, at.y, marker.items.length, dpr, 1);
@@ -3810,6 +3823,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       }
     }
     faces.cell = cell;
+    _footprintFaces = { markers, stamp, grid: faces };
     return faces;
   };
   const inside = (polygon, p) => {
@@ -3827,9 +3841,16 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
+    // Redrawn unchanged while the camera rests: the same camera (where the group and its last member project to) and
+    // the same set of neighbours give the same polygons.
+    const last = marker.items[marker.items.length - 1];
+    const here = marker.worldPt ? project(toFlat(marker.worldPt)) : null, there = last.point ? project(toFlat(last.point)) : null;
+    const memoKey = here && there ? `${here.x.toFixed(2)},${here.y.toFixed(2)},${there.x.toFixed(2)},${there.y.toFixed(2)},${dpr},${tilted},${tiltActive()},${mapEmojiScale()}` : null;
+    const memo = memoKey ? _footprintMemo.get(marker) : null;
+    if (memo && memo.key === memoKey && memo.markers === markers) { result.push({ marker, points: memo.points, polygons: memo.polygons }); continue; }
     const polygons = [];
     for (const piece of footprintPieces(marker)) {
-      const sub = piece.whole ? marker : { items: piece.items };
+      const sub = piece.whole ? marker : piece;
       const varied = headOf && tilted && sub.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
       let points = groupFootprintPoints(varied ? footprintCover(sub, toFlat, project, padding, dpr) : footprintItems(sub, headOf, tilted), toFlat, project, padding, headOf);
       if (!points) continue;
@@ -3863,7 +3884,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       let parts = [points];
       for (const { rect } of near) {
         if (rect.right <= minX || rect.left >= maxX || rect.bottom <= minY || rect.top >= maxY) continue;
-        const memberPoints = piece.items.map((item) => project(toFlat(item.point))).filter(Boolean);
+        const memberPoints = footprintItems(piece.whole ? marker : piece, null, false).map((item) => project(toFlat(item.point))).filter(Boolean);
         const big = 1e9;
         const sides = [
           [{ x: rect.left, y: -big }, { x: rect.left, y: big }, { x: -big, y: big }, { x: -big, y: -big }],
@@ -3902,6 +3923,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       let largest = polygons[0];
       for (const polygon of polygons) if (polygon.length > largest.length) largest = polygon;
       result.push({ marker, points: largest, polygons });
+      if (memoKey) _footprintMemo.set(marker, { key: memoKey, markers, points: largest, polygons });
     }
   }
   return result;

@@ -138,6 +138,7 @@ test.describe("The cluster grid on the real forest", () => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
+    const probeBefore = await page.evaluate(() => { const m = buildActiveMapMarkers(worldToScreen, false)[0]; return worldToScreen(m.worldPt); });
     const north = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => a - b).join());
     await page.evaluate(async () => {
       state.navigationHeadingUp = true;
@@ -149,6 +150,9 @@ test.describe("The cluster grid on the real forest", () => {
       draw();
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     });
+    const probeAfter = await page.evaluate(() => { const m = buildActiveMapMarkers(worldToScreen, false)[0]; return worldToScreen(m.worldPt); });
+    const turnedBy = await page.evaluate(() => state.renderedNavigationHeading);
+    expect(Math.hypot(probeAfter.x - probeBefore.x, probeAfter.y - probeBefore.y), `the map really turned (heading ${turnedBy}): the projection moved a place`).toBeGreaterThan(5);
     expectStrict(await page.evaluate(MEASURE, "flat"), "heading-up");
     expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), "heading-up");
     const turned = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => a - b).join());
