@@ -863,7 +863,6 @@ globalThis.__forestFindsTest = {
   searchSpeciesResults,
   treeGuideHtml,
   TREE_GUIDES,
-  TREE_GUIDE_PHOTO_CREDITS,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -2864,47 +2863,49 @@ test("no identification card carries the generic Heritage Trust rows: the pollar
   }
 });
 
-test("every identification guide has a bark, leaf and buds-and-fruit photo on disk, each fully credited with its licence", () => {
+test("every identification guide has a bark, leaf and buds-and-fruit image on disk, with generated attribution", () => {
+  let totalBytes = 0;
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-      assert.ok(credit?.title && credit.author && credit.license, `${guide.key} ${kind} credit has title, author and licence`);
-      if (credit.license === "Public domain") assert.equal(credit.licenseUrl, null);
-      else assert.match(credit.licenseUrl, /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, `${guide.key} ${kind} links its licence deed`);
-      assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
       const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
-      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
+      assert.ok(fs.existsSync(file), `${guide.key}-${kind}.webp ships`);
+      const size = fs.statSync(file).size;
+      totalBytes += size;
+      assert.ok(size > 1000, `${guide.key}-${kind}.webp is not empty`);
+      assert.ok(size <= 40 * 1024, `${guide.key}-${kind}.webp stays under 40 KB (${size} bytes)`);
     }
   }
-  assert.equal(Object.keys(app.TREE_GUIDE_PHOTO_CREDITS).length, 21, "one credit for each of the 21 photos, none left over");
-  assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
+  assert.ok(totalBytes <= 300 * 1024, `guide image bundle stays under 300 KB (${totalBytes} bytes)`);
 });
 
-test("a photo that needs no attribution (CC0 or public domain) says so, and a CC BY or CC BY-SA photo never does", () => {
-  for (const guide of app.TREE_GUIDES) {
-    for (const kind of ["bark", "leaf", "fruit"]) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-      const free = /^(CC0|Public domain)$/.test(credit.license);
-      assert.equal(credit.attribution === false, free, `${guide.key} ${kind}: ${credit.license} ${free ? "needs no attribution" : "must keep its attribution line"}`);
-    }
-  }
-});
-
-test("every species card's photo credits list its bark, leaf and buds-and-fruit photos, each with the title, author and licence of its own credit", () => {
+test("every species card's image credits list its bark, leaf and buds-and-fruit images", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
     const items = queryHtmlAll(html, ".tree-guide-credits li");
     assert.deepEqual(items.map((li) => li.attrs.get("data-photo")), ["bark", "leaf", "fruit"], guide.key);
     for (const li of items) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${li.attrs.get("data-photo")}`];
       const text = htmlNodeText(li);
-      assert.ok(text.includes(credit.title) && text.includes(credit.author) && text.includes(credit.license), `${guide.key} ${li.attrs.get("data-photo")} credit line`);
+      assert.match(text, /Generated for Epping Forest Finds\./, `${guide.key} ${li.attrs.get("data-photo")} credit line`);
     }
     assert.match(htmlNodeText(items[2]), /^Buds & fruit:/);
   }
 });
 
-test("each species' bark, leaf and buds-and-fruit photos are three separate files, and the photo files are 320x240 WebP", () => {
+test("each species' bark, leaf and buds-and-fruit images are three separate files, and the image files are 320x240 WebP", () => {
+  const webpDimensions = (bytes) => {
+    const chunk = bytes.toString("ascii", 12, 16);
+    if (chunk === "VP8 ") return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+    if (chunk === "VP8L") {
+      const bits = bytes.readUInt32LE(21);
+      return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+    }
+    if (chunk === "VP8X") {
+      const width = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
+      const height = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
+      return [width, height];
+    }
+    throw new Error(`${chunk} is not a supported WebP image chunk`);
+  };
   const seen = new Set();
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
@@ -2913,7 +2914,7 @@ test("each species' bark, leaf and buds-and-fruit photos are three separate file
       const bytes = fs.readFileSync(path.join(__dirname, "..", src));
       assert.equal(bytes.toString("ascii", 0, 4), "RIFF", `${src} is a RIFF container`);
       assert.equal(bytes.toString("ascii", 8, 12), "WEBP", `${src} is WebP`);
-      if (bytes.toString("ascii", 12, 16) === "VP8 ") assert.deepEqual([bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff], [320, 240], `${src} is 320x240`);
+      assert.deepEqual(webpDimensions(bytes), [320, 240], `${src} is 320x240`);
     }
   }
   assert.equal(seen.size, 21);
@@ -2942,7 +2943,7 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
-test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the photo credits, and offers a find-others link", () => {
+test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the image credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
     const rows = queryHtmlAll(html, ".tree-guide-cues .tree-guide-cue").filter((li) => /^In the Forest/.test(htmlNodeText(li)));
@@ -2961,7 +2962,7 @@ test("every species card has one In the Forest row in the cue list style, credit
   }
 });
 
-test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed photo credits disclosure", () => {
+test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed image credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
   assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
@@ -2988,12 +2989,11 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(credits.length, 1);
   assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
   const text = htmlNodeText(credits[0]);
-  assert.ok(text.startsWith("Photo credits"));
-  assert.match(text, /\u201cOak tree Quercus robur bark at High Beach, Essex, England\u201d by Acabashi \(\s*CC BY-SA 4\.0\s*\), from Wikimedia Commons, cropped and resized\./);
-  assert.match(text, /Each photo stays under its own licence\./);
+  assert.ok(text.startsWith("Image credits"));
+  assert.match(text, /Generated for Epping Forest Finds\./);
+  assert.match(text, /All three images use this attribution: Generated for Epping Forest Finds\. No external photo licence applies\./);
   const links = queryHtmlAll(html, ".tree-guide-credits a");
-  assert.equal(links.length, 7, "title and licence for each of the three photos, and the Heritage Trust for the Forest notes");
-  assert.ok(links.some((a) => a.attrs.get("href") === "https://creativecommons.org/licenses/by-sa/4.0/"));
+  assert.equal(links.length, 1, "only the Heritage Trust source remains an external link");
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel"), /noopener/);
