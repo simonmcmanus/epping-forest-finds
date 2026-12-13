@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
+A Magna Carta parchment scroll with rolled ends and a small wax seal (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin
@@ -50,7 +50,7 @@ filter-historic-places
 A classical building with columns
 
 filter-royal
-A crown
+A British royal crown with a cross finial, gold arches and a few muted jewels
 
 filter-ww2
 A British Brodie helmet, without a star or crossed weapons
@@ -298,7 +298,7 @@ visible artwork to a consistent 0.48 content radius while preserving alpha.
 256x256 through headless Chromium, and takes a name fragment to do one at a
 time. `data/icons/src/_palette.md` holds the house palette, sampled from the
 original set: deep forest `#284830` for every outline, cream `#f8f0d0`, sage
-`#80a068`, warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
+`#80a068` (and its shaded `#5f8a55`), warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
 poppy red `#b23a2e`.
 
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and
@@ -561,3 +561,60 @@ Tree detail headings reuse the species artwork shown on map pins and Nearby entr
 The status artwork uses `data/icons/tree.png` and `data/icons/tree-dead.png`; both follow the shared app-icon opportunistic data cache, so optional artwork cannot block installation. The dead-tree master is retained under `data/icons/src/` and uses the existing icon rasterisation/fitting pipeline. Native packaging includes the generated icons and excludes source masters.
 
 Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a broad historic memorial category. Blue plaques use the blue roundel; other plaques use the plaque artwork. Blue colour identifies a blue plaque only when the object is already classified as a plaque.
+
+### Tree history card icons
+
+The tree detail history card uses a decorative portrait selected from the same reign lookup that generates the sentence. Every post-1066 entry has a named portrait; there are no era-level portrait fallbacks. The pre-1066 event-only line remains the existing scroll because it has no monarch.
+
+| First year | Reign | Icon |
+| --- | --- | --- |
+| 1066 | William I | monarch-william-i |
+| 1087 | William II | monarch-william-ii |
+| 1100 | Henry I | monarch-henry-i |
+| 1135 | Stephen | monarch-stephen |
+| 1154 | Henry II | monarch-henry-ii |
+| 1189 | Richard I | monarch-richard-i |
+| 1199 | King John | monarch-king-john |
+| 1216 | Henry III | monarch-henry-iii |
+| 1272 | Edward I | monarch-edward-i |
+| 1307 | Edward II | monarch-edward-ii |
+| 1327 | Edward III | monarch-edward-iii |
+| 1377 | Richard II | monarch-richard-ii |
+| 1399 | Henry IV | monarch-henry-iv |
+| 1413 | Henry V | monarch-henry-v |
+| 1422 | Henry VI | monarch-henry-vi |
+| 1461 | Edward IV | monarch-edward-iv |
+| 1483 | Richard III | monarch-richard-iii |
+| 1485 | Henry VII | monarch-henry-vii |
+| 1509 | Henry VIII | monarch-henry-viii |
+| 1547 | Edward VI | monarch-edward-vi |
+| 1553 | Mary I | monarch-mary-i |
+| 1558 | Elizabeth I | monarch-elizabeth-i |
+| 1603 | James I | monarch-james-i |
+| 1625 | Charles I | monarch-charles-i |
+| 1649 | Commonwealth / Oliver Cromwell | monarch-oliver-cromwell |
+| 1660 | Charles II | monarch-charles-ii |
+| 1685 | James II | monarch-james-ii |
+| 1689 | William III and Mary II | monarch-william-iii-mary-ii |
+| 1702 | Queen Anne | monarch-anne |
+| 1714 | George I | monarch-george-i |
+| 1727 | George II | monarch-george-ii |
+| 1760 | George III | monarch-george-iii |
+| 1820 | George IV | monarch-george-iv |
+| 1830 | William IV | monarch-william-iv |
+| 1837 | Queen Victoria | monarch-queen-victoria |
+| 1901 | Edward VII | monarch-edward-vii |
+| 1910 | George V | monarch-george-v |
+| 1936 | George VI | monarch-george-vi |
+| 1952 | Elizabeth II | monarch-elizabeth-ii |
+| 2022 | Charles III | monarch-charles-iii |
+
+William III and Mary II share one combined portrait because their reign is represented by one history-card slot. The Commonwealth entry uses Oliver Cromwell's portrait even though it was not a monarchy. All portraits are transparent, left-facing, and use the approved illustrated family.
+
+### Monarch portrait assets
+
+The tree history card uses one named portrait asset for every post-1066 reign; there are no era-level portrait fallbacks. Every reign in the table above has a portrait, registered in `js/categories.js` as `monarch-<slug>` where `<slug>` is the file name in `data/icons/monarchs/` (for example `monarch-henry-viii`, `monarch-william-iii-mary-ii`, `monarch-anne`); the 40 keys are exactly the 40 reigns in the table (William III and Mary II share one). The 192px served files live in `data/icons/monarchs/`: each master is cropped to its artwork and fitted to 96% of the height of a transparent square (and, where the shoulders would otherwise reach the square's corners, to 88% of its width: `anne`, `king-john`, `william-ii`, `william-iii-mary-ii` at 80%, `william-iv`; `queen-victoria`, a tight close-up master, also at 88%), centred across and flush with the bottom edge, for the card's 64px box at up to 2x. `npm run gen:icons` skips them and the map-pin fit check exempts them. The transparent source masters live in `data/icons/src/monarchs/` with the same slug: 1024px, except `queen-victoria` and `william-iii-mary-ii` at 384px and 16 at 768px (`anne`, `edward-iii`, `edward-iv`, `george-i`, `george-ii`, `george-iv`, `george-vi`, `henry-i`, `henry-v`, `james-i`, `james-ii`, `king-john`, `mary-i`, `richard-i`, `william-ii`, `william-iv`). All use the approved left-facing illustrated style.
+
+A portrait is drawn on a round badge (`.tree-history-badge`, 64px, 56px at 340px and under) built from a disc (`.tree-history-disc`), a clip wrapper (`.tree-history-clip`) holding the image (`.tree-history-portrait`), a ring (`.tree-history-ring`) and a shine (`.tree-history-shine`). The disc and ring are centred 62% down the box and 76% as wide. In light mode the disc is "moonlit": a radial gradient from `#eef3f9` to `#9fb4c8` with a 1.5px `#8e9eaf` ring; in dark mode (`:root[data-theme="dark"]`) it is a frosted tint, `rgba(127, 160, 120, 0.28)` with a 1.5px `#285f41` ring. The clip masks the image to the disc's inner edge plus a column above it, so the served PNGs stay unmasked art, and the ring sits behind the head. The head and crown rise above the badge's top edge into the gap above the history row (there is no horizontal rule between the measurements and the sentence), which then needs little height beyond the text; the shoulders are clipped along the inside of the ring; the badge never reaches the age and girth values.
+
+The card plays one entrance when it is inserted, with motion allowed (`prefers-reduced-motion: no-preference`): the age, girth and sentence fade up in turn (0.35s from 0s, 0.35s from 0.11s, 0.38s from 0.25s); the badge pops (0.42s from 0.38s, overshooting to 1.1x); the disc grows from its centre (0.46s from 0.38s); the head rises (0.46s from 0.5s); the ring draws round (0.69s from 0.42s, a conic mask on `--tree-history-sweep`); a shine crosses the disc (0.69s from 0.92s). Only transform, opacity and the ring mask move, and each animation fills backwards only (the start state holds through its delay, and every end state is the resting style), so a finished entrance leaves nothing in `document.getAnimations()`. It is CSS only, so it plays when the card is rendered and never again when slots inside it or the layout change; there is no tap to replay. With reduced motion the finished state shows at once.
