@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE } = require("./helpers");
 
 const FEATURES_URL = "**/api/features**";
 const answer = (community) => (route) =>
@@ -39,20 +39,37 @@ test.describe("Community feature gate", () => {
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
 
-  test("a returning visitor with an answer saved under the old everyone rule lands on Feedback once the server says no", async ({ page }) => {
+  test("a returning visitor with an answer saved under the old everyone rule sees Feedback, not Community, while the server is still answering", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1700000000000 })));
-    await page.route(FEATURES_URL, answer(false));
-    await setup(page, "/community");
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
+    await page.goto("/community", { waitUntil: "domcontentloaded" });
+    // The server has not answered: the old stored yes must not show Community.
+    await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
+    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
+    await expect(page.locator(".community-contributions")).toHaveCount(0);
+    release();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
     await expect(page.locator("#reportForm")).toBeVisible();
     await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
-    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
+    await expect(page.locator(".community-contributions")).toHaveCount(0);
   });
 
-  test("a first visit with no stored answer and a no from the server opens Feedback, not Community", async ({ page }) => {
+  test("a first visit with no answer waits for the server, and a no opens Feedback, not Community", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // Added after skipOnboarding's script, which seeds a yes when the key is missing, so it runs last and wins.
     await page.addInitScript(() => localStorage.removeItem("ff-features-v1"));
-    await page.route(FEATURES_URL, answer(false));
-    await setup(page, "/community");
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(FEATURES_URL, async (route) => { await held; await answer(false)(route); });
+    await page.goto("/community", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
+    await expect(page.locator(".community-contributions")).toHaveCount(0);
+    release();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
     await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
     await expect(page.locator(".community-contributions")).toHaveCount(0);
