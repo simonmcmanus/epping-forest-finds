@@ -139,7 +139,8 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/location-smoothing.js` — GPS fix ingestion, the glide that eases the You marker to each fix, and the camera that follows it while travelling. Loaded before `app.js`
 - `js/tilt.js` — tilt camera state and geometry, and the 3D ground projection. Loaded before `app.js`
 - `js/event-alert.js` — nearby-event proximity check and banner. Loaded before `app.js`
-- `js/heads-up.js` — heads-up ordering of the nearby list. Loaded before `app.js`
+- `js/heads-up.js` — heads-up ordering of the nearby list (skipped while a town category is showing). Loaded before `app.js`
+- `js/towns.js` — the pure town rules shared by the app and the build (`require`d by `scripts/lib/towns.js`, `scripts/lib/town-categories.js` and the generators): point-in-border (`townForPoint`), the town category definitions, paths, wording, markup builders (breadcrumb, sub-filter chips), the place index (`townPlaceIndex`), the shared address rule, and the registry of towns the app has loaded (`setLoadedTowns`). No DOM, no network. Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`

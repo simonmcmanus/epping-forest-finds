@@ -1082,12 +1082,12 @@ exists and an empty category has none (a hand-typed URL for it is served the app
 applies only when no file exists, and shows its empty state). It never writes or deletes `towns/<town>/index.html`.
 Each page is the real `app.html` with the head tags swapped (a title like "10 pubs in Loughton | Epping Forest
 Finds", a description from its own count, canonical, Open Graph, `CollectionPage` JSON-LD, indexable) and the
-inspector's pre-boot content replaced by: the "‹ <Town>" breadcrumb (a plain link to `/towns/<town>/`, marked
-`data-full-nav` so the app follows it as a normal navigation), the filter rail, the sub-filter chips (Pubs,
+inspector's pre-boot content replaced by: the filter rail, the sub-filter chips (Pubs,
 Restaurants, Cafés, Shops that have places, each with its count, linking to the sibling page), and the list: every
 place of the category inside the town (`townCategoryPlaces`, js/towns.js, each place under the one chip
 `placeLabelFilterKey` gives it, so History is the sum of its chips), nearest the **town centre** first, each with its
-name, its address when the data has one and its distance in the app's own format and walk time. The panel heading is
+name, its address when the data has one and its distance in the app's own format and walk time. The "‹ <Town>" breadcrumb (a plain link to `/towns/<town>/`, marked `data-full-nav` so the app follows it as a normal
+navigation) is the first element of the panel header, above the heading, as in the live app. The panel heading is
 "<Category> in <Town>" and its line "10 pubs in the parish" ("in the area" for a town that is not a parish). No
 coins, points or badges. `generate-sitemap.js` lists every `towns/**/index.html` found on disk (`listTownPagePaths`),
 so category pages are in the sitemap. `sw.js` treats

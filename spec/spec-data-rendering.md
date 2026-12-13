@@ -1550,26 +1550,48 @@ shows exactly the category's chips (`townCategoryScope()`):
 - **Which places.** Every place of the category inside the town's border and nowhere else (`townCategoryPlaces`: the
   town is the first in `data/towns.json` whose border holds the point, the chip is `placeLabelFilterKey`), so the live
   list holds the static list's places. It is not capped at the usual handful and has no walking radius
-  (`walkingRadiusOff()`: the ring fades and the radius pill is hidden). Until `data/towns.json` has arrived the list is
-  empty rather than unscoped (the generated page's own list stays on screen); if it never arrives the whole category shows.
+  (`walkingRadiusOff()` is `state.showAllOutsideRadius` off a town path, and always true in a town category: the ring
+  fades and the radius pill is hidden). Each place is border-tested once per places/towns change
+  (`townPlacesIndex`, one index of every category's places by town); the list of each category is kept in its own
+  entry, so computing the four sub-filter chips' counts never evicts the active category's list.
+- **While data is on its way.** The towns file is not part of the places load (spec-data-fetching.md "Towns"). While it
+  has neither arrived nor failed (`townCategoryPending`) the list area shows a status line "Finding <category>…" with
+  the spinner (`nearbyLoadingHtml`), never "No nearby <category> found." and never an unscoped list; the heading and
+  count line the generated page drew stay until the real ones are known. Once the towns are in but the place files are
+  not all (`townPlacesPending`, the Places load step), the line reads "Finding <category> in <Town>…", never "0 pubs"
+  or "No pubs found in <Town>.". If the towns file cannot be read, the reader gets the ordinary Nearby list for the
+  category (no town chrome); a late arrival re-renders into the town-scoped list.
 - **Where from.** The town centre while the reader has not shared a real location (or is far from the forest), as a
   stand-in origin like High Beach (`townStandIn`, js/nav.js, `nearbyOrigin()`); the reader's own position once they
-  have. Rows show name, address when known, distance and walk time, nearest first.
+  have. Rows show name, address, distance and walk time, nearest first. The order is never turned to face the reader's
+  compass heading in a town category (`headsUpSortedEntries` skips it), so the live list keeps the static list's order.
+  The address is `townPlaceAddress(place, businessAddress)`, the place's own, else the business index's
+  (`businessAddress`, attached by the loader beside `findSlug`), the same helper the generated page uses.
 - **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish"; the document title
-  follows. Above the rail, the "‹ <Town>" breadcrumb with the caption "Town page and story" links to `/towns/<town>/`
-  and is a full navigation (`data-full-nav` is skipped by the inspector's in-app link handler). No rail card opens (the
-  sub-filter chips sit under the rail). Under it, the sub-filter chips (Pubs, Restaurants, Cafés, Shops with places,
-  each with its count in this town) navigate in the app (`navigateInApp`, no reload) to the sibling category's path.
-- **Camera.** Frames the town's bounds (`townFitPoints`).
+  follows. The "‹ <Town>" breadcrumb with the caption "Town page and story" links to `/towns/<town>/` and is a full
+  navigation (`data-full-nav` is skipped by the inspector's in-app link handler). It is the **first element of the panel
+  header, above the heading** (child of `.inspector-title-section`, the header grid gaining a row for it), drawn by
+  the same builder (`townCrumbMarkup`) on the generated page and in the live render (`syncTownCrumb`, js/inspector.js,
+  which keeps an identical node and removes the crumb when the town scope or the Nearby screen is left). No rail
+  card opens (the sub-filter chips sit under the rail). Under it, the sub-filter chips (Pubs, Restaurants, Cafés, Shops
+  with places, each with its count in this town) navigate in the app (`navigateInApp`, no reload) to the sibling
+  category's path. `patchOverviewBody` puts anything the new list markup has before the rail (the place-data note)
+  before the kept rail, not after it.
+- **Camera and map.** Frames the town's bounds (`townFitPoints`), and draws the town's border from `towns.json` as a
+  two-stroke line over the land and under the pins (`drawTownBorder`, js/renderer.js, colours `townBorder` in both
+  palettes): the ring is projected to world coordinates once per town and each frame only runs the camera transform
+  over it, skipped when the town is off screen.
 - **Handoff.** The generated page already draws the same crumb, rail, chips and list; boot keeps that list until a real
   location arrives (`landingListIsServerRendered`) and only swaps the static rail for the live one, so nothing flashes.
 - **Empty.** A category the town has no place in has no generated page; its URL (hand-typed, or reached in the
   session) shows "No <category> found in <Town>." under the same heading with the breadcrumb, and draws the live list at once.
-- Leaving the category by changing the rail's chips drops the town scope, breadcrumb and chips and shows the ordinary
+- **Unknown town.** `/towns/<junk>/pubs/` (a slug not in `towns.json`) has no town to scope to: the app boots the
+  ordinary Nearby list for the category, with no breadcrumb or town heading.
+- Leaving the category by changing the rail's chips drops the town scope, breadcrumb, chips and border and shows the ordinary
   Nearby list. `?town=<slug>` is not handled yet; it will resolve to the same `{ town, def }` context.
 
-Tests: `test/e2e/64-town-category-pages.spec.js`, with `snapshot: town category page ...` and `snapshot: town category
-empty ...` there and the no-JavaScript snapshot in `32-public-nojs-snapshots.spec.js`.
+Tests: `test/e2e/64-town-category-pages.spec.js` (live-only rows, order from the fix, crumb above the heading, border pixels, towns.json pending / unreadable / hanging / late), `test/e2e/37-offline-restart.spec.js` (cold offline restart at a town category), unit tests in `test/forest-finds.test.js`, with `snapshot: town category page ...`, `snapshot: town category
+empty ...` and `snapshot: town category loading ...` there and the no-JavaScript snapshot in `32-public-nojs-snapshots.spec.js`.
 
 ---
 
