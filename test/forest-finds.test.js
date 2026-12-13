@@ -11967,6 +11967,14 @@ test("a connector through a building is blocked, one beside it is not, and a pin
       "past the house");
     assert.equal(app.routeConnectorBlocked(west, routingWorldPoint(51.6500, 0.0010)), false,
       "a pin on the house itself is reached from outside, not blocked by that house");
+    // A pin exactly on a wall, or just outside it, walking away from the house is never blocked by it.
+    const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+    for (const offset of [0, -1e-6, -3 / 69000]) {
+      assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - dLon + offset), routingWorldPoint(51.6500, 0.0000)), false,
+        `west wall, pin ${offset} from it`);
+      assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 + dLon - offset), routingWorldPoint(51.6500, 0.0020)), false,
+        `east wall, pin ${offset} from it`);
+    }
     // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
     assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
       "beginning beside one wall and ending beside the other is still a walk through the house");

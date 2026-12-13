@@ -1960,13 +1960,19 @@ function routeConnectorBlocked(a, b) {
     minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
+  const inner = {
+    a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
+    b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
+  };
   for (const feature of environmentFeaturesInView(buildings, view)) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) {
       const ring = polygon[0];
       if (!ring || ring.length < 6) continue;
       if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
-      if (routeSegmentCrossesRing(ring, a, b)) return true;
+      // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
+      // read as touching that wall.
+      if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
     }
   }
   return false;
