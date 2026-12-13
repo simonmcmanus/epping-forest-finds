@@ -213,15 +213,20 @@ test.describe("Location and GPS — happy path", () => {
         // Name a tree the map draws as a lone pin, well inside the canvas.
         const spot = await page.evaluate(() => {
           const dpr = pixelRatio();
-          const findLone = () => mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
-            && m.items[0].point && m.screenPt.y > 80 * dpr && m.screenPt.y < state.canvasLogicalHeight * 0.5
-            && m.screenPt.x > 60 * dpr && m.screenPt.x < state.canvasLogicalWidth - 60 * dpr);
+          // Inside the part of the map the sheet leaves open, clear of its edges.
+          const findLone = () => {
+            const open = bestVisibleCanvasRect();
+            return mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
+              && m.items[0].point && m.screenPt.y > open.y + 80 * dpr && m.screenPt.y < open.y + open.height - 40 * dpr
+              && m.screenPt.x > open.x + 60 * dpr && m.screenPt.x < open.x + open.width - 60 * dpr);
+          };
           // Pointers merge only where they overlap, so the first view may hold no lone pin: zoom in about the
           // centre, step by step as a user pinching would, until one stands alone.
           let marker = findLone();
           for (let step = 0; step < 24 && !marker; step++) {
             stopViewportAnimation();
-            const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+            const open = bestVisibleCanvasRect();
+            const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
             const world = screenToWorld(centre.x, centre.y);
             state.viewport.scale *= 1.3;
             for (let i = 0; i < 2; i++) {

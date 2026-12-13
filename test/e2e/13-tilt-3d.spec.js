@@ -583,10 +583,37 @@ test.describe("3D tilt view", () => {
         && p.y > 80 * dpr && p.y < state.canvasLogicalHeight - 80 * dpr;
       // A tagged tree (alone or grouped) clear of the edges, kept for the next measurement so both name the same one.
       if (!window.__highlightTree) {
-        const found = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
-          .find((m) => m.itemType === "tree" && inView(m.screenPt) && tiltPinScale(m.worldPt) > 0.9
-            && m.items.some((item) => item.point && treeAdventureTag(item)));
-        if (found) found.items = found.items.filter((item) => item.point && treeAdventureTag(item));
+        const markers = () => mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0);
+        const lone = () => markers().find((m) => m.items.length === 1 && m.itemType === "tree" && inView(m.screenPt)
+          && tiltPinScale(m.worldPt) > 0.9 && m.items[0].point && treeAdventureTag(m.items[0]));
+        let found = lone();
+        if (!found) {
+          // Pointers merge only where they overlap, so a tagged tree may sit inside a group: zoom in on the one
+          // nearest the middle, step by step as a user pinching would, until it stands alone as a pin.
+          const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+          let target = null;
+          let best = Infinity;
+          for (const m of markers()) {
+            if (!inView(m.screenPt)) continue;
+            const item = m.items.find((i) => i.point && treeAdventureTag(i));
+            const d = Math.hypot(m.screenPt.x - centre.x, m.screenPt.y - centre.y);
+            if (item && d < best) { best = d; target = item; }
+          }
+          for (let step = 0; step < 30 && target && !found; step++) {
+            stopViewportAnimation();
+            const before = toScreen(target.point);
+            state.viewport.scale *= 1.3;
+            for (let i = 0; i < 2; i++) {
+              const now = toScreen(target.point);
+              state.viewport.tx += before.x - now.x;
+              state.viewport.ty += before.y - now.y;
+            }
+            state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            settleClusterJoinAnimations();
+            draw();
+            found = lone();
+          }
+        }
         if (!found) return null;
         window.__highlightTree = found.items[0];
       }
