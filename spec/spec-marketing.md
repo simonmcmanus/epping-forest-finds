@@ -361,9 +361,23 @@ the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
 The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
 Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
-as the app does, but from the page's own copies, `assets/home/rank-<id>.png` (96px
-transparent PNGs resized from the app's level coin art; the page never loads
-`data/icons/`). Their names and thresholds must match `COMMUNITY_RANKS`.
+as the app does, but from the page's own copies, `assets/home/coins/<id>.png` (176px
+transparent PNGs resized from the app's level coin art, shown at 88px with a gold glow on a
+faint gold-tinted card; the page never loads `data/icons/`). Their names and thresholds
+must match `COMMUNITY_RANKS`. They stay `.info-card`s, so the page keeps exactly 12.
+`coins/coin-simple.png` (96px, from the app's front coin) sits as a decorative 22px icon
+before each value in the points list.
+
+The `/contribute` hero carries a decorative `.coin-fan` of the seven rank coins (empty alt,
+slightly overlapping, wrapping and shrinking on phones with no horizontal overflow). Below
+Coins and ranks, a Badges section (`#badges-heading`) says badges are earned on the
+device for milestones and award no coins, then lists the ten badges (First check, Ten
+checks, Fifty checks, Second opinion, Tree finder, Place spotter, Week streak, Loughton
+plaque hunter, Epping plaque hunter, Plaque completist) as `.badge-card`s (not
+`.info-card`): an 80px lazy-loaded image with empty alt, the name and a one-line how-earned.
+The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
+160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
+by a coin and (from 760px) a badge. No animation is added.
 
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
   `index.html` references only that directory for local runtime assets. Brand
