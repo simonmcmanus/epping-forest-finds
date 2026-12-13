@@ -3327,9 +3327,9 @@ function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
 // A group's hull is decided by the members on its own hull; the rest lie inside it and add nothing (the ground
 // is an affine map of the world, so the world hull's vertices are the flat hull's), so a thousand-member
 // group is outlined from a handful of members. Memoised per marker: its members never change. Used whenever
-// the pin heads' sizes differ little (while a tilt shrinks pins by distance, an interior member's head can be
-// a few percent taller than a hull member's; the 6 px padding takes that up). Walking every member each frame
-// there cost about 48 ms for a 5,000-member group.
+// every member's pin head is the same size. While a tilt is easing in or out (tiltInfluence() > 0) heads shrink
+// by an eased, non-linear factor down the band, so an interior member can carry a taller head than every hull
+// member; `footprintCover` then adds every member close enough to the outline to matter.
 const _footprintHullItems = new WeakMap();
 function footprintItems(marker, headOf, tilted) {
   if (marker.items.length < 12) return marker.items;
@@ -3343,6 +3343,46 @@ function footprintItems(marker, headOf, tilted) {
   return hull;
 }
 
+// The members that decide a group's footprint while pin heads differ in size: the hull members, plus every other
+// member whose point lies within one head's reach (the largest head box's diagonal, at the map's own pin scale,
+// which no tilt scale exceeds) of the ground outline they make. A member further inside has its whole head box
+// inside that outline, so it cannot change the hull, whatever its own head size. Cost is one distance test per
+// non-hull member against the outline's edges, with no hull rebuilt over them.
+function footprintCover(marker, toFlat, project, padding, dpr) {
+  const base = footprintItems(marker, null, false);
+  if (base === marker.items) return base;
+  const outline = groupFootprintPoints(base, toFlat, project, padding, null);
+  if (!outline || outline.length < 3) return marker.items;
+  const head = pinHeadExtent(dpr, mapEmojiScale());
+  const reach = Math.hypot(head.halfWidth, head.height);
+  let area = 0;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i], b = outline[(i + 1) % outline.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  const sign = area >= 0 ? 1 : -1;
+  const edges = outline.map((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { ax: a.x, ay: a.y, nx: -(b.y - a.y) / length * sign, ny: (b.x - a.x) / length * sign };
+  });
+  const cover = new Set(base);
+  for (const item of marker.items) {
+    if (cover.has(item) || !item.point) continue;
+    const flat = toFlat(item.point);
+    const at = project(flat);
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) { cover.add(item); continue; }
+    let inside = Infinity;
+    for (const e of edges) {
+      const d = (at.x - e.ax) * e.nx + (at.y - e.ay) * e.ny;
+      if (d < inside) inside = d;
+      if (inside < reach) break;
+    }
+    if (inside < reach) cover.add(item);
+  }
+  return [...cover];
+}
+
 function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
@@ -3352,7 +3392,8 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const points = groupFootprintPoints(footprintItems(marker, headOf, tilted), toFlat, project, padding, headOf);
+    const varied = headOf && tilted && marker.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
+    const points = groupFootprintPoints(varied ? footprintCover(marker, toFlat, project, padding, dpr) : footprintItems(marker, headOf, tilted), toFlat, project, padding, headOf);
     if (points) result.push({ marker, points });
   }
   return result;

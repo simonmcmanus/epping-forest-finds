@@ -628,6 +628,7 @@ globalThis.__forestFindsTest = {
   buildActiveMapMarkers,
   groupsReachingCanvas,
   pinHeadExtent,
+  dropProjectedMarkerCache,
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
@@ -1724,7 +1725,18 @@ function withRotatedMarkerFixture(run) {
     const p = app.worldToScreen(point);
     return { x: 300 + (p.x - 300) * Math.cos(turn.angle) - (p.y - 300) * Math.sin(turn.angle), y: 300 + (p.x - 300) * Math.sin(turn.angle) + (p.y - 300) * Math.cos(turn.angle) };
   };
-  withAppClock(({ at }) => withCountedCalls(["buildMapMarkers"], (counts) => run({ rotated, turn, at, counts })));
+  // setTimeout is stubbed: the trailing regroup the code arms is recorded (and can be fired by hand), never run for real.
+  const armed = [];
+  app.dropProjectedMarkerCache();
+  const realSet = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
+  const realClear = app.swapGlobalFunction("clearTimeout", () => {});
+  try {
+    withAppClock(({ at }) => withCountedCalls(["buildMapMarkers"], (counts) => run({ rotated, turn, at, counts, armed })));
+  } finally {
+    app.dropProjectedMarkerCache();
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("clearTimeout", realClear);
+  }
 }
 
 test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
@@ -1778,16 +1790,20 @@ test("a rotated redraw regroups at once when anything the grouping reads changes
 });
 
 test("a rotated camera that stops moving is regrouped by the next redraw after the interval, even if the trailing one came early", () => {
-  withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+  withRotatedMarkerFixture(({ rotated, turn, at, counts, armed }) => {
     at(0);
     app.buildActiveMapMarkers(rotated, true);
     turn.angle = 0.3;
     at(50);
     app.buildActiveMapMarkers(rotated, true);
     assert.equal(counts.buildMapMarkers, 1, "fixture: re-projected, not regrouped");
+    assert.equal(armed.length, 1, "a trailing redraw is armed for when the interval is up");
+    assert.ok(armed[0].ms > 90 && armed[0].ms <= 151, `...about the rest of the interval (${armed[0].ms} ms)`);
+    armed.shift().fn();
     at(100);
     app.buildActiveMapMarkers(rotated, true);
     assert.equal(counts.buildMapMarkers, 1, "a redraw that arrives early (a timer firing ahead of time) leaves it for later");
+    assert.equal(armed.length, 1, "the early redraw armed the trailing one again");
     at(200);
     app.buildActiveMapMarkers(rotated, true);
     assert.equal(counts.buildMapMarkers, 2, "the settled camera is regrouped once the interval is up");
@@ -1801,7 +1817,7 @@ test("a rotated build that found no pins is looked at again once the interval is
   withRotatedMarkerFixture(({ rotated, at, counts }) => {
     const real = app.swapGlobalFunction("buildMapMarkers", null);
     let empty = true;
-    app.swapGlobalFunction("buildMapMarkers", (...args) => (empty ? (counts.buildMapMarkers += 0, []) : real(...args)));
+    app.swapGlobalFunction("buildMapMarkers", (...args) => (empty ? [] : real(...args)));
     try {
       at(0);
       assert.equal(app.buildActiveMapMarkers(rotated, true).length, 0, "fixture: nothing grouped at first");
@@ -1841,7 +1857,7 @@ test("a tilted perspective (eased past its knee) does not hide a group whose box
 });
 
 test("a heading-up group's footprint outlines a big group from its hull members even while the tilt is shrinking pins", () => {
-  const items = Array.from({ length: 5000 }, (_, i) => markerItem("tree", `m${i}`, (i % 100) * 3, Math.floor(i / 100) * 3).item);
+  const items = Array.from({ length: 5000 }, (_, i) => markerItem("tree", `m${i}`, (i % 100) * 30, Math.floor(i / 100) * 30).item);
   const marker = { items, screenPt: { x: 0, y: 0 }, worldPt: items[0].point };
   const influence = app.swapGlobalFunction("tiltInfluence", () => 0.5);
   const real = app.swapGlobalFunction("groupFootprintPoints", null);
@@ -1850,9 +1866,48 @@ test("a heading-up group's footprint outlines a big group from its hull members 
   try {
     const out = app.markerFootprints([marker], markerScreen, markerScreen, null, true);
     assert.equal(out.length, 1, "the group still has its footprint");
-    assert.ok(walked < 100, `outlined from its hull members, not all 5,000 each frame (walked ${walked})`);
+    assert.ok(walked < 700, `outlined from the members near its outline, not all 5,000 each frame (walked ${walked})`);
   } finally {
     app.swapGlobalFunction("groupFootprintPoints", real);
+    app.swapGlobalFunction("tiltInfluence", influence);
+  }
+});
+
+test("while a tilt eases, every member's pin head of a big group lies inside its footprint, even an interior head taller than every hull member's", () => {
+  const items = [];
+  for (const y of [0, 8, 100]) for (let x = 0; x <= 200; x += 25) items.push(markerItem("tree", `s${x}-${y}`, x, y).item);
+  const marker = { items, screenPt: { x: 100, y: 50 }, worldPt: items[0].point };
+  // Heads shrink down a band at the top of the group on the eased curve (a smoothstep), so the row just inside the
+  // top edge carries full-size heads while the top row's are tiny.
+  const smooth = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+  const scaleAt = (point) => 0.05 + 0.95 * smooth(point.y / 8);
+  const influence = app.swapGlobalFunction("tiltInfluence", () => 0.5);
+  const pinScale = app.swapGlobalFunction("tiltPinScale", scaleAt);
+  try {
+    const out = app.markerFootprints([marker], markerScreen, markerScreen, null, true);
+    assert.equal(out.length, 1);
+    const hull = out[0].points;
+    const dpr = app.pixelRatio();
+    const inside = (p) => {
+      let sign = 0;
+      for (let i = 0; i < hull.length; i += 1) {
+        const a = hull[i], b = hull[(i + 1) % hull.length];
+        const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        if (Math.abs(cross) < 1e-6) continue;
+        if (!sign) sign = Math.sign(cross);
+        else if (Math.sign(cross) !== sign) return false;
+      }
+      return true;
+    };
+    for (const item of items) {
+      const head = app.pinHeadExtent(dpr, app.mapEmojiScale() * scaleAt(item.point));
+      for (const corner of [[-1, -1], [1, -1], [-1, 0], [1, 0]]) {
+        const p = { x: item.point.x + corner[0] * head.halfWidth, y: item.point.y + corner[1] * head.height };
+        assert.ok(inside(p), `the head of the member at (${item.point.x}, ${item.point.y}) is inside the footprint`);
+      }
+    }
+  } finally {
+    app.swapGlobalFunction("tiltPinScale", pinScale);
     app.swapGlobalFunction("tiltInfluence", influence);
   }
 });
