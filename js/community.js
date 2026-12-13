@@ -228,9 +228,16 @@ function communityDeviceId() {
 const COMMUNITY_FEATURES_KEY = "ff-features-v1";
 let communityFeaturesMemory;
 
+// Answers saved before the empty list stopped meaning "everyone" carry `at` but no `v: 2`; they are treated as
+// never answered, so Community stays off until the server answers again. (Entries without `at` are seeds.)
+function communityFeatureEntry(entry) {
+  if (!entry || (entry.at && entry.v !== 2)) return null;
+  return entry;
+}
+
 function communityFeatureCache() {
-  if (communityFeaturesMemory !== undefined) return communityFeaturesMemory;
-  try { return JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY)) || null; } catch { return null; }
+  if (communityFeaturesMemory !== undefined) return communityFeatureEntry(communityFeaturesMemory);
+  try { return communityFeatureEntry(JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY))); } catch { return null; }
 }
 
 function communityEnabled() {
@@ -262,7 +269,7 @@ async function communityFetchFeatures() {
     const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
-    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();

@@ -39,6 +39,25 @@ test.describe("Community feature gate", () => {
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
 
+  test("a returning visitor with an answer saved under the old everyone rule lands on Feedback once the server says no", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1700000000000 })));
+    await page.route(FEATURES_URL, answer(false));
+    await setup(page, "/community");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
+    await expect(page.locator("#reportForm")).toBeVisible();
+    await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
+    await expect(page.getByRole("link", { name: "Community" })).toHaveCount(0);
+  });
+
+  test("a first visit with no stored answer and a no from the server opens Feedback, not Community", async ({ page }) => {
+    await page.addInitScript(() => localStorage.removeItem("ff-features-v1"));
+    await page.route(FEATURES_URL, answer(false));
+    await setup(page, "/community");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/feedback");
+    await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
+    await expect(page.locator(".community-contributions")).toHaveCount(0);
+  });
+
   test("the server's answer replaces a stale stored one", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
     await page.route(FEATURES_URL, answer(false));
