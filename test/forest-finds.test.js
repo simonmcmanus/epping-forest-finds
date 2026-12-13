@@ -1602,7 +1602,7 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
   try {
     for (const scale of [0.3, 0.65, 1]) {
       app.state.emojiScaleAnimated = scale;
-      for (let layout = 0; layout < 30; layout++) {
+      for (let layout = 0; layout < 600; layout++) {
         let seed = 977 * (layout + 1);
         const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
         const spread = [300, 500, 800][layout % 3];
