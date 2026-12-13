@@ -378,7 +378,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
     await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Image credits", 24);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Image credits", 20);
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);

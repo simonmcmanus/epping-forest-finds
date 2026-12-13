@@ -19,6 +19,7 @@ const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${
 
 // The 21 guide images are generated for Epping Forest Finds, cropped to 4:3 and resized to 320x240.
 const TREE_GUIDE_IMAGE_CREDIT = "Generated for Epping Forest Finds.";
+const TREE_GUIDE_IMAGE_CREDITS_NOTE = `All three images use this attribution: ${TREE_GUIDE_IMAGE_CREDIT} No external photo licence applies.`;
 
 const TREE_GUIDES = [
   {
@@ -150,7 +151,7 @@ const TREE_GUIDES = [
   },
 ];
 
-// Bark, Leaf and Buds & fruit photos are bundled under data/trees/guide/ so they work offline (sw.js precaches them). The closed card's
+// Bark, Leaf and Buds & fruit images are bundled under data/trees/guide/ so they work offline (sw.js caches them opportunistically). The closed card's
 // stack shows only the first two (TREE_GUIDE_STACK_KINDS); the third is a row thumbnail in the open card and a photo in the viewer.
 const TREE_GUIDE_KINDS = ["bark", "leaf", "fruit"];
 const TREE_GUIDE_STACK_KINDS = ["bark", "leaf"];
@@ -179,7 +180,7 @@ function treeGuideCreditItemHtml(kind) {
 function treeGuideCreditsHtml() {
   const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
   const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
-  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(kind)).join("")}</ul><p>All three images were generated for Epping Forest Finds; no external photo licence applies.</p></div>${attribution}</details>`;
+  return `<details class="tree-guide-credits"><summary>Image credits</summary><div class="tree-guide-photo-credits"><ul>${TREE_GUIDE_KINDS.map((kind) => treeGuideCreditItemHtml(kind)).join("")}</ul><p>${TREE_GUIDE_IMAGE_CREDITS_NOTE}</p></div>${attribution}</details>`;
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);

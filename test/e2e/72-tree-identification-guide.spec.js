@@ -2125,7 +2125,7 @@ test.describe("How to identify card", () => {
     await expect(credits.getByRole("link")).toHaveCount(0);
     await credits.locator("> summary").click();
     await expect(credits).toContainText("Generated for Epping Forest Finds");
-    await expect(credits).toContainText("All three images were generated for Epping Forest Finds; no external photo licence applies");
+    await expect(credits).toContainText("All three images use this attribution: Generated for Epping Forest Finds. No external photo licence applies");
     await expect(credits).toContainText("Forest notes adapted from the Epping Forest Heritage Trust");
     await expect(credits.getByRole("link")).toHaveCount(1);
   });
@@ -2227,7 +2227,7 @@ test.describe("How to identify card", () => {
     await credits.locator("> summary").click();
     await expect(credits.locator("li:visible")).toHaveCount(1);
     await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeVisible();
-    await expect(credits).toContainText("All three images were generated for Epping Forest Finds");
+    await expect(credits).toContainText("All three images use this attribution: Generated for Epping Forest Finds");
     await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
     await rowButton(guide, "fruit").click();
     const viewer = viewerOf(page);
@@ -2936,7 +2936,7 @@ test.describe("How to identify card", () => {
     await credits.locator("> summary").click();
     await expect(credits).toHaveJSProperty("open", true);
     await credits.scrollIntoViewIfNeeded();
-    await expect(credits.getByText("All three images were generated for Epping Forest Finds; no external photo licence applies")).toBeInViewport();
+    await expect(credits.getByText("All three images use this attribution: Generated for Epping Forest Finds. No external photo licence applies.")).toBeInViewport();
     await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
