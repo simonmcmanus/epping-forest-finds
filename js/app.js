@@ -2588,6 +2588,17 @@ function filterMeta(filterKey) {
   return FILTER_SUBFILTERS_BY_KEY.get(filterKey) || null;
 }
 
+// A brief squash as the highlight travels to another tab (css/inspector.css .nav-squash).
+function squashNavHighlight(highlight) {
+  highlight.classList.remove("nav-squash");
+  void highlight.offsetWidth;
+  highlight.classList.add("nav-squash");
+  if (!highlight._navSquashEnd) {
+    highlight._navSquashEnd = () => highlight.classList.remove("nav-squash");
+    highlight.addEventListener("animationend", highlight._navSquashEnd);
+  }
+}
+
 function navHighlightPosition(current) {
   const nav = current?.closest(".inspector-actions");
   const highlight = nav?.querySelector(".nav-highlight");
@@ -2596,12 +2607,15 @@ function navHighlightPosition(current) {
   const navRect = nav.getBoundingClientRect();
   const currentRect = current.getBoundingClientRect();
   const nextPosition = {
-    x: currentRect.left - navRect.left,
-    y: currentRect.top - navRect.top,
+    // The highlight is absolutely positioned inside the nav's padding box, so the border is not part of its origin.
+    x: currentRect.left - navRect.left - nav.clientLeft,
+    y: currentRect.top - navRect.top - nav.clientTop,
     width: currentRect.width,
     height: currentRect.height,
   };
   const previousPosition = nav._navHighlightPosition;
+  const movedToAnotherTab = Boolean(nav._navHighlightTarget && nav._navHighlightTarget !== current);
+  if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
   if (!positionIsUnchanged) {
@@ -2790,6 +2804,7 @@ function openCommunity() {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  communityNoteVisit();
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();
@@ -4292,12 +4307,27 @@ function handleForegroundResume() {
   requestDraw();
 }
 
+// Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
+// paragraph is touched (no list redraw), so an open filter card, the scroll position and the skeleton hold are untouched.
+function syncNearbySunsetLine() {
+  if (document.visibilityState === "hidden" || nearbySkeletonHolding()
+    || !els.inspector.classList.contains("nearby-overview") || !isOverviewScreenActive()) return;
+  const footer = els.inspectorBody.querySelector(".nearby-missing-footer");
+  if (!footer) return;
+  const shown = els.inspectorBody.querySelector(".nearby-sunset");
+  const text = sunsetLineText(new Date());
+  if (!text) { if (shown) shown.remove(); return; }
+  if (shown) { if (shown.textContent !== text) shown.textContent = text; return; }
+  footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pauseBackgroundedTracking();
       return;
     }
+    syncNearbySunsetLine();
     handleForegroundResume();
   });
 
@@ -4314,6 +4344,9 @@ function setupVisibilityRecovery() {
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
   // with no error and no visibilitychange at all, and a sensor that has not come back by
   // the first post-resume check would otherwise never get a second one.
+  // The Nearby sunset line (js/sunset.js) follows the clock: once a minute, and at once on returning to the app.
+  window.setInterval(syncNearbySunsetLine, 60 * 1000);
+
   window.setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     restartStaleGpsWatch();
@@ -9111,6 +9144,8 @@ function updateSelectedDetailFields() {
   // still building, item has no routable point e.g. a path/water feature, or no route
   // could be found) so the figure is never blank.
   const routedMetres = selectedRouteMetres(item);
+  const noWalkableRoute = routedMetres != null && state.routingGraphReady && state.routingGraph && item.point
+    && typeof selectedRouteIsFallback === "function" && selectedRouteIsFallback(item);
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
   const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
@@ -9119,7 +9154,7 @@ function updateSelectedDetailFields() {
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
   if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();

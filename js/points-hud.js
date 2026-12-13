@@ -776,6 +776,8 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
       pointsHudPaint(pointsHudHeldTarget());
       pointsHudHighlight(parts, release);
       pointsHudAnnounce(n);
+      // The tick is not motion, so it plays here too, once, only when stars landed.
+      if (add > 0 && typeof appHaptic === "function") appHaptic("reward");
       return true;
     }
     pointsHudFly(parts, { n, add, big, sourceEl, release });

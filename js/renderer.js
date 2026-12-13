@@ -18,7 +18,7 @@ const mapImageCache = new Map();
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
-  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.96)", width: 2.5 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
@@ -52,7 +52,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
 const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
-  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(118, 192, 158, 0.9)", width: 2.5 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
@@ -801,24 +801,46 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
   const h = state.canvasLogicalHeight;
   if (p.x < -40 * dpr || p.y < -40 * dpr || p.x > w + 40 * dpr || p.y > h + 40 * dpr) return null;
   const pulse = 0.5 - 0.5 * Math.cos(highlight.phase * Math.PI * 2);
+  // In tilt the disc lies on the ground like the pins and the "You" dot: scaled by the same
+  // tilt pin scale (so it collapses with the pins behind the horizon) and squashed vertically by
+  // the tilt, so it reads as a circle on the tilted ground rather than a sticker facing the screen.
+  let discScale = 1;
+  let foreshorten = 1;
+  if (tilted) {
+    const scale = typeof tiltPinScale === "function"
+      ? tiltPinScale((marker && marker.worldPt) || highlight.item.point)
+      : 1;
+    discScale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 5) : 1;
+    const cam = typeof tiltProjection === "function" ? tiltProjection() : null;
+    if (cam && Number.isFinite(cam.cos) && cam.cos > 0) foreshorten = cam.cos;
+  }
   ctx.save();
+  let cx = p.x;
+  let cy = p.y;
+  if (foreshorten !== 1) {
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, foreshorten);
+    cx = 0;
+    cy = 0;
+  }
+  const r = (v) => v * dpr * discScale;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (17 + 4 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(17 + 4 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.halo;
   ctx.globalAlpha = 0.55 - 0.25 * pulse;
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (10 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(10 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.fillStyle = highlight.fill;
   ctx.fill();
-  ctx.lineWidth = 2.5 * dpr;
+  ctx.lineWidth = 2.5 * dpr * discScale;
   ctx.strokeStyle = highlight.ring;
   ctx.stroke();
-  ctx.lineWidth = 1.5 * dpr;
+  ctx.lineWidth = 1.5 * dpr * discScale;
   ctx.strokeStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(p.x, p.y, (12.5 + 1.5 * pulse) * dpr, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r(12.5 + 1.5 * pulse), 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
   return marker;
@@ -1926,6 +1948,62 @@ function traceNearbyUserConePath(ctx, points) {
 // 20m is small enough that the drawn line still tracks a walking user reasonably promptly.
 const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 
+// True when the straight walk from world point `a` to world point `b` would pass through a building.
+// Used for the short connector between where someone stands (or a pin sits) and the nearest path:
+// a connector through a house is not a walk anyone can take. A building that holds one of the ends
+// is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
+// somewhere. Buildings that have not loaded yet block nothing.
+function routeConnectorBlocked(a, b) {
+  const buildings = state.buildingFeatures;
+  if (!buildings || !buildings.length) return false;
+  const view = {
+    minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+    minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
+  };
+  const inner = {
+    a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
+    b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
+  };
+  for (const feature of environmentFeaturesInView(buildings, view)) {
+    const geometry = projectedEnvironmentGeometry(feature.geometry || {});
+    for (const polygon of geometry.polygons) {
+      const ring = polygon[0];
+      if (!ring || ring.length < 6) continue;
+      if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
+      // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
+      // read as touching that wall.
+      if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
+    }
+  }
+  return false;
+}
+
+function routePointInRing(ring, p) {
+  let inside = false;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const xi = ring[i * 2], yi = ring[i * 2 + 1], xj = ring[j * 2], yj = ring[j * 2 + 1];
+    if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function routeSegmentCrossesRing(ring, a, b) {
+  const n = ring.length / 2;
+  const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const cx = ring[j * 2], cy = ring[j * 2 + 1], dx = ring[i * 2], dy = ring[i * 2 + 1];
+    const o1 = orient(a.x, a.y, b.x, b.y, cx, cy);
+    const o2 = orient(a.x, a.y, b.x, b.y, dx, dy);
+    const o3 = orient(cx, cy, dx, dy, a.x, a.y);
+    const o4 = orient(cx, cy, dx, dy, b.x, b.y);
+    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
 // road/path route when the routing graph is ready and a route can be found, or a plain 2-point
 // straight line otherwise (graph still building, or findRoutePoints couldn't find a sensible
@@ -1949,7 +2027,8 @@ function selectedRoutePoints(target) {
 
   const cache = state.selectedRouteCache;
   const isSameTarget = cache && cache.target === target;
-  const movedMetres = isSameTarget
+  const buildingsChanged = isSameTarget && cache.buildingsLoaded === false && Boolean(state.buildingsLoaded);
+  const movedMetres = isSameTarget && !buildingsChanged
     ? distanceMetres(cache.fromLatitude, cache.fromLongitude, state.userLocation.latitude, state.userLocation.longitude)
     : Infinity;
   // Only the *tail* of the route is memoized -- the junctions between here and the
@@ -1963,6 +2042,7 @@ function selectedRoutePoints(target) {
   const routed = findRoutePoints(state.routingGraph, from, to, {
     toLatLon: unprojectPoint,
     distanceMetresFn: distanceMetres,
+    connectorBlocked: routeConnectorBlocked,
   });
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
@@ -1972,6 +2052,7 @@ function selectedRoutePoints(target) {
     fromLongitude: state.userLocation.longitude,
     tail,
     routed: Boolean(routed),
+    buildingsLoaded: Boolean(state.buildingsLoaded),
   };
   return [from, ...tail];
 }
@@ -2017,6 +2098,8 @@ function drawSelectedRoute(ctx) {
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
   if (!state.routingGraphReady) return;
+  // No walkable route: say so (the walk chip does) rather than draw a line across houses and gardens.
+  if (selectedRouteIsFallback(target)) return;
 
   const dpr = pixelRatio();
   const points = selectedRoutePoints(target).map(worldToScreen);

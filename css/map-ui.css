@@ -280,10 +280,8 @@ a.nearest-item {
     left: 10px;
     right: 10px;
     bottom: calc(10px + var(--safe-bottom));
-    border-radius: 20px;
-    /* 20px less the 1px border and 7px padding, so the tabs nest in the rounder phone bar. */
-    --nav-tab-radius: 12px;
     width: auto;
+    box-shadow: var(--nav-bar-shadow);
   }
 
   .inspector {
