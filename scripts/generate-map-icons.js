@@ -35,6 +35,8 @@ async function main() {
   const filter = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const sources = fs.readdirSync(SRC_DIR, { recursive: true })
     .filter((f) => /\.(svg|png)$/.test(f))
+    // The monarch portrait masters (1024px, 768px or 384px) are served as 192px files in data/icons/monarchs/; they are not circular map icons.
+    .filter((f) => !f.split(path.sep).includes("monarchs"))
     .filter((f) => !filter.length || filter.some((needle) => f.includes(needle)))
     .sort();
 

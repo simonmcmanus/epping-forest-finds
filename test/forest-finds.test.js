@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -382,6 +382,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
 
   const context = {
     console,
+    ...(dateClass ? { Date: dateClass } : {}),
     document,
     window,
     navigator: { geolocation: null, userAgent: "node-test" },
@@ -862,7 +863,6 @@ globalThis.__forestFindsTest = {
   searchSpeciesResults,
   treeGuideHtml,
   TREE_GUIDES,
-  TREE_GUIDE_PHOTO_CREDITS,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -992,6 +992,7 @@ globalThis.__forestFindsTest = {
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
   treeHistoryLine,
+  treeHistory,
   treeHistoryStartYear,
   appHaptic,
   communityNudgeDismiss,
@@ -2866,47 +2867,49 @@ test("no identification card carries the generic Heritage Trust rows: the pollar
   }
 });
 
-test("every identification guide has a bark, leaf and buds-and-fruit photo on disk, each fully credited with its licence", () => {
+test("every identification guide has a bark, leaf and buds-and-fruit image on disk, with generated attribution", () => {
+  let totalBytes = 0;
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-      assert.ok(credit?.title && credit.author && credit.license, `${guide.key} ${kind} credit has title, author and licence`);
-      if (credit.license === "Public domain") assert.equal(credit.licenseUrl, null);
-      else assert.match(credit.licenseUrl, /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, `${guide.key} ${kind} links its licence deed`);
-      assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
       const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
-      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
+      assert.ok(fs.existsSync(file), `${guide.key}-${kind}.webp ships`);
+      const size = fs.statSync(file).size;
+      totalBytes += size;
+      assert.ok(size > 1000, `${guide.key}-${kind}.webp is not empty`);
+      assert.ok(size <= 40 * 1024, `${guide.key}-${kind}.webp stays under 40 KB (${size} bytes)`);
     }
   }
-  assert.equal(Object.keys(app.TREE_GUIDE_PHOTO_CREDITS).length, 21, "one credit for each of the 21 photos, none left over");
-  assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
+  assert.ok(totalBytes <= 300 * 1024, `guide image bundle stays under 300 KB (${totalBytes} bytes)`);
 });
 
-test("a photo that needs no attribution (CC0 or public domain) says so, and a CC BY or CC BY-SA photo never does", () => {
-  for (const guide of app.TREE_GUIDES) {
-    for (const kind of ["bark", "leaf", "fruit"]) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-      const free = /^(CC0|Public domain)$/.test(credit.license);
-      assert.equal(credit.attribution === false, free, `${guide.key} ${kind}: ${credit.license} ${free ? "needs no attribution" : "must keep its attribution line"}`);
-    }
-  }
-});
-
-test("every species card's photo credits list its bark, leaf and buds-and-fruit photos, each with the title, author and licence of its own credit", () => {
+test("every species card's image credits list its bark, leaf and buds-and-fruit images", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
     const items = queryHtmlAll(html, ".tree-guide-credits li");
     assert.deepEqual(items.map((li) => li.attrs.get("data-photo")), ["bark", "leaf", "fruit"], guide.key);
     for (const li of items) {
-      const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${li.attrs.get("data-photo")}`];
       const text = htmlNodeText(li);
-      assert.ok(text.includes(credit.title) && text.includes(credit.author) && text.includes(credit.license), `${guide.key} ${li.attrs.get("data-photo")} credit line`);
+      assert.match(text, /Generated for Epping Forest Finds\./, `${guide.key} ${li.attrs.get("data-photo")} credit line`);
     }
     assert.match(htmlNodeText(items[2]), /^Buds & fruit:/);
   }
 });
 
-test("each species' bark, leaf and buds-and-fruit photos are three separate files, and the photo files are 320x240 WebP", () => {
+test("each species' bark, leaf and buds-and-fruit images are three separate files, and the image files are 320x240 WebP", () => {
+  const webpDimensions = (bytes) => {
+    const chunk = bytes.toString("ascii", 12, 16);
+    if (chunk === "VP8 ") return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+    if (chunk === "VP8L") {
+      const bits = bytes.readUInt32LE(21);
+      return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+    }
+    if (chunk === "VP8X") {
+      const width = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
+      const height = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
+      return [width, height];
+    }
+    throw new Error(`${chunk} is not a supported WebP image chunk`);
+  };
   const seen = new Set();
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf", "fruit"]) {
@@ -2915,7 +2918,7 @@ test("each species' bark, leaf and buds-and-fruit photos are three separate file
       const bytes = fs.readFileSync(path.join(__dirname, "..", src));
       assert.equal(bytes.toString("ascii", 0, 4), "RIFF", `${src} is a RIFF container`);
       assert.equal(bytes.toString("ascii", 8, 12), "WEBP", `${src} is WebP`);
-      if (bytes.toString("ascii", 12, 16) === "VP8 ") assert.deepEqual([bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff], [320, 240], `${src} is 320x240`);
+      assert.deepEqual(webpDimensions(bytes), [320, 240], `${src} is 320x240`);
     }
   }
   assert.equal(seen.size, 21);
@@ -2944,7 +2947,7 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
-test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the photo credits, and offers a find-others link", () => {
+test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the image credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
     const rows = queryHtmlAll(html, ".tree-guide-cues .tree-guide-cue").filter((li) => /^In the Forest/.test(htmlNodeText(li)));
@@ -2963,7 +2966,7 @@ test("every species card has one In the Forest row in the cue list style, credit
   }
 });
 
-test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed photo credits disclosure", () => {
+test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed image credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
   assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
@@ -2990,12 +2993,11 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(credits.length, 1);
   assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
   const text = htmlNodeText(credits[0]);
-  assert.ok(text.startsWith("Photo credits"));
-  assert.match(text, /\u201cOak tree Quercus robur bark at High Beach, Essex, England\u201d by Acabashi \(\s*CC BY-SA 4\.0\s*\), from Wikimedia Commons, cropped and resized\./);
-  assert.match(text, /Each photo stays under its own licence\./);
+  assert.ok(text.startsWith("Image credits"));
+  assert.match(text, /Generated for Epping Forest Finds\./);
+  assert.match(text, /All three images use this attribution: Generated for Epping Forest Finds\. No external photo licence applies\./);
   const links = queryHtmlAll(html, ".tree-guide-credits a");
-  assert.equal(links.length, 7, "title and licence for each of the three photos, and the Heritage Trust for the Forest notes");
-  assert.ok(links.some((a) => a.attrs.get("href") === "https://creativecommons.org/licenses/by-sa/4.0/"));
+  assert.equal(links.length, 1, "only the Heritage Trust source remains an external link");
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel"), /noopener/);
@@ -15714,7 +15716,10 @@ test("tapping a cluster while already on Nearby actually refreshes the rendered 
   app.focusNearbyOnClusterGroup(cluster);
 
   const rendered = app.els.inspectorBody.innerHTML;
-  assert.equal(rendered, app.overviewNearestHtml(),
+  // The real render path appends a sunset line in the last two hours of light; it depends on the
+  // wall clock, so it is left out of the comparison.
+  const renderedWithoutSunset = rendered.replace(/<p class="source-note nearby-sunset">[\s\S]*?<\/p>/, "");
+  assert.equal(renderedWithoutSunset, app.overviewNearestHtml(),
     "the rendered markup was actually replaced, not left showing whatever was there before the tap");
   assert.ok(rendered.includes(app.treeHashKey(oak1)) && rendered.includes(app.treeHashKey(oak2)),
     "the rendered list includes both tapped trees");
@@ -22456,6 +22461,72 @@ test("history line: the five-year margin is inclusive and an event inside it is 
   assert.equal(app.treeHistoryLine(1800), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
 });
 
+test("history card: the picture beside the line follows who reigned when the tree took root", () => {
+  const expected = [
+    [1065, "history"],
+    [1066, "monarch-william-i"],
+    [1087, "monarch-william-ii"],
+    [1100, "monarch-henry-i"],
+    [1135, "monarch-stephen"],
+    [1154, "monarch-henry-ii"],
+    [1189, "monarch-richard-i"],
+    [1199, "monarch-king-john"],
+    [1216, "monarch-henry-iii"],
+    [1272, "monarch-edward-i"],
+    [1307, "monarch-edward-ii"],
+    [1327, "monarch-edward-iii"],
+    [1377, "monarch-richard-ii"],
+    [1399, "monarch-henry-iv"],
+    [1413, "monarch-henry-v"],
+    [1422, "monarch-henry-vi"],
+    [1461, "monarch-edward-iv"],
+    [1483, "monarch-richard-iii"],
+    [1485, "monarch-henry-vii"],
+    [1509, "monarch-henry-viii"],
+    [1547, "monarch-edward-vi"],
+    [1553, "monarch-mary-i"],
+    [1558, "monarch-elizabeth-i"],
+    [1603, "monarch-james-i"],
+    [1625, "monarch-charles-i"],
+    [1649, "monarch-oliver-cromwell"],
+    [1660, "monarch-charles-ii"],
+    [1685, "monarch-james-ii"],
+    [1689, "monarch-william-iii-mary-ii"],
+    [1702, "monarch-anne"],
+    [1714, "monarch-george-i"],
+    [1727, "monarch-george-ii"],
+    [1760, "monarch-george-iii"],
+    [1820, "monarch-george-iv"],
+    [1830, "monarch-william-iv"],
+    [1837, "monarch-queen-victoria"],
+    [1901, "monarch-edward-vii"],
+    [1910, "monarch-george-v"],
+    [1936, "monarch-george-vi"],
+    [1952, "monarch-elizabeth-ii"],
+    [2022, "monarch-charles-iii"],
+    [1086, "monarch-william-i"], [1482, "monarch-edward-iv"], [1484, "monarch-richard-iii"], [1602, "monarch-elizabeth-i"], [1624, "monarch-james-i"], [1648, "monarch-charles-i"], [1659, "monarch-oliver-cromwell"],
+    [1713, "monarch-anne"], [1829, "monarch-george-iv"], [1836, "monarch-william-iv"], [1900, "monarch-queen-victoria"], [2021, "monarch-elizabeth-ii"],
+  ]
+  for (const [year, icon] of expected) assert.equal(app.treeHistory(year).icon, icon, `year ${year}`);
+  assert.equal(app.treeHistory(null), null);
+  assert.equal(app.treeHistory(NaN), null);
+});
+
+test("history card: the picture and the sentence name the same era", () => {
+  assert.match(app.treeHistoryLine(1863), /Queen Victoria's reign/);
+  assert.equal(app.treeHistory(1863).icon, "monarch-queen-victoria");
+  assert.match(app.treeHistoryLine(1655), /Commonwealth/);
+  assert.equal(app.treeHistory(1655).icon, "monarch-oliver-cromwell");
+  assert.match(app.treeHistoryLine(1800), /George III/);
+  assert.equal(app.treeHistory(1800).icon, "monarch-george-iii");
+  assert.match(app.treeHistoryLine(1100), /Henry I's/);
+  assert.equal(app.treeHistory(1100).icon, "monarch-henry-i");
+  assert.match(app.treeHistoryLine(1831), /William IV's reign, and was already growing when Queen Victoria came to the throne in 1837/);
+  assert.equal(app.treeHistory(1831).icon, "monarch-william-iv", "William IV has his own portrait");
+  assert.match(app.treeHistoryLine(900), /^Probably already growing when/);
+  assert.equal(app.treeHistory(900).icon, "history");
+});
+
 test("history line: reigns change on the first year of the next monarch", () => {
   assert.match(app.treeHistoryLine(1836), /^Probably took root in William IV's reign, /);
   assert.match(app.treeHistoryLine(1837), /^Probably took root in Queen Victoria's reign, /);
@@ -25445,6 +25516,53 @@ test("the since-you-were-last-here line is worded for one tree and for many, and
   assert.equal(app.communitySinceLastVisitText(14), "Since you were last here: 14 trees checked in the Forest.");
   assert.equal(app.communitySinceLastVisitText(1), "Since you were last here: 1 tree checked in the Forest.");
   assert.equal(app.communitySinceLastVisitText(0), "");
+});
+
+// A phone browser that reads a bare number as a year (Safari reads "0" as the year 0 and "42032" as nothing) and a clock fixed at 13 June 2026.
+function strictDateClass() {
+  const fixedNow = new Date(2026, 5, 13, 12).getTime();
+  return class StrictDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(fixedNow);
+      else if (args.length === 1 && typeof args[0] === "string" && /^\d+$/.test(args[0])) {
+        super(NaN);
+        if (args[0].length <= 4) this.setFullYear(Number(args[0]));
+      } else super(...args);
+    }
+    static now() { return fixedNow; }
+  };
+}
+
+test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or missing, and adds the years since a real one", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const age = (dateGpsd) => Number(phone.estimateTreeAgeFromGirth({ commonName: "English Oak", girthMetres: 2.59, dateGpsd }).match(/~(\d+) years/)[1]);
+  const atMeasurement = age(undefined);
+  assert.equal(atMeasurement, 104);
+  assert.equal(age("0"), atMeasurement, "0 is no date, not the year 0");
+  assert.equal(age("3.7"), atMeasurement);
+  assert.equal(age(""), atMeasurement);
+  assert.equal(age("2006-12-12"), 124, "an ISO day adds the years since");
+  assert.equal(age("42032"), 115, "a spreadsheet day serial is 26 January 2015");
+  assert.equal(age("2004"), 126, "a bare year is the start of that year");
+  assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
+});
+
+test("no tree in the register gains more than 40 years from its GPS date, whatever the browser makes of the date text", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const dir = path.join(__dirname, "..", "data", "trees");
+  let checked = 0;
+  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+    for (const tree of JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).trees || []) {
+      const found = phone.estimateTreeAgeFromGirth(tree);
+      if (!found) continue;
+      checked++;
+      const withoutDate = phone.estimateTreeAgeFromGirth({ ...tree, dateGpsd: undefined });
+      const years = Number(found.match(/~(\d+) years/)[1]);
+      const baseYears = Number(withoutDate.match(/~(\d+) years/)[1]);
+      assert.ok(years <= baseYears + 40, `${file} tree ${tree.recordNumber}: ${found} from GPS date ${tree.dateGpsd} (age at measurement ${baseYears})`);
+    }
+  }
+  assert.ok(checked > 1000);
 });
 
 runRegisteredTests().catch((error) => {
