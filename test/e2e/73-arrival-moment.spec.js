@@ -327,12 +327,13 @@ test.describe("a tree old enough for a line of history", () => {
   // One snapshot per icon family (castle, Tudor rose, tricorn, crown, scroll) and for a few portraits, beside the Charles II ones above.
   for (const [era, year, icon, file, sentence] of [
     ["Queen Victoria", 1863, "monarch-queen-victoria", "tree-detail-history-line-victoria.png", "Queen Victoria's reign"],
-    ["castle", 1100, "monarch-richard-iii", "tree-detail-history-line-castle.png", "Henry I's reign"],
+    ["Henry I", 1100, "monarch-henry-i", "tree-detail-history-line-henry-i.png", "Henry I's reign"],
     ["Tudor rose", 1500, "monarch-henry-vii", "tree-detail-history-line-tudor-rose.png", "Henry VII's reign"],
     ["Oliver Cromwell", 1650, "monarch-oliver-cromwell", "tree-detail-history-line-cromwell.png", "Commonwealth"],
     ["Henry VIII", 1520, "monarch-henry-viii", "tree-detail-history-line-henry-viii.png", "Henry VIII's reign"],
     ["Elizabeth I", 1580, "monarch-elizabeth-i", "tree-detail-history-line-elizabeth-i.png", "Elizabeth I's reign"],
-    ["crown", 1610, "crown", "tree-detail-history-line-crown.png", "James I's reign"],
+    ["James I", 1610, "monarch-james-i", "tree-detail-history-line-james-i.png", "James I's reign"],
+    ["George VI", 1940, "monarch-george-vi", "tree-detail-history-line-george-vi.png", "George VI's reign"],
     ["tricorn", 1720, "monarch-george-i", "tree-detail-history-line-tricorn.png", "George I's reign"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png", "Probably already growing"],
   ]) {
