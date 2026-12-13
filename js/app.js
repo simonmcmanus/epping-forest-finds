@@ -9189,8 +9189,11 @@ function formatEventWhen(event) {
   const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" });
 
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/London" });
+
   if (!validEnds) return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}`;
-  if (starts.toDateString() === validEnds.toDateString()) {
+  // Same day means the same UK calendar day, not the device's.
+  if (dayFmt.format(starts) === dayFmt.format(validEnds)) {
     return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}–${timeFmt.format(validEnds)}`;
   }
   return `${dateFmt.format(starts)} – ${dateFmt.format(validEnds)}`;

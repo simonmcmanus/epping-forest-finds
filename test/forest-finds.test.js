@@ -17710,6 +17710,29 @@ test("formatEventWhen renders a same-day range, a spanning range, and a start-on
   assert.equal(app.formatEventWhen({}), null);
 });
 
+test("formatEventWhen reads event times in UK time whatever the device time zone", () => {
+  for (const zone of ["UTC", "Asia/Tokyo", "America/Los_Angeles", "Pacific/Auckland"]) {
+    inZone(zone, () => {
+      assert.equal(
+        app.formatEventWhen({ startsAt: "2026-10-18T10:00:00Z", endsAt: "2026-10-18T16:00:00Z" }),
+        "Sun 18 Oct, 11:00–17:00",
+        `same-day range in ${zone}`
+      );
+      assert.equal(
+        app.formatEventWhen({ startsAt: "2026-10-18T10:00:00Z", endsAt: "2026-10-19T10:00:00Z" }),
+        "Sun 18 Oct – Mon 19 Oct",
+        `spanning range in ${zone}`
+      );
+      assert.equal(
+        app.formatEventWhen({ startsAt: "2026-10-18T22:30:00Z", endsAt: "2026-10-18T23:30:00Z" }),
+        "Sun 18 Oct – Mon 19 Oct",
+        `range crossing London midnight in ${zone}`
+      );
+      assert.equal(app.formatEventWhen({ startsAt: "2026-10-18T10:00:00Z" }), "Sun 18 Oct, 11:00", `start-only in ${zone}`);
+    });
+  }
+});
+
 test("eventStatusLabel reports Happening now vs Upcoming", () => {
   const now = Date.parse("2026-10-10T12:00:00Z");
   assert.equal(app.eventStatusLabel({ startsAt: "2026-10-10T10:00:00Z", endsAt: "2026-10-10T14:00:00Z" }, now), "Happening now");
