@@ -5068,3 +5068,12 @@ body.nearby-missing-open { overflow: hidden; }
   .community-points-coin-glint,
   .points-hud-flight-glint { animation: none; display: none; }
 }
+
+/* Forced colours replace the dark fill that marks a turned-on chip: Highlight and a thicker border keep it set apart. */
+@media (forced-colors: active) {
+  .rail-chip.is-on {
+    border-width: 3px;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
