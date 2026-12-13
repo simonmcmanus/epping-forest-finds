@@ -348,7 +348,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   overview with the radius pill set to All (no selection, no expanded cluster, not another screen). Either way the camera
   frames every located point of the active filters, held inside the forest extent (same cached fit box), draws no ring, and
   never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
-  panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. Tapping the pill back to a radius restores the ring framing with the usual animated refit. Unlike a
+  panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. That holds through the first reveal with a real fix and a raised phone, and after opening a place and coming Back to the survey (the pill's ring view before All may tilt). Tapping the pill back to a radius restores the ring framing with the usual animated refit. Unlike a
   landing, the All state keeps its pill so it can be toggled back.
 - **A category landing URL remains the URL while Nearby refreshes.** Location, radius and
   other live updates may re-render the filtered list, but must not replace `/nearby/<slug>/`
