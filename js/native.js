@@ -549,7 +549,12 @@
           if (authSession) {
             // Resolves only when the system sheet ends: with the callback link, or by rejecting (cancelled, or an error).
             authSession.open({ url, callbackScheme: AUTH_LINK_PROTOCOL.replace(/:$/, "") }).then(
-              (result) => { if (pending === attempt) handleLink(result && result.url); },
+              (result) => {
+                if (pending !== attempt) return;
+                handleLink(result && result.url);
+                // The sheet has closed: a callback that is not this attempt's own is a failed attempt, not one left pending.
+                if (pending === attempt) { pending = null; set("failed", "failed"); }
+              },
               (error) => {
                 if (pending !== attempt) return;
                 pending = null;

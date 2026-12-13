@@ -260,9 +260,12 @@ test.describe("signing in from the iOS app through the system sign-in sheet", ()
     expect(sheet.callbackScheme).toBe("eppingforestfinds");
     expect(new URL(sheet.url).pathname).toBe("/api/auth/login");
     await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE1&state=${state}`), await sheetState(page));
-    await expect(page.locator("#communityAccount")).toContainText(ACCOUNT.name);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     expect(seen.exchanged).toHaveLength(1);
     expect(seen.exchanged[0].code).toBe("CODE1");
+    expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
+    expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
   });
 
   test("cancelling the system sheet puts the button back with no error", async ({ page }) => {
@@ -274,16 +277,15 @@ test.describe("signing in from the iOS app through the system sign-in sheet", ()
     await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
   });
 
-  test("a callback with the wrong state is ignored; any other sheet error says sign-in didn't work", async ({ page }) => {
+  test("a sheet callback with the wrong state, or any other sheet error, says sign-in didn't work and Try again starts anew", async ({ page }) => {
     const seen = await open(page, "/community", { authSession: true });
     await page.locator("#communityAccount [data-action='native-signin']").click();
     await page.evaluate(() => window.__sheetDone("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
-    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
     expect(seen.exchanged).toHaveLength(0);
-    await page.locator("#communityAccount [data-action='native-signin-cancel']").click();
-    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-    expect(await page.evaluate(() => window.__native.sheetCancels)).toBeGreaterThan(0);
     await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect.poll(() => page.evaluate(() => window.__native.sheets.length)).toBe(2);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
     await page.evaluate(() => window.__sheetFail("failed"));
     await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
   });

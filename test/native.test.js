@@ -1052,16 +1052,18 @@ test("cancelling the iOS system sheet ends signed out with no failure note", asy
   assert.equal(Native.auth.failure, null);
 });
 
-test("an iOS sheet callback with the wrong state is ignored and the attempt stays open", async () => {
+test("an iOS sheet callback with the wrong state is a failed attempt that Try again can restart", async () => {
   const posts = [];
   const { Native, sheet, stateOf } = withAuthSession({ routes: tokenRoute(posts) });
   await Native.auth.start();
   sheet.finish("eppingforestfinds://auth?code=C&state=not-the-state-not-the-state");
   await settle(); await settle();
   assert.equal(posts.length, 0);
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "failed");
+  await Native.auth.start();
   assert.equal(Native.auth.status, "inProgress");
-  await Native.auth.cancel();
-  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(sheet.urls.length, 2);
   assert.equal(stateOf().length > 0, true);
 });
 
