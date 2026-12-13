@@ -1535,6 +1535,51 @@ test("a cluster's face grows over a third pin that its own members did not touch
   assert.equal(merged[0].items.length, 3);
 });
 
+test("a pin clear of a group's real painted shapes stays separate, though inside its bounding box", () => {
+  const dpr = app.pixelRatio();
+  const [face, , chip] = app.markerPaintedRects(0, 0, 2, dpr, 1);
+  const [pinFace] = app.markerPaintedRects(0, 0, 1, dpr, app.mapEmojiScale());
+  const half = (pinFace.right - pinFace.left) / 2, pinHeight = -pinFace.top;
+  const build = (x, y) => {
+    app.resetMarkerGroupMemory();
+    return app.buildMapMarkers(markerLookup([markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0), markerItem("tree", "p", x, y)]),
+      markerScreen).length;
+  };
+  // Beside the face, 3 px clear of its edge and below the chip's lower edge: only the chip's strip
+  // would reach it, and the chip is not there.
+  assert.equal(build(face.right + 3 * dpr + half, chip.bottom + 1 * dpr + pinHeight), 2, "below the chip, clear of the face");
+  // Just above the head, left of the chip: the bounding box's top strip would reach it.
+  assert.equal(build(chip.left - 2 * dpr - half, face.top - 1 * dpr), 2, "above the head, beside the chip");
+  // The real chip does cover a pin that stands on it.
+  assert.equal(build(chip.right - 1 * dpr - half + 3 * dpr, chip.top + 12 * dpr + pinHeight), 1, "a pin overlapping the chip joins");
+});
+
+test("pins in far-apart cells never merge because their grid keys happen to coincide", () => {
+  const dpr = app.pixelRatio();
+  const [face] = app.markerPaintedRects(0, 0, 1, dpr, app.mapEmojiScale());
+  const unitW = face.right - face.left - 2 * dpr, unitH = face.bottom - face.top - 2 * dpr;
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup([markerItem("tree", "near", 0.5 * unitW, 0.5 * unitH),
+    markerItem("tree", "far", -0.5 * unitW, 4194304.5 * unitH)]), markerScreen);
+  assert.equal(markers.length, 2);
+});
+
+test("a stack of a thousand items on one spot, and a zoomed-out frame of every item, group correctly and quickly", () => {
+  const stack = Array.from({ length: 1200 }, (_, i) => markerItem(["tree", "cow", "landmark"][i % 3], `s${i}`, 40, 40));
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(stack), markerScreen);
+  assert.equal(markers.length, 1, "one spot is one marker");
+  assert.equal(markers[0].items.length, 1200);
+  const all = markerScatter(4000, 600, ["tree", "landmark", "cow", "path", "water"]);
+  app.resetMarkerGroupMemory();
+  const zoomedOut = app.buildMapMarkers(markerLookup(all), markerScreen);
+  assert.equal(zoomedOut.reduce((n, m) => n + m.items.length, 0), 4000, "nothing dropped");
+  assertNoPaintedMarkerCovered(zoomedOut, "zoomed-out frame");
+  const chain = Array.from({ length: 600 }, (_, i) => markerItem("tree", `k${i}`, i * 20, (i % 3) * 9));
+  app.resetMarkerGroupMemory();
+  assert.equal(app.buildMapMarkers(markerLookup(chain), markerScreen).length, 1, "a long overlapping chain settles into one cluster");
+});
+
 test("no painted pointer is covered by another one in a dense layout at any zoom, and nothing is dropped", () => {
   const types = ["tree", "landmark", "cow", "path", "water"];
   const base = markerScatter(260, 700, types);

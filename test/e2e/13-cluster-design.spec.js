@@ -542,20 +542,24 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
   // that badge instead (the painted-overlap rule above). So every spot on a badge's face opens that badge.
   const SCAN_BADGE_FACES = `(() => {
     const dpr = pixelRatio();
-    let faces = 0, spots = 0, wrongTap = 0, pinUnder = 0;
-    for (const marker of buildActiveMapMarkers(worldToScreen)) {
-      if (marker.items.length < 2) continue;
-      faces++;
+    const groups = buildActiveMapMarkers(worldToScreen).filter(m => m.items.length > 1);
+    let spots = 0, wrongTap = 0;
+    for (const marker of groups) {
       const face = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
       for (let y = face.top + 2 * dpr; y < face.top + face.height; y += 4 * dpr) {
         for (let x = face.left + 2 * dpr; x < face.left + face.width; x += 4 * dpr) {
+          // Faces may abut or overlap by the 2 CSS px threshold and a tap pads its face, so a spot that
+          // another face also claims can fairly open either: judge only spots this face alone claims.
+          const spot = { x, y };
+          const claimed = groups.filter(g => clusterBadgeContains(spot, g.screenPt.x, g.screenPt.y, g.items.length, dpr));
+          if (claimed.length !== 1) continue;
           spots++;
-          const hit = findClusterHit({ x, y });
+          const hit = findClusterHit(spot);
           if (!hit || hit.items[0] !== marker.items[0] || hit.items.length !== marker.items.length) wrongTap++;
         }
       }
     }
-    return { faces, spots, wrongTap, pinUnder };
+    return { faces: groups.length, spots, wrongTap };
   })()`;
 
   test('every spot on a badge face opens that badge, at several zooms', async ({ page }) => {
@@ -582,6 +586,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       })(${factor})`);
       faces += scan.faces;
       expect(scan.wrongTap, `zoom x${factor}: a tap on a face opens another marker`).toBe(0);
+      expect(scan.faces === 0 || scan.spots > 0, `zoom x${factor}: faces were actually probed`).toBe(true);
     }
     expect(faces, 'the views do show badges').toBeGreaterThan(0);
   });
@@ -616,7 +621,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         m.items.length > 1 ? 1 : mapEmojiScale()));
       const free = (x, y) => {
         const pad = 12 * pixelRatio();
-        if (x < pad || y < pad || x > els.canvas.width - pad || y > els.canvas.height - pad) return false;
+        // Stay in the canvas's upper-left quarter: the canvas is re-laid after the first frame, and only that
+        // part is on it before and after.
+        if (x < pad || y < pad || x > els.canvas.width / 2 - pad || y > els.canvas.height / 2 - pad) return false;
         if (rects.some(r => x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad)) return false;
         const screen = { x, y };
         const world = screenToWorld(x, y);
@@ -647,7 +654,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           .every(([fx, fy]) => pointInside(points, a.x + fx * head.halfWidth, a.y + fy * head.height));
       }));
       let point = null;
-      for (const { points } of list) {
+      for (const { marker, points } of list) {
+        // A footprint is only painted while its group is near the canvas (drawMapMarkers).
+        if (!isNearCanvas(marker.screenPt, 84 * pixelRatio())) continue;
         const xs = points.map(p => p.x), ys = points.map(p => p.y);
         for (let y = Math.min(...ys); y <= Math.max(...ys) && !point; y += 3) {
           for (let x = Math.min(...xs); x <= Math.max(...xs); x += 3) {
@@ -783,10 +792,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     }, point);
   }
 
-  async function findGroupOnScreen(page) {
+  async function findGroupOnScreen(page, { smallest = false } = {}) {
+    const find = smallest
+      ? FIND_GROUP.replace('buildMapMarkers(activeIconLookup(), worldToScreen)', 'buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length)')
+      : FIND_GROUP;
     const target = await page.evaluate(`(() => {
       stopViewportAnimation();
-      const found = ${FIND_GROUP};
+      const found = ${find};
       return found ? { point: found.point, count: found.marker.items.length } : null;
     })()`);
     expect(target).not.toBeNull();
@@ -889,11 +901,32 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(after.markers, 'the fresh Nearby set is built and tappable').toBeGreaterThan(0);
   });
 
-  test('a second tap on the same badge while the first flight is fading out leaves the first tap\'s anchor alone', async ({ page }) => {
+  test('a second tap on the same badge while the first flight is fading out leaves the first tap\'s anchor alone', async ({ page, isMobile }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    const target = await findGroupOnScreen(page);
+    // On the phone the default view is one big badge whose flight outlasts the impatient second tap's
+    // premise, so zoom in about the centre until every badge is a small one and tap the smallest. The wide
+    // desktop view keeps the default view.
+    await page.evaluate((phone) => {
+      stopViewportAnimation();
+      if (!phone) return;
+      for (let step = 0; step < 16; step++) {
+        const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length > 1);
+        if (groups.length && groups.every(m => m.items.length <= 12)) break;
+        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.3;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      }
+      draw();
+    }, isMobile);
+    const target = await findGroupOnScreen(page, { smallest: isMobile });
     // Both taps in one round trip: a Playwright round trip alone can outlast the 120ms fade-out.
     const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;

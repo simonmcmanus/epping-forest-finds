@@ -25,15 +25,9 @@ const FIND_SMALL_GROUP = `(() => {
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
-    // A group's members are only a footprint apart, so the smallest ones can be a few metres apart:
-    // fitting the camera to them stops at its zoom ceiling (state.baseFitScale * 220) with the
-    // members still touching, and a sibling could not be tapped apart from the selected pin. The
-    // Nearby list also shows at most state.nearestItemsCount rows, which these tests count against
-    // the group. Take the smallest group within that cap whose members, at the ceiling, stand at
-    // least __MIN_APART__ of a face width apart (about a pin's width, so their pins are separate
-    // targets). Tests that tap a sibling ask for a wider spread and no row cap (spread: true).
-    if (marker.items.length > __MAX_ROWS__) continue;
-    const xs = marker.items.map((item) => item.point.x), ys = marker.items.map((item) => item.point.y);
+    // The Nearby list also shows at most state.nearestItemsCount rows, which these tests count against
+    // the group, so take the smallest group within that cap.
+    if (marker.items.length > state.nearestItemsCount) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it covers,
     // so look for one no pin reaches.
@@ -62,22 +56,19 @@ const FIND_SMALL_GROUP = `(() => {
       state.viewport.ty += centre.y - now.y;
     }
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
-    resetMarkerGroupMemory();
     settleClusterJoinAnimations();
     draw();
   }
   return null;
 })()`;
 
-async function expandSmallGroup(page, { largest = false, spread = false } = {}) {
+async function expandSmallGroup(page, { largest = false } = {}) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  let find = FIND_SMALL_GROUP
-    .replace("__MAX_ROWS__", spread ? "Infinity" : "state.nearestItemsCount")
-    .replaceAll("__MIN_APART__", spread ? "1.1" : "0.7");
+  let find = FIND_SMALL_GROUP;
   if (largest) find = find.replace("a.items.length - b.items.length", "b.items.length - a.items.length");
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${find}; })()`);
-  expect(target, "a group badge is on screen at the default view").not.toBeNull();
+  expect(target, "a group badge small enough to tap apart is on screen at the default view or after zooming in").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
   await waitForUiToSettle(page);

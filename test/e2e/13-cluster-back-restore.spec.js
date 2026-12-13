@@ -137,7 +137,6 @@ test.describe("Back returns to the expanded group", () => {
           state.viewport.ty += centre.y - now.y;
         }
         state.emojiScaleAnimated = zoomEmojiScaleTarget();
-        resetMarkerGroupMemory();
         draw();
       }
       return null;
