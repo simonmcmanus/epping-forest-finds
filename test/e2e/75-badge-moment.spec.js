@@ -877,6 +877,7 @@ test.describe("New badge moment snapshots", () => {
     await openApp(page, FIRST_BADGE);
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("First check");
+    await expect.poll(() => loaded(card.locator("img"))).toBe(true);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("badge-moment-new-badge.png");
   });
@@ -894,6 +895,7 @@ test.describe("New badge moment snapshots", () => {
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("First check");
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect.poll(() => loaded(card.locator("img"))).toBe(true);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("badge-moment-new-badge-dark.png");
   });
