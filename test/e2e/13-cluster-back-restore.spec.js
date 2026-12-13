@@ -20,7 +20,7 @@ const FIND_GROUP = (preferSmall) => `(() => {
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     // A group small enough to open and, once expanded, to tell apart in the Nearby list.
-    if (marker.items.length > ${preferSmall === "largest" ? 600 : 60}) continue;
+    if (marker.items.length > ${preferSmall === "largest" ? 200 : 60}) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -464,7 +464,16 @@ test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
     await setup(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page, "largest");
+    // A group that really nests: the 150 trees nearest the reader (within the history snapshot's member limit), whose
+    // nearest half is a smaller group of its own. The same call a tap on its badge makes.
+    await page.evaluate(() => {
+      const u = nearbyOrigin() && projectLonLat(nearbyOrigin().longitude, nearbyOrigin().latitude);
+      const items = [...buildNearbyIconLookup().tree]
+        .sort((a, b) => Math.hypot(a.point.x - u.x, a.point.y - u.y) - Math.hypot(b.point.x - u.x, b.point.y - u.y)).slice(0, 150);
+      focusNearbyOnClusterGroup({ items, itemsByType: { tree: items }, itemType: "tree" });
+    });
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(150);
+    await waitForUiToSettle(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
     const outerPre = await page.evaluate(() => state.preClusterWalkingDistanceMinutes);
     await drillIntoInnerGroup(page);
