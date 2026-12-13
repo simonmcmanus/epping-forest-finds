@@ -43,11 +43,10 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
-// Shared reward vocabulary: a rank medal (one look per rank, drawn in CSS) and a gold "+N" points chip,
-// the only gold on the check UI so that gold always means reward.
-function communityMedalHtml(rank) {
-  const tier = String((rank && rank.name) || "Seedling").toLowerCase().replace(/[^a-z]/g, "");
-  return `<span class="community-medal community-medal-${tier}" aria-hidden="true">${communityIcon((rank && rank.icon) || "sprout", "community-icon community-medal-icon")}</span>`;
+// Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
+// chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
+function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
+  return pointsCurrencyFaceHtml("front", className, size, rank && rank.coin);
 }
 
 // The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
@@ -119,10 +118,13 @@ const COMMUNITY_STATUS_ICON = {
 };
 
 const COMMUNITY_RANKS = [
-  { min: 0, name: "Seedling", icon: "sprout" },
-  { min: 5, name: "Sapling", icon: "leaf" },
-  { min: 20, name: "Woodward", icon: "tree" },
-  { min: 50, name: "Warden", icon: "shield" },
+  { min: 0, name: "Seedling", coin: "seedling" },
+  { min: 5, name: "Sapling", coin: "sapling" },
+  { min: 20, name: "Woodward", coin: "woodward" },
+  { min: 50, name: "Warden", coin: "warden" },
+  { min: 100, name: "Verderer", coin: "verderer" },
+  { min: 250, name: "Conservator", coin: "conservator" },
+  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
@@ -223,14 +225,21 @@ function communityDeviceId() {
   return primary;
 }
 
-// --- Feature gate: Community is shown to the testers on the server's list (everyone while it is empty) ---
+// --- Feature gate: Community is shown to the testers on the server's list (nobody while it is empty, beta members always) ---
 // The answer is kept on the device so the app works offline; until the first answer arrives it is off.
 const COMMUNITY_FEATURES_KEY = "ff-features-v1";
 let communityFeaturesMemory;
 
+// Answers saved before the empty list stopped meaning "everyone" carry `at` but no `v: 2`; they are treated as
+// never answered, so Community stays off until the server answers again. (Entries without `at` are seeds.)
+function communityFeatureEntry(entry) {
+  if (!entry || (entry.at && entry.v !== 2)) return null;
+  return entry;
+}
+
 function communityFeatureCache() {
-  if (communityFeaturesMemory !== undefined) return communityFeaturesMemory;
-  try { return JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY)) || null; } catch { return null; }
+  if (communityFeaturesMemory !== undefined) return communityFeatureEntry(communityFeaturesMemory);
+  try { return communityFeatureEntry(JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY))); } catch { return null; }
 }
 
 function communityEnabled() {
@@ -262,7 +271,7 @@ async function communityFetchFeatures() {
     const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
-    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();
@@ -4141,7 +4150,7 @@ function communityRank(points) {
   let current = COMMUNITY_RANKS[0];
   for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
   const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, icon: current.icon, min: current.min, next };
+  return { name: current.name, coin: current.coin, min: current.min, next };
 }
 
 function communityReadLog() {
@@ -4229,7 +4238,7 @@ function communityContributionsHtml() {
         <div data-hero="volatile"></div>
         <p class="settings-description" data-hero="note" role="status" hidden></p>
         <div class="community-rank-card">
-          <span class="community-rank-icon" data-hero="medal">${communityMedalHtml(COMMUNITY_RANKS[0])}</span>
+          <span class="community-rank-icon" data-hero="medal">${communityLevelCoinHtml(COMMUNITY_RANKS[0])}</span>
           <div class="community-rank-text">
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
@@ -4592,7 +4601,7 @@ function communityPaintContributions(waitingIds) {
   const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
-  const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
+  const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
     // An outcome this app does not know (a newer server) is treated as no answer yet, never printed.
@@ -4635,7 +4644,7 @@ function communityPaintContributions(waitingIds) {
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
-  const medalHtml = communityMedalHtml(rank);
+  const medalHtml = communityLevelCoinHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   communityNoteVisitIfScopeChanged();
@@ -4672,7 +4681,7 @@ function communityPaintContributions(waitingIds) {
   }
   host.classList.remove("is-loading", "has-note");
   host.setAttribute("aria-busy", "false");
-  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
+  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${rank.next.name}` : "Top rank"}`);
   setHero("points", String(score.points));
   const bigScore = host.querySelector(".community-points-big");
   if (bigScore) bigScore.classList.toggle("is-zero", !(score.points > 0));

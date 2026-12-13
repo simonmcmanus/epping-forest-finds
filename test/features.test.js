@@ -39,9 +39,10 @@ async function withStore(store, run) {
 const adminHeaders = { authorization: `Bearer ${ADMIN}` };
 const readFor = (id) => features.handler({ httpMethod: "GET", queryStringParameters: { id }, headers: {} });
 
-test("with no testers named, everyone has the feature", async () => {
+test("with no testers named, nobody has the feature", async () => {
   await withStore(memoryStore(), async () => {
-    assert.deepEqual(JSON.parse((await readFor(OTHER_ID)).body), { community: true });
+    assert.deepEqual(JSON.parse((await readFor(OTHER_ID)).body), { community: false });
+    assert.deepEqual(JSON.parse((await readFor(undefined)).body), { community: false }, "anonymous with no Tester ID");
   });
 });
 

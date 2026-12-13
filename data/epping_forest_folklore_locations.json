@@ -3610,11 +3610,11 @@
         "royal history"
       ],
       "coordinates": {
-        "latitude": 51.651,
-        "longitude": 0.0535,
-        "accuracy": "street/area approximate"
+        "latitude": 51.653577,
+        "longitude": 0.056235,
+        "accuracy": "building-level point from OpenStreetMap way 449928714 'Loughton Lodge' (via Nominatim), about 40 m from Steeds Way"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "osm_building_point",
       "address": "Loughton Lodge, Steeds Way, Loughton IG10 1HX",
       "story": "Royal mistress Mary Anne Clarke lived here.",
       "plaque": {
@@ -3623,15 +3623,21 @@
         "inscription_or_summary": "Royal mistress Mary Anne Clarke lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenStreetMap building 'Loughton Lodge' (way 449928714). OSM gives the Lodge's address as 31 Woodbury Hill; the Loughton Town Council address (Steeds Way) is kept unverified.",
+      "confidence": "high for plaque/address, building-level for coordinate (OpenStreetMap); council address unverified",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://www.openstreetmap.org/way/449928714"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenStreetMap: 449928714",
+          "url": "https://www.openstreetmap.org/way/449928714",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4336,11 +4342,11 @@
         "art"
       ],
       "coordinates": {
-        "latitude": 51.6985,
-        "longitude": 0.1108,
-        "accuracy": "street/area approximate"
+        "latitude": 51.69735,
+        "longitude": 0.11073,
+        "accuracy": "street-level point from OpenPlaques plaque 40979 (44 Hemnall Street, per Epping Town Council plaque page); not building-level"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "street_level_openplaques_point",
       "address": "44 Hemnall Street, Epping",
       "story": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
       "plaque": {
@@ -4349,15 +4355,21 @@
         "inscription_or_summary": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 40979; the house number 44 comes from this entry's existing address text; OpenPlaques 40979 gives only Hemnall Street, and the Epping Town Council plaque page (https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx) was not re-checked.",
+      "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://openplaques.org/plaques/40979"
       ],
       "external_links": [
         {
           "title": "Epping Town Council: Blue Plaque Scheme 35202.aspx",
           "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 40979",
+          "url": "https://openplaques.org/plaques/40979",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4376,11 +4388,11 @@
         "natural history"
       ],
       "coordinates": {
-        "latitude": 51.6998,
-        "longitude": 0.1118,
-        "accuracy": "street/area approximate"
+        "latitude": 51.70033,
+        "longitude": 0.11277,
+        "accuracy": "OpenPlaques map-link point for plaque 40978 on Buttercross Lane (Wikipedia: corner of High Street and Buttercross Lane); street-level"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "street_level_openplaques_point",
       "address": "Buttercross Lane, Epping",
       "story": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
       "plaque": {
@@ -4389,15 +4401,21 @@
         "inscription_or_summary": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques map-link point for plaque 40978 on Buttercross Lane.",
+      "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://openplaques.org/plaques/40978"
       ],
       "external_links": [
         {
           "title": "Epping Town Council: Blue Plaque Scheme 35202.aspx",
           "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 40978",
+          "url": "https://openplaques.org/plaques/40978",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4416,11 +4434,11 @@
         "politics"
       ],
       "coordinates": {
-        "latitude": 51.7005,
-        "longitude": 0.11,
-        "accuracy": "street/area approximate"
+        "latitude": 51.69988,
+        "longitude": 0.11216,
+        "accuracy": "OpenPlaques map point for plaque 40980 (M&S, High Street, Epping); agrees with plaque 40977 at 51.69986, 0.1122; street-level"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "street_level_openplaques_point",
       "address": "Marks & Spencer, High Street, Epping",
       "story": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
       "plaque": {
@@ -4429,15 +4447,21 @@
         "inscription_or_summary": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected from a town-level placeholder to the OpenPlaques point for plaque 40980, which agrees with plaque 40977.",
+      "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://openplaques.org/plaques/40980"
       ],
       "external_links": [
         {
           "title": "Epping Town Council: Blue Plaque Scheme 35202.aspx",
           "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 40980",
+          "url": "https://openplaques.org/plaques/40980",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4456,11 +4480,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.7035,
-        "longitude": 0.1103,
-        "accuracy": "street/area approximate"
+        "latitude": 51.70102,
+        "longitude": 0.11456,
+        "accuracy": "street-level only, from OpenPlaques plaque 43722 (1 Theydon Grove); not building-level"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "street_level_openplaques_point",
       "address": "1 Theydon Grove, Epping",
       "story": "The Silley family are commemorated as kind land donors.",
       "plaque": {
@@ -4469,15 +4493,21 @@
         "inscription_or_summary": "The Silley family are commemorated as kind land donors.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 43722; a neighbouring OpenPlaques record, plaque 53770 (https://openplaques.org/plaques/53770) at 51.70096, 0.11503, listed under Hemnall Street with no subject identified, lies about 33 m away, so treat as street-level only.",
+      "confidence": "high for plaque/address, approximate (street-level only) for coordinate",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://openplaques.org/plaques/43722"
       ],
       "external_links": [
         {
           "title": "Epping Town Council: Blue Plaque Scheme 35202.aspx",
           "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 43722",
+          "url": "https://openplaques.org/plaques/43722",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4538,7 +4568,7 @@
       "coordinates": {
         "latitude": 51.6985,
         "longitude": 0.1108,
-        "accuracy": "street/area approximate"
+        "accuracy": "unverified placeholder, street/area approximate"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Old Court House, Hemnall Street, Epping",
@@ -4549,8 +4579,8 @@
         "inscription_or_summary": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
       ],
@@ -4576,11 +4606,11 @@
         "public health"
       ],
       "coordinates": {
-        "latitude": 51.7044,
-        "longitude": 0.111,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6962,
+        "longitude": 0.10648,
+        "accuracy": "street-level point from OpenPlaques plaque 53439 (39 High Street, Epping); not building-level"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "street_level_openplaques_point",
       "address": "Epping Water Tower, High Street, Epping",
       "story": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
       "plaque": {
@@ -4589,15 +4619,21 @@
         "inscription_or_summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected from a previous point 426 m from High Street to the OpenPlaques street-level point for 39 High Street (plaque 53439).",
+      "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://openplaques.org/plaques/53439"
       ],
       "external_links": [
         {
           "title": "Epping Town Council: Blue Plaque Scheme 35202.aspx",
           "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 53439",
+          "url": "https://openplaques.org/plaques/53439",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4658,7 +4694,7 @@
       "coordinates": {
         "latitude": 51.7005,
         "longitude": 0.11,
-        "accuracy": "street/area approximate"
+        "accuracy": "unverified placeholder, street/area approximate"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Aves Optometrist, High Street, Epping",
@@ -4669,8 +4705,8 @@
         "inscription_or_summary": "Epping's Charter Market is commemorated on the High Street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
       ],
@@ -4698,7 +4734,7 @@
       "coordinates": {
         "latitude": 51.6985,
         "longitude": 0.1108,
-        "accuracy": "street/area approximate"
+        "accuracy": "unverified placeholder, street/area approximate"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Ernest Wythes House, Hemnall Street, Epping",
@@ -4709,8 +4745,8 @@
         "inscription_or_summary": "Ernest Wythes is commemorated at Ernest Wythes House.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
       ],
@@ -6024,7 +6060,7 @@
       "coordinates": {
         "latitude": 51.646,
         "longitude": 0.048,
-        "accuracy": "street/area approximate"
+        "accuracy": "unverified placeholder, street/area approximate"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "8 Connaught Avenue, Loughton IG10 4DP",
@@ -6035,8 +6071,8 @@
         "inscription_or_summary": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
       ],
@@ -6065,7 +6101,7 @@
       "coordinates": {
         "latitude": 51.648,
         "longitude": 0.058,
-        "accuracy": "street/area approximate"
+        "accuracy": "unverified placeholder, street/area approximate"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "62 The Uplands, Loughton IG10 1NH",
@@ -6076,8 +6112,8 @@
         "inscription_or_summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
       ],

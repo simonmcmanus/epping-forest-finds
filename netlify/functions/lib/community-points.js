@@ -15,12 +15,15 @@ const POINTS = {
   placeConfirmed: 3,      // after the fact: your "this place is wrong" report was confirmed
 };
 
-// Highest threshold first match wins; keep ascending. `icon` is a key of COMMUNITY_ICONS in js/community.js.
+// Highest threshold first match wins; keep ascending. `coin` is the id of the rank's level coin picture (data/icons/coin/levels/, js/points-currency.js).
 const RANKS = [
-  { min: 0, name: "Seedling", icon: "sprout" },
-  { min: 5, name: "Sapling", icon: "leaf" },
-  { min: 20, name: "Woodward", icon: "tree" },
-  { min: 50, name: "Warden", icon: "shield" },
+  { min: 0, name: "Seedling", coin: "seedling" },
+  { min: 5, name: "Sapling", coin: "sapling" },
+  { min: 20, name: "Woodward", coin: "woodward" },
+  { min: 50, name: "Warden", coin: "warden" },
+  { min: 100, name: "Verderer", coin: "verderer" },
+  { min: 250, name: "Conservator", coin: "conservator" },
+  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
 
 // A reporter further than this from the thing they report is not counted as an independent check.

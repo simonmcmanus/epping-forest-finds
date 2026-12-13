@@ -835,7 +835,20 @@
 @keyframes community-badge-sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 /* The same drop-shadow as the picture's own (.badge-moment-art, .badge-look-image), so only the brightness changes and the shadow never jumps. */
 @keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1.05); } }
-.badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
+/* The rank-up card's level coin (the 256px file shown at 160px). Its sheen is the coin's own picture, brightened, shown
+   through a moving diagonal band (a gradient mask), so it can only ever glint on the coin itself. Reduced motion: no sheen. */
+.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: 6px 0; }
+.badge-moment-coin img { display: block; width: 160px; height: 160px; }
+.badge-moment-coin .badge-moment-coin-sheen { position: absolute; inset: 0; pointer-events: none; display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .badge-moment-coin .badge-moment-coin-sheen {
+    display: block;
+    -webkit-mask: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
+    mask: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
+    animation: badge-moment-coin-sheen 1100ms cubic-bezier(0.3, 0.1, 0.3, 1) 650ms both;
+  }
+}
+@keyframes badge-moment-coin-sheen { from { -webkit-mask-position: 130% 0; mask-position: 130% 0; } to { -webkit-mask-position: -30% 0; mask-position: -30% 0; } }
 .badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }
 .badge-moment-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
 .badge-moment-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 12px; }

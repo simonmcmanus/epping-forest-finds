@@ -95,7 +95,7 @@ function badgeMomentContent(moment, points) {
       eyebrow: "New rank",
       title: `You're now ${badgeMomentArticle(rank.name)} ${rank.name}`,
       body: next ? `${n} more ${pointsCurrencyWord(n)} to reach ${next.name}.` : "This is the top rank.",
-      visualHtml: communityMedalHtml(rank),
+      visualHtml: `<span class="badge-moment-coin">${communityLevelCoinHtml(rank, "badge-moment-coin-img", 160)}${pointsCurrencyShimmerHtml("badge-moment-coin-sheen", 160, rank.coin)}</span>`,
     };
   }
   return null;
