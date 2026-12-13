@@ -375,6 +375,7 @@
   // After the browser reports it closed, a link that is already on its way (Android reports the tab
   // closing before it delivers the intent) still counts for this long.
   const AUTH_CANCEL_GRACE_MS = 800;
+  const AUTH_SHEET_TIMEOUT_MS = 5 * 60 * 1000; // a system sign-in sheet nobody finishes (the app was backgrounded) is a failed attempt
   const AUTH_REQUEST_TIMEOUT_MS = 8000;
   const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -548,14 +549,23 @@
           const url = `${apiBase}/api/auth/login?${params}`;
           if (authSession) {
             // Resolves only when the system sheet ends: with the callback link, or by rejecting (cancelled, or an error).
+            // Bounded per attempt: if the same attempt is still pending after 5 minutes the sheet is dismissed and the attempt fails.
+            const bound = setTimeout(() => {
+              if (pending !== attempt) return;
+              pending = null;
+              closeSheet();
+              set("failed", "failed");
+            }, AUTH_SHEET_TIMEOUT_MS);
             authSession.open({ url, callbackScheme: AUTH_LINK_PROTOCOL.replace(/:$/, "") }).then(
               (result) => {
+                clearTimeout(bound);
                 if (pending !== attempt) return;
                 handleLink(result && result.url);
                 // The sheet has closed: a callback that is not this attempt's own is a failed attempt, not one left pending.
                 if (pending === attempt) { pending = null; set("failed", "failed"); }
               },
               (error) => {
+                clearTimeout(bound);
                 if (pending !== attempt) return;
                 pending = null;
                 if (error && error.code === "cancelled") set(idle());

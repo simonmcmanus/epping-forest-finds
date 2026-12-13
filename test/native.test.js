@@ -363,7 +363,7 @@ test("on the web there are no data updates to make: the service worker keeps dat
 
 // --- What ships inside the binary ------------------------------------------------------------
 
-const { sync, compactJson } = require("../native/scripts/sync-www.js");
+const { sync, compactJson, FORBIDDEN } = require("../native/scripts/sync-www.js");
 let built;
 function builtWww() {
   if (!built) {
@@ -398,6 +398,12 @@ test("the app binary carries no admin dashboard, server code or source artwork",
   for (const forbidden of ["admin.html", "js/admin.js", "css/admin.css", "netlify", "server.js", "scripts", "spec", "test", "data/icons/src", "data/tracking"]) {
     assert.equal(fs.existsSync(path.join(out, forbidden)), false, forbidden);
   }
+});
+
+test("the site's root app-links.json is refused by the binary's never-ship list, and absent from the built app", () => {
+  assert.equal(FORBIDDEN.some((re) => re.test("app-links.json")), true);
+  assert.equal(FORBIDDEN.some((re) => re.test("js/app.js")), false);
+  assert.equal(fs.existsSync(path.join(builtWww().out, "app-links.json")), false);
 });
 
 test("every script, stylesheet and icon the app page links is in the app binary (cross-file invariant)", () => {
@@ -1088,4 +1094,31 @@ test("without the iOS plugin, sign-in still uses the browser and deep link", asy
   await link(`eppingforestfinds://auth?code=C&state=${loginParams(fake).searchParams.get("nstate")}`);
   await settle();
   assert.equal(Native.auth.status, "signedIn");
+});
+
+test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fails; one finished in time never shows failure", async () => {
+  const stale = withAuthSession();
+  await stale.Native.auth.start();
+  stale.runTimers();
+  await settle();
+  assert.equal(stale.Native.auth.status, "failed");
+  assert.equal(stale.Native.auth.failure, "failed");
+  assert.equal(stale.sheet.cancels > 0, true, "the system sheet is dismissed");
+
+  const posts = [];
+  const timely = withAuthSession({ routes: tokenRoute(posts) });
+  await timely.Native.auth.start();
+  timely.sheet.finish(`eppingforestfinds://auth?code=C&state=${timely.stateOf()}`);
+  await settle(); await settle();
+  timely.runTimers();
+  await settle();
+  assert.equal(timely.Native.auth.status, "signedIn");
+
+  const cancelled = withAuthSession();
+  await cancelled.Native.auth.start();
+  cancelled.sheet.fail("cancelled");
+  await settle();
+  cancelled.runTimers();
+  await settle();
+  assert.equal(cancelled.Native.auth.status, "signedOut");
 });

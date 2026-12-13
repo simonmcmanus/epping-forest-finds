@@ -44,6 +44,11 @@ async function runAsNativeApp(page, { stored = null, authSession = false } = {})
     if (authSession) {
       window.__native.sheets = [];
       window.__native.sheetCancels = 0;
+      // The five-minute bound on an unfinished sheet: held back, then fired by the test as if the time had passed.
+      const realSetTimeout = window.setTimeout.bind(window);
+      const held = [];
+      window.setTimeout = (fn, ms, ...rest) => (ms === 5 * 60 * 1000 ? (held.push(fn), 0) : realSetTimeout(fn, ms, ...rest));
+      window.__fiveMinutesPass = () => held.splice(0).forEach((fn) => fn());
       window.__FORCE_NATIVE_SHIM__.plugins.ForestAuthSession = {
         open: ({ url, callbackScheme }) => new Promise((resolve, reject) => {
           window.__native.sheets.push({ url, callbackScheme });
@@ -266,6 +271,22 @@ test.describe("signing in from the iOS app through the system sign-in sheet", ()
     expect(seen.exchanged[0].code).toBe("CODE1");
     expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
     expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
+  });
+
+  test("a sheet left open for five minutes is dismissed and says sign-in didn't work; one finished in time never does", async ({ page }) => {
+    await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
+    expect(await page.evaluate(() => window.__native.sheetCancels)).toBeGreaterThan(0);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE2&state=${state}`), await sheetState(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
   });
 
   test("cancelling the system sheet puts the button back with no error", async ({ page }) => {
