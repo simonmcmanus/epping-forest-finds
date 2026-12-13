@@ -107,7 +107,7 @@ The dashed circle drawn on the map centred on the user, showing the walking radi
 The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
 
 **Cluster**
-Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A cluster holds at most 60 places (a dense patch is several neighbouring clusters, whose faces may overlap at the seams; a lone pin is never under a face). A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
 
 **Plaque collection**
 A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
@@ -116,7 +116,7 @@ A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by
 The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
 
 **Cluster badge**
-The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.
+The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) drawn in the top-right of a cluster pin.
 
 **Nearest area**
 The walking-radius ring on the Nearby screen, and everything inside it — the nearby list and the highlighted locations. On the Nearby screen a tap beyond it on open ground, a street, or a trail, water or environment hit moves the nearest area to the tapped spot (`isOutsideNearestArea`), but a tap on a location pin beyond it selects that pin and opens its detail without moving the area to the tapped spot (selecting clears any browse anchor, as for in-ring pins); path, water and environment hits beyond it also select when far from the forest (every location is selectable there) or when the hit is a pan-reach pin the visitor has panned to.

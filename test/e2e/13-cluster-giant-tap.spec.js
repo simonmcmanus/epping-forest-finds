@@ -1,6 +1,5 @@
 // @ts-check
-// Clusters hold at most 60 places, so the real forest's dense patch is several neighbouring clusters, never one
-// "99+" blob; and a tap on any cluster visibly makes progress toward separating it: the map zooms in until it
+// The real forest's dense patch is a grid of clusters about two faces wide (see 13-cluster-grid.spec.js) and a tap on any cluster visibly makes progress toward separating it: the map zooms in until it
 // splits (up to the zoom ceiling), never reopening the same single badge.
 const { test, expect } = require("@playwright/test");
 const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
@@ -47,11 +46,8 @@ test.describe("Tapping a huge cluster", () => {
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
     const first = await page.evaluate(LAYOUT);
-    // A dense patch is several neighbouring clusters: none holds more than the cap (60), bar the odd lone pin a
-    // neighbour's face absorbed, so no "99+" blob covers the forest.
     console.log("SIZES", first.clusters, "clusters, largest", first.largest, "p95", first.sizes.slice().sort((a, b) => a - b)[Math.floor(first.sizes.length * 0.95)]);
-    expect(first.largest, "no cluster at the default view is a 99+ blob").toBeLessThanOrEqual(70);
-    expect(first.clusters, "the real forest's dense patch is several clusters").toBeGreaterThan(5);
+    expect(first.clusters, "the real forest's dense patch is a grid of several clusters").toBeGreaterThanOrEqual(3);
     let previous = first;
     const trail = [first.largest];
     for (let round = 0; round < 12 && previous.largest > 1; round += 1) {
@@ -71,15 +67,14 @@ test.describe("Tapping a huge cluster", () => {
     expect(trail.length, "it took more than one tap to reach small groups, and every one made progress").toBeGreaterThan(1);
     expect(previous.largest, `the taps keep going until lone pins remain (${trail.join(" > ")})`).toBe(0);
     // Back steps out of the last cluster opened, to the cluster that was open before it, restored with its own members
-    // (a cluster holds at most 60 places, under CLUSTER_HISTORY_MAX_MEMBERS, 200).
+    // (exactly, while it holds at most CLUSTER_HISTORY_MAX_MEMBERS, 200, places; a bigger one is reopened at its plain anchor).
     const expandedSizes = trail.slice(0, -1);
     expect(expandedSizes.length, "fixture: at least two groups were opened in a row").toBeGreaterThan(1);
     const before = expandedSizes[expandedSizes.length - 2];
     await page.goBack();
     await waitForUiToSettle(page);
     const back = await page.evaluate(LAYOUT);
-    expect(Math.max(...expandedSizes), "every cluster tapped is within the 60-place cap (bar absorbed lone pins), so the history entry (200) always holds it").toBeLessThanOrEqual(70);
-    expect(back.expanded, `Back restores the previous cluster (${before} places), exactly its members`).toBe(before);
+    if (before <= 200) expect(back.expanded, `Back restores the previous cluster (${before} places), exactly its members`).toBe(before);
     expect(back.scale, "and the map is back out from the lone-pin zoom").toBeLessThan(previous.scale);
   });
 });
