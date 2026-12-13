@@ -75,13 +75,13 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 | `centre` | `{lat, lon}` of the town centre (not the polygon centroid); distances on the page are measured from it |
 | `bounds` | `[west, south, east, north]`; contains the centre and every border vertex |
 | `border` | Closed ring of `[lon, lat]`, at least 8 vertices |
-| `borderQuality` | `osm_polygon` (a real OpenStreetMap administrative boundary, ODbL) or `approximate` (a hand-built shape, to be replaced by an official boundary) |
-| `borderSource` | Where the border came from, for attribution |
+| `borderQuality` | `osm_polygon` (a real OpenStreetMap administrative boundary, ODbL) or `approximate` (a shape from the supplied town seed with no source attribution, to be replaced by an official boundary) |
+| `borderSource` | Where the border came from, for attribution; must name `ODbL` for an `osm_polygon`, and an approximate shape claims no source it does not have |
 | `parish` | `false` only for a place that is not a parish (the circle around a village with no boundary) |
 | `icon`, `signpost` | Icon registry names (`js/categories.js` `ICON_PATHS`) or `null`; the generator falls back to a generic icon for `null` |
 | `story` | `null`, or `{text, sources: [{label, url}]}`: only text that cites a source |
 
-`loadTowns()` throws on an unknown or duplicate slug, a ring that is not closed or has too few vertices, a centre outside the bounds or border, a vertex outside the bounds, a bad `borderQuality`, an `icon` with no registry entry or file, and a story without sources. Counts are never stored: `placesByTown()` places each place by its coordinates and classifies it with `placeLabelFilterKey`, the same rule the map inventory (`scripts/report/map-inventory.js`) uses, so a town's categories are exactly the filter chips it has places for, with the same numbers. Trees, ponds and cows are separate datasets and are not part of a town's place counts. Towns planned for later (the next three) are not in the file until they launch.
+`loadTowns()` throws on an unknown or duplicate slug, a ring that is not closed or has too few vertices, a centre outside the bounds or border, a vertex outside the bounds, a bad `borderQuality`, an `osm_polygon` whose `borderSource` does not name ODbL, an `icon` with no registry entry or file, and a story without sources. Counts are never stored: `placesByTown()` places each place by its coordinates and classifies it with `placeLabelFilterKey`, the same rule the map inventory (`scripts/report/map-inventory.js`) uses, so a town's categories are exactly the filter chips it has places for, with the same numbers. Trees, ponds and cows are separate datasets and are not part of a town's place counts. Towns planned for later (the next three) are not in the file until they launch.
 
 ### Walks (data)
 
