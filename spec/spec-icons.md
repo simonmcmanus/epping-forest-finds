@@ -564,18 +564,52 @@ Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a 
 
 ### Tree history card icons
 
-The tree detail's history line (see `spec-data-rendering.md`, "History line") sits in a card with one illustration at its right, centred against the sentence, chosen by the same reign that supplies "Probably took root ...". The picture is decorative (`alt=""`); the sentence carries the meaning, and the picture has a fixed 64px square box (56px on screens up to 340px wide) so nothing shifts as it loads. `treeHistory(startYear)` (`js/inspector.js`) returns the sentence and the icon from one reign lookup (`TREE_HISTORY_REIGNS`), so the two cannot disagree. By estimated first year:
+The tree detail history card uses a decorative portrait selected from the same reign lookup that generates the sentence. Every post-1066 entry has a named portrait; there are no era-level portrait fallbacks. The pre-1066 event-only line remains the existing scroll because it has no monarch.
 
-| Reign | Icon |
-| --- | --- |
-| before 1066 (event-only line) | `history`, the existing scroll |
-| William I, Henry VIII, Elizabeth I, Charles I, the Commonwealth (Oliver Cromwell), Charles II, George III, Queen Victoria (also used for William IV, whose sentence names her as his successor), Edward VII, George V, Elizabeth II, Charles III | that reign's portrait, `monarch-<name>` (see "Monarch portrait assets") |
-| other reigns from 1087 to 1483 | `history-castle`, a Norman stone keep with battlements, arched door and a red pennant |
-| Henry VII, Edward VI, Mary I | `history-tudor-rose`, a red Tudor rose with cream inner petals and a gold heart |
-| George I, George II | `history-tricorn`, a sage Georgian three-cornered hat with gold braid and a red cockade |
-| every other reign (James I, James II to Queen Anne, George IV, George VI) | `crown`, the existing crown |
+| First year | Reign | Icon |
+| --- | --- | --- |
+| 1066 | William I | monarch-william-i |
+| 1087 | William II | monarch-william-ii |
+| 1100 | Henry I | monarch-henry-i |
+| 1135 | Stephen | monarch-stephen |
+| 1154 | Henry II | monarch-henry-ii |
+| 1189 | Richard I | monarch-richard-i |
+| 1199 | King John | monarch-king-john |
+| 1216 | Henry III | monarch-henry-iii |
+| 1272 | Edward I | monarch-edward-i |
+| 1307 | Edward II | monarch-edward-ii |
+| 1327 | Edward III | monarch-edward-iii |
+| 1377 | Richard II | monarch-richard-ii |
+| 1399 | Henry IV | monarch-henry-iv |
+| 1413 | Henry V | monarch-henry-v |
+| 1422 | Henry VI | monarch-henry-vi |
+| 1461 | Edward IV | monarch-edward-iv |
+| 1483 | Richard III | monarch-richard-iii |
+| 1485 | Henry VII | monarch-henry-vii |
+| 1509 | Henry VIII | monarch-henry-viii |
+| 1547 | Edward VI | monarch-edward-vi |
+| 1553 | Mary I | monarch-mary-i |
+| 1558 | Elizabeth I | monarch-elizabeth-i |
+| 1603 | James I | monarch-james-i |
+| 1625 | Charles I | monarch-charles-i |
+| 1649 | Commonwealth / Oliver Cromwell | monarch-oliver-cromwell |
+| 1660 | Charles II | monarch-charles-ii |
+| 1685 | James II | monarch-james-ii |
+| 1689 | William III and Mary II | monarch-william-iii-mary-ii |
+| 1702 | Queen Anne | monarch-anne |
+| 1714 | George I | monarch-george-i |
+| 1727 | George II | monarch-george-ii |
+| 1760 | George III | monarch-george-iii |
+| 1820 | George IV | monarch-george-iv |
+| 1830 | William IV | monarch-william-iv |
+| 1837 | Queen Victoria | monarch-queen-victoria |
+| 1901 | Edward VII | monarch-edward-vii |
+| 1910 | George V | monarch-george-v |
+| 1936 | George VI | monarch-george-vi |
+| 1952 | Elizabeth II | monarch-elizabeth-ii |
+| 2022 | Charles III | monarch-charles-iii |
 
-A monarch's portrait is drawn on a round sage badge outlined in forest green: a wrapper (`.tree-history-badge`) draws the disc and ring in CSS, and the image (`.tree-history-portrait`) is masked to the disc's inner edge plus a column above it, so the served transparent PNGs stay unmasked art. The badge is lifted so the head and crown cross the hairline above the history row, which then needs little height beyond the text; the badge never reaches the age and girth values. The head and crown rise above the badge's top edge, and the shoulders are clipped along the inside of the ring with the ring left whole all round. The era icons (castle, Tudor rose, tricorn, crown, scroll) have no badge. A reign without a portrait falls back to the era icon above, so every line has a picture. The three era icons `history-castle`, `history-tricorn` and `history-tudor-rose` (`data/icons/*.png`, SVG masters in `data/icons/src/`) follow the house palette and the r=128 rule above, are registered in `js/categories.js` and are in the service worker's opportunistic icon list.
+William III and Mary II share one combined portrait because their reign is represented by one history-card slot. The Commonwealth entry uses Oliver Cromwell's portrait even though it was not a monarchy. All portraits are transparent, left-facing, and use the approved illustrated family.
 
 ### Monarch portrait assets
 

@@ -437,17 +437,17 @@ const TREE_HISTORY_EVENTS = [
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the illustration for that reign's history card.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "history-castle"], [1100, "Henry I", null, "history-castle"], [1135, "Stephen", null, "history-castle"], [1154, "Henry II", null, "history-castle"],
-  [1189, "Richard I", null, "history-castle"], [1199, "King John", null, "history-castle"], [1216, "Henry III", null, "history-castle"], [1272, "Edward I", null, "history-castle"], [1307, "Edward II", null, "history-castle"],
-  [1327, "Edward III", null, "history-castle"], [1377, "Richard II", null, "history-castle"], [1399, "Henry IV", null, "history-castle"], [1413, "Henry V", null, "history-castle"], [1422, "Henry VI", null, "history-castle"],
-  [1461, "Edward IV", null, "history-castle"], [1483, "Richard III", null, "history-castle"], [1485, "Henry VII", null, "history-tudor-rose"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "history-tudor-rose"],
-  [1553, "Mary I", null, "history-tudor-rose"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "crown"], [1625, "Charles I", null, "monarch-charles-i"],
+  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "history-castle"], [1100, "Henry I", null, "history-castle"], [1135, "Stephen", null, "history-castle"], [1154, "Henry II", null, "monarch-henry-ii"],
+  [1189, "Richard I", null, "history-castle"], [1199, "King John", null, "history-castle"], [1216, "Henry III", null, "history-castle"], [1272, "Edward I", null, "history-castle"], [1307, "Edward II", null, "monarch-edward-ii"],
+  [1327, "Edward III", null, "history-castle"], [1377, "Richard II", null, "history-castle"], [1399, "Henry IV", null, "history-castle"], [1413, "Henry V", null, "history-castle"], [1422, "Henry VI", null, "monarch-henry-vi"],
+  [1461, "Edward IV", null, "history-castle"], [1483, "Richard III", null, "history-castle"], [1485, "Henry VII", null, "history-tudor-rose"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "monarch-edward-vi"],
+  [1553, "Mary I", null, "history-tudor-rose"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "crown"], [1625, "Charles I", null, "monarch-james-i"],
   [1649, null, "during the Commonwealth, when England had no monarch", "monarch-oliver-cromwell"],
-  [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "crown"],
-  [1689, "William III and Mary II", "in the reign of William III and Mary II", "crown"], [1702, "Queen Anne", null, "crown"],
-  [1714, "George I", null, "history-tricorn"], [1727, "George II", null, "history-tricorn"], [1760, "George III", null, "monarch-george-iii"],
-  [1820, "George IV", null, "crown"], [1830, "William IV", null, "monarch-queen-victoria"], [1837, "Queen Victoria", null, "monarch-queen-victoria"],
-  [1901, "Edward VII", null, "monarch-edward-vii"], [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "crown"],
+  [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "monarch-james-ii"],
+  [1689, "William III and Mary II", "in the reign of William III and Mary II", "crown"], [1702, "Queen Anne", null, "monarch-anne"],
+  [1714, "George I", null, "history-tricorn"], [1727, "George II", null, "history-tricorn"], [1760, "George III", null, "monarch-george-ii"],
+  [1820, "George IV", null, "crown"], [1830, "William IV", null, "monarch-queen-victoria"], [1837, "Queen Victoria", null, "monarch-william-iv"],
+  [1901, "Edward VII", null, "monarch-edward-vii"], [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "monarch-george-vi"],
   [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
 ].reduce((rows, [year, monarch, phrase, icon]) => {
   rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon });
