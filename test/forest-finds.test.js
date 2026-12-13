@@ -15731,32 +15731,48 @@ test("when the browser rejects a group entry as too large, the entry is retried 
   assert.ok(app.history.length > lengthBefore, "the move still gets a back-button step");
 });
 
+// A Date whose "now" is frozen at `iso` (an app loaded with it sees that wall clock, nothing else changes).
+function frozenClockDateClass(iso) {
+  const fixedNow = Date.parse(iso);
+  return class FrozenDate extends Date {
+    constructor(...args) { if (args.length === 0) super(fixedNow); else super(...args); }
+    static now() { return fixedNow; }
+  };
+}
+
+// Taps a two-tree cluster while Nearby is already open on an app whose clock is frozen at `iso`.
+function tapClusterOnNearbyAt(iso) {
+  const clocked = loadAppForTests({ dateClass: frozenClockDateClass(iso) });
+  resetData(clocked);
+  clocked.state.userLocation = makePoint(clocked, 51.65, 0.05);
+  const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(clocked, 51.6500, 0.0500) };
+  const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(clocked, 51.65001797, 0.0500) };
+  const outsider = { id: "outsider", commonName: "Beech", ...makePoint(clocked, 51.6501347, 0.0500) };
+  clocked.state.trees.push(oak1, oak2, outsider);
+  clocked.selectOverview();
+  // els.inspectorBody is a hand-rolled test stub with no real HTML parsing, so the markup is checked as a string.
+  const outsiderKey = clocked.treeHashKey(outsider);
+  assert.ok(clocked.els.inspectorBody.innerHTML.includes(outsiderKey), "sanity: the outsider starts out listed");
+  clocked.focusNearbyOnClusterGroup({ itemType: "tree", items: [oak1, oak2] });
+  return { clocked, oak1, oak2, outsiderKey, rendered: clocked.els.inspectorBody.innerHTML };
+}
+
 test("tapping a cluster while already on Nearby actually refreshes the rendered list, not just the underlying data", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.65, 0.05);
-  const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
-  const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65001797, 0.0500) };
-  const outsider = { id: "outsider", commonName: "Beech", ...makePoint(app, 51.6501347, 0.0500) };
-  app.state.trees.push(oak1, oak2, outsider);
-  app.selectOverview();
-  // Sanity: before the tap, the rendered list is the plain, unexpanded view -- the outsider is
-  // in it. els.inspectorBody is a hand-rolled test stub with no real HTML parsing
-  // (querySelectorAll() always returns []), so the rendered markup is checked as a string.
-  const outsiderKey = app.treeHashKey(outsider);
-  assert.ok(app.els.inspectorBody.innerHTML.includes(outsiderKey), "sanity: the outsider starts out listed");
-
-  const cluster = { itemType: "tree", items: [oak1, oak2] };
-  app.focusNearbyOnClusterGroup(cluster);
-
-  const rendered = app.els.inspectorBody.innerHTML;
-  // The real render path appends a sunset line in the last two hours of light; it depends on the
-  // wall clock, so it is left out of the comparison.
-  const renderedWithoutSunset = rendered.replace(/<p class="source-note nearby-sunset">[\s\S]*?<\/p>/, "");
-  assert.equal(renderedWithoutSunset, app.overviewNearestHtml(),
+  // Midday in December: well outside the last two hours of light, so the list carries no sunset line.
+  const { clocked, oak1, oak2, outsiderKey, rendered } = tapClusterOnNearbyAt("2026-12-21T12:00:00Z");
+  assert.equal(rendered, clocked.overviewNearestHtml(),
     "the rendered markup was actually replaced, not left showing whatever was there before the tap");
-  assert.ok(rendered.includes(app.treeHashKey(oak1)) && rendered.includes(app.treeHashKey(oak2)),
+  assert.ok(rendered.includes(clocked.treeHashKey(oak1)) && rendered.includes(clocked.treeHashKey(oak2)),
     "the rendered list includes both tapped trees");
   assert.ok(!rendered.includes(outsiderKey), "the rendered list no longer includes the outsider");
+});
+
+test("the Nearby list after a cluster tap still ends with the sunset line in the last two hours of light", () => {
+  // 1 hour 20 minutes before the 3:52pm sunset.
+  const { rendered } = tapClusterOnNearbyAt("2026-12-21T14:32:00Z");
+  assertShowsText(rendered, "About 1 hour 20 minutes of light left.", "the sunset line is shown after the tap");
+  assert.ok(rendered.indexOf("nearby-sunset") < rendered.indexOf("Something missing from here?"),
+    "the sunset line sits above the missing-place footer, as on the plain list");
 });
 
 test("tapping a cluster behind the Filter screen switches to Nearby to show the expanded group", () => {
