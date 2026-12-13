@@ -237,6 +237,28 @@ A single field maple leaf with five compact lobes
 
 tree-ash
 A single ash compound leaf with paired leaflets
+
+walks-walking
+A cream walking figure in side profile with a forest-green outline, for the Walks chip and walk headings
+
+walks-waymarked
+A timber signpost post with a cream arrow plaque pointing right, for the Walks chip when a trail reads better than a walker
+
+save-forest
+A curved cream bill-hook crossing a leafy branch, with two small impact marks (the lopping-rights history walk)
+
+pub-crawl
+A British nonic pint glass of amber ale with a dotted route of beads looping round it, ending in a green pin bead
+
+turpins-trail
+A dark-green tricorn hat with a gold buckle and braid over a black eye mask (the highwayman legend)
+
+boudica-hillforts
+A grassy Iron Age earthwork rampart cut away to show the earth bank, with a round shield (the Iron Age hillforts walk)
+
+royal-hunting-forest
+A stag's head in profile with green antlers and a gold hunting horn
+
 ## UK setting and small-size legibility
 
 Map artwork uses one recognisable subject, with no additional location pins,
@@ -313,6 +335,12 @@ antialiased edge.
 Two shapes read at the 35 CSS pixels a pin actually occupies; four do not.
 The memorial went through a wreath-and-cross version that closed into a dark
 blob at map size before settling on cross, plinth and poppy.
+
+## Walk and activity icons
+
+Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 RGBA PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. They have no master under `data/icons/src/`: `npm run gen:icons` does not rebuild them, and a redraw replaces the PNG directly. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry until those towns launch.
+
+A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`. No landmark art exists for the first nine towns, so both are `null` and the generator draws its generic fallback icon.
 
 ## Optional destination motion
 

@@ -279,6 +279,15 @@ const ICON_PATHS = {
   waymarked: "data/icons/waymarked.png",
   wwII: "data/icons/wwII.png",
 
+  // Walks and town pages (spec-icons.md "Walk and activity icons")
+  "boudica-hillforts": "data/icons/boudica-hillforts.png",
+  "pub-crawl": "data/icons/pub-crawl.png",
+  "royal-hunting-forest": "data/icons/royal-hunting-forest.png",
+  "save-forest": "data/icons/save-forest.png",
+  "turpins-trail": "data/icons/turpins-trail.png",
+  "walks-walking": "data/icons/walks-walking.png",
+  "walks-waymarked": "data/icons/walks-waymarked.png",
+
   // Landmarks
   gate: "data/icons/gate.png",
   "landmark-archaeological": "data/icons/landmark-archaeological.png",
