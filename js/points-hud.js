@@ -123,7 +123,8 @@ function pointsHudFlightKeyframes(from, to) {
 
 // The coins that ride along with the chip: `count` of them leave the button one after another, curve to either
 // side of the chip's line and all reach the points total at the instant the chip does (so each flight is shorter
-// the later it starts). Deterministic, no random numbers. Positions are coin centres in viewport pixels.
+// the later it starts). Deterministic, no random numbers. Positions are coin centres in viewport pixels. Each
+// coin makes one gentle 3D tumble so the highlight baked into its SVG sweeps across the rim.
 function pointsHudCoinPlan(count, from, to) {
   const total = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
   const dx = to.x - from.x;
@@ -143,7 +144,8 @@ function pointsHudCoinPlan(count, from, to) {
       const u = 1 - t;
       const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
       const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
-      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${Math.round(t * 180 * (i % 2 ? 1 : -1))}deg)` };
+      const direction = i % 2 ? 1 : -1;
+      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) perspective(420px) rotateY(${Math.round(t * 360 * direction)}deg) rotateZ(${Math.round(t * 12 * direction)}deg)` };
     };
     const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
     // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the coin is fully visible almost at once.
@@ -903,7 +905,7 @@ function pointsHudCoins(layer, { count, from, to }) {
     const node = document.createElement("span");
     node.className = "points-hud-coin";
     node.setAttribute("aria-hidden", "true");
-    node.innerHTML = pointsCurrencyIconHtml();
+    node.innerHTML = pointsCurrencyFlightIconHtml("points-hud-flight-coin");
     layer.appendChild(node);
     const animation = pointsHudAnimate(node, coin.keyframes, { duration: coin.duration, delay: coin.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });

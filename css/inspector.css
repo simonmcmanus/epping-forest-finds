@@ -2480,10 +2480,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 /* Coins that ride along with the chip and arrive with it; placed by their animation alone. */
 .points-hud-coin {
-  position: absolute; left: 0; top: 0; margin: 0; font-size: 1.7rem; line-height: 1; opacity: 0;
-  color: #7a5400; will-change: transform, opacity;
+  position: absolute; left: 0; top: 0; width: 1.7rem; height: 1.7rem; margin: 0; opacity: 0;
+  color: var(--c-reward); filter: drop-shadow(0 1px 1px #7a5400) drop-shadow(0 0 5px var(--c-reward-ring)); transform-style: preserve-3d; will-change: transform, opacity;
 }
-.points-hud-coin svg { display: block; width: 1em; height: 1em; fill: var(--c-reward); filter: drop-shadow(0 0 6px var(--c-reward-ring)); }
+.points-hud-flight-coin { display: block; width: 100%; height: 100%; overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } .nav-points-num { animation: none; } }
 
 .community-check {
