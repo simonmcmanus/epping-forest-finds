@@ -106,11 +106,12 @@ function insideRing({ latitude, longitude }, ring) {
   }
   return inside;
 }
-function yorkHillFootprint(pub) {
+function yorkHillFootprint() {
+  // Independent of the plaques under test: the owner-confirmed house centre.
+  const houseCentre = { latitude: 51.651385, longitude: 0.057725 };
   const buildings = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'local-environment-buildings.geojson'), 'utf8'));
-  const kennedy = loadData().features.find(f => f.properties.name === 'Diana Kennedy').geometry.coordinates;
-  const hits = buildings.features.filter(f => f.geometry.type === 'Polygon' && insideRing({ longitude: kennedy[0], latitude: kennedy[1] }, f.geometry.coordinates[0]));
-  assert.equal(hits.length, 1, 'exactly one building contains the Kennedy plaque');
+  const hits = buildings.features.filter(f => f.geometry.type === 'Polygon' && insideRing(houseCentre, f.geometry.coordinates[0]));
+  assert.equal(hits.length, 1, 'exactly one building contains the owner-confirmed house centre');
   return hits[0].geometry.coordinates[0];
 }
 
@@ -131,7 +132,7 @@ test('the 19 York Hill plaques sit at the house, apart from each other, with eac
     return { latitude, longitude };
   });
   assert.equal(points.length, 4);
-  const footprint = yorkHillFootprint(pub);
+  const footprint = yorkHillFootprint();
   for (const p of points) assert.ok(insideRing(p, footprint), 'every plaque lies inside the 19 York Hill building');
   assert.equal(insideRing({ latitude: 51.6513584, longitude: 0.0576176 }, footprint), false, 'the earlier Cutchey point was outside the building');
   for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) assert.ok(metres(points[i], points[j]) >= 3, 'pins do not overlap');
