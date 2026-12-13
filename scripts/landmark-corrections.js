@@ -15,4 +15,8 @@ function correctedProperties(properties, tags, corrections) {
   Object.assign(result, corrections[properties.id]?.properties || {});
   return { ...result, ...osmPlaqueProperties(result) };
 }
-module.exports = { loadCorrections, correctedProperties };
+function correctedCoordinates(id, coordinates, corrections) {
+  const override = corrections[id]?.coordinates;
+  return Array.isArray(override) && override.length === 2 && override.every(Number.isFinite) ? [...override] : coordinates;
+}
+module.exports = { loadCorrections, correctedProperties, correctedCoordinates };

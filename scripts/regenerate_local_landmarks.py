@@ -6,7 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 import math
-from landmark_corrections import load_corrections, corrected_properties
+from landmark_corrections import load_corrections, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -321,6 +321,7 @@ for element in parsed.get("elements", []):
 
 for feature in features:
     feature["properties"] = corrected_properties(feature["properties"], {}, corrections)
+    feature["geometry"]["coordinates"] = corrected_coordinates(feature["properties"]["id"], feature["geometry"]["coordinates"], corrections)
 
 known_ids = {feature["properties"]["id"] for feature in features}
 preserved_manual_count = 0

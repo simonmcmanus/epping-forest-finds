@@ -20,7 +20,12 @@
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-10-31",
-      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category."
+      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category.",
+      "coordinates": [
+        0.057725,
+        51.651385
+      ],
+      "coordinatesReason": "OSM point is on the building tagged 19 Forest Way; set by hand to 19 York Hill, owner-confirmed."
     },
     "node/13049742873": {
       "properties": {
@@ -31,7 +36,12 @@
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-10-31",
-      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category."
+      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category.",
+      "coordinates": [
+        0.0577787,
+        51.6513983
+      ],
+      "coordinatesReason": "OSM point is on the building tagged 19 Forest Way; set by hand to 19 York Hill, owner-confirmed."
     },
     "node/13049742874": {
       "properties": {
@@ -42,7 +52,12 @@
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-10-31",
-      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category."
+      "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category.",
+      "coordinates": [
+        0.0576713,
+        51.6513717
+      ],
+      "coordinatesReason": "OSM point is on the building tagged 19 Forest Way; set by hand to 19 York Hill, owner-confirmed."
     },
     "node/13049742875": {
       "properties": {
