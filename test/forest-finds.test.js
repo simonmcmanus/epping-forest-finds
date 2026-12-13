@@ -17718,6 +17718,11 @@ test("formatEventWhen reads event times in UK time whatever the device time zone
         "Sun 18 Oct – Mon 19 Oct",
         `spanning range in ${zone}`
       );
+      assert.equal(
+        app.formatEventWhen({ startsAt: "2026-10-18T22:30:00Z", endsAt: "2026-10-18T23:30:00Z" }),
+        "Sun 18 Oct – Mon 19 Oct",
+        `range crossing London midnight in ${zone}`
+      );
       assert.equal(app.formatEventWhen({ startsAt: "2026-10-18T10:00:00Z" }), "Sun 18 Oct, 11:00", `start-only in ${zone}`);
     });
   }
