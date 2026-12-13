@@ -590,12 +590,18 @@ function communityBadgeSheenHtml(badge, size = 80, className = "") {
   if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
   const px = Math.max(1, Math.round(Number(size) || 80));
   const src = communityBadgeArtSrc(badge, px * 2);
-  return `<div class="community-badge-art community-badge-art--sheen" style="--badge-mask:url('${src}')">${communityBadgeImageHtml(badge, px, className)}</div>`;
+  // A url() inside a custom property resolves against the stylesheet that uses it (css/), not the page, so the mask is
+  // given as a full address.
+  let maskSrc = src;
+  try { if (typeof document !== "undefined" && document.baseURI) maskSrc = new URL(src, document.baseURI).href; } catch {}
+  return `<div class="community-badge-art community-badge-art--sheen" style="--badge-mask:url('${maskSrc}')">${communityBadgeImageHtml(badge, px, className)}</div>`;
 }
 
 // Earned badges as picture-only chips beside the rank name; nothing at all when none are earned. Each opens the close look.
 function communityBadgeChipsHtml(score, local) {
-  const { earned } = communityBadges(score, local);
+  // The seven check and streak badges, then the plaque collections earned (js/collections.js), in their own order.
+  const collected = typeof collectionsEarned === "function" && typeof collectionBadge === "function" ? collectionsEarned().map((id) => collectionBadge(id)).filter(Boolean) : [];
+  const earned = [...communityBadges(score, local).earned, ...collected];
   if (!earned.length) return "";
   return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip${b.art ? " has-art" : ""}" data-action="community-badge" data-badge="${b.id}" aria-haspopup="dialog" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityBadgeImageHtml(b, 40)}</button>`).join("")}</span>`;
 }
@@ -606,6 +612,8 @@ function communityBadgeProgress(badge, metrics) {
 }
 
 function communityBadgeDetailHtml(badge, metrics) {
+  // A plaque collection has no count to reach: it is only ever shown once earned.
+  if (!badge.metric) return `<strong>${escapeHtml(badge.name)} · earned</strong><span>${escapeHtml(badge.how)}</span>`;
   const { have, goal } = communityBadgeProgress(badge, metrics);
   const earned = have >= goal;
   return `<strong>${escapeHtml(badge.name)}${earned ? " · earned" : ""}</strong><span>${escapeHtml(badge.how)}${earned ? "" : ` You're at ${have} of ${goal}.`}</span>`;
@@ -618,7 +626,7 @@ const COMMUNITY_BADGE_LOOK_ID = "badgeLookOverlay";
 // backdrop, the cross and Close all dismiss it, and focus goes back to the badge. It takes one history entry while open
 // (same URL), so the device Back closes it and leaves the screen where it was; every other way of closing steps that entry back.
 function communityOpenBadgeLook(button) {
-  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge);
+  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge) || (typeof collectionBadge === "function" ? collectionBadge(button.dataset.badge) : null);
   if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, new Set());

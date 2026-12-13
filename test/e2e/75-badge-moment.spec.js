@@ -36,11 +36,11 @@ async function mockServer(page, { points = 0, community = true } = {}) {
  * Opens the app with storage as a device would have it. `record` is what was celebrated before (null: nothing yet, as on a
  * device from before this feature). The score is marked fresh so the page's own refresh stays away.
  */
-async function openApp(page, { path = "/nearby", points = 0, community = true, record = null, local = null, theme = null, share = null } = {}) {
+async function openApp(page, { path = "/nearby", points = 0, community = true, record = null, local = null, theme = null, share = null, collections = null } = {}) {
   const server = await mockServer(page, { points, community });
   await page.clock.setFixedTime(FROZEN_NOW);
   await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
-  await page.addInitScript(({ points, community, record, local, theme, share, key }) => {
+  await page.addInitScript(({ points, community, record, local, theme, share, key, collections }) => {
     if (localStorage.getItem("seeded-badge-moment")) return;
     localStorage.setItem("seeded-badge-moment", "1");
     localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
@@ -51,13 +51,14 @@ async function openApp(page, { path = "/nearby", points = 0, community = true, r
     if (record) localStorage.setItem(key, JSON.stringify(record));
     if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
     if (theme) localStorage.setItem("ff-theme", theme);
+    if (collections) localStorage.setItem("ff-community-collections-v1", JSON.stringify({ earned: collections }));
     if (share) {
       window.__shared = [];
       if (share === "native") navigator.share = async (data) => { window.__shared.push(data); };
       else if (share === "none") { delete Navigator.prototype.share; delete Navigator.prototype.clipboard; }
       else { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__shared.push({ copied: text }); } }, configurable: true }); }
     }
-  }, { points, community, record, local, theme, share, key: RECORD_KEY });
+  }, { points, community, record, local, theme, share, key: RECORD_KEY, collections });
   await setup(page, path);
   return server;
 }
@@ -663,6 +664,15 @@ test.describe("Badge artwork and the close look", () => {
     await page.locator(CHIP).first().click();
     await expect(page.locator("#badgeLookOverlay .community-badge-art--sheen")).toBeVisible();
     expect(await glint("#badgeLookOverlay .community-badge-art--sheen")).toBe('""');
+    // The glint is clipped to the picture itself: its mask is the same file, found at the right address (not under /css/).
+    const mask = await page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector("#badgeLookOverlay .community-badge-art--sheen")), "::after").maskImage);
+    expect(mask).toContain("/data/icons/badges/first-check-384.png");
+    expect(mask).not.toContain("/css/");
+    // It starts promptly and runs twice, about a second each.
+    const timing = await page.evaluate(() => { const a = document.getAnimations().find((x) => /** @type {any} */ (x).animationName === "community-badge-sheen"); const t = /** @type {any} */ (a).effect.getComputedTiming(); return { delay: t.delay, iterations: t.iterations, duration: t.duration }; });
+    expect(timing.delay).toBeLessThanOrEqual(300);
+    expect(timing.iterations).toBe(2);
+    expect(timing.duration).toBeGreaterThanOrEqual(900);
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect(await glint("#badgeLookOverlay .community-badge-art--sheen")).toBe("none");
   });
@@ -703,6 +713,71 @@ test.describe("Badge close look snapshots, landscape", () => {
     await expect.poll(() => loaded(card.locator("img"))).toBe(true);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("community-badge-close-look-landscape.png");
+  });
+});
+
+const PLAQUE = { path: "/community", points: 5, record: { badges: ["first-check", "loughton-plaque-hunter"], rank: 1 }, collections: ["loughton-plaque-hunter"] };
+
+test.describe("Plaque badge chips", () => {
+  test("a plaque badge has a chip only once it is earned, after the check badges", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await expect(page.locator(CHIP)).toHaveCount(1);
+    await expect(page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`)).toHaveCount(0);
+  });
+
+  test("an earned plaque badge is a chip that opens the close look with its own words and artwork", async ({ page }) => {
+    await openApp(page, { ...PLAQUE, collections: ["epping-plaque-hunter", "loughton-plaque-hunter"], record: { badges: ["first-check", "loughton-plaque-hunter", "epping-plaque-hunter"], rank: 1 } });
+    const chips = page.locator(CHIP);
+    await expect(chips).toHaveCount(3);
+    // Check badges first, then the plaque collections in their own order.
+    expect(await chips.evaluateAll((els) => els.map((el) => /** @type {HTMLElement} */ (el).dataset.badge))).toEqual(["first-check", "loughton-plaque-hunter", "epping-plaque-hunter"]);
+    const chip = page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`);
+    await expect(chip).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(chip).toHaveAttribute("aria-label", "Loughton plaque hunter");
+    await expect.poll(() => loaded(chip.locator("img"))).toBe(true);
+    expect((await chip.boundingBox())?.width).toBeGreaterThanOrEqual(36);
+    await chip.click();
+    const look = page.getByRole("dialog", { name: "Loughton plaque hunter · earned" });
+    await expect(look).toBeVisible();
+    await expect(look).toContainText("You've checked every plaque in Loughton.");
+    const art = look.locator("img");
+    await expect.poll(() => loaded(art)).toBe(true);
+    expect(await art.getAttribute("src")).toContain("loughton-plaque-hunter-384.png");
+    await page.keyboard.press("Escape");
+    await expect(look).toHaveCount(0);
+    await expect(chip).toBeFocused();
+  });
+
+  test("the chip row follows the collections: one appears when a collection is earned", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await expect(page.locator(CHIP)).toHaveCount(1);
+    await page.evaluate(() => { localStorage.setItem("ff-community-collections-v1", JSON.stringify({ earned: ["plaque-completist"] })); communityRenderContributions(); });
+    await expect(page.locator(`${CHIP}[data-badge="plaque-completist"]`)).toBeVisible();
+  });
+});
+
+test.describe("Plaque badge snapshots", () => {
+  const STREAK = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`tree:${9100 + d}`, { id: `streak-${d}`, status: "VERIFIED", ts: WALKED(d) }]));
+  for (const theme of [null, "dark"]) {
+    test(`snapshot: community screen, earned badge chips with a plaque badge${theme ? " in the dark theme" : ""}`, async ({ page }) => {
+      await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check", "week-streak", "loughton-plaque-hunter"], rank: 1 }, local: STREAK, collections: ["loughton-plaque-hunter"], theme });
+      const chips = page.locator(CHIP);
+      await expect(chips).toHaveCount(3);
+      await expect(page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`)).toBeVisible();
+      for (let i = 0; i < 3; i += 1) await expect.poll(() => loaded(chips.nth(i).locator("img"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(page.locator(".community-hero-badges")).toHaveScreenshot(`community-earned-badge-chips-plaque${theme ? "-dark" : ""}.png`);
+    });
+  }
+
+  test("snapshot: community badge close look, plaque badge", async ({ page }) => {
+    await openApp(page, PLAQUE);
+    await page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`).click();
+    const card = page.locator("#badgeLookOverlay .badge-look-card");
+    await expect(card).toContainText("Loughton plaque hunter · earned");
+    await expect.poll(() => loaded(card.locator("img"))).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("community-badge-close-look-plaque.png");
   });
 });
 

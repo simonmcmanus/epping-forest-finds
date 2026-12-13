@@ -822,14 +822,18 @@
 .community-badge-art { position: relative; display: block; isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
   .community-badge-art--sheen::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
-    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.95) 50%, transparent 62%) 140% 0 / 250% 100% no-repeat;
+    content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: plus-lighter;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 236, 190, 0.4) 43%, rgba(255, 255, 255, 0.8) 50%, rgba(255, 236, 190, 0.4) 57%, transparent 70%) 150% 0 / 250% 100% no-repeat;
     -webkit-mask: var(--badge-mask) center / contain no-repeat; mask: var(--badge-mask) center / contain no-repeat;
-    animation: community-badge-sheen 1s ease-in-out 700ms 1 both;
+    animation: community-badge-sheen 1100ms ease-in-out 200ms 2 both;
   }
-  .badge-look-overlay .community-badge-art--sheen::after { animation-delay: 250ms; }
+  /* The picture itself lifts a little as the band crosses it, so the glint reads on cream as well as on gold. */
+  .community-badge-art--sheen img { animation: community-badge-lift 1100ms ease-in-out 200ms 2 both; }
+  /* On the new-badge card it waits for the badge to finish popping in. */
+  .badge-moment-visual .community-badge-art--sheen::after, .badge-moment-visual .community-badge-art--sheen img { animation-delay: 750ms; }
 }
-@keyframes community-badge-sheen { from { background-position: 140% 0; } to { background-position: -40% 0; } }
+@keyframes community-badge-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1.12); } }
 .badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
 .badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }
 .badge-moment-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
