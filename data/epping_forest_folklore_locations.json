@@ -2298,7 +2298,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ken Campbell",
         "inscription_or_summary": "Actor, director and playwright Ken Campbell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found stating when he moved to Baldwins Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "external_links": [
         {
@@ -2537,7 +2542,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Jacob Epstein",
         "inscription_or_summary": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1933,
+          "basis": "Sir Jacob Epstein lived here from 1933 to 1950, per the plaque inscription.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (50 Baldwins Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2577,7 +2588,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "The Revd. Robert Hunter",
         "inscription_or_summary": "Lexicographer and naturalist Robert Hunter lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1882 (Wikipedia says Hunter built Forest Retreat (now Forest Villa), Staples Road, in 1882) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (7 Staples Road, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2617,7 +2633,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "José Collins",
         "inscription_or_summary": "Music hall artiste José Collins is commemorated here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when she lived at the site (inscription has no year).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1915, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1915)",
@@ -2663,7 +2684,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Wymark Jacobs",
         "inscription_or_summary": "Short-story writer W. W. Jacobs lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; Wikipedia mirror cites a 2010 society newsletter that could not be opened.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1916, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1916)",
@@ -2710,7 +2736,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Bridges Adams and Sarah Flower Adams",
         "inscription_or_summary": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; marriage 1834 only, residence date not stated.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (9 Woodbury Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2750,7 +2781,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lopping Hall",
         "inscription_or_summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources seen only say it opened in 1884 without a clearly attributable page for build year; left null to avoid guessing.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (187 High Road, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2790,7 +2826,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir William Addison bookshop",
         "inscription_or_summary": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when the bookshop opened.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1919, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1919)",
@@ -2836,7 +2877,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "John Strevens",
         "inscription_or_summary": "Artist John Strevens lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Not researched beyond inscription; no year in inscription or openplaques.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1920, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1920)",
@@ -2882,7 +2928,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Capt Richard Stannard VC",
         "inscription_or_summary": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1937 (Search result citing Loughton British Legion branch page: moved to 33 The Avenue in 1937, lived there to 1949) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1921, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1921)",
@@ -2928,7 +2979,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Roding Valley High School / Winifred Darch",
         "inscription_or_summary": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1908,
+          "basis": "The County High School for Girls opened here in 1908, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/1922",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1922, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1922)",
@@ -2974,7 +3031,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Pte Sidney Godley VC",
         "inscription_or_summary": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say only he moved there late in life; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1923, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1923)",
@@ -3020,7 +3082,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Arthur Morrison",
         "inscription_or_summary": "Author and Japanese art writer Arthur Morrison lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only a c1902 photo caption placing him in Loughton; no move year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1924, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1924)",
@@ -3066,7 +3133,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Chapman Waller",
         "inscription_or_summary": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he moved to Ash Green.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1925, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1925)",
@@ -3112,7 +3184,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "John Finlaison",
         "inscription_or_summary": "Government actuary John Finlaison lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he lived at Algers House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1926, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1926)",
@@ -3158,7 +3235,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "George Granville Barker",
         "inscription_or_summary": "Poet George Barker was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1913,
+          "basis": "Plaque marks his birth at the address; the inscription gives 1913-91.",
+          "source": "https://openplaques.org/plaques/1927",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "OSM mapped point confirmed against OpenPlaques plaque 1927 (\"George Granville Barker (1913-91) poet was born here\", 116 Forest Road), about 50 m away. Coordinates come from that mapped point; they are not a GPS survey.",
       "confidence": "high for plaque/address; coordinates from the matched OSM point, confirmed against OpenPlaques 1927",
@@ -3207,7 +3290,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Marine William Sparks DSM",
         "inscription_or_summary": "Cockleshell Hero William Sparks lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say council house after the war; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1928, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1928)",
@@ -3253,7 +3341,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Thomas Willingale",
         "inscription_or_summary": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Plaque is for burial (1870); connection start not defined by a sourced year.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1931, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1931)",
@@ -3299,7 +3392,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "James Cubitt",
         "inscription_or_summary": "Architect James Cubitt lived and died here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; only works from 1888 show he was working in Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1932, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1932)",
@@ -3345,7 +3443,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Samuel Hazzledine Warren",
         "inscription_or_summary": "Palaeontologist and geologist S. H. Warren lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1903 (Essex Field Club profile says he lived at 49 Forest View Road from 1903) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1934, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1934)",
@@ -3391,7 +3494,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millais Culpin",
         "inscription_or_summary": "Medical psychologist Millais Culpin lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he moved to Meads.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1933, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1933)",
@@ -3437,7 +3545,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ron Greenwood",
         "inscription_or_summary": "England football manager Ron Greenwood lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only that he lived there while at West Ham (1961-74 manager); no move year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1935, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1935)",
@@ -3483,7 +3596,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Everard Richard Calthrop",
         "inscription_or_summary": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only sourced as living at Goldings 'by 1904' (1904 directory via Graces Guide, seen in search results) and 'on return from India'; no move-in year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1936, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1936)",
@@ -3529,7 +3647,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Gladys Mills",
         "inscription_or_summary": "Pianist Gladys Mills lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say she settled in Loughton after marrying in 1947 but give no move-in year for 43 Barncroft Close.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1937, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1937)",
@@ -3575,7 +3698,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Doctor Fred Stoker",
         "inscription_or_summary": "Doctor and horticulturist Fred Stoker lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources conflict on when he moved to Loughton (about 1920 vs 1924) and on which house; no firm year for 83 Baldwins Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55722, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55722)",
@@ -3621,7 +3749,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Mary Anne Clarke",
         "inscription_or_summary": "Royal mistress Mary Anne Clarke lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "She gave Loughton Lodge as her address at the 1809 trial, but no source states the year she took the tenancy, and the residence is disputed.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -3661,7 +3794,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ethel Haslam",
         "inscription_or_summary": "Suffragette Ethel Haslam lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1939 (Loughton Town Council plaque document says she lived at 3 Spareleaze Hill from 1939 with friends Mr and Mrs Jacob (seen in search snippet; document itself blocked)) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55708, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55708)",
@@ -3707,7 +3845,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Rowland Hill and Francis Worrall Stevens",
         "inscription_or_summary": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1827 (Council plaque history says Francis Stevens took over the Albion House school in Loughton in 1827 (Hill assisted about 1833-34); link between Albion House and The Hollies not independently confirmed) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55698, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55698)",
@@ -3753,7 +3896,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rupert Arnold Brabner and Jean Gwenneth Brabner",
         "inscription_or_summary": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources give birth details only; no year for when the family lived at 47 Spareleaze Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55707, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55707)",
@@ -3799,7 +3947,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Donald W Gillingham",
         "inscription_or_summary": "Author Donald W Gillingham lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1934 (Essex Wildlife Trust says he returned to settle in Loughton in 1934 and lived at 28 Roding Road until his death in 1965 (single source; exact move into number 28 not separately dated)) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55696, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55696)",
@@ -3845,7 +3998,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Frank Baines",
         "inscription_or_summary": "Architect Sir Frank Baines lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found giving when he lived at 41 The Uplands; only that he divided time between Clapham, Cornwall and Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55709, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55709)",
@@ -3891,7 +4049,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Hugh Cairns",
         "inscription_or_summary": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Council text says only that he lived at Woodcroft after his marriage 'in the 1920s'; no specific year in a source seen.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 8811, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 8811)",
@@ -3938,7 +4101,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Brown Macdougall and Margaret Armour",
         "inscription_or_summary": "Artist William Brown Macdougall and author Margaret Armour lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1908 (Wikipedia's Loughton article says they lived in Loughton from 1908 to 1936 (tagged citation needed; another biography says they settled in Essex around 1900)) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55732, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55732)",
@@ -3985,7 +4153,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Loughton Red Cross Military Hospital",
         "inscription_or_summary": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1914,
+          "basis": "Braeside served as the Loughton Red Cross Hospital from 1914, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/55706",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55706, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55706)",
@@ -4031,7 +4205,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ralph Russell",
         "inscription_or_summary": "Urdu scholar Ralph Russell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "He grew up at 6 Queens Road but no source found for the year the family moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55726, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55726)",
@@ -4077,7 +4256,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Margaret Walker and Joan Littlewood",
         "inscription_or_summary": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "School founded 1961 (by Margaret Bury per school site) but no source found for when it was established at Hatfields, Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54058, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54058)",
@@ -4123,7 +4307,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ruth Rendell",
         "inscription_or_summary": "Crime novelist Ruth Rendell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say the family moved to Loughton during her childhood, with no year, and none dates 45 Millsmead Way.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 40276, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 40276)",
@@ -4169,7 +4358,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Former Loughton Bus Garage",
         "inscription_or_summary": "Home of the former Loughton Bus Garage, 1923-1953.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1923,
+          "basis": "The bus garage operated from 1923 to 1953, per the plaque inscription.",
+          "source": "https://www.loughton-tc.gov.uk/_VirDir/CoreContents/News/Display.aspx?id=8753",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (140 Church Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -4209,7 +4404,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Oriolet Fruitarian Hospital and Dr Josiah Oldfield",
         "inscription_or_summary": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1895,
+          "basis": "The Oriolet Fruitarian Hospital opened in 1895, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/54186",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54186, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54186)",
@@ -4255,7 +4456,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lionel Lord Murray of Epping Forest",
         "inscription_or_summary": "Trade unionist Lionel Lord Murray lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1967 (Council plaque page and Visit Epping Forest say he lived in Loughton from 1954, residing at 29 The Crescent from 1967 until 2004) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55697, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55697)",
@@ -4301,7 +4507,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rev William Dawson",
         "inscription_or_summary": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1901,
+          "basis": "Rev William Dawson gave the clubhouse to Loughton in 1901, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/53205",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 53205, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 53205)",
@@ -4347,7 +4559,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Lucien Pissarro",
         "inscription_or_summary": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1893,
+          "basis": "Tate research text says he moved to Epping in July 1893 and rented 44 Hemnall Street (source seen as a search-result excerpt).",
+          "source": "https://www.tate.org.uk/art/research-publications/camden-town-group/lucien-pissarro-r1105344",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4387,7 +4605,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Henry Doubleday",
         "inscription_or_summary": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Plaque marks his family's shop site; sources give birth (1808) and that he took over the shop after his father's death, but no dated start of the connection.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4427,7 +4650,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Winston Churchill",
         "inscription_or_summary": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1924,
+          "basis": "He was elected MP for Epping in October 1924 and held the seat until 1945 (Hansard lists 29 Oct 1924 - 5 Jul 1945) (source seen as a search-result excerpt).",
+          "source": "https://api.parliament.uk/historic-hansard/people/mr-winston-churchill",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4467,7 +4696,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "The Silley Family",
         "inscription_or_summary": "The Silley family are commemorated as kind land donors.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for the Silley family's gift of land; the Epping Town Council plaque page could not be opened and searches found nothing.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4507,7 +4741,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Sidney Hills",
         "inscription_or_summary": "Historian and author Sidney Hills is commemorated at 45 High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for Sidney Hills or his link to 45 High Street.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (45 High Street, Epping/CM16); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -4547,7 +4786,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Sir William Addison",
         "inscription_or_summary": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived in Buckhurst Hill and ran a Loughton bookshop, but none gives a year for his link to the Old Court House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4587,7 +4831,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Dr Joseph Clegg",
         "inscription_or_summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1872,
+          "basis": "The Epping water tower, which the plaque marks, was built in 1872 (Historic England listing, Jabez Church architect) (source seen as a search-result excerpt).",
+          "source": "https://britishlistedbuildings.co.uk/101124153-water-tower-epping",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4627,7 +4877,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Jill Barklem",
         "inscription_or_summary": "Brambly Hedge author Jill Barklem is commemorated by Epping Town Council.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "She was born in Epping in 1951, but the plaque marks a home and no source gives when she moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4667,7 +4922,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Epping Charter Market",
         "inscription_or_summary": "Epping's Charter Market is commemorated on the High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1253,
+          "basis": "A charter granting a weekly market at Epping was made in 1253 (source seen as a search-result excerpt).",
+          "source": "https://prod.british-history.ac.uk/node/35799",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4707,7 +4968,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Ernest Wythes",
         "inscription_or_summary": "Ernest Wythes is commemorated at Ernest Wythes House.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for Ernest Wythes or his link to Ernest Wythes House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4747,7 +5013,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Epping Jaundice research",
         "inscription_or_summary": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1965,
+          "basis": "The Epping Jaundice outbreak began in February 1965 and was investigated at St Margaret's Hospital (source seen as a search-result excerpt).",
+          "source": "https://issuu.com/eppingtowncouncil/docs/tae_winter_2022/s/22611014",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4788,7 +5060,13 @@
         "scheme_or_authority": "Waltham Forest blue plaques",
         "subject": "William Morris birthplace site",
         "inscription_or_summary": "Plaque marking the birthplace site of William Morris.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1834,
+          "basis": "William Morris was born at Elm House, Walthamstow, on 24 March 1834 (source seen as a search-result excerpt).",
+          "source": "https://www.marxists.org/archive/morris/works/chrono.htm",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4828,7 +5106,13 @@
         "scheme_or_authority": "Waltham Forest blue plaques",
         "subject": "Old Watch House or Cage",
         "inscription_or_summary": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1765,
+          "basis": "The Old Watch House or Cage was erected in 1765, per the plaque summary.",
+          "source": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4868,7 +5152,12 @@
         "scheme_or_authority": "Buckhurst Hill heritage plaques",
         "subject": "Buckhurst Hill Heritage Locations",
         "inscription_or_summary": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "This is a group of heritage markers, not a single person or event, so no single year applies.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4917,7 +5206,13 @@
           "type": "film_tv_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1916,
+        "basis": "Opened summer 1916 as a Royal Flying Corps night landing ground.",
+        "source": "https://en.wikipedia.org/wiki/North_Weald_Airfield",
+        "verifiedOn": "2026-12-13"
+      }
     },
     {
       "name": "Royal Gunpowder Mills Film and Explosives Heritage",
@@ -5303,7 +5598,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1861,
+        "basis": "Cast-iron coal duty posts erected 1861 (Historic England listing).",
+        "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+        "verifiedOn": "2026-12-13"
+      }
     },
     {
       "name": "Epping Forest Veteran Tree Trail",
@@ -5680,7 +5981,13 @@
           "type": "official_or_heritage_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1878,
+        "basis": "Epping Forest Act 1878 made the City Corporation conservators (assent 8 August 1878).",
+        "source": "https://en.wikipedia.org/wiki/Epping_Forest_Act_1878",
+        "verifiedOn": "2026-12-13"
+      }
     },
     {
       "id": "folklore-144",
@@ -5744,7 +6051,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Muriel Lester and Doris Lester",
         "inscription_or_summary": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source gives the year the Lester sisters moved to 47/49 Baldwins Hill; sources conflict (1946 Kingsley Cottage file versus 1950s retirement).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1929, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1929)",
@@ -5792,7 +6104,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "George Pearson",
         "inscription_or_summary": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1908,
+          "basis": "George Pearson was headmaster here from 1908, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/1930",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1930, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1930)",
@@ -5842,7 +6160,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rudyard Kipling, Alice Kipling and Stanley Baldwin",
         "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin spent the Loughton Idyll here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1877,
+          "basis": "The 'Loughton Idyll' at Goldings Farm took place in 1877, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/55721",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55721, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55721)",
@@ -5889,7 +6213,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Arthur Bacot",
         "inscription_or_summary": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 19 York Hill but give no year he moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Plaque identity matched to the OSM point using its subject and the council plaque list. Coordinates come from that mapped point; they are not a GPS survey.",
       "confidence": "high for plaque/address; coordinates from the matched OSM point",
@@ -5937,7 +6266,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Leonard Hill FRS and Austin Bradford Hill FRS",
         "inscription_or_summary": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when the Hills moved to Nafferton Lodge (a separate source names Osborne House as the family home).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55699, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55699)",
@@ -5985,7 +6319,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millican Dalton",
         "inscription_or_summary": "Millican Dalton (1867-?) lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1916 (A Loughton Town Council document says Dalton lived at Walnut Cottage between 1916 and 1925) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55724, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55724)",
@@ -6033,7 +6372,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Charles Frederick Clark",
         "inscription_or_summary": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only the plaque list confirms he lived at 8 Connaught Avenue; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -6074,7 +6418,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Percy Thompson",
         "inscription_or_summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "He moved to Loughton in 1893 but 62 The Uplands was built between 1904 and 1908 and his move into it is unsourced.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -6116,7 +6465,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Diana Kennedy",
         "inscription_or_summary": "Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1923,
+          "basis": "Plaque marks her birth in 1923 (1923-2022), per the plaque summary.",
+          "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Plaque identity matched to the OSM point using its subject and the council plaque list. Coordinates come from that mapped point; they are not a GPS survey.",
       "confidence": "high for plaque/address; coordinates from the matched OSM point",
@@ -6162,7 +6517,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Barbara Harmer",
         "inscription_or_summary": "Barbara Harmer (1953-2011), first woman supersonic airline pilot, was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1953,
+          "basis": "Plaque marks her birth in this house in 1953, per the inscription.",
+          "source": "https://openplaques.org/plaques/54185",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54185, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54185)",
@@ -6216,7 +6577,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Peter Abrahams",
         "inscription_or_summary": "Peter Abrahams (1919-2017) author & journalist lived here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 37 Jessel Drive before leaving for Jamaica in 1956, but no source gives the year he moved in.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Plaque erected 31 Oct 2020 per OpenPlaques (plaque 55730, current). GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
