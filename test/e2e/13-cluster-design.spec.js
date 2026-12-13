@@ -9,7 +9,15 @@ const FIND_GROUP = `(() => {
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
     const hit = findClusterHit(point);
-    if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { marker, box, point };
+    // A touch tap within a finger's width of the sheet is the sheet's, not the map's (isTouchTapBesidePanel).
+    const canvasBox = els.canvas.getBoundingClientRect();
+    const clientX = canvasBox.left + (point.x - state.canvasInsetX) / dpr, clientY = canvasBox.top + (point.y - state.canvasInsetY) / dpr;
+    const besidePanel = [els.inspector, els.inspectorActions].some((panel) => {
+      if (!panel || panel.hidden) return false;
+      const r = panel.getBoundingClientRect();
+      return r.width && r.height && clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 24;
+    });
+    if (!besidePanel && hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { marker, box, point };
   }
   return null;
 })()`;
