@@ -70,16 +70,16 @@ test.describe("Tapping a huge cluster", () => {
     }
     expect(trail.length, "it took more than one tap to reach small groups, and every one made progress").toBeGreaterThan(1);
     expect(previous.largest, `the taps keep going until lone pins remain (${trail.join(" > ")})`).toBe(0);
-    // Back steps out of the last group opened, to the group that was open before it: restored with its own members
-    // when it held at most CLUSTER_HISTORY_MAX_MEMBERS (200), else shown as the plain view (the documented anchor-only
-    // history entry for a group too big to store).
+    // Back steps out of the last cluster opened, to the cluster that was open before it, restored with its own members
+    // (a cluster holds at most 60 places, under CLUSTER_HISTORY_MAX_MEMBERS, 200).
     const expandedSizes = trail.slice(0, -1);
     expect(expandedSizes.length, "fixture: at least two groups were opened in a row").toBeGreaterThan(1);
     const before = expandedSizes[expandedSizes.length - 2];
     await page.goBack();
     await waitForUiToSettle(page);
     const back = await page.evaluate(LAYOUT);
-    expect(back.expanded, `Back shows the previous group (${before}) or, if it was too big for the history entry, the plain view`).toBe(before <= 200 ? before : 0);
+    expect(Math.max(...expandedSizes), "every cluster tapped is within the 60-place cap (bar absorbed lone pins), so the history entry (200) always holds it").toBeLessThanOrEqual(70);
+    expect(back.expanded, `Back restores the previous cluster (${before} places), exactly its members`).toBe(before);
     expect(back.scale, "and the map is back out from the lone-pin zoom").toBeLessThan(previous.scale);
   });
 });
