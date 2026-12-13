@@ -690,7 +690,7 @@ branches.
   `inspectorHeadingHtml` (`scripts/generate-find-pages.js`) templates
   `#inspectorTitleEmoji`/`#inspectorTitle`/`#inspectorType` — the exact same
   three elements `selectOverview()` (`js/inspector.js`) sets live — to read
-  "Nearby `<Category>`" (e.g. "Nearby Pubs & bars") with the generic "nearby"
+  "`<Category>`" alone (e.g. "Pubs & bars"; the tab and SEO title keep "Nearby") with the generic "nearby"
   pin icon, instead of app.html's own pre-boot placeholder ("Epping Forest
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`

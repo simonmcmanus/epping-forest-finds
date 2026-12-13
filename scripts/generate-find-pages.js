@@ -86,7 +86,7 @@ function slugFor(key) {
   return key.replace(/_/g, "-");
 }
 
-// Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or "Nearby" when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -106,7 +106,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
   return html;
 }

@@ -4954,21 +4954,21 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.location.search = "";
 });
 
-test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen \"Nearby <Category>\" instead of the generic \"Nearby\"", () => {
+test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the generic \"Nearby\"", () => {
   resetData(app);
 
   app.location.pathname = "/nearby/pubs/";
   assert.equal(app.landingPageCategoryLabel(), "Pubs & bars");
   app.state.overviewFilters = ["pubs"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Pubs & bars");
+  assert.equal(app.els.inspectorTitle.textContent, "Pubs & bars");
   assert.equal(app.documentStub.title, "Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
 
   app.location.pathname = "/nearby/nature/";
   assert.equal(app.landingPageCategoryLabel(), "Nature");
   app.state.overviewFilters = ["trees", "ponds_streams"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Nature");
+  assert.equal(app.els.inspectorTitle.textContent, "Nature");
   assert.equal(app.documentStub.title, "Nearby Nature in Epping Forest | Epping Forest Finds");
 
   // The plain, unfiltered Nearby screen -- and a reader's own filter choice from the Filters

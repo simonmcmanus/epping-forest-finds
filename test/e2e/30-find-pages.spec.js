@@ -271,7 +271,7 @@ test.describe("generated find/nearby pages", () => {
       // second, redundant paragraph in the visible body -- pubs already has a real itemized list.
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby Pubs &amp; bars</h2>');
+      expect(staticHtml).toContain('<h2 id="inspectorTitle">Pubs &amp; bars</h2>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
       expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
@@ -284,7 +284,7 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
       await expect(page).toHaveTitle("Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
-      await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Pubs & bars");
+      await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
     });

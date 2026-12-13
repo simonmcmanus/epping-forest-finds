@@ -93,10 +93,10 @@ async function emitCompassHeading(page) {
 }
 
 const SURVEYS = [
-  { name: "plaques", path: "/nearby/plaques/", title: "Nearby Plaques" },
-  { name: "pubs", path: "/nearby/pubs/", title: "Nearby Pubs & bars" },
-  { name: "monuments", path: "/nearby/monuments/", title: "Nearby Monuments" },
-  { name: "a group page", path: "/nearby/food/", title: "Nearby Food" },
+  { name: "plaques", path: "/nearby/plaques/", title: "Plaques" },
+  { name: "pubs", path: "/nearby/pubs/", title: "Pubs & bars" },
+  { name: "monuments", path: "/nearby/monuments/", title: "Monuments" },
+  { name: "a group page", path: "/nearby/food/", title: "Food" },
 ];
 
 test.describe("Category landing without a real location", () => {
