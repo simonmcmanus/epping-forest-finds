@@ -53,6 +53,11 @@ Badges and the streak are worked out on the device from the score and the report
 | Sapling | 5 |
 | Woodward | 20 |
 | Warden | 50 |
+| Verderer | 100 |
+| Conservator | 250 |
+| Master of the Forest | 500 (the top rank) |
+
+Each rank also has a `coin` id: its level coin picture in `data/icons/coin/levels/` (`<id>-front-<16|32|64|128|256>.png`), which is the coin shown beside the walker's coins at that level and large on the Community screen and the rank-up card.
 
 Config key: `RANKS` in the same file (the Community screen mirrors it in `COMMUNITY_RANKS`, `js/community.js`; a unit test fails if they drift).
 

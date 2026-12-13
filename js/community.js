@@ -43,11 +43,10 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
-// Shared reward vocabulary: a rank medal (one look per rank, drawn in CSS) and a gold "+N" points chip,
-// the only gold on the check UI so that gold always means reward.
-function communityMedalHtml(rank) {
-  const tier = String((rank && rank.name) || "Seedling").toLowerCase().replace(/[^a-z]/g, "");
-  return `<span class="community-medal community-medal-${tier}" aria-hidden="true">${communityIcon((rank && rank.icon) || "sprout", "community-icon community-medal-icon")}</span>`;
+// Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
+// chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
+function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
+  return pointsCurrencyFaceHtml("front", className, size, rank && rank.coin);
 }
 
 // The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
@@ -119,10 +118,13 @@ const COMMUNITY_STATUS_ICON = {
 };
 
 const COMMUNITY_RANKS = [
-  { min: 0, name: "Seedling", icon: "sprout" },
-  { min: 5, name: "Sapling", icon: "leaf" },
-  { min: 20, name: "Woodward", icon: "tree" },
-  { min: 50, name: "Warden", icon: "shield" },
+  { min: 0, name: "Seedling", coin: "seedling" },
+  { min: 5, name: "Sapling", coin: "sapling" },
+  { min: 20, name: "Woodward", coin: "woodward" },
+  { min: 50, name: "Warden", coin: "warden" },
+  { min: 100, name: "Verderer", coin: "verderer" },
+  { min: 250, name: "Conservator", coin: "conservator" },
+  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
@@ -223,14 +225,21 @@ function communityDeviceId() {
   return primary;
 }
 
-// --- Feature gate: Community is shown to the testers on the server's list (everyone while it is empty) ---
+// --- Feature gate: Community is shown to the testers on the server's list (nobody while it is empty, beta members always) ---
 // The answer is kept on the device so the app works offline; until the first answer arrives it is off.
 const COMMUNITY_FEATURES_KEY = "ff-features-v1";
 let communityFeaturesMemory;
 
+// Answers saved before the empty list stopped meaning "everyone" carry `at` but no `v: 2`; they are treated as
+// never answered, so Community stays off until the server answers again. (Entries without `at` are seeds.)
+function communityFeatureEntry(entry) {
+  if (!entry || (entry.at && entry.v !== 2)) return null;
+  return entry;
+}
+
 function communityFeatureCache() {
-  if (communityFeaturesMemory !== undefined) return communityFeaturesMemory;
-  try { return JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY)) || null; } catch { return null; }
+  if (communityFeaturesMemory !== undefined) return communityFeatureEntry(communityFeaturesMemory);
+  try { return communityFeatureEntry(JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY))); } catch { return null; }
 }
 
 function communityEnabled() {
@@ -262,7 +271,7 @@ async function communityFetchFeatures() {
     const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
-    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();
@@ -3978,7 +3987,7 @@ function communityRank(points) {
   let current = COMMUNITY_RANKS[0];
   for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
   const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, icon: current.icon, min: current.min, next };
+  return { name: current.name, coin: current.coin, min: current.min, next };
 }
 
 function communityReadLog() {
@@ -4066,7 +4075,7 @@ function communityContributionsHtml() {
         <div data-hero="volatile"></div>
         <p class="settings-description" data-hero="note" role="status" hidden></p>
         <div class="community-rank-card">
-          <span class="community-rank-icon" data-hero="medal">${communityMedalHtml(COMMUNITY_RANKS[0])}</span>
+          <span class="community-rank-icon" data-hero="medal">${communityLevelCoinHtml(COMMUNITY_RANKS[0])}</span>
           <div class="community-rank-text">
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
@@ -4430,7 +4439,7 @@ function communityPaintContributions(waitingIds) {
   const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
-  const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
+  const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
     // An outcome this app does not know (a newer server) is treated as no answer yet, never printed.
@@ -4473,7 +4482,7 @@ function communityPaintContributions(waitingIds) {
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
-  const medalHtml = communityMedalHtml(rank);
+  const medalHtml = communityLevelCoinHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   communityNoteVisitIfScopeChanged();
@@ -4512,7 +4521,7 @@ function communityPaintContributions(waitingIds) {
   }
   host.classList.remove("is-loading", "has-note");
   host.setAttribute("aria-busy", "false");
-  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
+  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${rank.next.name}` : "Top rank"}`);
   setHero("points", String(score.points));
   const bigScore = host.querySelector(".community-points-big");
   if (bigScore) bigScore.classList.toggle("is-zero", !(score.points > 0));
@@ -4701,6 +4710,71 @@ function communityReadAccount() {
   try { return JSON.parse(localStorage.getItem(COMMUNITY_ACCOUNT_KEY)) || null; } catch { return null; }
 }
 
+// Sign-in inside the native app (js/native.js Native.auth, spec/spec-native.md): the system browser and a token
+// instead of a cookie. Where the shell has no such support the app keeps the signed-out-only behaviour.
+const communityNativeWithoutSignin = () => Native.isNative && !Native.auth;
+
+const COMMUNITY_SIGNIN_LABEL = `Sign in to take your ${POINTS_CURRENCY.plural} with you`;
+const COMMUNITY_NATIVE_SIGNIN_FAILED = "Sign-in didn’t work. Please try again.";
+const COMMUNITY_NATIVE_SIGNIN_ENDED = `Your sign-in ended. Sign in again to keep your ${POINTS_CURRENCY.plural} with you.`;
+const COMMUNITY_NATIVE_SIGNIN_OFFLINE = "You're offline. Sign in when you're back online.";
+
+// The sign-in control in its current state: the button, "Signing in…" with a way out while the browser is open,
+// and "Try again" after a failure (the sentence itself is communityNativeSigninNote).
+function communityNativeSigninButtonHtml(className, label) {
+  const auth = Native.auth;
+  if (auth.status === "inProgress") {
+    // Once the link is back and the code is being traded there is nothing left to cancel.
+    const cancel = auth.exchanging ? "" : `<button class="community-link community-signin-cancel" type="button" data-action="native-signin-cancel">Cancel</button>`;
+    return `<button class="${className}" type="button" id="nativeSigninButton" disabled>Signing in…</button>${cancel}`;
+  }
+  return `<button class="${className}" type="button" id="nativeSigninButton" data-action="native-signin">${auth.status === "failed" ? "Try again" : label}</button>`;
+}
+
+function communityNativeSigninNote() {
+  const auth = Native.auth;
+  if (!auth) return "";
+  if (auth.status !== "failed") return auth.status === "signedOut" && auth.endedNotice ? COMMUNITY_NATIVE_SIGNIN_ENDED : "";
+  return auth.failure === "offline" ? COMMUNITY_NATIVE_SIGNIN_OFFLINE : COMMUNITY_NATIVE_SIGNIN_FAILED;
+}
+
+// The account (or the sign-in controls) changed under a screen that is already drawn. A token gained or lost
+// re-asks who is signed in, once any request already in flight has finished; progress alone only redraws the control.
+function communityNativeAuthChanged(event) {
+  if (event.session) {
+    // Signed in is shown from the token's own account at once, not after /api/auth/me and the device link have answered.
+    const known = Native.auth.account;
+    if (known) {
+      communityApplyHeader(known);
+      const line = document.querySelector('#communityAccount [data-account="line"]');
+      if (line) { line.hidden = true; line.innerHTML = ""; }
+    }
+    const refresh = () => {
+      if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
+      return communityRefreshAccount();
+    };
+    Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
+      if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+    });
+    return;
+  }
+  const account = communityReadAccount();
+  if (document.getElementById("communityAccount") && !(account && account.signedIn)) communityRenderAccount(account);
+  if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+}
+// Load-time wiring is guarded: tests load this file with no Native global, and the web has Native.auth null.
+if (typeof Native !== "undefined" && Native.auth) Native.auth.onChange(communityNativeAuthChanged);
+// The sign-in, cancel and sign-out controls live in the title panel as well as the screen body, so one document
+// listener serves them all (the screen's own click handler only covers the body).
+if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefined") {
+  document.addEventListener("click", (event) => {
+    const hit = (selector) => event.target && event.target.closest && event.target.closest(selector);
+    if (hit("[data-action='native-signin']")) { event.preventDefault(); Native.auth.start(); }
+    else if (hit("[data-action='native-signin-cancel']")) { event.preventDefault(); Native.auth.cancel(); }
+    else if (hit("[data-action='native-signout'], #communitySignOut")) { event.preventDefault(); Native.auth.signOut(); }
+  });
+}
+
 const COMMUNITY_SIGNIN_DISMISSED_KEY = "ff-community-signin-dismissed-v1";
 
 function communityDismissSignin() {
@@ -4764,21 +4838,23 @@ function communityRenderAccount(account, note = "") {
   const line = host.querySelector('[data-account="line"]');
   const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
+  if (!note && Native.auth && !(account && account.signedIn)) note = communityNativeSigninNote();
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
-  // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // The app's sign-in controls (or none, without the plugins): see settingsAccountHtml (js/settings.js).
   // Signed in, the sentence and Sign out live in the title panel (communityApplyHeader), so the line is empty.
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
+    : (Native.auth ? communityNativeSigninButtonHtml("community-signin-button", COMMUNITY_SIGNIN_LABEL)
+      : Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section
-// offers a way forward (re-run the check, or sign in again; no sign-in inside the native app).
+// offers a way forward (re-run the check, or sign in again; the app has its own sign-in button).
 const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 
 function communityShowIdentityFailed() {
@@ -4790,7 +4866,7 @@ function communityShowIdentityFailed() {
   line.hidden = false;
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
+  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.auth ? `<button class="community-link" type="button" data-action="native-signin">Sign in</button>` : Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
 }
 
 async function communityIdentityRetry() {
@@ -4862,7 +4938,7 @@ function communityRefreshAccount() {
 // stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
 // fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
 function communityHudIdentityHeld() {
-  if (Native.isNative) return false;
+  if (communityNativeWithoutSignin()) return false;
   const known = communityReadAccount();
   if (!known || !known.signedIn) return false;
   if (communityScopeForeign) return true;
@@ -4930,18 +5006,39 @@ const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on th
 async function communityRefreshAccountOnce() {
   // The app has no sign-in (its cookie redirect cannot come back into the shell, and /api/auth/* is not
   // open to it), so there is no one to ask about: it is always this device, anonymously.
-  if (Native.isNative) {
+  if (communityNativeWithoutSignin()) {
     communityAccountMemory = { signedIn: false };
     communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
     return "ok";
   }
-  if (!navigator.onLine) return "offline";
+  // The app with no token has no one to ask about: signed out, with no request (and none while offline).
+  if (Native.auth) await Native.auth.ready;
+  const nobody = Boolean(Native.auth) && !Native.auth.token();
+  // No answer to be had (offline, a server error): the sign-in itself stands, so the account the token names is shown.
+  const rememberNativeAccount = () => {
+    const named = Native.auth && Native.auth.account;
+    const current = communityReadAccount();
+    if (!named || (current && current.signedIn && current.account === named.account)) return;
+    communityAccountMemory = named;
+    try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(named)); } catch {}
+    communityMarksInvalidate();
+  };
+  if (!navigator.onLine && !nobody) { rememberNativeAccount(); return "offline"; }
   let answered = false;
   try {
-    const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
-    const account = await response.json();
+    let account = { signedIn: false };
+    if (!nobody) {
+      const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      // A token the server refused was dropped by the fetch wrapper: that is an answer (signed out), not a failure.
+      const droppedToken = Boolean(Native.auth) && !Native.auth.token();
+      if (!response.ok && !droppedToken) {
+        communityIdentityConfirmed = false;
+        if (Native.auth) { rememberNativeAccount(); return "offline"; }
+        return "failed";
+      }
+      if (response.ok) account = await response.json();
+    }
     const previous = communityReadAccount();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
@@ -5000,6 +5097,7 @@ async function communityRefreshAccountOnce() {
   } catch {
     // A failure before the answer closes the nav; one after it (the device link throwing) does not take the answer back.
     if (!answered) communityIdentityConfirmed = false;
+    if (!answered && Native.auth && Native.auth.token()) { rememberNativeAccount(); return "offline"; }
     return "failed";
   }
 }
@@ -5015,7 +5113,7 @@ async function communityOpenContributions() {
   // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
   // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
   // Never while an identity answer is being settled (communityAccountSwitching): the scope in storage is then undecided.
-  const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
+  const fromCache = navigator.onLine && !communityNativeWithoutSignin() && !communityAccountSwitching && communityHasCachedView();
   if (!navigator.onLine) communityRenderAccount(remembered);
   else if (fromCache) {
     // Nothing that names a remembered signed-in account (face, name, avatar request) until /api/auth/me confirms it:
