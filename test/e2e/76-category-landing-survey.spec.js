@@ -273,6 +273,9 @@ test.describe("Zooming from a category survey into a place", () => {
     await startCameraTrace(page);
     const tapFirstRow = async () => {
       await page.evaluate(() => { window.__cameraTrace = []; });
+      // Going Back can leave a filter-rail category panel open over the list on a phone: close it like a user would.
+      const peekClose = page.locator('[data-rail-act="peek-close"]');
+      if (await peekClose.isVisible()) await peekClose.click();
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => cameraMoves(page).then((moves) => moves.filter((m) => m.kind === "tween").length)).toBeGreaterThan(0);
       await waitForUiToSettle(page);
