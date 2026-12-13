@@ -304,12 +304,13 @@ function pointsHudTotal(waiting = pointsHudState.waiting) {
   return Math.max(0, Math.floor(Number(score.points) || 0));
 }
 
-// The pill's coin shows the walker's current level (js/points-currency.js); when the level changes only the picture
-// is swapped, so a glint or flip layer in the slot is left alone.
+// The pill's coin shows the level of the number the pill shows (the total less coins still in flight, so the coin
+// changes as the chip lands, not before; js/points-currency.js). When the level changes only the picture is swapped,
+// so a glint or flip layer in the slot is left alone.
 function pointsHudSyncCoin(parts) {
   const img = parts && parts.root.querySelector(".nav-points-coin-slot img.nav-points-coin");
   if (!img) return;
-  const coin = pointsCurrencyCurrentCoin();
+  const coin = pointsCurrencyLevelCoin(pointsHudHeldTarget());
   if (coin === (img.dataset.coin || "")) return;
   const next = document.createElement("span");
   next.innerHTML = pointsCurrencyIconHtml("nav-points-coin", 14, coin);
@@ -537,7 +538,6 @@ function pointsHudSync() {
     pointsHudSyncAvatar();
     const parts = pointsHudParts();
     if (!parts) return;
-    pointsHudSyncCoin(parts);
     if (!communityEnabled() || held) {
       pointsHudCancelAll();
       state.shown = null;
@@ -576,6 +576,7 @@ function pointsHudSync() {
     }
     if (serverRise >= POINTS_HUD_BIG_DELTA) state.paidNew = false;
     state.total = total;
+    pointsHudSyncCoin(parts);
     // A new person's "0 coins" says nothing yet: the pill appears with the first coin (or while one is on its way).
     pointsHudSetShown(parts, total > 0 || state.owed > 0 || Boolean(state.anim));
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting

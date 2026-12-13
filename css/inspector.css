@@ -2739,7 +2739,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank-card { display: flex; align-items: flex-start; gap: 14px; }
 .community-rank-icon { flex-shrink: 0; display: grid; }
 /* The level coin (js/points-currency.js) is the rank's picture; the rank text sits beside it. */
-.community-level-coin { display: block; width: 96px; height: 96px; }
+.community-level-coin { display: block; width: 72px; height: 72px; }
+/* On a narrow phone the coin gives way so a long rank name (Conservator) is not squeezed under the points total. */
+@media (max-width: 420px) { .community-level-coin { width: 56px; height: 56px; } }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }

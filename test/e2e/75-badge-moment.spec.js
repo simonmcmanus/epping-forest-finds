@@ -515,6 +515,11 @@ test.describe("A coin for each level", () => {
     });
   }
 
+  test("the hero says how many coins are left to the next level, with the unit", async ({ page }) => {
+    await openApp(page, { path: "/community", points: 62, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await expect(page.locator("[data-hero='rank-points']")).toHaveText("62 coins · 38 coins to Verderer");
+  });
+
   test("the points coin in the nav follows the walker's level", async ({ page }) => {
     await openApp(page, { points: 120, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
     const img = page.locator(".nav-points-coin-slot img.nav-points-coin").first();
@@ -528,6 +533,21 @@ test.describe("A coin for each level", () => {
     const img = page.locator(".community-rank-card .community-level-coin");
     await expect.poll(() => img.evaluate((el) => el.currentSrc)).toContain("/data/icons/coin/coin-front-");
     await expect.poll(() => loaded(img)).toBe(true);
+  });
+
+  test("a level coin that failed to load shows the level's coin again at the next redraw once the picture can be fetched", async ({ page }) => {
+    await page.route("**/data/icons/coin/levels/**", (route) => route.abort());
+    await openApp(page, { path: "/community", points: 3, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    const img = page.locator(".community-rank-card .community-level-coin");
+    await expect.poll(() => img.evaluate((el) => el.currentSrc)).toContain("/data/icons/coin/coin-front-");
+    await page.unroute("**/data/icons/coin/levels/**");
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 4, reports: 0, verified: 4, confirmed: 0, validated: 0, fixed: 0 }));
+      return communityRenderContributions();
+    });
+    await expect(page.locator("[data-hero='rank-points']")).toContainText("4 coins");
+    await expect(img).toHaveAttribute("data-coin", "seedling");
+    await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).complete && el.currentSrc.includes("/levels/seedling-front-") && /** @type {HTMLImageElement} */ (el).naturalWidth > 0)).toBe(true);
   });
 
   test("reaching 100 coins shows the Verderer rank-up card with the Verderer coin", async ({ page }) => {
@@ -557,7 +577,9 @@ test.describe("A coin for each level", () => {
     await expect(dialog).toContainText("This is the top rank.");
     await dialog.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
-    await page.waitForTimeout(500);
+    // The page's own check run again (what its timers and focus events do): the walker is not shown another card.
+    await expect.poll(() => storedRecord(page).then((r) => r && r.rank)).toBe(6);
+    await page.evaluate(() => badgeMomentCheck());
     await expect(page.locator(DIALOG)).toHaveCount(0);
     await expect.poll(() => storedRecord(page).then((r) => r && r.rank)).toBe(6);
   });
@@ -571,6 +593,49 @@ test.describe("Level coin snapshots", () => {
       await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
       await waitForUiToSettle(page);
       await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-hero-${name}.png`);
+    });
+  }
+
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[5, "Sapling", "sapling"], [20, "Woodward", "woodward"], [100, "Verderer", "verderer"], [250, "Conservator", "conservator"]])) {
+    test(`snapshot: community hero, ${level}`, async ({ page }) => {
+      await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+      await expect(page.locator(".community-rank")).toHaveText(level);
+      await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-hero-${name}.png`);
+    });
+  }
+
+  test("snapshot: community hero, level coin failed to load", async ({ page }) => {
+    await page.route("**/data/icons/coin/levels/**", (route) => route.abort());
+    await openApp(page, { path: "/community", points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await expect(page.locator(".community-rank")).toHaveText("Warden");
+    await expect.poll(() => page.locator(".community-rank-card .community-level-coin").evaluate((el) => el.currentSrc)).toContain("/data/icons/coin/coin-front-");
+    await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#communityContributions")).toHaveScreenshot("community-hero-coin-fallback.png");
+  });
+
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[20, "Woodward", "woodward"], [250, "Conservator", "conservator"], [5, "Sapling", "sapling-at-five"]])) {
+    test(`snapshot: rank-up card, ${name === "sapling-at-five" ? "sapling" : name}${name === "sapling-at-five" ? ", level coin" : ""}`, async ({ page }) => {
+      await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 0 } });
+      const card = page.locator(`${DIALOG} .badge-moment-card`);
+      await expect(card).toContainText(`You're now a ${level}`);
+      await expect.poll(() => loaded(card.locator(".badge-moment-coin img").first())).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(card).toHaveScreenshot(`badge-moment-rank-up-${name}.png`);
+    });
+  }
+
+  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [100, "verderer", null], [600, "master", null]])) {
+    test(`snapshot: nav points pill, ${name}`, async ({ page }) => {
+      await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 }, theme });
+      const pill = page.locator("#navPoints");
+      await expect(pill).toBeVisible();
+      await expect.poll(() => loaded(pill.locator("img.nav-points-coin"))).toBe(true);
+      if (theme) await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      await waitForUiToSettle(page);
+      await expect(pill).toHaveScreenshot(`nav-points-pill-${name}.png`);
     });
   }
 

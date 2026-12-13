@@ -1089,6 +1089,38 @@ test.describe("Earning points", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
+  const PILL_COIN = "#navPoints .nav-points-coin-slot img.nav-points-coin";
+
+  test("the pill's coin follows its level: a score over a threshold swaps the coin", async ({ page }) => {
+    await openApp(page, { points: 4 });
+    await expectPoints(page, "4", "4 coins");
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "seedling");
+    await page.evaluate(() => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 5, reports: 0, verified: 5, confirmed: 0, validated: 0, fixed: 0 }));
+      pointsHudSync();
+    });
+    await expectPoints(page, "5", "5 coins");
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "sapling");
+  });
+
+  test("crossing a level swaps the pill's coin as the chip lands, not while it is still in the air", async ({ page }) => {
+    await watchPoints(page);
+    await openApp(page, { path: TREE_PATH, points: 99 });
+    await expectPoints(page, "99", "99 coins");
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "warden");
+    const verify = await readyToVerify(page);
+    await page.evaluate(() => { window.__holdChip = true; });
+    await verify.click();
+    await page.waitForFunction(() => window.__pointsRec.held);
+    // The total is already 100 underneath, and a refresh while the chip flies must not move the coin.
+    const midFlight = await page.evaluate(() => { pointsHudSync(); return { coin: document.querySelector("#navPoints img.nav-points-coin").dataset.coin, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
+    expect(midFlight).toEqual({ coin: "warden", number: "99" });
+    await page.evaluate(() => window.__heldChip.animation.finish());
+    await celebrationFinished(page);
+    await expectPoints(page, "100", "100 coins");
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "verderer");
+  });
+
   test("the first coins bring the total in, gold, where there was none at zero", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 0 });

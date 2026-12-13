@@ -45,7 +45,7 @@ function communityIcon(name, className = "community-icon") {
 
 // Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
 // chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
-function communityLevelCoinHtml(rank, className = "community-level-coin", size = 96) {
+function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
   return pointsCurrencyFaceHtml("front", className, size, rank && rank.coin);
 }
 
@@ -4432,7 +4432,7 @@ function communityPaintContributions(waitingIds) {
   const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
-  const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
+  const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
     // An outcome this app does not know (a newer server) is treated as no answer yet, never printed.
@@ -4514,7 +4514,7 @@ function communityPaintContributions(waitingIds) {
   }
   host.classList.remove("is-loading", "has-note");
   host.setAttribute("aria-busy", "false");
-  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
+  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${rank.next.name}` : "Top rank"}`);
   setHero("points", String(score.points));
   const bigScore = host.querySelector(".community-points-big");
   if (bigScore) bigScore.classList.toggle("is-zero", !(score.points > 0));

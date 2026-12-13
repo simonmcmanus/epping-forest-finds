@@ -882,6 +882,7 @@ test.describe("contribute and community icons", () => {
     const icons = items.locator("img.icon-art");
     for (let index = 0; index < count; index += 1) {
       const icon = icons.nth(index);
+      await icon.scrollIntoViewIfNeeded(); // pictures below the fold load lazily
       await expect(icon).toBeVisible();
       await expect.poll(() => icon.evaluate(img => (img.complete ? img.naturalWidth : 0))).toBeGreaterThan(0);
     }
