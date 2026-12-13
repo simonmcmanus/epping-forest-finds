@@ -20516,13 +20516,14 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   let now = 10000;
   const makeNode = (tag = "span", { record = false } = {}) => {
     const classes = new Set();
-    let text = "";
+    let text = "", html = "";
     const node = {
       tag, dataset: {}, style: {}, children: [], parent: null, hidden: false, className: "", attrs: {}, writes: [],
       rect: { left: 0, top: 0, width: 0, height: 0 },
       get textContent() { return text; },
       set textContent(value) { text = value; if (record) node.writes.push({ at: now, text: String(value) }); },
-      set innerHTML(value) { text = String(value).replace(/<[^>]*>/g, ""); if (record) node.writes.push({ at: now, text }); },
+      get innerHTML() { return html; },
+      set innerHTML(value) { html = String(value); text = String(value).replace(/<[^>]*>/g, ""); if (record) node.writes.push({ at: now, text }); },
       classList: {
         add: (...names) => names.forEach((name) => classes.add(name)),
         remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -21021,6 +21022,7 @@ test("a verify sends four coins along with the chip, which reach the total as it
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.coins().length, 4);
+    assert.ok(fx.coins().every((node) => /<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin icon, not a star character");
     const chipDuration = chipAnimations(fx)[0].options.duration;
     const coins = coinAnimations(fx);
     assert.equal(coins.length, 4);

@@ -903,7 +903,7 @@ function pointsHudCoins(layer, { count, from, to }) {
     const node = document.createElement("span");
     node.className = "points-hud-coin";
     node.setAttribute("aria-hidden", "true");
-    node.textContent = "\u2605";
+    node.innerHTML = pointsCurrencyIconHtml();
     layer.appendChild(node);
     const animation = pointsHudAnimate(node, coin.keyframes, { duration: coin.duration, delay: coin.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });
