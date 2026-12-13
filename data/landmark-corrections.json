@@ -367,15 +367,14 @@
     "node/3397702892": {
       "properties": {
         "era": {
-          "year": 1921,
-          "basis": "Territorial Army (Essex Regiment) War Memorial at Whipps Cross was unveiled in 1921 (moved there in the 1950s).",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1419819",
+          "year": null,
+          "reason": "The memorial was unveiled in 1921 but moved to this site later, and no source gives the year of the move, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1419819",
       "verifiedOn": "2026-12-13",
-      "reason": "Records the sourced era (year or ancient) for this historic feature."
+      "reason": "Records that no reliable era year is known for this historic feature."
     },
     "node/3590858249": {
       "properties": {
@@ -867,15 +866,14 @@
     "relation/7723359": {
       "properties": {
         "era": {
-          "ancient": true,
-          "basis": "Roman road Margary 30, Clapton to Great Dunmow.",
-          "source": "https://en.wikipedia.com/wiki/Margary_route",
+          "year": null,
+          "reason": "It is a Roman road, so it predates 1066, but no source could be opened to cite a date, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       },
-      "source": "https://en.wikipedia.com/wiki/Margary_route",
+      "source": "https://www.openstreetmap.org/relation/7723359",
       "verifiedOn": "2026-12-13",
-      "reason": "Records the sourced era (year or ancient) for this historic feature."
+      "reason": "Records that no reliable era year is known for this historic feature."
     },
     "relation/18452567": {
       "properties": {

@@ -590,9 +590,8 @@
         "distanceToForestBoundaryMetres": 465.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": 1921,
-          "basis": "Territorial Army (Essex Regiment) War Memorial at Whipps Cross was unveiled in 1921 (moved there in the 1950s).",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1419819",
+          "year": null,
+          "reason": "The memorial was unveiled in 1921 but moved to this site later, and no source gives the year of the move, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       }
@@ -2552,9 +2551,8 @@
         "distanceToForestBoundaryMetres": 463.7,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "ancient": true,
-          "basis": "Roman road Margary 30, Clapton to Great Dunmow.",
-          "source": "https://en.wikipedia.com/wiki/Margary_route",
+          "year": null,
+          "reason": "It is a Roman road, so it predates 1066, but no source could be opened to cite a date, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       }

@@ -4833,9 +4833,8 @@
         "inscription_or_summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
         "public_location": true,
         "era": {
-          "year": 1872,
-          "basis": "The Epping water tower, which the plaque marks, was built in 1872 (Historic England listing, Jabez Church architect) (source seen as a search-result excerpt).",
-          "source": "https://britishlistedbuildings.co.uk/101124153-water-tower-epping",
+          "year": null,
+          "reason": "The water tower was built in 1872, but no source dates Dr Clegg's own connection with it, so no era is shown.",
           "verifiedOn": "2026-12-13"
         }
       },
