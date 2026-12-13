@@ -47,7 +47,7 @@ def changed_test(name, ratio, error=None):
 
 
 class RenderSectionTests(unittest.TestCase):
-    def render(self, manifest):
+    def render(self, manifest, changed_files=None):
         with tempfile.TemporaryDirectory() as folder:
             files = []
             for test in manifest.get("tests", []):
@@ -59,9 +59,11 @@ class RenderSectionTests(unittest.TestCase):
             script = (
                 "const { render } = require('./.github/scripts/render-visual-section.cjs');"
                 "process.stdout.write(render(process.env.CANDIDATES, process.env.DEST, {"
-                "repository: 'owner/repo', sha: 'a'.repeat(40), runUrl: 'https://example.test/run', }));"
+                "repository: 'owner/repo', sha: 'a'.repeat(40), runUrl: 'https://example.test/run', "
+                "changedFiles: process.env.FILES ? JSON.parse(process.env.FILES) : null }));"
             )
-            return run_node(script, {"CANDIDATES": str(candidates), "DEST": str(destination), "PR_NUMBER": "9"})
+            return run_node(script, {"CANDIDATES": str(candidates), "DEST": str(destination), "PR_NUMBER": "9",
+                             **({"FILES": json.dumps(changed_files)} if changed_files is not None else {})})
 
     def test_largest_changes_are_listed_first_with_their_share_of_pixels(self):
         markdown = self.render({
@@ -107,6 +109,45 @@ class RenderSectionTests(unittest.TestCase):
         self.assertIn("1 changed", markdown)
         self.assertIn("1 flaky", markdown)
 
+    def manifest(self, *tests):
+        return {"version": 1, "project": "mobile", "status": "failed", "added": [], "tests": list(tests)}
+
+    def test_a_pr_that_touches_no_rendering_files_shows_no_screenshot_images_only_names(self):
+        markdown = self.render(self.manifest(changed_test("community-drift", 0.04)),
+                               ["dev/fake-tree.js", "server.js", "spec/spec.md", "scripts/strip-dev-tools.js"])
+        self.assertNotIn("<img", markdown)
+        self.assertNotIn("1 changed", markdown)
+        self.assertIn("1 hidden", markdown)
+        self.assertIn("community-drift", markdown)
+        self.assertIn("baseline drift", markdown)
+
+    def test_a_pr_that_touches_css_still_shows_visible_changes(self):
+        markdown = self.render(self.manifest(changed_test("inspector", 0.04)), ["css/inspector.css"])
+        self.assertIn("1 changed", markdown)
+        self.assertIn("<img", markdown)
+
+    def test_generated_page_scripts_count_as_rendering_files(self):
+        markdown = self.render(self.manifest(changed_test("find-page", 0.04)), ["scripts/generate-find-pages.js"])
+        self.assertIn("1 changed", markdown)
+
+    def test_a_difference_too_small_to_see_is_named_but_not_pictured(self):
+        markdown = self.render(self.manifest(changed_test("hinting", 0.0004), changed_test("real", 0.05)), ["js/renderer.js"])
+        self.assertIn("1 changed", markdown)
+        self.assertIn("1 hidden", markdown)
+        self.assertEqual(markdown.count("<img"), 3)  # only "real": before, after, diff
+        self.assertIn("hinting (0.04% of pixels changed)", markdown)
+
+    def test_only_the_largest_changes_are_pictured(self):
+        tests = [changed_test(f"screen-{i}", 0.01 * (i + 1)) for i in range(11)]
+        markdown = self.render(self.manifest(*tests), ["js/app.js"])
+        self.assertIn("8 changed", markdown)
+        self.assertIn("3 hidden", markdown)
+        self.assertIn("screen-0 (1.00% of pixels changed)", markdown)
+
+    def test_unknown_scope_hides_nothing_for_the_file_list(self):
+        markdown = self.render(self.manifest(changed_test("map", 0.04)))
+        self.assertIn("1 changed", markdown)
+
 
 class PixelStatsTests(unittest.TestCase):
     def stats(self, message):
@@ -119,6 +160,16 @@ class PixelStatsTests(unittest.TestCase):
     def test_reads_the_changed_pixel_count_and_ratio_from_playwright_output(self):
         stats = self.stats("Error: expect(page).toHaveScreenshot(map.png) failed\n\n  1234 pixels (ratio 0.37 of all image pixels) are different.")
         self.assertEqual(stats, {"pixels": 1234, "ratio": 0.37})
+
+    def test_exact_ratio_comes_from_pixels_over_the_image_size(self):
+        script = (
+            "const fs = require('fs'); const os = require('os'); const path = require('path');"
+            "const R = require('./.github/scripts/visual-reporter.cjs');"
+            "const png = Buffer.alloc(24); png.writeUInt32BE(100, 16); png.writeUInt32BE(200, 20);"
+            "const file = path.join(os.tmpdir(), 'ratio-' + process.pid + '.png'); fs.writeFileSync(file, png);"
+            "process.stdout.write(String(R.exactRatio(40, file)));"
+        )
+        self.assertEqual(float(run_node(script)), 0.002)
 
     def test_absent_when_the_failure_is_not_a_comparison(self):
         self.assertIsNone(self.stats("Timeout 15000ms exceeded").get("ratio"))

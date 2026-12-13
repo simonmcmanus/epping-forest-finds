@@ -72,6 +72,18 @@ jobs:
           cp .github/scripts/publish-visual-diffs.sh "$RUNNER_TEMP/publish-visual-diffs.sh"
           cp .github/scripts/render-visual-section.cjs "$RUNNER_TEMP/render-visual-section.cjs"
 
+      - name: List the files this PR changes
+        if: steps.pr.outputs.process == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner, repo: context.repo.repo,
+              pull_number: Number('${{ steps.pr.outputs.number }}'), per_page: 100,
+            });
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/pr-changed-files.txt`, files.map((file) => file.filename).join('\n'));
+
       - name: Publish baseline, actual, and diff images
         if: steps.pr.outputs.process == 'true'
         env:
@@ -80,6 +92,7 @@ jobs:
           HEAD_REPOSITORY: ${{ steps.pr.outputs.head_repository }}
           PAT: ${{ secrets.WEEKLY_LEDGER_PAT }}
           CANDIDATES: ${{ runner.temp }}/visual-candidates
+          PR_CHANGED_FILES: ${{ runner.temp }}/pr-changed-files.txt
           VISUAL_RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: bash "$RUNNER_TEMP/publish-visual-diffs.sh"
 
