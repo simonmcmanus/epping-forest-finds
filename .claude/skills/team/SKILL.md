@@ -91,6 +91,7 @@ dispatch. An absent risk means no specialist invocation. Select additional lense
 | Significant visual hierarchy, layout, tokens or icon changes | `design-reviewer` |
 | Public landing page markup or copy (`index.html`, `contribute/`, `terms.html`, reports, `/nearby/<slug>/`, `/find/<slug>/`), their generators, `<head>` tags, structured data, sitemap or robots rules | `seo-reviewer` |
 | New journeys, navigation, permission asks, error recovery or action/copy mismatch | `ux-reviewer` |
+| Added or changed historic facts or dates: plaque, heritage or folklore text in `data/**`, `data/landmark-corrections.json`, or history stated in marketing and app copy | `history-reviewer` |
 
 For a small copy/style edit, the general reviewer can cover the relevant experience questions with
 rendered evidence; do not spawn three experience specialists automatically. A data-only correction

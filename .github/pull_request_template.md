@@ -59,6 +59,7 @@
 | reviewer (correctness, tests) | not run | | |
 | accessibility-reviewer | not selected | | |
 | design-reviewer | not selected | | |
+| history-reviewer | not selected | | |
 | offline-reviewer | not selected | | |
 | performance-reviewer | not selected | | |
 | progressive-enhancement-reviewer | not selected | | |

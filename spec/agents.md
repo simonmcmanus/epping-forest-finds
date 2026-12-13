@@ -80,6 +80,10 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `seo-reviewer` for search optimisation of the public landing pages (titles, descriptions,
   canonicals, headings, structured data, social tags, sitemap/robots and crawl paths), read-only and
   static, leaving ranking claims `needs-verification`;
+  `history-reviewer` whenever a change adds or alters a historic fact or date (plaque, heritage or folklore
+  text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
+  sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
+  on-demand CI run has no web tools, so it checks source support and consistency only);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
