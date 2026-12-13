@@ -64,7 +64,7 @@ Check, in this order:
 6. **Copy honesty.** Marketing and in-app text uses no unsupported superlative or "oldest",
    "first", "only" claim, and no date or count that a nearby dataset contradicts.
 
-You can search the web (this agent gets a higher turn budget than its siblings for that research); static review of the repo cannot settle a real-world fact on its own. For
+You can search the web (its 40-turn budget, above the 30-turn reviewers, allows for that research); static review of the repo cannot settle a real-world fact on its own. For
 each claim you could not confirm, say so as `needs-verification` and name the exact source the owner
 or `data-curator` should consult (for example a list-entry number or a record office catalogue
 reference). Never present a recollection, a single forum or aggregator hit, or a search snippet as
