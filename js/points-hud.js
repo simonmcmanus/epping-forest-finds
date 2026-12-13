@@ -796,6 +796,7 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
       state.owed = Math.max(0, state.owed - add);
       pointsHudStopCount();
       pointsHudPaint(pointsHudHeldTarget());
+      pointsHudSyncCoin(parts);
       pointsHudHighlight(parts, release);
       pointsHudAnnounce(n);
       // The tick is not motion, so it plays here too, once, only when coins landed.

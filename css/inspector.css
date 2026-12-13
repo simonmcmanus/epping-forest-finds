@@ -2741,10 +2741,12 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* The level coin (js/points-currency.js) is the rank's picture; the rank text sits beside it. */
 .community-level-coin { display: block; width: 72px; height: 72px; }
 /* On a narrow phone the coin gives way so a long rank name (Conservator) is not squeezed under the points total. */
-@media (max-width: 420px) { .community-level-coin { width: 56px; height: 56px; } }
+/* 420px, not the 359px of the points total's own rule below: Conservator and Master of the Forest already crowd the row on a typical 360 to 420px phone, and the 359px rule only covers the smallest ones. */
+@media (max-width: 420px) { .community-level-coin { width: 56px; height: 56px; } .community-rank-card { gap: 10px; } }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
+@media (max-width: 420px) { .community-rank { font-size: 1.05rem; } }
 /* "You've walked N weeks in the Forest": a quiet total under the rank card, never a streak. */
 .community-weeks { margin: 10px 0 0; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
 /* Plaque collection counts: quiet lines under the weeks line. */
@@ -3511,12 +3513,14 @@ dd {
 .community-account-copy + a { margin-left: auto; white-space: nowrap; }
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 10px; }
-.community-rank-text { flex: 1; min-width: 0; }
+.community-rank-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.community-points-big { flex: none; }
 .community-points-big { display: grid; justify-items: end; line-height: 1; }
 .community-points-big-row { display: inline-flex; align-items: center; gap: 6px; }
 .community-points-big-coin { flex: none; width: 3rem; height: 3rem; }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
-@media (max-width: 359px) { .community-points-big-coin { width: 2.2rem; height: 2.2rem; } .community-points-big strong { font-size: 1.8rem; } }
+@media (max-width: 420px) { .community-points-big-coin { width: 2rem; height: 2rem; } .community-points-big strong { font-size: 1.7rem; } }
+@media (max-width: 359px) { .community-points-big-coin { width: 1.8rem; height: 1.8rem; } .community-points-big strong { font-size: 1.5rem; } }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-chip .community-icon { width: 22px; height: 22px; }

@@ -18,6 +18,7 @@ const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 const TREE_PATH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
 const VERIFY = "[data-action='community-report'][data-status='VERIFIED']";
 const CARD = "#inspectorBody .community-check";
+const PILL_COIN = "#navPoints .nav-points-coin-slot img.nav-points-coin";
 const TABS = ["nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"];
 
 // A small face (head and shoulders on blue), 32px square: what the provider's picture URL answers with.
@@ -1089,8 +1090,6 @@ test.describe("Earning points", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
-  const PILL_COIN = "#navPoints .nav-points-coin-slot img.nav-points-coin";
-
   test("the pill's coin follows its level: a score over a threshold swaps the coin", async ({ page }) => {
     await openApp(page, { points: 4 });
     await expectPoints(page, "4", "4 coins");
@@ -1457,6 +1456,28 @@ test.describe("Earning points with reduced motion", () => {
     const thanks = spoken.announceLog.find((entry) => entry.region === "community" && /Verified\. Thanks/.test(entry.text));
     const earned = spoken.announceLog.find((entry) => entry.region === "points");
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
+  });
+
+  test("a check that crosses a level shows the new level's coin in the pill at once, with no flight", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await watchPoints(page);
+    // What the pill's coin was each time its number changed, noted in the page, so a later refresh cannot mend a missed swap.
+    await page.addInitScript(() => {
+      window.__coinAtNumber = [];
+      new MutationObserver(() => {
+        const num = document.querySelector("#navPoints .nav-points-num");
+        const img = document.querySelector("#navPoints img.nav-points-coin");
+        if (num && img) window.__coinAtNumber.push(`${num.textContent}:${img.dataset.coin}`);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await openApp(page, { path: TREE_PATH, points: 4 });
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "seedling");
+    const verify = await readyToVerify(page);
+    await verify.click();
+    await celebrationFinished(page);
+    expect(await page.evaluate(() => window.__coinAtNumber.filter((entry) => entry.startsWith("5:")))).not.toContain("5:seedling");
+    await expectPoints(page, "5", "5 coins");
+    await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "sapling");
   });
 
   test("a check still plays one reward tick: a haptic tick is not on-screen motion", async ({ page }) => {

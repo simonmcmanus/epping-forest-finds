@@ -463,6 +463,7 @@ test.describe("New badge moment snapshots", () => {
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("You're now a Master of the Forest");
     await expect(card).toContainText("This is the top rank.");
+    await expect.poll(() => loaded(card.locator(".badge-moment-coin img").first())).toBe(true);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("badge-moment-rank-up-top.png");
   });
@@ -616,7 +617,7 @@ test.describe("Level coin snapshots", () => {
     await expect(page.locator("#communityContributions")).toHaveScreenshot("community-hero-coin-fallback.png");
   });
 
-  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[20, "Woodward", "woodward"], [250, "Conservator", "conservator"], [5, "Sapling", "sapling-at-five"]])) {
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[20, "Woodward", "woodward"], [60, "Warden", "warden"], [250, "Conservator", "conservator"], [5, "Sapling", "sapling-at-five"]])) {
     test(`snapshot: rank-up card, ${name === "sapling-at-five" ? "sapling" : name}${name === "sapling-at-five" ? ", level coin" : ""}`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 0 } });
       const card = page.locator(`${DIALOG} .badge-moment-card`);
@@ -627,7 +628,7 @@ test.describe("Level coin snapshots", () => {
     });
   }
 
-  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [100, "verderer", null], [600, "master", null]])) {
+  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [5, "sapling", null], [20, "woodward", null], [60, "warden", null], [100, "verderer", null], [250, "conservator", null], [600, "master", null]])) {
     test(`snapshot: nav points pill, ${name}`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 }, theme });
       const pill = page.locator("#navPoints");
