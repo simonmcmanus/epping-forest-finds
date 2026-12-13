@@ -128,6 +128,19 @@ function injectLocalServiceWorkerOptIn(source) {
   return `window.__ENABLE_LOCAL_SERVICE_WORKER__ = true;\n${source}`;
 }
 
+// Dev-only fake tree (dev/fake-tree.js, spec/spec-community.md "Dev fake tree"). This local server adds it to the
+// app's own pages with the helper the build shares (scripts/strip-dev-tools.js, which does the same on deploy
+// previews and deletes the file on production). No committed page carries either tag.
+const { injectDevTools } = require("./scripts/strip-dev-tools");
+
+// Serves one of the app's HTML shells (app.html, or the generated Nearby index) with the dev tools injected.
+function sendAppHtml(res, file) {
+  fs.readFile(file, "utf8", (err, html) => {
+    if (err) { send(res, 404, "App not found"); return; }
+    send(res, 200, injectDevTools(html), MIME[".html"]);
+  });
+}
+
 function handleStatic(req, res, url) {
   let requested;
   try {
@@ -160,6 +173,11 @@ function handleStatic(req, res, url) {
       }
       send(res, 200, `globalThis.__DEV__ = true;\n${source}`, MIME[".js"]);
     });
+    return;
+  }
+
+  if (requested === "/app.html" || requested === "/nearby-index.html") {
+    sendAppHtml(res, resolved);
     return;
   }
 
@@ -269,16 +287,14 @@ function handleRequest(req, res) {
     const indexFile = path.join(ROOT, "nearby-index.html");
     const file = fs.existsSync(indexFile) ? indexFile : path.join(ROOT, "app.html");
     if (!fs.existsSync(file)) { send(res, 404, "App not found"); return; }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    fs.createReadStream(file).pipe(res);
+    sendAppHtml(res, file);
     return;
   }
 
   if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    fs.createReadStream(appFile).pipe(res);
+    sendAppHtml(res, appFile);
     return;
   }
 
@@ -399,4 +415,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { _private: { injectDevFlag, injectLocalServiceWorkerOptIn }, server };
+module.exports = { _private: { injectDevTools, injectDevFlag, injectLocalServiceWorkerOptIn }, server };

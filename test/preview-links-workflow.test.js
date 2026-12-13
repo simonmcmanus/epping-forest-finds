@@ -141,3 +141,10 @@ test('a Netlify status event for a stale commit does not write the PR', async ()
   await run(h.github, h.context, h.core);
   assert.equal(h.updates.length, 0);
 });
+
+test('the generated links include the fake-tree test link with nuke=true', async () => {
+  const h = harness({ statuses: success, payload: prPayload(mangled) });
+  await run(h.github, h.context, h.core);
+  const next = h.updates[0].body;
+  assert.ok(next.includes(`<a href="${PREVIEW}/settings?fakeTree=1&nuke=true">/settings?fakeTree=1</a>`));
+});

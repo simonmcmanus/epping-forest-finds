@@ -305,7 +305,11 @@ function trackerRoutedMetres(fix, target) {
       state.routingGraph,
       projectLonLat(fix.longitude, fix.latitude),
       projectLonLat(target.targetLng, target.targetLat),
-      { toLatLon: unprojectPoint, distanceMetresFn: distanceMetres },
+      {
+        toLatLon: unprojectPoint,
+        distanceMetresFn: distanceMetres,
+        connectorBlocked: typeof routeConnectorBlocked === "function" ? routeConnectorBlocked : null,
+      },
     );
     if (!Array.isArray(points) || points.length < 2) return null;
     let total = 0;
