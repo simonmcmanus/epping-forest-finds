@@ -2559,8 +2559,9 @@ function markerShapeRect(out, index, x, y, unit, count) {
 function markerPaintedDepth(ax, ay, aUnit, aCount, bx, by, bUnit, bCount, floor) {
   // Bounding boxes first: the shapes never overlap more deeply than the boxes that hold them, so a pair
   // whose boxes are not deeper than `floor` (the depth the caller cares about) is dismissed at once.
-  const reach = aUnit + bUnit;
-  if (Math.abs(bx - ax) >= reach * MARKER_REACH_X || Math.abs(by - ay) >= reach * MARKER_REACH_Y) return -Infinity;
+  // A negative floor (the hysteresis gap) widens the reach by that gap, so a pair inside the margin is kept.
+  const reach = aUnit + bUnit, slack = floor < 0 ? -floor : 0;
+  if (Math.abs(bx - ax) >= reach * MARKER_REACH_X + slack || Math.abs(by - ay) >= reach * MARKER_REACH_Y + slack) return -Infinity;
   const aRadius = MARKER_PIN_K * aUnit, bRadius = MARKER_PIN_K * bUnit;
   const aRight = aRadius * 1.2 + (aCount > 1 ? (aCount > 99 ? 10 : 7) * aUnit : 0);
   const bRight = bRadius * 1.2 + (bCount > 1 ? (bCount > 99 ? 10 : 7) * bUnit : 0);
@@ -2736,7 +2737,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   // node objects: this is the part of the frame that touches every pair of neighbours.
   const count = nodes.length;
   const px = new Float64Array(count), py = new Float64Array(count), pu = new Float64Array(count);
-  const cellX = new Int32Array(count), cellY = new Int32Array(count);
+  // Float64: a far outlier's cell index would wrap an Int32 and silently change the partition.
+  const cellX = new Float64Array(count), cellY = new Float64Array(count);
   const chain = new Int32Array(count), cellCount = new Int32Array(count).fill(1), dense = new Uint8Array(count);
   const density = new Int32Array(count);
   let minCx = Infinity, maxCx = -Infinity, minCy = Infinity, maxCy = -Infinity;

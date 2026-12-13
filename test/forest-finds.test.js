@@ -1560,9 +1560,39 @@ test("pins in far-apart cells never merge because their grid keys happen to coin
   const [face] = app.markerPaintedRects(0, 0, 1, dpr, app.mapEmojiScale());
   const unitW = face.right - face.left - 2 * dpr, unitH = face.bottom - face.top - 2 * dpr;
   app.resetMarkerGroupMemory();
-  const markers = app.buildMapMarkers(markerLookup([markerItem("tree", "near", 0.5 * unitW, 0.5 * unitH),
-    markerItem("tree", "far", -0.5 * unitW, 4194304.5 * unitH)]), markerScreen);
+  // Two crowded stacks (past the exact-count limit, so the wholesale same-cell merge runs), one in a cell
+  // whose key equals the other's although the cells are 4194304 rows apart.
+  const items = [];
+  for (let i = 0; i < 40; i++) {
+    items.push(markerItem("tree", "near" + i, (0.2 + 0.01 * i) * unitW, (0.2 + 0.01 * i) * unitH));
+    items.push(markerItem("tree", "far" + i, (-0.8 + 0.01 * i) * unitW, (4194304.2 + 0.01 * i) * unitH));
+  }
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  app.resetMarkerGroupMemory();
   assert.equal(markers.length, 2);
+  for (const marker of markers) {
+    assert.equal(marker.items.length, 40);
+    assert.equal(new Set(marker.items.map(item => item.id.slice(0, 3))).size, 1, "a cluster holds one stack only");
+  }
+});
+
+test("a far outlier or a huge offset does not change how pins group", () => {
+  const items = markerScatter(300, 500, ["tree", "landmark", "cow"]);
+  const build = (offset, outlier) => {
+    app.resetMarkerGroupMemory();
+    const moved = items.map(({ type, item }) => ({ type, item: { ...item, point: { x: item.point.x + offset, y: item.point.y + offset } } }));
+    if (outlier) moved.push(markerItem("tree", "outlier", 2 ** 40, 2 ** 40));
+    const markers = app.buildMapMarkers(markerLookup(moved), markerScreen);
+    app.resetMarkerGroupMemory();
+    return markers;
+  };
+  const partition = (markers) => markers.map(m => m.items.map(i => i.id).filter(id => id !== "outlier").sort().join(","))
+    .filter(Boolean).sort().join("|");
+  assert.equal(partition(build(0, true)), partition(build(0, false)), "an outlier 2^40 px away changes nothing");
+  const far = build(2 ** 38, false);
+  assert.equal(far.reduce((n, m) => n + m.items.length, 0), items.length, "nothing dropped at a 2^38 offset");
+  assertNoPaintedMarkerCovered(far, "2^38 offset");
+  assert.equal(partition(far), partition(build(2 ** 38, false)), "deterministic");
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
@@ -2226,6 +2256,30 @@ test("a pair just apart stays one group once grouped, and is two pins when built
   assert.equal(build(w + 4).length, 1, "a few pixels clear but inside the split margin: still one group");
   app.resetMarkerGroupMemory();
   assert.equal(build(w + 4).length, 2, "built fresh at the same spacing they are separate");
+});
+
+test("tiny tilted pins that were grouped stay grouped while a few pixels clear, inside the split margin", () => {
+  const previous = app.state.emojiScaleAnimated;
+  const original = app.swapGlobalFunction("tiltPinScale", () => 0.3);
+  try {
+    app.state.emojiScaleAnimated = 0.3;
+    const [face] = app.markerPaintedRects(0, 0, 1, app.pixelRatio(), 0.09);
+    const w = face.right - face.left;
+    const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
+    const build = (gapX) => {
+      placeMarkerItems(items, id => ({ x: id === "b" ? gapX : 0, y: 0 }));
+      return app.buildMapMarkers(markerLookup(items), markerScreen, "tilt-hold", true);
+    };
+    app.resetMarkerGroupMemory();
+    assert.equal(build(0).length, 1, "stacked, so grouped");
+    assert.equal(build(w + 4 * app.pixelRatio()).length, 1, "a few pixels clear but inside the split margin: still one group");
+    app.resetMarkerGroupMemory();
+    assert.equal(build(w + 4 * app.pixelRatio()).length, 2, "built fresh at that spacing they are separate");
+  } finally {
+    app.swapGlobalFunction("tiltPinScale", original);
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
 });
 
 test("zoomed-out lone pins use the available space without losing their touch floor", () => {
