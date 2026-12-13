@@ -356,7 +356,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
     const look = await guide.evaluate((card) => {
       const pill = card.querySelector(".tree-guide-toggle");
-      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="bark"]');
+      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
       return { card: getComputedStyle(card).backgroundColor, pill: getComputedStyle(pill).backgroundColor, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
     });
     expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);

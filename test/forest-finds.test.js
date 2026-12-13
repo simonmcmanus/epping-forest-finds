@@ -2977,8 +2977,11 @@ test("every species card has one In the Forest row in the cue list style, credit
 test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed image credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
-  assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
-  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
+  assert.equal(thumbs.length, 3, "three decorative stack photos on the closed card");
+  assert.deepEqual(thumbs.map((t) => t.attrs.get("data-photo")), ["fruit", "bark", "leaf"], "buds & fruit is first, the front of the stack");
+  assert.deepEqual(thumbs.map((t) => t.attrs.get("data-slot")), ["0", "1", "2"], "slot 0 is the front");
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("data-count"), "3");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf|fruit)\.webp$/); }
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack svg").length, 0, "no enlarge glyph on the closed stack: it only toggles the card");
   assert.equal(["button", "a", "[tabindex]", "[role]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
@@ -2995,7 +2998,7 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["Shape", "In"]);
   assert.match(htmlNodeText(rows[2]), /Buds & fruit\s*Acorns hang on long stalks/, "the fruit description sits in the fruit row");
   for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
-  assert.equal(queryHtmlAll(html, "img").length, 5, "two stack photos (bark and leaf only) and the three row photos, nothing else");
+  assert.equal(queryHtmlAll(html, "img").length, 6, "the three stack photos and the three row photos, nothing else");
   assert.equal(queryHtmlAll(html, "button img").length, 3, "each row photo is inside its button");
   const credits = queryHtmlAll(html, "details.tree-guide-credits");
   assert.equal(credits.length, 1);
