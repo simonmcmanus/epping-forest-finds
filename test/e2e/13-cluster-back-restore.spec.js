@@ -20,7 +20,7 @@ const FIND_GROUP = (preferSmall) => `(() => {
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     // A group small enough to open and, once expanded, to tell apart in the Nearby list.
-    if (marker.items.length > ${preferSmall === "largest" ? 400 : 60}) continue;
+    if (marker.items.length > ${preferSmall === "largest" ? 600 : 60}) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
