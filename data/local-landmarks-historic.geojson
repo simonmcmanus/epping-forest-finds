@@ -1954,8 +1954,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0576176,
-          51.6513584
+          0.057685,
+          51.651404
         ]
       },
       "properties": {
@@ -1977,7 +1977,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 41.5,
+        "distanceToForestBoundaryMetres": 40.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [

@@ -73,10 +73,10 @@
       "verifiedOn": "2026-12-13",
       "reason": "Council identifies this as a physical plaque; retain its subtype when refreshing the broad OSM memorial category.",
       "coordinates": [
-        0.0576176,
-        51.6513584
+        0.057685,
+        51.651404
       ],
-      "coordinatesReason": "OSM point is on the building tagged 19 Forest Way; set by hand to 19 York Hill beside the other plaques there.",
+      "coordinatesReason": "OSM point is on the building tagged 19 Forest Way; set by hand inside the 19 York Hill building footprint, beside the other plaques there.",
       "coordinatesSource": "https://openplaques.org/plaques/55765 (OpenPlaques lists this plaque at 19 York Hill, 51.65133, 0.05767)"
     },
     "way/717846043": {

@@ -98,6 +98,22 @@ test('reviewed OSM data retains curated aliases when the curated download is una
   }
 });
 
+function insideRing({ latitude, longitude }, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > latitude) !== (yj > latitude) && longitude < (xj - xi) * (latitude - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function yorkHillFootprint(pub) {
+  const buildings = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'local-environment-buildings.geojson'), 'utf8'));
+  const kennedy = loadData().features.find(f => f.properties.name === 'Diana Kennedy').geometry.coordinates;
+  const hits = buildings.features.filter(f => f.geometry.type === 'Polygon' && insideRing({ longitude: kennedy[0], latitude: kennedy[1] }, f.geometry.coordinates[0]));
+  assert.equal(hits.length, 1, 'exactly one building contains the Kennedy plaque');
+  return hits[0].geometry.coordinates[0];
+}
+
 test('the 19 York Hill plaques sit at the house, apart from each other, with each linked to a curated entry', () => {
   const data = loadData();
   const metres = (a, b) => Math.hypot((a.longitude - b.longitude) * 69300, (a.latitude - b.latitude) * 111200);
@@ -115,5 +131,8 @@ test('the 19 York Hill plaques sit at the house, apart from each other, with eac
     return { latitude, longitude };
   });
   assert.equal(points.length, 4);
+  const footprint = yorkHillFootprint(pub);
+  for (const p of points) assert.ok(insideRing(p, footprint), 'every plaque lies inside the 19 York Hill building');
+  assert.equal(insideRing({ latitude: 51.6513584, longitude: 0.0576176 }, footprint), false, 'the earlier Cutchey point was outside the building');
   for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) assert.ok(metres(points[i], points[j]) >= 3, 'pins do not overlap');
 });
