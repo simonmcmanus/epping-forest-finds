@@ -638,7 +638,7 @@ function communityOpenBadgeLook(button) {
   };
   const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle", "aria-describedby": "badgeLookHow" });
   const card = make("div", "onboarding-card badge-look-card");
-  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close" });
+  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close badge" });
   cross.textContent = "×";
   const art = make("div", "badge-look-art");
   art.innerHTML = communityBadgeSheenHtml(badge, 320, "badge-look-image");
@@ -700,7 +700,12 @@ function communityOpenBadgeLook(button) {
     overlay.remove();
     for (const el of madeInert) el.inert = false;
     // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
-    const back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`);
+    // If the row was rebuilt without it, the first remaining badge, else the rank line, so focus never falls to the page.
+    let back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`) || document.querySelector(".community-hero-badges .community-badge-chip");
+    if (!back) {
+      back = communityHeroEl("rank");
+      if (back) back.setAttribute("tabindex", "-1");
+    }
     if (back) back.focus();
     // A new-badge card that was waiting behind this one is found now.
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
@@ -715,7 +720,7 @@ function communityOpenBadgeLook(button) {
     if (pushed && mine()) {
       history.back();
       // Where no popstate follows, it still closes.
-      setTimeout(teardown, 400);
+      setTimeout(teardown, 600);
     } else teardown();
   }
   window.addEventListener("popstate", onPop);

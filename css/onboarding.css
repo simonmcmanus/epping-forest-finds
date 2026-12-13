@@ -833,6 +833,7 @@
   .badge-moment-visual .community-badge-art--sheen::after, .badge-moment-visual .community-badge-art--sheen img { animation-delay: 750ms; }
 }
 @keyframes community-badge-sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+/* The same drop-shadow as the picture's own (.badge-moment-art, .badge-look-image), so only the brightness changes and the shadow never jumps. */
 @keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)) brightness(1.05); } }
 .badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
 .badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }

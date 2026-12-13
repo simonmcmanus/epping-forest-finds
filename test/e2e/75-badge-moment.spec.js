@@ -17,7 +17,7 @@ const json = (body, status = 200) => ({ status, contentType: "application/json",
 const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, ...extra });
 
 /** The network, answered at the boundary: Community on or off, nobody signed in, a fixed score, reports accepted. */
-async function mockServer(page, { points = 0, community = true } = {}) {
+async function mockServer(page, { points = 0, community = true, confirmed = 0 } = {}) {
   const server = { posted: /** @type {any[]} */ ([]) };
   await page.route("**/api/features**", (route) => route.fulfill(json({ community })));
   await page.route("**/api/community/overlay**", (route) => {
@@ -25,7 +25,7 @@ async function mockServer(page, { points = 0, community = true } = {}) {
     if (!url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, entries: {} }));
     if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: [] }));
     if (points === null) return route.fulfill(json({ error: "no score yet" }, 503)); // a device whose first score has not arrived
-    return route.fulfill(json(scoreOf(points)));
+    return route.fulfill(json(scoreOf(points, { confirmed })));
   });
   await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
   await page.route("**/api/community/report", (route) => { server.posted.push(route.request().postDataJSON()); return route.fulfill(json({ ok: true })); });
@@ -36,16 +36,16 @@ async function mockServer(page, { points = 0, community = true } = {}) {
  * Opens the app with storage as a device would have it. `record` is what was celebrated before (null: nothing yet, as on a
  * device from before this feature). The score is marked fresh so the page's own refresh stays away.
  */
-async function openApp(page, { path = "/nearby", points = 0, community = true, record = null, local = null, theme = null, share = null, collections = null } = {}) {
-  const server = await mockServer(page, { points, community });
+async function openApp(page, { path = "/nearby", points = 0, community = true, record = null, local = null, theme = null, share = null, collections = null, confirmed = 0 } = {}) {
+  const server = await mockServer(page, { points, community, confirmed });
   await page.clock.setFixedTime(FROZEN_NOW);
   await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
-  await page.addInitScript(({ points, community, record, local, theme, share, key, collections }) => {
+  await page.addInitScript(({ points, community, record, local, theme, share, key, collections, confirmed }) => {
     if (localStorage.getItem("seeded-badge-moment")) return;
     localStorage.setItem("seeded-badge-moment", "1");
     localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
     if (points !== null) {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed, validated: 0, fixed: 0 }));
       localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
     }
     if (record) localStorage.setItem(key, JSON.stringify(record));
@@ -58,7 +58,7 @@ async function openApp(page, { path = "/nearby", points = 0, community = true, r
       else if (share === "none") { delete Navigator.prototype.share; delete Navigator.prototype.clipboard; }
       else { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__shared.push({ copied: text }); } }, configurable: true }); }
     }
-  }, { points, community, record, local, theme, share, key: RECORD_KEY, collections });
+  }, { points, community, record, local, theme, share, key: RECORD_KEY, collections, confirmed });
   await setup(page, path);
   return server;
 }
@@ -434,6 +434,7 @@ test.describe("Weeks you've walked", () => {
 
 const COMMUNITY_PATH = { path: "/community", points: 5, record: { badges: ["first-check"], rank: 1 } };
 const CHIP = ".community-hero-badges .community-badge-chip";
+const PLAQUE_ROW = { path: "/community", points: 5, record: { badges: ["first-check", "loughton-plaque-hunter"], rank: 1 }, collections: ["loughton-plaque-hunter"] };
 const loaded = (/** @type {import("@playwright/test").Locator} */ img) => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).complete && /** @type {HTMLImageElement} */ (el).naturalWidth > 0);
 
 test.describe("Badge artwork and the close look", () => {
@@ -556,8 +557,7 @@ test.describe("Badge artwork and the close look", () => {
       await expect(page.locator(LOOK)).toBeVisible();
       await close(page);
       await expect(page.locator(LOOK)).toHaveCount(0);
-      await page.waitForTimeout(600);
-      expect(await position(page)).toEqual({ index: markerIndex, marker: "under", look: false });
+      await expect.poll(() => position(page)).toEqual({ index: markerIndex, marker: "under", look: false });
       expect(page.url()).toBe(url);
       await expect(page.locator(CHIP).first()).toBeFocused();
     });
@@ -578,9 +578,8 @@ test.describe("Badge artwork and the close look", () => {
     await expect(page.locator(LOOK)).toBeVisible();
     await closeButton(page).click();
     await expect(page.locator(LOOK)).toHaveCount(0);
-    await page.waitForTimeout(600);
+    await expect.poll(async () => (await position(page)).look).toBe(false);
     const after = await position(page);
-    expect(after.look).toBe(false);
     expect(page.url()).toBe(url);
     // One Back from here is the entry just before it, not another look entry.
     await page.goBack();
@@ -599,8 +598,37 @@ test.describe("Badge artwork and the close look", () => {
     await expect(page.locator(LOOK)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(LOOK)).toHaveCount(0);
-    await page.waitForTimeout(600);
-    expect((await position(page)).look).toBe(false);
+    await expect.poll(async () => (await position(page)).look).toBe(false);
+  });
+
+  test("the two close buttons have different names", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    const look = page.getByRole("dialog", { name: /First check/ });
+    await expect(look.getByRole("button", { name: "Close badge" })).toHaveCount(1);
+    await expect(look.getByRole("button", { name: "Close", exact: true })).toHaveCount(1);
+  });
+
+  test("if the badge row is rebuilt without the opened badge, closing the look puts focus on the first remaining badge", async ({ page }) => {
+    await openApp(page, { ...PLAQUE_ROW });
+    await page.locator(`${CHIP}[data-badge="first-check"]`).click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 })); communityRenderContributions(); });
+    await expect(page.locator(`${CHIP}[data-badge="first-check"]`)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    await expect(page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`)).toBeFocused();
+  });
+
+  test("if no badge is left in the row, closing the look puts focus on the rank line, not the page", async ({ page }) => {
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    await expect(page.locator(LOOK)).toBeVisible();
+    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 })); communityRenderContributions(); });
+    await expect(page.locator(CHIP)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LOOK)).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-hero"))).toBe("rank");
   });
 
   test("something added to the page while the close look is open is out of reach too", async ({ page }) => {
@@ -756,11 +784,48 @@ test.describe("Plaque badge chips", () => {
   });
 });
 
+test.describe("Badge close look and chip row, more snapshots", () => {
+  test("snapshot: community badge close look, plaque badge in the dark theme", async ({ page }) => {
+    await openApp(page, { ...PLAQUE, theme: "dark" });
+    await page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`).click();
+    const card = page.locator("#badgeLookOverlay .badge-look-card");
+    await expect(card).toContainText("Loughton plaque hunter · earned");
+    await expect.poll(() => loaded(card.locator("img"))).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("community-badge-close-look-plaque-dark.png");
+  });
+
+  test("snapshot: community badge close look, picture failed", async ({ page }) => {
+    await page.route("**/data/icons/badges/**", (route) => route.abort());
+    await openApp(page, COMMUNITY_PATH);
+    await page.locator(CHIP).first().click();
+    const card = page.locator("#badgeLookOverlay .badge-look-card");
+    await expect(card).toContainText("First check · earned");
+    await expect(card.locator(".badge-moment-badge svg")).toBeVisible();
+    await expect(card.locator("img")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await expect(card).toHaveScreenshot("community-badge-close-look-picture-failed.png");
+  });
+
+  test("snapshot: community screen, ten earned badge chips", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const all = ["first-check", "ten-checks", "fifty-checks", "second-opinion", "tree-finder", "place-spotter", "week-streak", "loughton-plaque-hunter", "epping-plaque-hunter", "plaque-completist"];
+    const log = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`tree:${9200 + d}`, { id: `ten-${d}`, status: d === 0 ? "NEW_TREE" : d === 1 ? "NEW_PLACE" : "VERIFIED", ...(d === 1 ? { kind: "place" } : {}), ts: WALKED(d) }]));
+    await openApp(page, { path: "/community", points: 60, confirmed: 2, record: { badges: all, rank: 3 }, local: log, collections: all.slice(7) });
+    const chips = page.locator(CHIP);
+    await expect(chips).toHaveCount(10);
+    for (let i = 0; i < 10; i += 1) await expect.poll(() => loaded(chips.nth(i).locator("img"))).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(page.locator(".community-hero-badges")).toHaveScreenshot("community-ten-earned-badge-chips.png");
+  });
+});
+
 test.describe("Plaque badge snapshots", () => {
   const STREAK = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`tree:${9100 + d}`, { id: `streak-${d}`, status: "VERIFIED", ts: WALKED(d) }]));
   for (const theme of [null, "dark"]) {
     test(`snapshot: community screen, earned badge chips with a plaque badge${theme ? " in the dark theme" : ""}`, async ({ page }) => {
-      await openApp(page, { path: "/community", points: 5, record: { badges: ["first-check", "week-streak", "loughton-plaque-hunter"], rank: 1 }, local: STREAK, collections: ["loughton-plaque-hunter"], theme });
+      await openApp(page, { path: "/community", points: 0, record: { badges: ["first-check", "week-streak", "loughton-plaque-hunter"], rank: 1 }, local: STREAK, collections: ["loughton-plaque-hunter"], theme });
       const chips = page.locator(CHIP);
       await expect(chips).toHaveCount(3);
       await expect(page.locator(`${CHIP}[data-badge="loughton-plaque-hunter"]`)).toBeVisible();
