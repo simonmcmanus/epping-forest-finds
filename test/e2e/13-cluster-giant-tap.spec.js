@@ -1,0 +1,74 @@
+// @ts-check
+// A tap on any cluster visibly makes progress toward separating it, however many places it holds: on the real
+// data at the default Nearby view the biggest group is a "99+" badge over most of the ring, and each tap must
+// zoom the map in until it splits (up to the zoom ceiling), never reopening the same single badge.
+const { test, expect } = require("@playwright/test");
+const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+
+test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+
+const LAYOUT = () => {
+  const markers = buildActiveMapMarkers(worldToScreen, false);
+  const groups = markers.filter((m) => m.items.length > 1).sort((a, b) => b.items.length - a.items.length);
+  return {
+    markers: markers.length,
+    largest: groups.length ? groups[0].items.length : 0,
+    scale: state.viewport.scale,
+    expanded: state.clusterExpanded ? state.clusterExpanded.items.length : 0,
+  };
+};
+
+// The largest group's face, found the way a finger would: a spot on the visible map that opens exactly that group.
+const FIND_LARGEST = () => {
+  stopViewportAnimation();
+  const dpr = pixelRatio();
+  const markers = buildMapMarkers(activeIconLookup(), worldToScreen).filter((m) => m.items.length > 1)
+    .sort((a, b) => b.items.length - a.items.length);
+  const rect = bestVisibleCanvasRect();
+  for (const marker of markers) {
+    const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
+    for (let y = box.top + box.height / 2; y < box.top + box.height; y += 2 * dpr) {
+      for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
+        if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
+        const hit = findClusterHit({ x, y });
+        if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
+          && findHit({ x, y }, screenToWorld(x, y)).type === "none") return { point: { x, y }, count: marker.items.length };
+      }
+    }
+  }
+  return null;
+};
+
+test.describe("Tapping a huge cluster", () => {
+  test("each tap on the largest group at the default view splits it further, down to lone pins, and Back steps out", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const first = await page.evaluate(LAYOUT);
+    expect(first.largest, "the real forest at the default view holds a group of well over 99 places").toBeGreaterThan(99);
+    let previous = first;
+    const trail = [first.largest];
+    for (let round = 0; round < 12 && previous.largest > 1; round += 1) {
+      const target = await page.evaluate(FIND_LARGEST);
+      if (!target) break;
+      await tapCanvasPoint(page, target.point);
+      await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length), { timeout: 8000 }).toBe(target.count);
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => !mapPinFadeInProgress());
+      const after = await page.evaluate(LAYOUT);
+      expect(after.markers, `tap ${round + 1} on a group of ${target.count} leaves more than one marker (${trail.join(" > ")}, scale ${previous.scale} -> ${after.scale})`).toBeGreaterThan(1);
+      expect(after.largest, `tap ${round + 1} leaves the group smaller than the one tapped`).toBeLessThan(target.count);
+      expect(after.scale, "the map zoomed in").toBeGreaterThan(previous.scale);
+      previous = after;
+      trail.push(after.largest);
+    }
+    expect(trail.length, "it took more than one tap to reach small groups, and every one made progress").toBeGreaterThan(1);
+    expect(previous.largest, `the taps keep going until lone pins remain (${trail.join(" > ")})`).toBe(0);
+    // Back steps out of the last group opened: it is no longer the group on show.
+    const lastOpened = trail[trail.length - 2];
+    await page.goBack();
+    await waitForUiToSettle(page);
+    const back = await page.evaluate(LAYOUT);
+    expect(back.expanded === 0 || back.expanded >= lastOpened, "Back returns to an earlier, larger group or the plain view").toBe(true);
+  });
+});

@@ -557,6 +557,7 @@ globalThis.__forestFindsTest = {
   treeHashKey,
   clusterItemsByType,
   clusterSplitScale,
+  clusterTapScaleCeiling,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1911,6 +1912,25 @@ test("while a tilt eases, every member's pin head of a big group lies inside its
     app.swapGlobalFunction("tiltPinScale", pinScale);
     app.swapGlobalFunction("tiltInfluence", influence);
   }
+});
+
+test("a cluster tap asks for the scale where the group falls into pieces, not where one place peels off its edge", () => {
+  // A chain of 20 places one unit apart and one outlier far off: the outlier separates almost at once, the chain
+  // only when each link has pin-width room.
+  const items = [...Array.from({ length: 20 }, (_, i) => markerItem("tree", `c${i}`, i, 0)), markerItem("tree", "out", 300, 0)];
+  const group = { itemsByType: { tree: items.map(({ item }) => item) }, items: items.map(({ item }) => item) };
+  const plain = app.clusterSplitScale(group, 1, 400);
+  const pieces = app.clusterSplitScale(group, 1, 400, null, { largestShare: 0.6 });
+  assert.equal(plain, 1, "the outlier alone already counts as a split at the starting scale");
+  assert.ok(pieces > 20, `but the tap keeps zooming until no marker holds most of the group (${pieces})`);
+  assert.equal(app.clusterSplitScale(group, 1, 4, null, { largestShare: 0.6 }), null, "never past the ceiling it was given");
+});
+
+test("a tap on a cluster zooms to a scale far past the 220x ceiling when that is what separates it", () => {
+  setUpWheelNearby(app);
+  const base = app.state.baseFitScale || 1;
+  app.state.baseFitScale = base;
+  assert.ok(app.clusterTapScaleCeiling() >= base * 220 * 48, "the ceiling is a free-panned map's, as the Community tap's is");
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {

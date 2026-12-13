@@ -3213,10 +3213,11 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // members already split there, and null when they never do within the range (members on one
 // spot, say), in which case the caller keeps its ordinary fit.
 const CLUSTER_SPLIT_SEARCH_STEPS = 12;
-// `probeAt(scale, run)` swaps in another projection for the what-if builds: it calls
+// `largestShare` (below 1) asks for more than a first place peeling off: the scale at which no marker holds more
+// than that share of the group. `probeAt(scale, run)` swaps in another projection for the what-if builds: it calls
 // run(toScreen, tilted) with the group projected at `scale` the way the live map would draw it (the
 // Community tap passes the tilted camera, which the flat default does not match).
-function clusterSplitScale(group, minScale, maxScale, probeAt = null) {
+function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestShare = 1 } = {}) {
   const byType = clusterItemsByType(group);
   const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
   if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
@@ -3226,7 +3227,8 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null) {
     const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
     const markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     _markerMemory.delete(key);
-    return markers.length === 1;
+    // largestShare < 1: a group that only sheds a place or two at its edge is still, for a tap's purposes, one marker.
+    return markers.length === 1 || (largestShare < 1 && markers.some((marker) => marker.items.length > count * largestShare));
   };
   if (!stillOneMarker(minScale)) return minScale;
   if (stillOneMarker(maxScale)) return null;

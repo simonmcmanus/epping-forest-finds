@@ -2836,7 +2836,7 @@ function zoomToCommunityCluster(cluster) {
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  const ceiling = Math.max(clusterTapScaleCeiling(), state.viewport.scale);
   if (tiltActive() && state.userLocation) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
@@ -6436,6 +6436,14 @@ function expandedClusterFitPoints(group) {
 // everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
 // a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
 // every heading-up frame.
+// How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
+// (zoomToCommunityCluster), so a group of places metres apart still splits. Never below the usual 220x of base.
+const CLUSTER_TAP_LARGEST_SHARE = 0.6;
+const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
+function clusterTapScaleCeiling() {
+  return state.baseFitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+}
+
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
@@ -6443,7 +6451,12 @@ function expandedClusterMinScale() {
   const dpr = pixelRatio();
   const cache = _clusterSplitCache;
   if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
-  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
+  const ceiling = clusterTapScaleCeiling();
+  // The scale at which the group falls into pieces (none holding most of it), else the one where it first
+  // stops being a single marker; a little past it so the regrouped layout does not sit on the edge of merging.
+  const pieces = clusterSplitScale(group, state.baseFitScale, ceiling, null, { largestShare: CLUSTER_TAP_LARGEST_SHARE });
+  const first = pieces == null ? clusterSplitScale(group, state.baseFitScale, ceiling) : pieces;
+  const scale = first == null ? null : Math.min(ceiling, first * CLUSTER_TAP_SPLIT_MARGIN);
   _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
