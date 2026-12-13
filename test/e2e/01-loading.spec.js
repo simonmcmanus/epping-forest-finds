@@ -171,6 +171,36 @@ test.describe("Loading experience", () => {
     expect(appLogo.equals(homepageMark)).toBe(true);
   });
 
+  test("snapshot: boot loading state, inline progress over the map shell", async ({ page }) => {
+    // Hold a data file so the overlay stays in its inline boot state for the screenshot.
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(new Date("2026-06-15T10:00:00Z"));
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await page.goto("/nearby");
+    await expect(page.locator("#loadingOverlay")).toBeVisible();
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page.locator("#mapCanvas")).toBeVisible();
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    // Let the other steps finish while places is held, so the progress strip rests at a fixed
+    // width (unchanged across 30 frames) instead of the screenshot catching it part-way.
+    await page.waitForFunction(() => {
+      const now = document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
+      const same = now === window.__bootProgress;
+      window.__bootProgress = now;
+      window.__bootProgressFrames = same ? (window.__bootProgressFrames || 0) + 1 : 0;
+      return window.__bootProgressFrames >= 30;
+    }, null, { polling: "raf" });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page).toHaveScreenshot("boot-loading-inline.png", { fullPage: false });
+    releasePlaces();
+  });
+
   test("snapshot: map ready state", async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await page.goto("/nearby");
