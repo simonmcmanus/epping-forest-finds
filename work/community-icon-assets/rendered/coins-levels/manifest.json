@@ -1,0 +1,15 @@
+{
+  "style": "simple rendered Epping Forest treasure coins",
+  "transparent": true,
+  "size": "1254x1254 RGBA source renders",
+  "levels": [
+    { "id": "seedling", "file": "seedling.png", "rim": "matte grey-green pewter", "face": "#e7efe6", "emblem": "sprout with two leaves and a central acorn" },
+    { "id": "sapling", "file": "sapling.png", "rim": "verdigris bronze rope-twist", "face": "#dcefe0", "emblem": "young slender tree and oak leaf" },
+    { "id": "woodward", "file": "woodward.png", "rim": "warm gold-bronze beaded", "face": "#f6e6b4", "emblem": "pollard oak with crossed axe and billhook" },
+    { "id": "warden", "file": "warden.png", "rim": "rich deep gold leaf border", "face": "#f2d57a", "emblem": "shield, crowned oak, and acorn details" },
+    { "id": "verderer", "file": "verderer.png", "rim": "bright gold with dark green enamel", "emblem": "ancient oak with crossed hunting horn and staff" },
+    { "id": "conservator", "file": "conservator.png", "rim": "polished gold with green enamel and four gemstones", "emblem": "great beech, banner, and sealed scroll" },
+    { "id": "master-of-the-forest", "file": "master-of-the-forest.png", "rim": "radiant bright gold ornate double rim", "emblem": "grand oak, deer, crown, and sparkle" }
+  ],
+  "baseline": "../coins/coin-simple.png"
+}
