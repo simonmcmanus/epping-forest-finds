@@ -59,6 +59,14 @@ test.describe("Selection and Inspector", () => {
       await expect(technical.locator("dt", { hasText: "Latin name" })).toBeVisible();
     });
 
+    test("tree details read the recorded form without underscores or a doubled Veteran", async ({ page }) => {
+      const cases = [["Veteran_Pollard", "Pollard"], ["Veteran pollard", "Pollard"], ["Veteran_ Multistem_pollard", "Multistem pollard"], ["V_ Multistem_pollard", "Multistem pollard"]];
+      for (const [treeForm, shown] of cases) {
+        await page.evaluate((treeForm) => showTreeDetails({ ...state.selected.item, treeForm }, 420, "Tree record"), treeForm);
+        await expect(page.locator("#inspectorType")).toHaveText(`Veteran tree · ${shown} form`);
+      }
+    });
+
     test("tree details show species artwork, a status icon and form beneath the title", async ({ page }) => {
       for (const status of ["Alive", "Dead"]) {
         await page.evaluate((status) => showTreeDetails({ ...state.selected.item, status, treeForm: "Veteran Pollard", girthMetres: 4, comments: "Recorded as a veteran tree." }, 420, "Tree record"), status);

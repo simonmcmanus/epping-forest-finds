@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { loadCorrections, correctedProperties } = require("./landmark-corrections");
+const { loadCorrections, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
@@ -234,7 +234,16 @@ async function main() {
   const corrections = loadCorrections(DATA_DIR);
   const features = (parsed.elements || []).map((element) => {
     const feature = toFeature(element, boundarySegments, refLatRad);
-    if (feature) feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
+    if (feature) {
+      feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
+      const osmCoordinates = feature.geometry.coordinates;
+      feature.geometry.coordinates = correctedCoordinates(feature.properties.id, osmCoordinates, corrections);
+      // Inclusion used the OSM position above; the stored distance describes the final point.
+      if (feature.geometry.coordinates !== osmCoordinates) {
+        const [lon, lat] = feature.geometry.coordinates;
+        feature.properties.distanceToForestBoundaryMetres = Math.round(nearestBoundaryDistanceMetres(lon, lat, boundarySegments, refLatRad) * 10) / 10;
+      }
+    }
     return feature;
   }).filter(Boolean);
 

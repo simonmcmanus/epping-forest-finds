@@ -3,7 +3,7 @@
 // standing at, sits before the community check, and is absent when the register's species cannot be resolved.
 // Real register trees are used (record numbers, as in FIXTURE_TREE): a beech, a hornbeam recorded under the wrong
 // common name, an oak, and a tree whose species is only recorded as "Other".
-// A title row (label, species, Explore/Close pill) never changes; under it a lead strip holds the bark and leaf photo stack with the hook to
+// A title row (label, species, Explore/Close pill) never changes; under it a lead strip holds the photo stack (buds & fruit in front, then bark, then leaf) with the hook to
 // its right. Tapping a photo opens the photo viewer (a modal dialog) without opening the card. Open, the strip becomes the first row: each of
 // Bark, Leaf and Buds & fruit has its own thumbnail left of its own description, then In the Forest (text only), and the links are full-width rows.
 const { test, expect } = require("@playwright/test");
@@ -34,6 +34,7 @@ async function expandGuide(guide) {
 
 // The pill holds both words and CSS shows one, so read the visible one.
 const toggleWord = (guide) => guide.locator("> summary .tree-guide-toggle span:visible");
+const STACK_KINDS = ["fruit", "bark", "leaf"]; // the closed stack, front to back: buds & fruit (the most interesting) on top
 const stackPhoto = (guide, kind) => guide.locator(`> summary .tree-guide-stack-photo[data-photo="${kind}"]`);
 const rowOf = (guide, kind) => guide.locator(`.tree-guide-cue[data-part="${kind}"]`);
 const rowButton = (guide, kind) => guide.locator(`.tree-guide-row-btn[data-photo="${kind}"]`);
@@ -222,23 +223,26 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     const photos = guide.locator("> summary .tree-guide-stack-photo");
-    await expect(photos).toHaveCount(2);
+    await expect(photos).toHaveCount(3);
     await waitForGuidePhotos(guide.locator("> summary"));
-    const [bark, leaf, hook, label, name, pill, card] = await Promise.all([stackPhoto(guide, "bark").boundingBox(), stackPhoto(guide, "leaf").boundingBox(), guide.locator("> summary .tree-guide-summary-hook").boundingBox(), guide.locator(".tree-guide-label").boundingBox(), guide.locator("> summary .tree-guide-name").boundingBox(), guide.locator("> summary .tree-guide-toggle").boundingBox(), guide.boundingBox()]);
-    for (const box of [bark, leaf]) {
+    const [bark, leaf, fruit, hook, label, name, pill, card] = await Promise.all([stackPhoto(guide, "bark").boundingBox(), stackPhoto(guide, "leaf").boundingBox(), stackPhoto(guide, "fruit").boundingBox(), guide.locator("> summary .tree-guide-summary-hook").boundingBox(), guide.locator(".tree-guide-label").boundingBox(), guide.locator("> summary .tree-guide-name").boundingBox(), guide.locator("> summary .tree-guide-toggle").boundingBox(), guide.boundingBox()]);
+    for (const box of [bark, leaf, fruit]) {
       expect(box?.width ?? 0, "big enough to recognise").toBeGreaterThanOrEqual(72);
       expect(box?.width ?? 999, "but a small stack, not a hero").toBeLessThanOrEqual(110);
     }
-    expect((bark?.x ?? 0) + (bark?.width ?? 0), "the photos overlap into a stack").toBeGreaterThan(leaf?.x ?? 0);
-    const stackRight = Math.max((bark?.x ?? 0) + (bark?.width ?? 0), (leaf?.x ?? 0) + (leaf?.width ?? 0));
+    expect((fruit?.x ?? 0) + (fruit?.width ?? 0), "the photos overlap into a stack").toBeGreaterThan(leaf?.x ?? 0);
+    expect((bark?.x ?? 0) + (bark?.width ?? 0), "bark is fanned between the other two").toBeGreaterThan(fruit?.x ?? 0);
+    expect(bark?.x ?? 0, "bark sits between buds & fruit (front, left) and leaf (back, right)").toBeGreaterThanOrEqual((fruit?.x ?? 0) - 1);
+    expect(bark?.x ?? 0).toBeLessThanOrEqual((leaf?.x ?? 0) + 1);
+    const stackRight = Math.max((bark?.x ?? 0) + (bark?.width ?? 0), (leaf?.x ?? 0) + (leaf?.width ?? 0), (fruit?.x ?? 0) + (fruit?.width ?? 0));
     expect(hook?.x ?? 0, "the description sits to the right of the pictures").toBeGreaterThanOrEqual(stackRight);
-    const stackTop = Math.min(bark?.y ?? 0, leaf?.y ?? 0);
-    const stackBottom = Math.max((bark?.y ?? 0) + (bark?.height ?? 0), (leaf?.y ?? 0) + (leaf?.height ?? 0));
+    const stackTop = Math.min(bark?.y ?? 0, leaf?.y ?? 0, fruit?.y ?? 0);
+    const stackBottom = Math.max((bark?.y ?? 0) + (bark?.height ?? 0), (leaf?.y ?? 0) + (leaf?.height ?? 0), (fruit?.y ?? 0) + (fruit?.height ?? 0));
     const overlap = Math.min(stackBottom, (hook?.y ?? 0) + (hook?.height ?? 0)) - Math.max(stackTop, hook?.y ?? 0);
     expect(overlap, "beside the pictures, not under them").toBeGreaterThan(20);
     expect(stackTop, "the title is above the pictures").toBeGreaterThanOrEqual((name?.y ?? 0) + (name?.height ?? 0) - 1);
     expect(Math.abs((label?.x ?? 0) - (name?.x ?? 99)), "label and name share a left edge").toBeLessThanOrEqual(1);
-    expect(Math.abs((bark?.x ?? 0) - (name?.x ?? 99)), "the pictures start under the title's left edge").toBeLessThanOrEqual(6);
+    expect(Math.abs((fruit?.x ?? 0) - (name?.x ?? 99)), "the pictures start under the title's left edge").toBeLessThanOrEqual(6);
     const titleMid = (name?.y ?? 0) + (name?.height ?? 0) / 2;
     expect(titleMid > (pill?.y ?? 0) && titleMid < (pill?.y ?? 0) + (pill?.height ?? 0), "the pill is on the title row").toBe(true);
     expect((pill?.x ?? 0) + (pill?.width ?? 0), "pinned to the right").toBeGreaterThan((card?.x ?? 0) + (card?.width ?? 0) - 20);
@@ -259,19 +263,22 @@ test.describe("How to identify card", () => {
   }
 
   // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a closed stack photo expands the card instead of opening the viewer (the closed stack is part of the card's toggle).
-  for (const kind of ["bark", "leaf"]) {
+  // Each photo is clicked where it shows: fruit is in front on the left, bark's right edge and leaf's right edge peek out behind it.
+  const STACK_CLICK = { fruit: { x: 25, y: 50 }, bark: { x: 76, y: 30 }, leaf: { x: 76, y: 30 } };
+  const KIND_TEXT = () => ({ fruit: FRUIT_TEXT, bark: BARK_TEXT, leaf: LEAF_TEXT });
+  for (const kind of STACK_KINDS) {
     test(`a real click on the closed stack's ${kind} photo expands the card and does not open the photo viewer`, async ({ page }) => {
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide.locator("> summary"));
-      await stackPhoto(guide, kind).click({ position: kind === "leaf" ? { x: 70, y: 12 } : { x: 25, y: 50 } });
+      await stackPhoto(guide, kind).click({ position: STACK_CLICK[kind] });
       await expect(guide).toHaveJSProperty("open", true);
       await expect(toggleWord(guide)).toHaveText("Close");
       await expect(viewerOf(page), "no photo viewer opened").toBeHidden();
       await expect(rowButton(guide, kind), "the photo is now a row thumbnail").toBeVisible();
       // and the viewer still opens from that thumbnail
       await rowButton(guide, kind).click();
-      await viewerShows(page, `Common Beech ${kind}`, kind === "bark" ? BARK_TEXT : LEAF_TEXT);
+      await viewerShows(page, `Common Beech ${kind === "fruit" ? "buds & fruit" : kind}`, KIND_TEXT()[kind]);
     });
   }
 
@@ -281,14 +288,14 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await waitForGuidePhotos(guide.locator("> summary"));
-    await stackPhoto(guide, "bark").click({ position: { x: 25, y: 50 } });
+    await stackPhoto(guide, "fruit").click({ position: STACK_CLICK.fruit });
     await expect(guide).toHaveJSProperty("open", true);
     await noAnimations(guide);
     await expect(viewerOf(page)).toBeHidden();
     await guide.locator("> summary .tree-guide-name").click();
     await expect(guide).toHaveJSProperty("open", false);
     await noAnimations(guide);
-    await stackPhoto(guide, "leaf").click({ position: { x: 70, y: 12 } });
+    await stackPhoto(guide, "leaf").click({ position: STACK_CLICK.leaf });
     await expect(guide).toHaveJSProperty("open", true);
     await expect(viewerOf(page)).toBeHidden();
   });
@@ -299,7 +306,7 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toHaveJSProperty("open", false);
-    for (const kind of ["bark", "leaf"]) await rowButton(guide, kind).evaluate((button) => button.click());
+    for (const kind of STACK_KINDS) await rowButton(guide, kind).evaluate((button) => button.click());
     await expect(guide).toHaveJSProperty("open", false);
     await expect(viewerOf(page), "no photo viewer opened over the closed card").toBeHidden();
     await expect(page.locator(".tree-guide-viewer[open]")).toHaveCount(0);
@@ -343,7 +350,7 @@ test.describe("How to identify card", () => {
     expect(await stack.evaluate((el) => el.querySelectorAll("a, button, input, svg, [tabindex], [role]").length), "no control or glyph inside the stack").toBe(0);
     await expect(stack).toHaveAttribute("aria-hidden", "true");
     const cursors = await guide.evaluate((card) => [...card.querySelectorAll(".tree-guide-stack-photo")].map((img) => getComputedStyle(img).cursor));
-    expect(cursors, "a photo does not promise zoom").toEqual(["pointer", "pointer"]);
+    expect(cursors, "a photo does not promise zoom").toEqual(["pointer", "pointer", "pointer"]);
     await expect(guide.locator("> summary")).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark, like an elephant's skin\.$/);
     await expect(guide.locator("> summary")).not.toHaveAccessibleName(/enlarge/i);
     await guide.locator("> summary").focus();
@@ -380,7 +387,7 @@ test.describe("How to identify card", () => {
       const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide.locator("> summary"));
       const outlined = () => guide.evaluate((card) => [card, ...card.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0; }).map((el) => el.className.baseVal ?? el.className));
-      await stackPhoto(guide, "bark").click({ position: { x: 25, y: 50 } });
+      await stackPhoto(guide, "fruit").click({ position: STACK_CLICK.fruit });
       await expect(guide).toHaveJSProperty("open", true);
       expect(await outlined(), `${theme}: nothing is outlined after a pointer press`).toEqual([]);
       await guide.locator("> summary .tree-guide-name").click();
@@ -420,6 +427,7 @@ test.describe("How to identify card", () => {
     await expandGuide(guide);
     await expect(stackPhoto(guide, "bark"), "the stack photos have unstacked into the rows").toBeHidden();
     await expect(stackPhoto(guide, "leaf")).toBeHidden();
+    await expect(stackPhoto(guide, "fruit")).toBeHidden();
   });
 
   test("a click during a running move reverses it and the card settles with its body in step", async ({ page }) => {
@@ -474,7 +482,7 @@ test.describe("How to identify card", () => {
         isOpen: card.open, moving: card.classList.contains("tree-guide-moving"), card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
         summary: r(q(":scope > summary")), head: r(q(".tree-guide-summary-head")), text: r(q(".tree-guide-summary-text")), pill: r(q(".tree-guide-toggle")),
         content: body.getBoundingClientRect().bottom, overflow: getComputedStyle(card).overflow,
-        thumbs: ["bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
+        thumbs: ["fruit", "bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
       };
     }, frames, 16); };
   const near = (a, b, tolerance, label) => a.forEach((v, i) => expect(Math.abs(v - b[i]), `${label}[${i}]`).toBeLessThanOrEqual(tolerance));
@@ -511,20 +519,20 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await waitForGuidePhotos(guide);
     await settled(page);
-    const stackRects = await guide.evaluate((card) => { const top = card.getBoundingClientRect(); return ["bark", "leaf"].map((k) => { const b = card.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`).getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y }; }); });
+    const stackRects = await guide.evaluate((card) => { const top = card.getBoundingClientRect(); return ["fruit", "bark", "leaf"].map((k) => { const b = card.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`).getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y }; }); });
     const samples = await sampleCard(page);
     const last = samples[samples.length - 1];
-    for (const [i, kind] of ["bark", "leaf"].entries()) {
+    for (const [i, kind] of STACK_KINDS.entries()) {
       const start = samples[0].thumbs[i];
       expect(Math.hypot(start.x - stackRects[i].x, start.y - stackRects[i].y), `${kind} starts on its stack photo`).toBeLessThanOrEqual(3);
-      // the bark thumbnail takes the stack's place (it only settles a few px away); the leaf drops to its own row below
+      // the bark thumbnail takes the stack's place (it only settles a few px away); the leaf and the buds & fruit photo drop to their own rows below
       const travelled = samples.some((sm) => Math.hypot(sm.thumbs[i].x - start.x, sm.thumbs[i].y - start.y) > 15 && Math.hypot(sm.thumbs[i].x - last.thumbs[i].x, sm.thumbs[i].y - last.thumbs[i].y) > 15);
-      if (kind === "leaf") expect(travelled, "leaf thumbnail is seen between the stack and its row").toBe(true);
+      if (kind !== "bark") expect(travelled, `${kind} thumbnail is seen between the stack and its row, it does not just fade in`).toBe(true);
       else expect(Math.hypot(last.thumbs[i].x - start.x, last.thumbs[i].y - start.y), "bark lands where its stack photo was").toBeLessThanOrEqual(30);
     }
     await expect(guide).toHaveJSProperty("open", true);
     await expect(stackPhoto(guide, "bark")).toBeHidden();
-    for (const kind of ["bark", "leaf"]) await expect.poll(() => rowButton(guide, kind).evaluate((el) => `${el.style.transform}|${el.getAnimations().length}`)).toBe("|0");
+    for (const kind of STACK_KINDS) await expect.poll(() => rowButton(guide, kind).evaluate((el) => `${el.style.transform}|${el.getAnimations().length}`)).toBe("|0");
     await expect.poll(() => guide.evaluate((card) => `${card.className.includes("moving")}|${card.querySelector(".tree-guide-body").style.cssText}`)).toBe("false|");
   });
 
@@ -928,16 +936,16 @@ test.describe("How to identify card", () => {
       const rect = (el) => { const b = el.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
       const photo = (kind) => card.querySelector(`.tree-guide-stack-photo[data-photo="${kind}"]`);
       const thumb = (kind) => card.querySelector(`.tree-guide-row-btn[data-photo="${kind}"]`);
-      const topBefore = direction === "open" ? (() => { const b = photo("bark").getBoundingClientRect(); const l = photo("leaf").getBoundingClientRect(); const p = [(Math.max(b.x, l.x) + Math.min(b.right, l.right)) / 2, (Math.max(b.y, l.y) + Math.min(b.bottom, l.bottom)) / 2]; const el = document.elementFromPoint(p[0], p[1]); const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; })() : null;
+      const STACK_KINDS = ["fruit", "bark", "leaf"];
+      const meet = (kinds) => { const bs = kinds.map((k) => photo(k).getBoundingClientRect()); return [(Math.max(...bs.map((b) => b.x)) + Math.min(...bs.map((b) => b.right))) / 2, (Math.max(...bs.map((b) => b.y)) + Math.min(...bs.map((b) => b.bottom))) / 2]; };
+      const topBefore = direction === "open" ? (() => { const p = meet(STACK_KINDS); const el = document.elementFromPoint(p[0], p[1]); const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null; })() : null;
       card.querySelector("summary").click();
-      const stackRects = ["bark", "leaf"].map((k) => rect(photo(k)));
-      const left = Math.max(stackRects[0][0], stackRects[1][0]); const right = Math.min(stackRects[0][0] + stackRects[0][2], stackRects[1][0] + stackRects[1][2]);
-      const top = Math.max(stackRects[0][1], stackRects[1][1]); const bottom = Math.min(stackRects[0][1] + stackRects[0][3], stackRects[1][1] + stackRects[1][3]);
-      const point = [(left + right) / 2, (top + bottom) / 2];
+      const stackRects = STACK_KINDS.map((k) => rect(photo(k)));
+      const point = meet(STACK_KINDS); // where all three overlap
       // a closing card's body is inert (#1076) and hit testing skips inert content, so lift it for the instant of the read and put it back
       const onTop = () => { const body = card.querySelector(".tree-guide-body"); const wasInert = body.inert; body.inert = false; const el = document.elementFromPoint(point[0], point[1]); body.inert = wasInert; const hit = el && el.closest("[data-photo]"); missed = hit ? "" : (el ? `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.trim().split(/\s+/).join(".")}` : ""}` : "nothing (the point is outside the viewport)"); return hit ? hit.dataset.photo : null; };
       let missed = "";
-      const stack = { rects: stackRects, tilts: ["bark", "leaf"].map((k) => parseFloat(getComputedStyle(photo(k)).getPropertyValue("--tilt"))), point, frame: parseFloat(getComputedStyle(photo("bark")).borderTopWidth), size: [photo("bark").offsetWidth, photo("bark").offsetHeight], onTop: topBefore };
+      const stack = { rects: stackRects, tilts: STACK_KINDS.map((k) => parseFloat(getComputedStyle(photo(k)).getPropertyValue("--tilt"))), point, frame: parseFloat(getComputedStyle(photo("fruit")).borderTopWidth), size: [photo("fruit").offsetWidth, photo("fruit").offsetHeight], onTop: topBefore };
       const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
       moves.forEach((a) => a.pause());
       const end = Math.max(...moves.map((m) => m.effect.getComputedTiming().endTime));
@@ -947,7 +955,7 @@ test.describe("How to identify card", () => {
         frames.push({
           onTop: onTop(),
           missed,
-          thumbs: ["bark", "leaf"].map((k) => { const t = thumb(k); const cs = getComputedStyle(t); return { rect: rect(t), angle: angle(t), frame: parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop), glyph: parseFloat(getComputedStyle(t.querySelector(".tree-guide-enlarge")).opacity), image: rect(t.querySelector(".tree-guide-row-photo")) }; }),
+          thumbs: STACK_KINDS.map((k) => { const t = thumb(k); const cs = getComputedStyle(t); return { rect: rect(t), angle: angle(t), frame: parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop), glyph: parseFloat(getComputedStyle(t.querySelector(".tree-guide-enlarge")).opacity), image: rect(t.querySelector(".tree-guide-row-photo")) }; }),
         });
       }
       moves.forEach((m) => m.finish());
@@ -962,7 +970,7 @@ test.describe("How to identify card", () => {
       const { stack, frames } = await scrubMove(page, guide, direction, 40);
       const start = direction === "open" ? frames[0] : frames[frames.length - 1];
       const rest = direction === "open" ? frames[frames.length - 1] : frames[0];
-      for (const [i, kind] of ["bark", "leaf"].entries()) {
+      for (const [i, kind] of STACK_KINDS.entries()) {
         const thumb = start.thumbs[i];
         near(thumb.rect, stack.rects[i], 0.6, `${kind} thumbnail box against its stack photo`);
         expect(Math.abs(thumb.angle - stack.tilts[i]), `${kind} tilt against its stack photo`).toBeLessThanOrEqual(0.1);
@@ -975,12 +983,12 @@ test.describe("How to identify card", () => {
         expect(rest.thumbs[i].glyph, `${kind} thumbnail's glyph is back at rest`).toBeGreaterThanOrEqual(0.95);
       }
       expect(stack.frame, "the stack photo has a real frame to match").toBeGreaterThanOrEqual(2);
-      expect(start.onTop, `bark is in front of leaf where they overlap on the thumbnails, as it is on the stack (the point was over: ${start.missed || "a photo"})`).toBe("bark");
-      if (direction === "open") expect(stack.onTop, "and the stack had bark in front").toBe("bark");
-      else await expect.poll(() => guide.evaluate((card, point) => { const el = document.elementFromPoint(point[0], point[1]); const hit = el && el.closest("[data-photo]"); return `${card.open}|${hit ? hit.dataset.photo : null}`; }, stack.point)).toBe("false|bark");
+      expect(start.onTop, `buds & fruit is in front of bark and leaf where they overlap on the thumbnails, as it is on the stack (the point was over: ${start.missed || "a photo"})`).toBe("fruit");
+      if (direction === "open") expect(stack.onTop, "and the stack had buds & fruit in front").toBe("fruit");
+      else await expect.poll(() => guide.evaluate((card, point) => { const el = document.elementFromPoint(point[0], point[1]); const hit = el && el.closest("[data-photo]"); return `${card.open}|${hit ? hit.dataset.photo : null}`; }, stack.point)).toBe("false|fruit");
       // no photo steps: every frame is within a small distance of the last in tilt, frame width and glyph
       for (let f = 1; f < frames.length; f += 1) {
-        for (const [i, kind] of ["bark", "leaf"].entries()) {
+        for (const [i, kind] of STACK_KINDS.entries()) {
           const a = frames[f - 1].thumbs[i]; const b = frames[f].thumbs[i];
           expect(Math.abs(b.frame - a.frame), `${kind} frame width step at ${f}`).toBeLessThanOrEqual(0.5);
           expect(Math.abs(b.glyph - a.glyph), `${kind} glyph opacity step at ${f}`).toBeLessThanOrEqual(0.3);
@@ -994,12 +1002,13 @@ test.describe("How to identify card", () => {
       const guide = page.locator(".tree-detail .tree-guide");
       const { stack, frames } = await scrubMove(page, guide, direction, 40);
       const along = direction === "open" ? frames : frames.slice().reverse(); // always stack to rest
-      for (const [i, kind] of ["bark", "leaf"].entries()) {
+      for (const [i, kind] of STACK_KINDS.entries()) {
         const turns = along.map((f) => Math.abs(f.thumbs[i].angle));
         expect(turns[0], `${kind} starts at the stack's tilt`).toBeGreaterThan(Math.abs(stack.tilts[i]) - 0.1);
         expect(turns[turns.length - 1], `${kind} ends flat`).toBeLessThanOrEqual(0.05);
         for (let f = 1; f < turns.length; f += 1) expect(turns[f] - turns[f - 1], `${kind} tilt only unwinds (step ${f})`).toBeLessThanOrEqual(0.05);
-        expect(along.some((f) => Math.abs(f.thumbs[i].angle) > 0.5 && Math.abs(f.thumbs[i].angle) < Math.abs(stack.tilts[i]) - 0.5), `${kind} is seen part-way between tilted and flat`).toBe(true);
+        // bark's 1deg tilt is too slight to catch part-way
+        if (Math.abs(stack.tilts[i]) > 2) expect(along.some((f) => Math.abs(f.thumbs[i].angle) > 0.5 && Math.abs(f.thumbs[i].angle) < Math.abs(stack.tilts[i]) - 0.5), `${kind} is seen part-way between tilted and flat`).toBe(true);
       }
     });
   }
@@ -1013,7 +1022,7 @@ test.describe("How to identify card", () => {
     await settled(page);
     const result = await guide.evaluate((card) => {
       const angle = (el) => { const m = getComputedStyle(el).transform; if (m === "none") return 0; const v = m.match(/matrix\((.*)\)/)[1].split(",").map(Number); return Math.atan2(v[1], v[0]) * 180 / Math.PI; };
-      const thumbs = ["bark", "leaf"].map((k) => card.querySelector(`.tree-guide-row-btn[data-photo="${k}"]`));
+      const thumbs = ["fruit", "bark", "leaf"].map((k) => card.querySelector(`.tree-guide-row-btn[data-photo="${k}"]`));
       card.querySelector("summary").click();
       const moves = document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && (card.contains(t) || (t.classList && t.classList.contains("tree-guide-scroll-hold"))); });
       moves.forEach((a) => a.pause());
@@ -1029,10 +1038,10 @@ test.describe("How to identify card", () => {
     });
     expect(result.closing, "the click turned the move round").toBe(true);
     result.before.forEach((angle, i) => expect(Math.abs(result.after[i] - angle), `thumbnail ${i} tilt at the click`).toBeLessThanOrEqual(0.1));
-    for (let i = 0; i < 2; i += 1) {
+    for (const [i, tilt] of [5, 1, 5].entries()) {
       const turns = result.back.map((row) => Math.abs(row[i]));
       for (let f = 1; f < turns.length; f += 1) expect(turns[f] - turns[f - 1], `thumbnail ${i} tilt only winds back up (step ${f})`).toBeGreaterThanOrEqual(-0.05);
-      expect(turns[turns.length - 1], `thumbnail ${i} is back to the stack's tilt`).toBeGreaterThan(4.9);
+      expect(turns[turns.length - 1], `thumbnail ${i} is back to the stack's tilt`).toBeGreaterThan(tilt - 0.1);
     }
   });
 
@@ -1653,11 +1662,13 @@ test.describe("How to identify card", () => {
     await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     const samples = await sampleCard(page);
     const openFrames = samples.filter((x) => x.isOpen);
-    expect(openFrames[0].thumbs[1].y - openFrames[openFrames.length - 1].thumbs[1].y, "the leaf thumbnail rose back up into the strip").toBeGreaterThan(40);
+    expect(openFrames[0].thumbs[2].y - openFrames[openFrames.length - 1].thumbs[2].y, "the leaf thumbnail rose back up into the strip").toBeGreaterThan(40);
+    expect(openFrames[0].thumbs[0].y - openFrames[openFrames.length - 1].thumbs[0].y, "and so did the buds & fruit thumbnail, which no longer just fades").toBeGreaterThan(40);
     await expect(guide).toHaveJSProperty("open", false);
     await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
     await expect(stackPhoto(guide, "bark")).toBeVisible();
     await expect(stackPhoto(guide, "leaf")).toBeVisible();
+    await expect(stackPhoto(guide, "fruit")).toBeVisible();
   });
 
   test("with reduced motion the body is there the moment the card is tapped", async ({ page }) => {
@@ -1685,10 +1696,10 @@ test.describe("How to identify card", () => {
       const overlap = Math.min((thumb?.y ?? 0) + (thumb?.height ?? 0), (desc?.y ?? 0) + (desc?.height ?? 0)) - Math.max(thumb?.y ?? 0, desc?.y ?? 0);
       expect(overlap, `${kind} thumb and description share a row`).toBeGreaterThan(10);
     }
-    // The Buds & fruit row has its own photo button, named like the other two, and the closed stack still shows only bark and leaf.
+    // The Buds & fruit row has its own photo button, named like the other two, and the closed stack shows all three photos, buds & fruit on top.
     await expect(rowButton(guide, "fruit")).toHaveAccessibleName("Buds & fruit photo of Common Beech, enlarge");
     await expect(rowOf(guide, "fruit").locator("img")).toHaveCount(1);
-    await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(2);
+    await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(3);
   });
 
   test("the Buds & fruit thumbnail opens the viewer on its photo, and the viewer cycles through bark, leaf and buds & fruit, each with its description", async ({ page }) => {
@@ -1961,18 +1972,22 @@ test.describe("How to identify card", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
-    await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(2);
-    for (const kind of ["bark", "leaf"]) await expect(stackPhoto(guide, kind)).toHaveCSS("animation-name", "none");
+    await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(3);
+    for (const kind of STACK_KINDS) await expect(stackPhoto(guide, kind)).toHaveCSS("animation-name", "none");
   });
 
   test("without a reduced-motion preference the stack rises in once and rests within five seconds", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
-    for (const kind of ["bark", "leaf"]) {
+    for (const kind of STACK_KINDS) {
       await expect(stackPhoto(guide, kind)).not.toHaveCSS("animation-name", "none");
       await expect(stackPhoto(guide, kind)).toHaveCSS("animation-iteration-count", "1");
     }
+    // they rise one after the other from the back: leaf, then bark, then buds & fruit last, so the front photo lands on top of the others
+    const delays = await Promise.all(["leaf", "bark", "fruit"].map((kind) => stackPhoto(guide, kind).evaluate((el) => parseFloat(getComputedStyle(el).animationDelay))));
+    expect(delays[0]).toBeLessThan(delays[1]);
+    expect(delays[1]).toBeLessThan(delays[2]);
     const longest = await guide.locator("> summary").evaluate((summary) => {
       const seconds = (value) => parseFloat(value) * (value.endsWith("ms") ? 0.001 : 1);
       return Math.max(...[...summary.querySelectorAll(".tree-guide-stack-photo")].map((el) => {
@@ -1995,6 +2010,7 @@ test.describe("How to identify card", () => {
     await expect(stackPhoto(guide, "bark")).toBeVisible();
     await expect(stackPhoto(guide, "bark")).toHaveCSS("animation-name", "none");
     await expect(stackPhoto(guide, "leaf")).toHaveCSS("animation-name", "none");
+    await expect(stackPhoto(guide, "fruit")).toHaveCSS("animation-name", "none");
   });
 
   test("the hook is held to two lines (three under 360px), open or closed, so the summary never re-wraps", async ({ page }) => {
@@ -2120,12 +2136,118 @@ test.describe("How to identify card", () => {
     await expect(credits.getByRole("link")).toHaveCount(1);
   });
 
+  // The visible stack photos, front to back, read from the page: slot 0 is the front one. A photo that failed has dropped out and the rest closed up.
+  const expectStackOrder = async (guide, kinds) => {
+    await expect.poll(() => guide.evaluate((card) => [...card.querySelectorAll(":scope > summary .tree-guide-stack-photo")].filter((img) => !img.hidden).sort((a, b) => a.dataset.slot - b.dataset.slot).map((img) => img.dataset.photo))).toEqual(kinds);
+    // and the front one really is on top where the photos overlap
+    if (kinds.length > 1) {
+      await guide.scrollIntoViewIfNeeded();
+      const top = await guide.evaluate((card, front) => {
+        const boxes = [...card.querySelectorAll(":scope > summary .tree-guide-stack-photo")].filter((img) => !img.hidden).map((img) => img.getBoundingClientRect());
+        const p = [(Math.max(...boxes.map((b) => b.x)) + Math.min(...boxes.map((b) => b.right))) / 2, (Math.max(...boxes.map((b) => b.y)) + Math.min(...boxes.map((b) => b.bottom))) / 2];
+        const el = document.elementFromPoint(p[0], p[1]); const hit = el && el.closest("[data-photo]"); return hit ? hit.dataset.photo : null;
+      }, kinds[0]);
+      expect(top, `${kinds[0]} is in front where the stack's photos overlap`).toBe(kinds[0]);
+    }
+  };
+  // A single remaining photo is drawn flat, at a row thumbnail's size, and not offset or tilted.
+  const expectLoneStackPhotoIsThumbnailSized = async (guide) => {
+    const info = await guide.evaluate((card) => {
+      const img = [...card.querySelectorAll(":scope > summary .tree-guide-stack-photo")].find((el) => !el.hidden);
+      const b = img.getBoundingClientRect(); const stack = card.querySelector(".tree-guide-stack").getBoundingClientRect();
+      const probe = document.createElement("div"); probe.style.cssText = "width:var(--tree-guide-thumb);position:absolute;visibility:hidden"; card.append(probe);
+      const thumbWidth = probe.getBoundingClientRect().width; probe.remove();
+      return { w: b.width, h: b.height, dx: b.x - stack.x, dy: b.y - stack.y, transform: getComputedStyle(img).transform, thumbWidth };
+    });
+    expect(Math.abs(info.w - info.thumbWidth), "drawn at the thumbnail's width").toBeLessThanOrEqual(0.6);
+    expect(Math.abs(info.dx) + Math.abs(info.dy), "not offset in its box").toBeLessThanOrEqual(0.6);
+    expect(info.transform === "none" || /^matrix\(1, 0, 0, 1, 0, 0\)$/.test(info.transform), `flat, not tilted (${info.transform})`).toBe(true);
+  };
+
+  test("the closed stack puts buds & fruit on top of bark and leaf: it is the front photo, bottom left, and the one under a tap in the overlap", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await expectStackOrder(guide, ["fruit", "bark", "leaf"]);
+    const [fruit, bark, leaf] = await Promise.all(STACK_KINDS.map((k) => stackPhoto(guide, k).boundingBox()));
+    expect(fruit.x, "buds & fruit is the left-most").toBeLessThan(bark.x);
+    expect(bark.x, "bark is between").toBeLessThan(leaf.x);
+    expect(fruit.y + fruit.height, "buds & fruit sits lowest, bottom left").toBeGreaterThan(leaf.y + leaf.height);
+    const tilts = await guide.evaluate((card) => ["fruit", "bark", "leaf"].map((k) => parseFloat(getComputedStyle(card.querySelector(`:scope > summary .tree-guide-stack-photo[data-photo="${k}"]`)).getPropertyValue("--tilt"))));
+    expect(tilts, "fanned from front left to back right").toEqual([-5, 1, 5]);
+  });
+
+  for (const width of [320, 359, 375]) {
+    test(`the three-photo stack fits the card and leaves the hook its room at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openTree(page, BEECH);
+      const guide = page.locator(".tree-detail .tree-guide");
+      await waitForGuidePhotos(guide.locator("> summary"));
+      const m = await guide.evaluate((card) => {
+        const c = card.getBoundingClientRect(); const hook = card.querySelector(".tree-guide-summary-hook"); const h = hook.getBoundingClientRect();
+        const photos = [...card.querySelectorAll(":scope > summary .tree-guide-stack-photo")].map((el) => el.getBoundingClientRect());
+        return { cardLeft: c.left, cardRight: c.right, cardTop: c.top, cardBottom: c.bottom, hook: { left: h.left, width: h.width, cut: hook.scrollHeight > hook.clientHeight + 1 }, photos: photos.map((b) => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom })) };
+      });
+      for (const b of m.photos) {
+        expect(b.left, "inside the card on the left").toBeGreaterThanOrEqual(m.cardLeft + 2);
+        expect(b.top, "inside the card at the top").toBeGreaterThanOrEqual(m.cardTop + 2);
+        expect(b.bottom, "inside the card at the bottom").toBeLessThanOrEqual(m.cardBottom - 2);
+        expect(b.right, "clear of the hook").toBeLessThanOrEqual(m.hook.left + 0.5);
+      }
+      expect(m.hook.width, "the hook is not squeezed").toBeGreaterThanOrEqual(110);
+      expect(m.hook.cut, "the hook is shown whole").toBe(false);
+    });
+  }
+
+  test("when bark and fruit both fail, the leaf alone is drawn flat at the thumbnail's size and place", async ({ page }) => {
+    await page.route(/beech-(bark|fruit)\.webp$/, (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(1);
+    await expect(stackPhoto(guide, "leaf")).toBeVisible();
+    await expect(guide).toHaveClass(/tree-guide-stack-lone/);
+    await expectLoneStackPhotoIsThumbnailSized(guide);
+  });
+
+  test("when buds & fruit and leaf both fail, bark is the lone flat photo, and a failure that happens after the stack is drawn closes it up the same way", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await guide.evaluate((card) => { for (const k of ["fruit", "leaf"]) for (const img of card.querySelectorAll(`img[data-photo="${k}"]`)) img.dispatchEvent(new Event("error")); });
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(1);
+    await expect(stackPhoto(guide, "bark")).toBeVisible();
+    await expect(guide).toHaveClass(/tree-guide-stack-lone/);
+    await expectLoneStackPhotoIsThumbnailSized(guide);
+    await guide.evaluate((card) => { for (const img of card.querySelectorAll('img[data-photo="bark"]')) img.dispatchEvent(new Event("error")); });
+    await expect(guide.locator(".tree-guide-stack")).toBeHidden();
+    await expect(guide).toHaveClass(/tree-guide-no-stack/);
+    await expect(guide).not.toHaveClass(/tree-guide-stack-lone/);
+  });
+
+  test("when buds & fruit fails, opening the card still flies bark and leaf from the stack to their rows", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide);
+    await settled(page);
+    const stackRects = await guide.evaluate((card) => { const top = card.getBoundingClientRect(); return ["bark", "leaf"].map((k) => { const b = card.querySelector(`.tree-guide-stack-photo[data-photo="${k}"]`).getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y }; }); });
+    const samples = await sampleCard(page);
+    for (const [i, kind] of ["bark", "leaf"].entries()) {
+      const start = samples[0].thumbs[i + 1];
+      expect(Math.hypot(start.x - stackRects[i].x, start.y - stackRects[i].y), `${kind} starts on its stack photo`).toBeLessThanOrEqual(3);
+    }
+    await expect(guide).toHaveJSProperty("open", true);
+  });
+
   test("when only the leaf photo fails, the stack and row button for leaf go, its description stays and the viewer has no See leaf", async ({ page }) => {
     await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(stackPhoto(guide, "leaf")).toBeHidden();
     await expect(stackPhoto(guide, "bark")).toBeVisible();
+    await expect(stackPhoto(guide, "fruit")).toBeVisible();
+    await expectStackOrder(guide, ["fruit", "bark"]);
     await expandGuide(guide);
     await expect(rowButton(guide, "leaf")).toBeHidden();
     await expect(rowButton(guide, "bark")).toBeVisible();
@@ -2143,18 +2265,21 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(stackPhoto(guide, "bark")).toBeHidden();
+    await expectStackOrder(guide, ["fruit", "leaf"]);
     await openViewerOnPhoto(guide, "leaf");
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
     await expect(viewerOf(page).getByRole("button", { name: "See bark" })).toBeHidden();
     await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
   });
 
-  test("when only the Buds & fruit photo fails, its row button and the viewer's See button go, and the stack is unchanged", async ({ page }) => {
+  test("when only the Buds & fruit photo fails, its row button and the viewer's See button go, and the stack closes up to bark in front of leaf", async ({ page }) => {
     await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
-    await expect(guide.locator("> summary .tree-guide-stack")).not.toHaveClass(/tree-guide-stack-single/);
+    await expect(stackPhoto(guide, "fruit")).toBeHidden();
+    await expectStackOrder(guide, ["bark", "leaf"]);
+    await expect(guide).not.toHaveClass(/tree-guide-stack-lone/);
     await expandGuide(guide);
     await expect(rowButton(guide, "fruit")).toBeHidden();
     await expect(rowButton(guide, "bark")).toBeVisible();
@@ -2191,12 +2316,15 @@ test.describe("How to identify card", () => {
     await expect(viewer.getByRole("button", { name: "See bark" })).toBeVisible();
   });
 
-  test("when bark and leaf both fail but Buds & fruit loads, the stack goes and the fruit row keeps its button and viewer", async ({ page }) => {
+  test("when bark and leaf both fail but Buds & fruit loads, the stack is the one buds & fruit photo drawn flat, and the fruit row keeps its button and viewer", async ({ page }) => {
     await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
-    await expect(guide.locator("> summary .tree-guide-stack")).toBeHidden();
-    await expect(guide.locator("> summary img:visible")).toHaveCount(0);
+    await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
+    await expect(guide.locator("> summary img:visible")).toHaveCount(1);
+    await expect(stackPhoto(guide, "fruit")).toBeVisible();
+    await expect(guide).toHaveClass(/tree-guide-stack-lone/);
+    await expectLoneStackPhotoIsThumbnailSized(guide);
     await expandGuide(guide);
     await expect(rowButton(guide, "bark")).toBeHidden();
     await expect(rowButton(guide, "leaf")).toBeHidden();
@@ -2231,12 +2359,13 @@ test.describe("How to identify card", () => {
     await expect(viewer).not.toContainText(/Image credit|Generated for Epping Forest Finds/i);
   });
 
-  test("when both photos fail there is no stack, the rows are text only, and the card still opens", async ({ page }) => {
+  test("when every photo fails there is no stack, the rows are text only, and the card still opens", async ({ page }) => {
     await page.route("**/*.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     const summary = guide.locator("> summary");
     await expect(summary.locator(".tree-guide-stack")).toBeHidden();
+    await expect(guide).toHaveClass(/tree-guide-no-stack/);
     await expect(summary.locator("img:visible")).toHaveCount(0);
     await expect(summary).toContainText("Common Beech");
     await expect(summary).toContainText("elephant");
@@ -2325,15 +2454,16 @@ test.describe("How to identify card", () => {
   }
 
   for (const width of [320, 390]) {
-    for (const scenario of ["both photos", "one photo", "no photo"]) {
+    for (const scenario of ["three photos", "two photos", "one photo", "no photo"]) {
       test(`${scenario}: the rows line up as documented and every thumbnail is at least 72x54 at ${width}px`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width, height: 900 });
-        if (scenario === "one photo") await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+        if (scenario === "two photos") await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+        if (scenario === "one photo") await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));
         if (scenario === "no photo") await page.route("**/*.webp", (route) => route.abort("failed"));
         await openTree(page, BEECH);
         const guide = page.locator(".tree-detail .tree-guide");
-        if (scenario !== "both photos") await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(scenario === "one photo" ? 1 : 0);
+        await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount({ "three photos": 3, "two photos": 2, "one photo": 1, "no photo": 0 }[scenario]);
         const hookLeft = await guide.evaluate((card) => card.querySelector(".tree-guide-summary-hook").getBoundingClientRect().left - card.getBoundingClientRect().left);
         await expandGuide(guide);
         const m = await guide.evaluate((card) => {
@@ -2342,7 +2472,7 @@ test.describe("How to identify card", () => {
           const plainRows = [...card.querySelectorAll(".tree-guide-cue:not(.tree-guide-cue-photo) .tree-guide-cue-text")].map(left);
           return { photoRows, plainRows, thumbs: [...card.querySelectorAll(".tree-guide-row-btn")].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }) };
         });
-        expect(m.thumbs.length, "thumbnails").toBe({ "both photos": 3, "one photo": 2, "no photo": 0 }[scenario]);
+        expect(m.thumbs.length, "thumbnails").toBe({ "three photos": 3, "two photos": 2, "one photo": 1, "no photo": 0 }[scenario]);
         m.thumbs.forEach(([w, h]) => { expect(w, "thumbnail width").toBeGreaterThanOrEqual(72); expect(h, "thumbnail height").toBeGreaterThanOrEqual(54); });
         if (scenario === "no photo") {
           // no stack: the hook starts where a text-only row's description does
@@ -2859,7 +2989,7 @@ test.describe("How to identify card", () => {
 
   test("snapshot: tree detail, how to identify card, only the leaf photo available (closed)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+    await page.route(/beech-(bark|fruit)\.webp$/, (route) => route.abort("failed")); // leaf is the only photo that loads
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await guide.scrollIntoViewIfNeeded();
@@ -2873,7 +3003,7 @@ test.describe("How to identify card", () => {
 
   test("snapshot: tree detail, how to identify card, only the leaf photo available (open)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+    await page.route(/beech-(bark|fruit)\.webp$/, (route) => route.abort("failed")); // leaf is the only photo that loads
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(stackPhoto(guide, "bark")).toBeHidden();
@@ -2906,7 +3036,7 @@ test.describe("How to identify card", () => {
 
   test("snapshot: tree detail, how to identify card, only the bark photo available (closed)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await page.route(/beech-(leaf|fruit)\.webp$/, (route) => route.abort("failed")); // bark is the only photo that loads
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await guide.scrollIntoViewIfNeeded();
@@ -2919,7 +3049,7 @@ test.describe("How to identify card", () => {
 
   test("snapshot: tree detail, how to identify card, only the bark photo available (open)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await page.route(/beech-(leaf|fruit)\.webp$/, (route) => route.abort("failed")); // bark is the only photo that loads
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(stackPhoto(guide, "leaf")).toBeHidden();
@@ -2983,6 +3113,83 @@ test.describe("How to identify card", () => {
       await expect(page).toHaveScreenshot(`tree-detail-how-to-identify-large-text-${state}.png`, { fullPage: false });
     });
   }
+
+  test("snapshot: tree detail, how to identify card, only the Buds & fruit photo unavailable (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-fruit-photo-unavailable-closed.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, only the Leaf photo unavailable (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-leaf.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-leaf-photo-unavailable-closed.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, only the Bark photo unavailable (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/beech-bark.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-bark-photo-unavailable-closed.png", { fullPage: false });
+  });
+
+  test("a photo failing during a close leaves the travelling thumbnail on its stack photo: no jump at the handover", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await expandGuide(guide);
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    // Start the close, fail the front photo mid-move, then park every animation on its last frame (no sleeps): the bark thumbnail must sit on the bark stack photo.
+    const gap = await guide.evaluate((card) => {
+      card.querySelector("summary").click();
+      const anims = card.getAnimations({ subtree: true });
+      for (const a of anims) a.pause();
+      card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]').dispatchEvent(new Event("error"));
+      for (const a of anims) a.finish();
+      const centre = (el) => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const [tx, ty] = centre(card.querySelector('.tree-guide-row-btn[data-photo="bark"]'));
+      const [sx, sy] = centre(card.querySelector('.tree-guide-stack-photo[data-photo="bark"]'));
+      return Math.hypot(tx - sx, ty - sy);
+    });
+    expect(gap, "the thumbnail lands on its stack photo").toBeLessThanOrEqual(3);
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(2);
+    await expect(guide.locator("> summary .tree-guide-stack")).toHaveAttribute("data-count", "2");
+  });
+
+  test("snapshot: tree detail, how to identify card, only the Buds & fruit photo available (closed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator("> summary .tree-guide-stack-photo:visible")).toHaveCount(1);
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-fruit-only.png", { fullPage: false });
+  });
 
   test("snapshot: tree detail, how to identify card, only the Buds & fruit photo unavailable (open)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

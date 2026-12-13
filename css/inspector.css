@@ -2443,20 +2443,6 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   background: linear-gradient(145deg, #fbfdfb, #f5faf5);
 }
 
-/* Rank medal: ring and face per rank, icon in the face. 56px. */
-.community-medal {
-  --medal-ring: #8aa58f; --medal-face: #e7efe6; --medal-ink: var(--action-solid);
-  position: relative; width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%;
-  display: grid; place-items: center; color: var(--medal-ink);
-  background: conic-gradient(from 210deg, var(--medal-ring), #fff 28%, var(--medal-ring) 55%, #fff 80%, var(--medal-ring));
-  box-shadow: var(--c-lift);
-}
-.community-medal::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--medal-face)); box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.08); }
-.community-medal-icon { position: relative; width: 28px; height: 28px; }
-.community-medal-sapling { --medal-ring: #7fb08e; --medal-face: #dcefe0; --medal-ink: #25663f; }
-.community-medal-woodward { --medal-ring: #d2a53a; --medal-face: #f6e6b4; --medal-ink: var(--c-reward-ink); }
-.community-medal-warden { --medal-ring: #b8860b; --medal-face: #f2d57a; --medal-ink: #3f2f00; }
-
 /* Points chip: the reward mark. */
 .community-points-chip {
   display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
@@ -2752,9 +2738,15 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-hero { padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: linear-gradient(180deg, #f5faf4, #fff 70%); box-shadow: var(--c-lift); }
 .community-rank-card { display: flex; align-items: flex-start; gap: 14px; }
 .community-rank-icon { flex-shrink: 0; display: grid; }
+/* The level coin (js/points-currency.js) is the rank's picture; the rank text sits beside it. */
+.community-level-coin { display: block; width: 72px; height: 72px; }
+/* On a narrow phone the coin gives way so a long rank name (Conservator) is not squeezed under the points total. */
+/* 420px rather than the 359px of the points total's own rule: these two ranks crowd the row on common 360 to 420px phones. */
+@media (max-width: 420px) { .community-level-coin { width: 56px; height: 56px; } .community-rank-card { gap: 10px; } }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
+@media (max-width: 420px) { .community-rank { font-size: 1.05rem; } }
 /* "You've walked N weeks in the Forest": a quiet total under the rank card, never a streak. */
 .community-weeks { margin: 10px 0 0; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
 /* Plaque collection counts: quiet lines under the weeks line. */
@@ -2790,9 +2782,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
-.community-badge-detail { display: grid; gap: 2px; margin: 4px 0 0; padding: 10px 12px; border-radius: var(--c-radius-sm); background: var(--tint-ok); border: 1px solid rgba(var(--forest-rgb), 0.22); font-size: 0.84rem; color: var(--muted); line-height: 1.35; }
-.community-badge-detail[hidden] { display: none; }
-.community-badge-detail strong { color: var(--ink); }
 .community-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
 .community-stats div { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 2px 10px; text-align: left; }
 .community-stats div + div { border-left: var(--c-hairline); }
@@ -3521,16 +3510,24 @@ dd {
 .community-account-copy + a { margin-left: auto; white-space: nowrap; }
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 10px; }
-.community-rank-text { flex: 1; min-width: 0; }
-.community-points-big { display: grid; justify-items: end; line-height: 1; }
+.community-rank-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.community-points-big { flex: none; display: grid; justify-items: end; line-height: 1; }
 .community-points-big-row { display: inline-flex; align-items: center; gap: 6px; }
-.community-points-big-coin { flex: none; width: 3rem; height: 3rem; }
+.community-points-big-coin { flex: none; width: 2.25rem; height: 2.25rem; }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
-@media (max-width: 359px) { .community-points-big-coin { width: 2.2rem; height: 2.2rem; } .community-points-big strong { font-size: 1.8rem; } }
+@media (max-width: 420px) { .community-points-big-coin { width: 1.5rem; height: 1.5rem; } .community-points-big strong { font-size: 1.7rem; } }
+@media (max-width: 359px) { .community-points-big-coin { width: 1.35rem; height: 1.35rem; } .community-points-big strong { font-size: 1.5rem; } }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
 .community-badge-chips { gap: 6px; }
+/* A chip with artwork: the picture is the medal, so no gold ring or tint behind it (the shapes differ). */
+.community-badge-chip.has-art { border-radius: 10px; background: none; box-shadow: none; }
+/* The tap area of every chip (with its picture or, if that fails, its icon) reaches 44px without moving anything. */
+.community-badge-chip { position: relative; }
+.community-badge-chip::before { content: ""; position: absolute; inset: -2px; }
+/* The shadows on badge pictures are filter: drop-shadow, not --c-lift: a box shadow would frame the square, a drop shadow follows the picture's own shape. */
+.community-badge-chip.has-art img { display: block; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(23, 34, 30, 0.28)); -webkit-user-drag: none; }
 .community-actions { margin: 12px 0; }
 .community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
@@ -3571,10 +3568,7 @@ dd {
 .community-hero-badges:not([hidden]) .community-badge-chip { animation: community-badge-in 260ms ease-out both; }
 @keyframes community-badge-in { from { opacity: 0; transform: translateY(5px) scale(0.86); } to { opacity: 1; transform: none; } }
 button.community-badge-chip { border: 0; padding: 0; cursor: pointer; font: inherit; }
-button.community-badge-chip[aria-pressed="true"] { outline: 2px solid var(--tree); outline-offset: 2px; }
 button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-hero-badges .community-badge-detail { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--gold-tint); color: var(--gold-ink); font-size: 0.82rem; line-height: 1.35; display: grid; gap: 2px; }
-.community-hero-badges .community-badge-detail[hidden] { display: none; }
 
 /* Feedback screen: roomier spacing; one column with clear groups */
 .report-screen { display: grid; gap: 18px; padding: 4px 2px 12px; }
@@ -4080,9 +4074,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
 /* "How to identify": a real card, not a flat row like the Check button above it. The summary is a title row across the top (the label
    and species name on the left, the filled green "Explore" pill pinned to the right) over a lead strip: closed, a small stack of the
-   bark and leaf photos with the one-line hook to its right; tapping a photo opens the photo viewer without opening the card. Open, the
+   buds & fruit, bark and leaf photos (buds & fruit in front) with the one-line hook to its right; tapping a photo toggles the card. Open, the
    strip becomes the first row: the stack unstacks into the bark thumbnail with the bark description where the hook was, and the leaf and
-   Buds & fruit rows follow below, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
+   Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
 :root {
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
   --tree-guide-frame: #fff; /* the photo frame of the stack photos, which the thumbnails wear in flight */
@@ -4091,7 +4085,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
 }
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
-/* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is two photos --tree-guide-photo-w
+/* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is three photos --tree-guide-photo-w
    wide, the front one offset from the back by --tree-guide-stack-dx across and --tree-guide-stack-dy down; a single remaining photo is drawn at
    the thumbnail's size and place (no offset). The stack's box, the glyph's place and the lead strip's height all follow from those, and the strip's
    gap is worked out so the hook starts exactly where a row description will (the text column), whichever stack is showing. */
@@ -4103,7 +4097,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-hook-size: 0.82rem; --tree-guide-hook-leading: 1.3; --tree-guide-hook-lines: 2;
   --tree-guide-note-size: 0.78rem;
 }
-.tree-guide:is(.tree-guide-no-bark, .tree-guide-no-leaf) {
+.tree-guide:is(.tree-guide-stack-lone, .tree-guide-no-stack) {
   --tree-guide-photo-w: var(--tree-guide-thumb); --tree-guide-stack-dx: 0px; --tree-guide-stack-dy: 0px;
   --tree-guide-stack-ml: calc(var(--tree-inset) + var(--tree-guide-cue-border));
 }
@@ -4137,9 +4131,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: flex; align-items: center; box-sizing: border-box; margin-top: var(--tree-guide-row-gap); padding: var(--tree-guide-lead-pad-top) 0 var(--tree-guide-lead-pad-bottom); min-height: calc(var(--tree-guide-stack-h) + var(--tree-guide-lead-pad-top) + var(--tree-guide-lead-pad-bottom));
   gap: calc(var(--tree-inset) + var(--tree-guide-cue-border) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap) - var(--tree-guide-stack-ml) - var(--tree-guide-stack-w));
 }
-.tree-guide.tree-guide-no-bark.tree-guide-no-leaf .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
+.tree-guide.tree-guide-no-stack .tree-guide-lead { min-height: 0; padding-left: calc(var(--tree-inset) + var(--tree-guide-cue-border)); } /* no stack: the hook starts where a row's text does */
 .tree-guide[open]:not(.tree-guide-moving) .tree-guide-lead { height: 0; min-height: 0; padding: 0; overflow: hidden; }
-/* Two overlapping, oppositely tilted photos: bark in front on the left, leaf behind on the right. */
+/* Three overlapping, tilted photos fanned from front left to back right: buds & fruit in front (slot 0, the most interesting), bark in the middle,
+   leaf behind. A photo that fails drops out and the rest close up (js/tree-guide.js renumbers the slots and sets the stack's count): two are the
+   front-left and back-right pair, one is drawn flat at the thumbnail's size and place. */
+.tree-guide-stack-photo { --tilt: 0deg; left: 0; top: 0; }
 .tree-guide-stack { position: relative; flex: none; width: var(--tree-guide-stack-w); height: var(--tree-guide-stack-h); margin-left: var(--tree-guide-stack-ml); }
 .tree-guide-stack[hidden], .tree-guide-stack-photo[hidden] { display: none; }
 /* Open, the stack's photos are hidden: they have unstacked into the rows. They are hidden the moment `open` is set and shown the moment
@@ -4150,9 +4147,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 2px solid var(--tree-guide-frame); border-radius: 8px; background: var(--tree-card); box-shadow: var(--tree-guide-photo-shadow);
   transform: rotate(var(--tilt, 0deg));
 }
-.tree-guide-stack-photo[data-photo="bark"] { --tilt: -5deg; left: 0; bottom: 0; z-index: 2; }
-.tree-guide-stack-photo[data-photo="leaf"] { --tilt: 5deg; right: 0; top: 0; z-index: 1; }
-.tree-guide-stack-single .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="0"] { --tilt: -5deg; left: 0; top: auto; bottom: 0; z-index: 3; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="1"] { --tilt: 1deg; left: calc(var(--tree-guide-stack-dx) / 2); top: calc(var(--tree-guide-stack-dy) / 2); z-index: 2; }
+.tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="2"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
+.tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { --tilt: -5deg; left: 0; top: auto; bottom: 0; z-index: 2; }
+.tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="1"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
+.tree-guide-stack[data-count="1"] .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
 .tree-guide-summary-hook {
   flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--tree-guide-hook-size); line-height: var(--tree-guide-hook-leading);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
@@ -4192,7 +4192,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide-credits > summary::before { transition: transform 150ms ease; }
   /* The photos rise into the stack one after the other, once (about 0.6s), and rest. Transform and opacity only. */
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo { animation: tree-guide-stack-in 480ms ease-out backwards; }
-  .tree-guide:not(.tree-guide-seen) .tree-guide-stack-photo[data-photo="bark"] { animation-delay: 120ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="1"] { animation-delay: 120ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 240ms; }
+  .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 120ms; }
   .tree-guide-viewer[open] { animation: tree-guide-rise 200ms ease-out both; }
 }
 @media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
@@ -4200,14 +4202,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
-/* The travelling thumbnails keep the stack's layering for the whole move (bark in front of leaf, as the stack photos are), so neither
+/* The travelling thumbnails keep the stack's layering for the whole move (fruit in front of bark in front of leaf, as the stack photos are), so neither
    passes through the other at the handover. */
+.tree-guide-moving .tree-guide-row-btn[data-photo="fruit"] { z-index: 3; }
 .tree-guide-moving .tree-guide-row-btn[data-photo="bark"] { z-index: 2; }
 .tree-guide-moving .tree-guide-row-btn[data-photo="leaf"] { z-index: 1; }
 /* A photo row whose photo failed keeps its description in the text column, where the hook sits; a row with no photo at all (Shape, In the
    Forest) is full width, so there is never an empty column beside it. With no stack at all (both lead photos failed) the hook is full width too. */
 .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: calc(var(--tree-inset) + var(--tree-guide-thumb) + var(--tree-guide-cue-gap)); }
-.tree-guide:is(.tree-guide-no-bark.tree-guide-no-leaf) .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: var(--tree-inset); }
+.tree-guide.tree-guide-no-stack .tree-guide-cue-photo:has(> .tree-guide-row-btn[hidden]) { padding-left: var(--tree-inset); }
 .tree-guide-species { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: var(--tree-guide-row-gap); }
@@ -4986,10 +4989,8 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .settings-section-title { color: #8fd1a5; }
-:root[data-theme="dark"] .community-medal { --medal-ink: #2e3a46; }
-:root[data-theme="dark"] .community-medal-sapling { --medal-ink: #25663f; }
-:root[data-theme="dark"] .community-medal-woodward { --medal-ink: #5c4600; }
-:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] :is(.community-badge-item.is-earned .community-badge-medal, .community-badge-chip:not(.has-art)) { background: radial-gradient(circle at 35% 30%, #6b5619, var(--c-reward-tint)); }
+:root[data-theme="dark"] .community-badge-chip.has-art img { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 :root[data-theme="dark"] .community-check { background: var(--surface); }
 :root[data-theme="dark"] .community-verify { color: #9fd3b3; background: var(--tint-ok); }
 :root[data-theme="dark"] .community-verify:hover { background: #26382e; }
@@ -5106,6 +5107,8 @@ body.nearby-missing-open { overflow: hidden; }
    The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving
    streak. Motion is only ever a second cue: the number, the count-up and the live-region announcement carry the news.
    Reduced motion draws none of it. */
+/* A level coin has no baked shimmer frame: its glint is its own front picture, brightened, cross-faded over the coin. */
+.points-currency-level-glint { filter: brightness(2.1) saturate(0.6); }
 .nav-points-coin-glint,
 .nav-points-coin-back { pointer-events: none; }
 .nav-points-coin-glint { opacity: 0; z-index: 2; }

@@ -862,6 +862,7 @@ globalThis.__forestFindsTest = {
   treeGuideSpeciesTrees,
   searchSpeciesResults,
   treeGuideHtml,
+  treeFormLabel,
   TREE_GUIDES,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
@@ -962,11 +963,21 @@ globalThis.__forestFindsTest = {
   animationLoopsWedged,
   recoverWedgedAnimationFrames,
   communityRank,
-  communityMedalHtml,
+  communityLevelCoinHtml,
+  pointsCurrencyLevelCoin,
+  pointsCurrencyFaceHtml,
+  pointsCurrencyFlightIconHtml,
+  pointsCurrencyOnImageError,
+  COMMUNITY_RANKS,
   communityWeekDays,
   communityBadgeProgress,
   communityBadgeDetailHtml,
+  communityBadgeImageHtml,
+  pointsCurrencySimpleIconHtml,
+  communityBadgeSheenHtml,
   COMMUNITY_BADGES,
+  COLLECTIONS,
+  collectionBadge,
   communityRelativeDay,
   communityPointsChipFor,
   communityCardNoteKind,
@@ -997,6 +1008,8 @@ globalThis.__forestFindsTest = {
   communityPayoutKind,
   communityVerifyPoints,
   communityPointsPhrase,
+  communityEnabled,
+  communityFeaturesKnown,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -1045,6 +1058,7 @@ globalThis.__forestFindsTest = {
   pointsHudResolveIdentity,
   pointsHudRingScale,
   badgeMomentStep,
+  badgeMomentRankIndex,
   badgeMomentList,
   badgeMomentContent,
   badgeMomentConfettiPlan,
@@ -2960,8 +2974,11 @@ test("every species card has one In the Forest row in the cue list style, credit
 test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed Credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
-  assert.equal(thumbs.length, 2, "two decorative stack photos on the closed card");
-  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/); }
+  assert.equal(thumbs.length, 3, "three decorative stack photos on the closed card");
+  assert.deepEqual(thumbs.map((t) => t.attrs.get("data-photo")), ["fruit", "bark", "leaf"], "buds & fruit is first, the front of the stack");
+  assert.deepEqual(thumbs.map((t) => t.attrs.get("data-slot")), ["0", "1", "2"], "slot 0 is the front");
+  assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("data-count"), "3");
+  for (const t of thumbs) { assert.equal(t.attrs.get("alt"), ""); assert.match(t.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf|fruit)\.webp$/); }
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack")[0].attrs.get("aria-hidden"), "true", "the stack is hidden from assistive tech");
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack svg").length, 0, "no enlarge glyph on the closed stack: it only toggles the card");
   assert.equal(["button", "a", "[tabindex]", "[role]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
@@ -2978,7 +2995,7 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["Shape", "In"]);
   assert.match(htmlNodeText(rows[2]), /Buds & fruit\s*Acorns hang on long stalks/, "the fruit description sits in the fruit row");
   for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
-  assert.equal(queryHtmlAll(html, "img").length, 5, "two stack photos (bark and leaf only) and the three row photos, nothing else");
+  assert.equal(queryHtmlAll(html, "img").length, 6, "the three stack photos and the three row photos, nothing else");
   assert.equal(queryHtmlAll(html, "button img").length, 3, "each row photo is inside its button");
   const credits = queryHtmlAll(html, "details.tree-guide-credits");
   assert.equal(credits.length, 1);
@@ -3029,6 +3046,17 @@ test("the identification guide explains pollard and coppice forms only when the 
   assert.doesNotMatch(note("Veteran_Coppard"), /cut back to head height|cut near ground level/i, "and is not mistaken for a plain pollard or coppice");
   assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
   assert.doesNotMatch(note(null), /cut back|cut near/i);
+});
+
+test("the tree form label reads the register's spellings as plain words", () => {
+  assert.equal(app.treeFormLabel("Veteran_Pollard"), "Pollard");
+  assert.equal(app.treeFormLabel("Veteran pollard"), "Pollard");
+  assert.equal(app.treeFormLabel("Veteran  Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("Veteran _ Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("V_ Multistem_pollard"), "Multistem pollard");
+  assert.equal(app.treeFormLabel("Veteran coppard"), "Coppard");
+  assert.equal(app.treeFormLabel("Veteran"), "");
+  assert.equal(app.treeFormLabel(null), "");
 });
 
 test("guided onboarding keeps category groups separate and uses useful defaults", () => {
@@ -8561,6 +8589,20 @@ test("settings form never opens with the floor note showing, even with the radiu
   app.state.walkingDistanceMinutes = floor;
   const html = app.settingsFormHtml();
   assertHasElement(html, "p#settingsWalkMinsFloorNote[hidden]", "the note answers the person's own move to the floor, so it starts hidden");
+});
+
+test("a Community answer cached before the empty-list rule changed is ignored until the server answers", () => {
+  const saved = app.localStorage.getItem("ff-features-v1");
+  try {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1 }));
+    assert.equal(app.communityEnabled(), false, "an old everyone answer no longer shows Community");
+    assert.equal(app.communityFeaturesKnown(), false, "it counts as never answered, so the app asks the server");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1, v: 2 }));
+    assert.equal(app.communityEnabled(), true);
+    assert.equal(app.communityFeaturesKnown(), true);
+  } finally {
+    if (saved === null) app.localStorage.removeItem("ff-features-v1"); else app.localStorage.setItem("ff-features-v1", saved);
+  }
 });
 
 test("settings Your access shows the sign-up link only to someone who is not invited", () => {
@@ -15689,32 +15731,48 @@ test("when the browser rejects a group entry as too large, the entry is retried 
   assert.ok(app.history.length > lengthBefore, "the move still gets a back-button step");
 });
 
+// A Date whose "now" is frozen at `iso` (an app loaded with it sees that wall clock, nothing else changes).
+function frozenClockDateClass(iso) {
+  const fixedNow = Date.parse(iso);
+  return class FrozenDate extends Date {
+    constructor(...args) { if (args.length === 0) super(fixedNow); else super(...args); }
+    static now() { return fixedNow; }
+  };
+}
+
+// Taps a two-tree cluster while Nearby is already open on an app whose clock is frozen at `iso`.
+function tapClusterOnNearbyAt(iso) {
+  const clocked = loadAppForTests({ dateClass: frozenClockDateClass(iso) });
+  resetData(clocked);
+  clocked.state.userLocation = makePoint(clocked, 51.65, 0.05);
+  const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(clocked, 51.6500, 0.0500) };
+  const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(clocked, 51.65001797, 0.0500) };
+  const outsider = { id: "outsider", commonName: "Beech", ...makePoint(clocked, 51.6501347, 0.0500) };
+  clocked.state.trees.push(oak1, oak2, outsider);
+  clocked.selectOverview();
+  // els.inspectorBody is a hand-rolled test stub with no real HTML parsing, so the markup is checked as a string.
+  const outsiderKey = clocked.treeHashKey(outsider);
+  assert.ok(clocked.els.inspectorBody.innerHTML.includes(outsiderKey), "sanity: the outsider starts out listed");
+  clocked.focusNearbyOnClusterGroup({ itemType: "tree", items: [oak1, oak2] });
+  return { clocked, oak1, oak2, outsiderKey, rendered: clocked.els.inspectorBody.innerHTML };
+}
+
 test("tapping a cluster while already on Nearby actually refreshes the rendered list, not just the underlying data", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.65, 0.05);
-  const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
-  const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65001797, 0.0500) };
-  const outsider = { id: "outsider", commonName: "Beech", ...makePoint(app, 51.6501347, 0.0500) };
-  app.state.trees.push(oak1, oak2, outsider);
-  app.selectOverview();
-  // Sanity: before the tap, the rendered list is the plain, unexpanded view -- the outsider is
-  // in it. els.inspectorBody is a hand-rolled test stub with no real HTML parsing
-  // (querySelectorAll() always returns []), so the rendered markup is checked as a string.
-  const outsiderKey = app.treeHashKey(outsider);
-  assert.ok(app.els.inspectorBody.innerHTML.includes(outsiderKey), "sanity: the outsider starts out listed");
-
-  const cluster = { itemType: "tree", items: [oak1, oak2] };
-  app.focusNearbyOnClusterGroup(cluster);
-
-  const rendered = app.els.inspectorBody.innerHTML;
-  // The real render path appends a sunset line in the last two hours of light; it depends on the
-  // wall clock, so it is left out of the comparison.
-  const renderedWithoutSunset = rendered.replace(/<p class="source-note nearby-sunset">[\s\S]*?<\/p>/, "");
-  assert.equal(renderedWithoutSunset, app.overviewNearestHtml(),
+  // Midday in December: well outside the last two hours of light, so the list carries no sunset line.
+  const { clocked, oak1, oak2, outsiderKey, rendered } = tapClusterOnNearbyAt("2026-12-21T12:00:00Z");
+  assert.equal(rendered, clocked.overviewNearestHtml(),
     "the rendered markup was actually replaced, not left showing whatever was there before the tap");
-  assert.ok(rendered.includes(app.treeHashKey(oak1)) && rendered.includes(app.treeHashKey(oak2)),
+  assert.ok(rendered.includes(clocked.treeHashKey(oak1)) && rendered.includes(clocked.treeHashKey(oak2)),
     "the rendered list includes both tapped trees");
   assert.ok(!rendered.includes(outsiderKey), "the rendered list no longer includes the outsider");
+});
+
+test("the Nearby list after a cluster tap still ends with the sunset line in the last two hours of light", () => {
+  // 1 hour 20 minutes before the 3:52pm sunset.
+  const { rendered } = tapClusterOnNearbyAt("2026-12-21T14:32:00Z");
+  assertShowsText(rendered, "About 1 hour 20 minutes of light left.", "the sunset line is shown after the tap");
+  assert.ok(rendered.indexOf("nearby-sunset") < rendered.indexOf("Something missing from here?"),
+    "the sunset line sits above the missing-place footer, as on the plain list");
 });
 
 test("tapping a cluster behind the Filter screen switches to Nearby to show the expanded group", () => {
@@ -18361,26 +18419,64 @@ test("a contributor's own report is Confirmed once others agree and stays Pendin
   assert.equal(communityConsensus.reportOutcome(doubt, undefined, [doubt.target]), "review");
 });
 
-test("contributors move up from Seedling to Warden by points", () => {
+test("contributors move up from Seedling by points", () => {
   assert.equal(app.communityRank(0).name, "Seedling");
   assert.equal(app.communityRank(5).name, "Sapling");
   assert.equal(app.communityRank(19).name, "Sapling");
   assert.equal(app.communityRank(20).name, "Woodward");
   assert.equal(app.communityRank(50).name, "Warden");
-  assert.equal(app.communityRank(50).next, null);
+  assert.equal(app.communityRank(50).next.name, "Verderer");
   assert.equal(app.communityRank(3).next.name, "Sapling");
 });
 
 // A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
 function assertShowsCoinImage(html, message) {
-  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/coin-front-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
+  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/(?:levels\/[a-z-]+-front|coin-front)-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
   assert.ok(!/<svg/.test(html) && !html.includes("\u2605"), `${message}: no SVG or star glyph`);
 }
 
-test("each rank gets its own medal and the points chip shows what a check earns", () => {
-  for (const name of ["Seedling", "Sapling", "Woodward", "Warden"]) {
-    assertHasElement(app.communityMedalHtml(app.communityRank(name === "Seedling" ? 0 : name === "Sapling" ? 5 : name === "Woodward" ? 20 : 50)), `.community-medal-${name.toLowerCase()}`);
+test("the rank follows the coins at every threshold, up to Master of the Forest", () => {
+  const expected = { 0: "Seedling", 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden", 99: "Warden", 100: "Verderer", 249: "Verderer", 250: "Conservator", 499: "Conservator", 500: "Master of the Forest", 600: "Master of the Forest" };
+  for (const [points, name] of Object.entries(expected)) assert.equal(app.communityRank(Number(points)).name, name, `${points} coins`);
+  assert.equal(app.communityRank(499).next.name, "Master of the Forest");
+  assert.equal(app.communityRank(500).next, null, "Master of the Forest is the top rank");
+});
+
+test("each level shows its own coin picture, taken from the walker's coins", () => {
+  const coins = { 0: "seedling", 5: "sapling", 20: "woodward", 50: "warden", 100: "verderer", 250: "conservator", 500: "master-of-the-forest", 9999: "master-of-the-forest" };
+  for (const [points, coin] of Object.entries(coins)) assert.equal(app.pointsCurrencyLevelCoin(Number(points)), coin, `${points} coins`);
+  const hero = app.communityLevelCoinHtml(app.communityRank(100), "community-level-coin", 96);
+  assert.ok(/src="data\/icons\/coin\/levels\/verderer-front-128\.png"/.test(hero) && /verderer-front-256\.png 2x/.test(hero), "a 96px coin uses the 128 file, 256 on sharp screens");
+  assert.ok(/src="data\/icons\/coin\/levels\/master-of-the-forest-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "master-of-the-forest")));
+  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "")), "no level asks for the generic coin");
+  const flight = app.pointsCurrencyFlightIconHtml("f", 28, "", "warden");
+  assert.ok(/warden-front-32/.test(flight) && /coin-back-32\.png/.test(flight), "the flying coin is the level's front over the generic reverse");
+  assert.ok(!/coin-front-shimmer/.test(flight), "the generic shimmer frame (the wrong coin) is not laid over a level coin");
+});
+
+test("the public /contribute page lists every rank with its threshold and its own picture, never the app's icons", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "contribute", "index.html"), "utf8");
+  const cards = [...html.matchAll(/<article class="info-card rank-card">\s*<img[^>]*src="([^"]+)"[^>]*>\s*<h3>([^<]+)<\/h3><span class="rank-points">(\d+) coins<\/span>/g)];
+  assert.equal(JSON.stringify(cards.map((c) => [c[2], Number(c[3])])), JSON.stringify(app.COMMUNITY_RANKS.map((r) => [r.name, r.min])));
+  for (const c of cards) {
+    assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
   }
+  assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+});
+
+test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
+  for (const rank of app.COMMUNITY_RANKS) {
+    for (const size of [16, 32, 64, 128, 256]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", "levels", `${rank.coin}-front-${size}.png`)), `${rank.name} ${size}px`);
+  }
+  const html = app.pointsCurrencyIconHtml("c", 14, "sapling");
+  const attrs = {};
+  const img = { tagName: "IMG", dataset: { coinFallback: /data-coin-fallback="([^"]+)"/.exec(html)[1] }, removeAttribute: (n) => { attrs[n] = null; }, setAttribute: (n, v) => { attrs[n] = v; } };
+  app.pointsCurrencyOnImageError({ target: img });
+  assert.equal(attrs.src, "data/icons/coin/coin-front-16.png");
+  assert.equal(attrs.srcset, null);
+});
+
+test("each rank gets its own coin and the points chip shows what a check earns", () => {
   assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near")), "+1");
   assertShowsCoinImage(app.communityPointsChipFor("NOT_HERE", "near"), "the up-to chip shows the coin");
   assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 coins from this check");
@@ -18427,7 +18523,7 @@ const communityValidation = require("../netlify/functions/lib/community-validati
 test("the Community screen's ranks match the server's configured ranks", () => {
   for (const rank of communityPointsConfig.RANKS) {
     assert.equal(app.communityRank(rank.min).name, rank.name);
-    assert.equal(app.communityRank(rank.min).icon, rank.icon);
+    assert.equal(app.communityRank(rank.min).coin, rank.coin);
   }
 });
 
@@ -19184,7 +19280,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
     assert.ok(/<span class="community-points-inline"><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
     assert.ok(/class="community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
-    assert.ok(/community-points-coin-glint/.test(never) && /coin-front-shimmer-\d+\.png/.test(never), "the folded row's chip glints its coin once to draw the eye");
+    assert.ok(/community-points-coin-glint/.test(never) && /points-currency-level-glint/.test(never), "the folded row's chip glints its coin once to draw the eye");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 coin from this check");
@@ -21153,7 +21249,7 @@ test("a verify sends four coins along with the chip, which reach the total as it
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.coins().length, 4);
     assert.ok(fx.coins().every((node) => /<img\b/.test(node.innerHTML || "") && !/<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin image, not an SVG or a star character");
-    assert.ok(fx.coins().every((node) => /coin-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /coin-front-shimmer-\d+\.png/.test(node.innerHTML)), "each flying coin turns over from front to back and glints with the baked shimmer frame");
+    assert.ok(fx.coins().every((node) => /levels\/[a-z-]+-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /points-currency-level-glint/.test(node.innerHTML)), "each flying coin turns over from the level coin's front to the generic back and glints with the level coin brightened");
     const chipDuration = chipAnimations(fx)[0].options.duration;
     const coins = coinAnimations(fx);
     assert.equal(coins.length, 4);
@@ -21208,7 +21304,7 @@ test("a coin landing on the total pops and glints the pill's coin with the baked
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     const layers = fx.coinLayers();
     assert.equal(layers.length, 1, "one glint layer over the coin");
-    assert.ok(/coin-front-shimmer-\d+\.png/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the baked shimmer frame, decorative");
+    assert.ok(/levels\/[a-z-]+-front-\d+\.png/.test(layers[0].innerHTML) && /points-currency-level-glint/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the level coin brightened, decorative");
     assert.equal(fx.sparks().length, 0, "an ordinary coin scatters no sparks");
     assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /scale/.test(a.keyframes[1].transform)), "the coin pops");
     assert.ok(!fx.animations.some((a) => a.node === fx.coinSlot && /rotateY/.test(a.keyframes[1].transform)), "an ordinary coin does not flip");
@@ -21492,9 +21588,9 @@ test("what a person earns is called a coin, with one coin icon, everywhere a cou
   assertShowsCoinImage(icon, "the icon");
   assert.ok(icon.includes('class="some-class"') && icon.includes('width="14"') && icon.includes('height="14"') && icon.includes('decoding="async"'));
   assert.ok(!icon.includes("<svg") && !icon.includes("m12 3 2.8 5.7"), "no SVG or star path is left");
-  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(icon) && /coin-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
-  assert.ok(/coin-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
-  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14)) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
+  assert.ok(/src="data\/icons\/coin\/levels\/seedling-front-16\.png"/.test(icon) && /seedling-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
+  assert.ok(/seedling-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
+  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14, "")) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
   // The gold chip carries that same icon.
   assertShowsCoinImage(app.communityPointsChipHtml(3), "the chip shows the coin");
 });
@@ -22249,8 +22345,24 @@ test("the rank-up card names the rank and says how far the next one is, or that 
   assert.equal(sapling.body, "13 more coins to reach Woodward.");
   assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more coin to reach Woodward.");
   const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
-  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.body, "40 more coins to reach Verderer.");
   assert.equal("shareText" in warden, false);
+  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 100);
+  assert.equal(verderer.title, "You're now a Verderer");
+  assert.ok(/verderer-front-256\.png/.test(verderer.visualHtml), "the card shows the new level's coin large");
+  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 600);
+  assert.equal(master.title, "You're now a Master of the Forest");
+  assert.equal(master.body, "This is the top rank.");
+  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 300);
+  assert.equal(conservator.title, "You're now a Conservator");
+});
+
+test("a walker already past several ranks gets one rank-up card, for their highest rank only", () => {
+  assert.equal(app.badgeMomentRankIndex(600), 6);
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(600));
+  assert.equal(step.rankUp, 6);
+  assert.deepEqual(plain(app.badgeMomentList(step)), [{ kind: "rank", index: 6 }]);
+  assert.equal(app.badgeMomentStep(step.record, [], 6).rankUp, null, "and not again");
 });
 
 test("the achievement confetti plan is the same every time, bounded and kept inside the screen", () => {
@@ -22274,6 +22386,46 @@ test("the badge card names the badge, says how it is earned and offers no share"
   assert.equal(card.body, "Verify a tree from within 10m.");
   assert.equal("shareText" in card, false);
   assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("the plain coin picks a file at least twice its shown size, is decorative, and falls back to the generic coin", () => {
+  const html = app.pointsCurrencySimpleIconHtml("community-points-big-coin", 36);
+  assert.match(html, /src="data\/icons\/coin\/coin-simple-64\.png"/);
+  assert.match(html, /coin-simple-96\.png 2x/);
+  assert.match(html, /alt="" aria-hidden="true" width="36" height="36" decoding="async" draggable="false"/);
+  assert.match(html, /data-coin-fallback="data\/icons\/coin\/coin-front-\d+\.png"/);
+  for (const n of [32, 64, 96, 128]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", `coin-simple-${n}.png`)));
+});
+
+test("every badge in the shipped product has its artwork on disk at all three sizes, and the picture markup points at it", () => {
+  const folder = path.join(__dirname, "..", "data", "icons", "badges");
+  const badges = [...app.COMMUNITY_BADGES, ...app.COLLECTIONS.map((c) => app.collectionBadge(c.id))];
+  assert.equal(badges.length, 10);
+  for (const badge of badges) {
+    assert.equal(badge.art, true, `${badge.id} has artwork`);
+    for (const size of [96, 192, 384]) assert.ok(fs.existsSync(path.join(folder, `${badge.id}-${size}.png`)), `${badge.id}-${size}.png is on disk`);
+    const chip = app.communityBadgeImageHtml(badge, 40);
+    assert.match(chip, new RegExp(`src="data/icons/badges/${badge.id}-96\\.png"`), "a chip shows the 96px file");
+    assert.match(chip, /alt="" aria-hidden="true" width="40" height="40" decoding="async" draggable="false"/);
+    assert.match(app.communityBadgeImageHtml(badge, 80), new RegExp(`${badge.id}-192\\.png`), "the card uses the 192px file");
+    assert.match(app.communityBadgeImageHtml(badge, 320), new RegExp(`${badge.id}-384\\.png`), "the close look uses the 384px file");
+  }
+});
+
+test("a badge with no artwork keeps its line icon, and the glint wraps the picture and a mask of the same file", () => {
+  const plain = { id: "no-art", name: "No art", icon: "check" };
+  assert.match(app.communityBadgeImageHtml(plain, 40), /<svg/);
+  assert.doesNotMatch(app.communityBadgeImageHtml(plain, 40), /<img/);
+  const sheen = app.communityBadgeSheenHtml(app.COMMUNITY_BADGES[0], 80, "x");
+  assert.match(sheen, /--badge-mask:url\('data\/icons\/badges\/first-check-192\.png'\)/);
+  assert.match(sheen, /<img class="x" src="data\/icons\/badges\/first-check-192\.png"/);
+});
+
+test("the new-badge card shows the badge artwork, and a patch card keeps its icon", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
+  assert.match(card.visualHtml, /<img[^>]+plaque-completist-192\.png/);
+  assert.doesNotMatch(card.visualHtml, /badge-moment-badge/, "the picture is the medal: no ring behind it");
+  assert.match(app.badgeMomentContent({ kind: "patch", tree: "1" }, 1).visualHtml, /badge-moment-badge/);
 });
 
 test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {
@@ -23230,9 +23382,9 @@ test("reports merged from the server never add optimistic points or extend the s
 // --- Feature gate: who sees Community ---
 const featureGate = require("../netlify/functions/lib/feature-gate");
 
-test("Community is on for everyone while the early-access list is empty", () => {
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, true);
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, true);
+test("Community is on for nobody while the early-access list is empty", () => {
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, false);
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, false);
 });
 
 test("once anyone is listed, only the listed testers (by device or account hash) have Community", () => {
