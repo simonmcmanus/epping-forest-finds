@@ -276,17 +276,17 @@ test.describe("a tree old enough for a line of history", () => {
     await expectHistoryIcon(page, "monarch-charles-ii");
   });
 
-  test("falls back to the crown beside a tree that took root under a monarch without a portrait", async ({ page }) => {
+  test("shows James I's own portrait beside a tree that took root in his reign", async ({ page }) => {
     await openTreeStartedAround(page, 1610);
     await expect(page.locator("#inspectorBody .tree-history")).toContainText("James I's reign");
-    await expectHistoryIcon(page, "crown");
+    await expectHistoryIcon(page, "monarch-james-i");
   });
 
-  test("shows the Queen Victoria portrait beside a tree that took root under William IV, whose sentence names her", async ({ page }) => {
+  test("shows William IV's portrait, not his successor's, beside a tree that took root under him", async ({ page }) => {
     await openTreeStartedAround(page, 1831);
     await expect(page.locator("#inspectorBody .tree-history")).toContainText("William IV's reign");
     await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria came to the throne in 1837");
-    await expectHistoryIcon(page, "monarch-queen-victoria");
+    await expectHistoryIcon(page, "monarch-william-iv");
   });
 
   test("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async ({ page }) => {
@@ -324,16 +324,17 @@ test.describe("a tree old enough for a line of history", () => {
     await expect(page).toHaveScreenshot("tree-detail-history-line-dark.png", { fullPage: false });
   });
 
-  // One snapshot per icon family (castle, Tudor rose, tricorn, crown, scroll) and for a few portraits, beside the Charles II ones above.
+  // One snapshot per era: a spread of reigns, each with its own portrait, plus the event-only scroll.
   for (const [era, year, icon, file, sentence] of [
     ["Queen Victoria", 1863, "monarch-queen-victoria", "tree-detail-history-line-victoria.png", "Queen Victoria's reign"],
-    ["castle", 1100, "monarch-richard-iii", "tree-detail-history-line-castle.png", "Henry I's reign"],
-    ["Tudor rose", 1500, "monarch-henry-vii", "tree-detail-history-line-tudor-rose.png", "Henry VII's reign"],
+    ["Henry I", 1100, "monarch-henry-i", "tree-detail-history-line-henry-i.png", "Henry I's reign"],
+    ["Henry VII", 1500, "monarch-henry-vii", "tree-detail-history-line-henry-vii.png", "Henry VII's reign"],
     ["Oliver Cromwell", 1650, "monarch-oliver-cromwell", "tree-detail-history-line-cromwell.png", "Commonwealth"],
     ["Henry VIII", 1520, "monarch-henry-viii", "tree-detail-history-line-henry-viii.png", "Henry VIII's reign"],
     ["Elizabeth I", 1580, "monarch-elizabeth-i", "tree-detail-history-line-elizabeth-i.png", "Elizabeth I's reign"],
-    ["crown", 1610, "crown", "tree-detail-history-line-crown.png", "James I's reign"],
-    ["tricorn", 1720, "monarch-george-i", "tree-detail-history-line-tricorn.png", "George I's reign"],
+    ["James I", 1610, "monarch-james-i", "tree-detail-history-line-james-i.png", "James I's reign"],
+    ["George I", 1720, "monarch-george-i", "tree-detail-history-line-george-i.png", "George I's reign"],
+    ["William IV", 1831, "monarch-william-iv", "tree-detail-history-line-william-iv.png", "William IV's reign"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png", "Probably already growing"],
   ]) {
     test(`snapshot: tree detail, with a line of history (${era})`, async ({ page }) => {

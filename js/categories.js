@@ -235,9 +235,6 @@ const ICON_PATHS = {
   tree: "data/icons/tree.png",
   "tree-dead": "data/icons/tree-dead.png",
   // Tree detail history card, one per era
-  "history-castle": "data/icons/history-castle.png",
-  "history-tricorn": "data/icons/history-tricorn.png",
-  "history-tudor-rose": "data/icons/history-tudor-rose.png",
   "monarch-william-i": "data/icons/monarchs/william-i.png",
   "monarch-henry-viii": "data/icons/monarchs/henry-viii.png",
   "monarch-elizabeth-i": "data/icons/monarchs/elizabeth-i.png",
