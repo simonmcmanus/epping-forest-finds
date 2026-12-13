@@ -214,7 +214,41 @@ function decideGeocodeCandidate(input) {
   return { status: chosen ? 'accept' : 'review', chosen, candidates: evaluated, reasons };
 }
 
+const REVIEW_LIST_PATH = require('path').join(__dirname, '..', '..', 'out', 'geocode-review.json');
+
+// Loads roads and building footprints from the committed GeoJSON (offline).
+function loadGeoContext() {
+  const fs = require('fs');
+  const dir = require('path').join(__dirname, '..', '..', 'data');
+  const read = f => JSON.parse(fs.readFileSync(require('path').join(dir, f), 'utf8'));
+  return {
+    roadIndex: buildRoadIndex(read('local-roads.geojson')),
+    footprints: buildingFootprints(read('local-environment-buildings.geojson')),
+  };
+}
+
+// Writes the geocoder's review list (gitignored out/ path) so a person can pick or reject
+// candidates. Entries are left unchanged in the dataset.
+function writeReviewList(entries, file) {
+  const fs = require('fs');
+  const target = file || REVIEW_LIST_PATH;
+  fs.mkdirSync(require('path').dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify({ generated: 'by scripts/geocode_plaques*.js', count: entries.length, entries }, null, 2) + '\n');
+  return target;
+}
+
+// One review-list record for a place the decision refused to move.
+function reviewRecord(place, decision) {
+  const c = geoCoordsSafe(place);
+  return { name: place.name, address: place.address, currentCoordinates: c, reasons: decision.reasons, candidates: decision.candidates };
+}
+function geoCoordsSafe(place) { return coordsOf(place); }
+
 module.exports = {
+  REVIEW_LIST_PATH,
+  loadGeoContext,
+  writeReviewList,
+  reviewRecord,
   DEFAULT_THRESHOLD_M,
   normaliseStreetName,
   haversineMetres,
