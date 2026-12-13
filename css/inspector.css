@@ -4932,6 +4932,16 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
 :root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }
 :root[data-theme="dark"] .community-empty { background: var(--surface-soft); border-color: var(--line); }
+/* Dark panel edges: a black drop shadow is invisible on a dark sheet, so cards get a lit top edge and a
+   clearer hairline instead, matching the lifted look of light mode. */
+:root[data-theme="dark"] :where(.settings-form > .settings-section, .community-check, .community-mine, .community-badge-tile:not([aria-pressed="true"]), .community-feedback-link:not(:hover), .community-account-card, .community-action-card, .report-form) {
+  border-color: rgba(157, 184, 211, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="dark"] .community-empty { border-color: rgba(157, 184, 211, 0.34); }
+/* Your Finds is a heading plus list on the sheet itself, not a card: no panel fill, edge or shadow of its own,
+   so it reads as the same surface as the box behind it. */
+:root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
 :root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; }
 :root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
