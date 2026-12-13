@@ -1,6 +1,6 @@
 // Feature gate: which testers see the Community features, kept as a list in the same store as the
-// community ledger so it can be edited from the admin page without a deploy. While the list is empty the
-// gate is off and everyone has the feature.
+// community ledger so it can be edited from the admin page without a deploy. An empty list means nobody is
+// named, so nobody has the feature through it (a signed-in beta member is granted it separately in features.js).
 //
 // A tester is named by a short hash (the "Tester ID" the Settings screen shows), never by the device
 // id itself, because the device id is also the recovery code for someone's points. A person is let in
@@ -37,8 +37,8 @@ let storeOverride = null;
 function setStore(store) { storeOverride = store; }
 function storeFor(event) { return storeOverride || openStore(event); }
 
-// A list that cannot be read is an error, not an empty list: an empty list means the gate is off and everyone
-// has the feature, so reading a storage failure as "nothing there" would open testers-only features to all.
+// A list that cannot be read is an error, not an empty list: reading a storage failure as "nothing there"
+// would hide the real list, so a failure is surfaced and the caller answers every feature off.
 async function readList(event) {
   return normalizeList(await storeFor(event).getStrict(LIST_KEY));
 }
@@ -63,11 +63,11 @@ async function vouchedIds(store, deviceHash, session) {
 }
 
 // `ids` are the hashes this request can vouch for (the device's own, and the signed-in account's).
-// An empty list means the gate is off: with nobody named, everyone has the feature.
+// An empty list names nobody, so nobody has the feature through it.
 function enabledFor(list, ids) {
   const wanted = new Set(ids.filter((id) => ID_RE.test(String(id || ""))));
   const result = {};
-  for (const feature of FEATURES) result[feature] = list[feature].length === 0 || list[feature].some((entry) => wanted.has(entry.id));
+  for (const feature of FEATURES) result[feature] = list[feature].some((entry) => wanted.has(entry.id));
   return result;
 }
 

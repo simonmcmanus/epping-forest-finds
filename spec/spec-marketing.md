@@ -351,15 +351,19 @@ as the real-world example. Their masters and prompts live in
 community section heading uses the map pin (`map-icons/pin.png`), not the
 tree-tag icon of the tree-tags section above it.
 
-The `/contribute` explainer's nine card icons (register, two people, reviewed
-place, tag number, standing by a tree, and the Seedling, Sapling, Woodward and
-Warden ranks) and the homepage community section's three points (check a tree,
+The `/contribute` explainer's two-people, register, reviewed place, tag number and
+standing-by-a-tree card icons and the homepage community section's three points (check a tree,
 add a missing tree, flag a place) use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/`; the tag-number card reuses
 `tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
 the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
+The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
+Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
+as the app does, but from the page's own copies, `assets/home/rank-<id>.png` (96px
+transparent PNGs resized from the app's level coin art; the page never loads
+`data/icons/`). Their names and thresholds must match `COMMUNITY_RANKS`.
 
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
   `index.html` references only that directory for local runtime assets. Brand
