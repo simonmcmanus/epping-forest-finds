@@ -2446,6 +2446,13 @@ function walkInfoExpandableHtml(distance) {
   return walkInfoHtml(distance);
 }
 
+// Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
+// the place (it sits off the mapped paths, or the only way in crosses buildings). No distance or time
+// is given: a straight-line figure would describe a walk nobody can take.
+function walkNoRouteHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">No walking route</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
 function detailTypeLabel(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   return `🚶 ${walkTimeStr(distance)} · ${formatDistance(distance)}`;

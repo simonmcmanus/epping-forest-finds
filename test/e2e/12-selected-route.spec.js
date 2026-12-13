@@ -101,6 +101,35 @@ test.describe("Selected route line follows the road/path network", () => {
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText(result.label);
   });
 
+  test("says there is no walking route, and draws no line, when no walkable path reaches the place", async ({ page }) => {
+    // Only road in the data is ~1.5km from both the walker and the tree, so neither end can join a
+    // walkable path: there is no route to draw.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [{
+        type: "Feature", properties: { highway: "residential", name: "Distant fixture road" },
+        geometry: { type: "LineString", coordinates: [[0.0450, 51.6800], [0.0460, 51.6800]] },
+      }] },
+    }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [] },
+    }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
+    const moves = await page.evaluate(() => {
+      const moves = [];
+      const noop = () => {};
+      drawSelectedRoute({
+        save: noop, restore: noop, beginPath: noop, closePath: noop,
+        moveTo(x, y) { moves.push({ x, y }); },
+        lineTo: noop, stroke: noop, fill: noop, setLineDash: noop,
+      });
+      return moves.length;
+    });
+    expect(moves, "a straight line across houses is never drawn in place of a route").toBe(0);
+  });
+
   test("draws nothing at all while the graph is still building, rather than a crow-flies line it is about to replace", async ({ page }) => {
     // The straight line is a fallback for "we looked and there is no walkable route", not a
     // placeholder for "we have not looked yet". Flashing it up and swapping it for a winding

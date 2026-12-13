@@ -356,6 +356,84 @@ function dijkstraPath(graph, startNode, endNode, priorityKey) {
   return { nodeIds, metres: metres[endNode] };
 }
 
+// The `limit` edges of the graph (restricted to one component when `componentId` is given) closest to
+// `point`, nearest first, each with the closest point on the edge: { a, b, t, point, distSq }, where t
+// is how far along a->b the snap point lies. Edges are straight between their two vertices, which is
+// exactly how the path or road is drawn.
+function nearestRoutingEdges(graph, point, componentId, limit) {
+  const nodes = graph && graph.nodes;
+  if (!nodes || !nodes.length) return [];
+  const componentIds = componentId != null ? graph.componentId : null;
+  const best = [];
+  for (let a = 0; a < nodes.length; a += 1) {
+    if (componentIds && componentIds[a] !== componentId) continue;
+    const pa = nodes[a];
+    for (const edge of graph.adjacency[a]) {
+      const b = edge.to;
+      if (b < a) continue; // each undirected edge once
+      const pb = nodes[b];
+      const dx = pb.x - pa.x;
+      const dy = pb.y - pa.y;
+      const lenSq = dx * dx + dy * dy;
+      let t = lenSq > 0 ? ((point.x - pa.x) * dx + (point.y - pa.y) * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const sx = pa.x + dx * t;
+      const sy = pa.y + dy * t;
+      const distSq = (point.x - sx) * (point.x - sx) + (point.y - sy) * (point.y - sy);
+      if (best.length === limit && distSq >= best[best.length - 1].distSq) continue;
+      const entry = { a, b, t, point: { x: sx, y: sy }, distSq };
+      let at = best.length;
+      while (at > 0 && best[at - 1].distSq > distSq) at -= 1;
+      best.splice(at, 0, entry);
+      if (best.length > limit) best.pop();
+    }
+  }
+  return best;
+}
+
+// Temporarily adds one node per snap candidate, lying on its edge and joined to both ends of it, so
+// the search can start and finish part-way along a path. detach() puts the graph back exactly as it
+// was; callers do both within one synchronous call.
+function attachVirtualNodes(graph, candidates) {
+  const added = []; // { id, a, b }
+  const ids = candidates.map((candidate) => {
+    const edge = graph.adjacency[candidate.a].find((e) => e.to === candidate.b);
+    const id = graph.nodes.length;
+    graph.nodes.push(candidate.point);
+    graph.adjacency.push([]);
+    const toA = { to: candidate.a, metres: edge.metres * candidate.t, cost: edge.cost * candidate.t };
+    const toB = { to: candidate.b, metres: edge.metres * (1 - candidate.t), cost: edge.cost * (1 - candidate.t) };
+    graph.adjacency[id].push(toA, toB);
+    graph.adjacency[candidate.a].push({ to: id, metres: toA.metres, cost: toA.cost });
+    graph.adjacency[candidate.b].push({ to: id, metres: toB.metres, cost: toB.cost });
+    added.push({ id, a: candidate.a, b: candidate.b });
+    return id;
+  });
+  // Two snaps on the same edge must connect directly, not by walking out to a vertex and back.
+  const first = candidates[0];
+  const second = candidates[1];
+  if (second && first.a === second.a && first.b === second.b) {
+    const edge = graph.adjacency[first.a].find((e) => e.to === first.b);
+    const span = Math.abs(first.t - second.t);
+    const link = { metres: edge.metres * span, cost: edge.cost * span };
+    graph.adjacency[ids[0]].push({ to: ids[1], ...link });
+    graph.adjacency[ids[1]].push({ to: ids[0], ...link });
+  }
+  return {
+    ids,
+    detach() {
+      for (let i = added.length - 1; i >= 0; i -= 1) {
+        const { id, a, b } = added[i];
+        graph.adjacency[a].pop();
+        graph.adjacency[b].pop();
+        graph.adjacency.pop();
+        graph.nodes.pop();
+        if (graph.nodes.length !== id) throw new Error("routing graph detach out of order");
+      }
+    },
+  };
+}
+
 // Top-level entry point: finds a walking route from `fromPoint` to `toPoint` (both world {x,y})
 // across `graph`, and returns it as an array of world points ready to draw -- the real start and
 // end points followed by the graph's node path in between -- or null when a sensible route
@@ -406,53 +484,56 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
   if (!(straightLineMetres > 0)) return null;
 
   const mainComponent = graph.largestComponentId;
-  // Snap the walker's own location with preference toward the destination
-  // This prevents the user from snapping to a road node that's the wrong direction
-  // (e.g., around a building instead of toward the destination). The destination itself snaps to its
-  // nearest node: pulling it toward the start as well would let both ends collapse onto one node in between.
-  let fromSnap = nearestRoutingNode(graph, fromPoint, mainComponent, toPoint);
-  if (!fromSnap) return null;
-  const toSnap = nearestRoutingNode(graph, toPoint, mainComponent);
-
-  if (!toSnap) return null;
-
-  function snapMetres(snap, origin) {
-    const snapped = toLatLon(snap.point);
-    return distanceMetresFn(origin.latitude, origin.longitude, snapped.latitude, snapped.longitude);
-  }
-  // Direction is a preference, not a reason to abandon a reachable walk. Its score can
-  // favour a forward vertex outside the connector limit over a close vertex behind us.
-  // Retry the actual nearest vertex before concluding there is no network nearby.
-  let fromSnapMetres = snapMetres(fromSnap, fromLatLon);
-  if (fromSnapMetres > maxSnapMetres) {
-    fromSnap = nearestRoutingNode(graph, fromPoint, mainComponent);
-    if (!fromSnap) return null;
-    fromSnapMetres = snapMetres(fromSnap, fromLatLon);
-  }
-  if (fromSnap.nodeId === toSnap.nodeId) return null;
-
-  const toSnapLatLon = toLatLon(toSnap.point);
-  const toSnapMetres = distanceMetresFn(
-    toLatLonValue.latitude, toLatLonValue.longitude,
-    toSnapLatLon.latitude, toSnapLatLon.longitude
-  );
-  if (fromSnapMetres > maxSnapMetres || toSnapMetres > maxSnapMetres) return null;
-
-  let path = dijkstraPath(graph, fromSnap.nodeId, toSnap.nodeId);
-  if (!path) return null;
-
-  let routeMetres = path.metres + fromSnapMetres + toSnapMetres;
-  if (routeMetres > straightLineMetres * maxDetourRatio) {
-    const shortestPath = dijkstraPath(graph, fromSnap.nodeId, toSnap.nodeId, "metres");
-    const shortestRouteMetres = shortestPath ? shortestPath.metres + fromSnapMetres + toSnapMetres : Infinity;
-    if (shortestPath && shortestRouteMetres <= straightLineMetres * maxDetourRatio) {
-      path = shortestPath;
-      routeMetres = shortestRouteMetres;
-    } else {
-      return null;
+  // Both ends snap to the nearest point on the nearest real path or road (an edge, not just its
+  // vertices) whose straight connector to the walker does not cross a building. A path vertex can be
+  // 20m or more from where the nearest edge actually passes, so snapping to vertices alone drew
+  // connectors across gardens and houses. options.connectorBlocked(a, b) reports a world-space
+  // segment that is not walkable (it crosses a building); when no candidate within maxSnapMetres has
+  // a clear connector there is no walkable route and the caller is told so with null.
+  const connectorBlocked = typeof options.connectorBlocked === "function" ? options.connectorBlocked : null;
+  function pickSnap(point) {
+    const candidates = nearestRoutingEdges(graph, point, mainComponent, 12);
+    for (const candidate of candidates) {
+      const snapped = toLatLon(candidate.point);
+      const metres = distanceMetresFn(
+        toLatLon(point).latitude, toLatLon(point).longitude, snapped.latitude, snapped.longitude
+      );
+      if (metres > maxSnapMetres) return null; // candidates are nearest first, the rest are further
+      if (connectorBlocked && metres > 0 && connectorBlocked(point, candidate.point)) continue;
+      return { candidate, metres };
     }
+    return null;
   }
+  const fromPick = pickSnap(fromPoint);
+  if (!fromPick) return null;
+  const toPick = pickSnap(toPoint);
+  if (!toPick) return null;
+  const fromSnapMetres = fromPick.metres;
+  const toSnapMetres = toPick.metres;
 
-  const points = path.nodeIds.map((id) => graph.nodes[id]);
-  return [fromPoint, ...points, toPoint];
+  const virtual = attachVirtualNodes(graph, [fromPick.candidate, toPick.candidate]);
+  let path;
+  let routeMetres;
+  try {
+    const fromId = virtual.ids[0];
+    const toId = virtual.ids[1];
+    path = dijkstraPath(graph, fromId, toId);
+    if (!path) return null;
+    routeMetres = path.metres + fromSnapMetres + toSnapMetres;
+    if (routeMetres > straightLineMetres * maxDetourRatio) {
+      const shortestPath = dijkstraPath(graph, fromId, toId, "metres");
+      const shortestRouteMetres = shortestPath ? shortestPath.metres + fromSnapMetres + toSnapMetres : Infinity;
+      if (shortestPath && shortestRouteMetres <= straightLineMetres * maxDetourRatio) {
+        path = shortestPath;
+        routeMetres = shortestRouteMetres;
+      } else {
+        return null;
+      }
+    }
+    const points = path.nodeIds.map((id) => graph.nodes[id]);
+    return [fromPoint, ...points, toPoint];
+  } finally {
+    virtual.detach();
+  }
 }
+
