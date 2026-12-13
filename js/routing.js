@@ -391,45 +391,62 @@ function nearestRoutingEdges(graph, point, componentId, limit) {
   return best;
 }
 
+const ROUTING_CONNECTOR_COST_FACTOR = 3;
+
 // Temporarily adds one node per snap candidate, lying on its edge and joined to both ends of it, so
-// the search can start and finish part-way along a path. detach() puts the graph back exactly as it
-// was; callers do both within one synchronous call.
-function attachVirtualNodes(graph, candidates) {
-  const added = []; // { id, a, b }
-  const ids = candidates.map((candidate) => {
-    const edge = graph.adjacency[candidate.a].find((e) => e.to === candidate.b);
+// the search can start and finish part-way along a path. `fromGroup` and `toGroup` are arrays of
+// { candidate, metres }: every start candidate hangs off one new start node and every end candidate off
+// one new end node, each joined by its straight connector length, so a single search picks the best
+// pairing. detach() puts the graph back exactly as it was; callers do both within one synchronous call.
+function attachVirtualNodes(graph, fromGroup, toGroup) {
+  const undo = [];
+  function addNode(point) {
     const id = graph.nodes.length;
-    graph.nodes.push(candidate.point);
+    graph.nodes.push(point);
     graph.adjacency.push([]);
-    const toA = { to: candidate.a, metres: edge.metres * candidate.t, cost: edge.cost * candidate.t };
-    const toB = { to: candidate.b, metres: edge.metres * (1 - candidate.t), cost: edge.cost * (1 - candidate.t) };
-    graph.adjacency[id].push(toA, toB);
-    graph.adjacency[candidate.a].push({ to: id, metres: toA.metres, cost: toA.cost });
-    graph.adjacency[candidate.b].push({ to: id, metres: toB.metres, cost: toB.cost });
-    added.push({ id, a: candidate.a, b: candidate.b });
+    undo.push(() => { graph.adjacency.pop(); graph.nodes.pop(); });
     return id;
-  });
+  }
+  function link(from, to, metres, cost) {
+    graph.adjacency[from].push({ to, metres, cost });
+    undo.push(() => graph.adjacency[from].pop());
+  }
+  function attachGroup(group, terminal, towardTerminal) {
+    return group.map(({ candidate, metres }) => {
+      const edge = graph.adjacency[candidate.a].find((e) => e.to === candidate.b);
+      const id = addNode(candidate.point);
+      const toA = { metres: edge.metres * candidate.t, cost: edge.cost * candidate.t };
+      const toB = { metres: edge.metres * (1 - candidate.t), cost: edge.cost * (1 - candidate.t) };
+      link(id, candidate.a, toA.metres, toA.cost);
+      link(id, candidate.b, toB.metres, toB.cost);
+      link(candidate.a, id, toA.metres, toA.cost);
+      link(candidate.b, id, toB.metres, toB.cost);
+      // Walking off the network is off-path ground, so it costs several times its length: a far join is
+      // chosen only when it saves a great deal, never merely because the path is quicker per metre.
+      if (towardTerminal) link(id, terminal, metres, metres * ROUTING_CONNECTOR_COST_FACTOR);
+      else link(terminal, id, metres, metres * ROUTING_CONNECTOR_COST_FACTOR);
+      return { id, candidate };
+    });
+  }
+  const start = addNode({ x: 0, y: 0 });
+  const end = addNode({ x: 0, y: 0 });
+  const fromNodes = attachGroup(fromGroup, start, false);
+  const toNodes = attachGroup(toGroup, end, true);
   // Two snaps on the same edge must connect directly, not by walking out to a vertex and back.
-  const first = candidates[0];
-  const second = candidates[1];
-  if (second && first.a === second.a && first.b === second.b) {
-    const edge = graph.adjacency[first.a].find((e) => e.to === first.b);
-    const span = Math.abs(first.t - second.t);
-    const link = { metres: edge.metres * span, cost: edge.cost * span };
-    graph.adjacency[ids[0]].push({ to: ids[1], ...link });
-    graph.adjacency[ids[1]].push({ to: ids[0], ...link });
+  for (const f of fromNodes) {
+    for (const t of toNodes) {
+      if (f.candidate.a !== t.candidate.a || f.candidate.b !== t.candidate.b) continue;
+      const edge = graph.adjacency[f.candidate.a].find((e) => e.to === f.candidate.b);
+      const span = Math.abs(f.candidate.t - t.candidate.t);
+      link(f.id, t.id, edge.metres * span, edge.cost * span);
+      link(t.id, f.id, edge.metres * span, edge.cost * span);
+    }
   }
   return {
-    ids,
+    start,
+    end,
     detach() {
-      for (let i = added.length - 1; i >= 0; i -= 1) {
-        const { id, a, b } = added[i];
-        graph.adjacency[a].pop();
-        graph.adjacency[b].pop();
-        graph.adjacency.pop();
-        graph.nodes.pop();
-        if (graph.nodes.length !== id) throw new Error("routing graph detach out of order");
-      }
+      for (let i = undo.length - 1; i >= 0; i -= 1) undo[i]();
     },
   };
 }
@@ -483,6 +500,11 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
   );
   if (!(straightLineMetres > 0)) return null;
 
+  // A ratio alone refuses almost every short trip, since reaching a path at all can take more walking
+  // than the straight gap: a place 11m away is routinely 60m by the nearest path. So when both searches
+  // fail the ratio, the plain-shortest walk is still accepted if it is within a flat allowance of the gap.
+  const detourLimitMetres = straightLineMetres * maxDetourRatio;
+  const shortTripLimitMetres = straightLineMetres + 300;
   const mainComponent = graph.largestComponentId;
   // Both ends snap to the nearest point on the nearest real path or road (an edge, not just its
   // vertices) whose straight connector to the walker does not cross a building. A path vertex can be
@@ -491,46 +513,51 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
   // segment that is not walkable (it crosses a building); when no candidate within maxSnapMetres has
   // a clear connector there is no walkable route and the caller is told so with null.
   const connectorBlocked = typeof options.connectorBlocked === "function" ? options.connectorBlocked : null;
-  function pickSnap(point) {
-    const candidates = nearestRoutingEdges(graph, point, mainComponent, 12);
-    for (const candidate of candidates) {
+  // Several candidates per end are kept: the nearest clear edge is not always the one that leads
+  // somewhere (a footpath running past the back of a garden, say), so the search chooses between them.
+  const MAX_SNAP_CANDIDATES = 6;
+  function pickSnaps(point) {
+    const picks = [];
+    const pointLatLon = toLatLon(point);
+    for (const candidate of nearestRoutingEdges(graph, point, mainComponent, 40)) {
       const snapped = toLatLon(candidate.point);
-      const metres = distanceMetresFn(
-        toLatLon(point).latitude, toLatLon(point).longitude, snapped.latitude, snapped.longitude
-      );
-      if (metres > maxSnapMetres) return null; // candidates are nearest first, the rest are further
+      const metres = distanceMetresFn(pointLatLon.latitude, pointLatLon.longitude, snapped.latitude, snapped.longitude);
+      if (metres > maxSnapMetres) break; // nearest first, the rest are further
       if (connectorBlocked && metres > 0 && connectorBlocked(point, candidate.point)) continue;
-      return { candidate, metres };
+      // Nearby alternatives only: a join much further out than the nearest clear one is a shortcut
+      // across open ground, not a way onto the network.
+      if (picks.length && metres > Math.max(picks[0].metres * 2.5, picks[0].metres + 10)) break;
+      picks.push({ candidate, metres });
+      if (picks.length === MAX_SNAP_CANDIDATES) break;
     }
-    return null;
+    return picks;
   }
-  const fromPick = pickSnap(fromPoint);
-  if (!fromPick) return null;
-  const toPick = pickSnap(toPoint);
-  if (!toPick) return null;
-  const fromSnapMetres = fromPick.metres;
-  const toSnapMetres = toPick.metres;
+  const fromPicks = pickSnaps(fromPoint);
+  if (!fromPicks.length) return null;
+  const toPicks = pickSnaps(toPoint);
+  if (!toPicks.length) return null;
 
-  const virtual = attachVirtualNodes(graph, [fromPick.candidate, toPick.candidate]);
+  const virtual = attachVirtualNodes(graph, fromPicks, toPicks);
   let path;
   let routeMetres;
   try {
-    const fromId = virtual.ids[0];
-    const toId = virtual.ids[1];
+    const fromId = virtual.start;
+    const toId = virtual.end;
     path = dijkstraPath(graph, fromId, toId);
     if (!path) return null;
-    routeMetres = path.metres + fromSnapMetres + toSnapMetres;
-    if (routeMetres > straightLineMetres * maxDetourRatio) {
+    routeMetres = path.metres; // includes both connectors
+    if (routeMetres > detourLimitMetres) {
       const shortestPath = dijkstraPath(graph, fromId, toId, "metres");
-      const shortestRouteMetres = shortestPath ? shortestPath.metres + fromSnapMetres + toSnapMetres : Infinity;
-      if (shortestPath && shortestRouteMetres <= straightLineMetres * maxDetourRatio) {
+      const shortestRouteMetres = shortestPath ? shortestPath.metres : Infinity;
+      if (shortestPath && (shortestRouteMetres <= detourLimitMetres || shortestRouteMetres <= shortTripLimitMetres)) {
         path = shortestPath;
         routeMetres = shortestRouteMetres;
       } else {
         return null;
       }
     }
-    const points = path.nodeIds.map((id) => graph.nodes[id]);
+    // The first and last ids are the temporary start and end nodes, not places on the map.
+    const points = path.nodeIds.slice(1, -1).map((id) => graph.nodes[id]);
     return [fromPoint, ...points, toPoint];
   } finally {
     virtual.detach();

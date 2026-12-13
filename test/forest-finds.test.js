@@ -11925,6 +11925,33 @@ test("a walk joins a path partway along it, at the foot of the perpendicular, no
   assert.ok(hop < 25, `the connector from the walker to the path must be about 20m, got ${Math.round(hop)}m`);
 });
 
+test("a walk is found when the nearest path is only a long way round but one a little further off leads straight there", () => {
+  // The walker is 20m from a stub footway that only reaches the destination via a 3km loop, and 35m from
+  // a road that runs straight to it. Taking only the nearest edge would give no usable walk at all.
+  const stub = routingFeature("footway", [[51.65018, 0.0000], [51.65018, 0.0010], [51.6800, 0.0010], [51.6800, 0.0060], [51.6500, 0.0060]]);
+  const road = routingFeature("residential", [[51.64969, 0.0000], [51.64969, 0.0060], [51.6500, 0.0060]]);
+  const graph = app.buildRoutingGraph([road], [stub], app.unprojectPoint, app.distanceMetres);
+  const from = routingWorldPoint(51.6500, 0.0005);
+  const to = routingWorldPoint(51.6500, 0.0060);
+  const route = app.findRoutePoints(graph, from, to, routingOptions());
+  assert.ok(route, "a straight walk along the road exists");
+  let metres = 0;
+  for (let i = 1; i < route.length; i += 1) {
+    const a = app.unprojectPoint(route[i - 1]);
+    const b = app.unprojectPoint(route[i]);
+    metres += app.distanceMetres(a.latitude, a.longitude, b.latitude, b.longitude);
+  }
+  assert.ok(metres < 600, `the walk should go along the road (~440m), got ${Math.round(metres)}m`);
+});
+
+test("a very short trip is not refused just because the nearest path is a few dozen metres off", () => {
+  const road = routingFeature("residential", [[51.6500, 0.0000], [51.6500, 0.0020]]);
+  const graph = app.buildRoutingGraph([road], [], app.unprojectPoint, app.distanceMetres);
+  // 11m apart, each 33m off the road on opposite sides of a gap: the walk is ~80m, over 4x the gap.
+  const route = app.findRoutePoints(graph, routingWorldPoint(51.65030, 0.0005), routingWorldPoint(51.65030, 0.00057), routingOptions());
+  assert.ok(route, "a walk of under a hundred metres to a place 5m away must not read as unreachable");
+});
+
 test("a walk is refused when the only connector to the path would cross a building", () => {
   const path = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
   const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);

@@ -130,6 +130,32 @@ test.describe("Selected route line follows the road/path network", () => {
     expect(moves, "a straight line across houses is never drawn in place of a route").toBe(0);
   });
 
+  test("finds the short walk to the Ruth Rendell plaque on Millsmead Way along real streets and paths", async ({ page }) => {
+    // Real roads, paths and buildings. The nearest path to the walker leads only a long way round; the
+    // walk is found by also trying the other nearby paths (about 190m, against 620m by the nearest one).
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await page.evaluate(() => ensureRoutingGraph());
+    await page.waitForFunction(() => state.routingGraphReady && state.routingGraph, null, { timeout: 60_000 });
+    await page.waitForFunction(() => state.buildingsLoaded, null, { timeout: 60_000 });
+    const result = await page.evaluate(() => {
+      const route = findRoutePoints(
+        state.routingGraph, projectLonLat(0.064, 51.658), projectLonLat(0.06341, 51.65701),
+        { toLatLon: unprojectPoint, distanceMetresFn: distanceMetres, connectorBlocked: routeConnectorBlocked },
+      );
+      if (!route) return null;
+      let metres = 0;
+      for (let i = 1; i < route.length; i += 1) {
+        const a = unprojectPoint(route[i - 1]);
+        const b = unprojectPoint(route[i]);
+        metres += distanceMetres(a.latitude, a.longitude, b.latitude, b.longitude);
+      }
+      return { points: route.length, metres };
+    });
+    expect(result, "a walkable route exists").not.toBeNull();
+    expect(result.metres).toBeLessThan(300);
+  });
+
   test("draws nothing at all while the graph is still building, rather than a crow-flies line it is about to replace", async ({ page }) => {
     // The straight line is a fallback for "we looked and there is no walkable route", not a
     // placeholder for "we have not looked yet". Flashing it up and swapping it for a winding
