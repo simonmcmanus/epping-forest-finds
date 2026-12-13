@@ -59,12 +59,25 @@ test("a warmed app restarts from its cached shell and map data without a network
     return hits.filter(Boolean).length;
   }), { timeout: 60_000 }).toBe(21);
 
+  // The badge pictures are cached the same way (first-check at its three sizes).
+  await expect.poll(() => page.evaluate(async () => {
+    const hits = await Promise.all([96, 192, 384].map((n) => caches.match(`/data/icons/badges/first-check-${n}.png`)));
+    return hits.filter(Boolean).length;
+  }), { timeout: 60_000 }).toBe(3);
+
   await context.setOffline(true);
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
   await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
+  // A badge picture still draws with no network.
+  expect(await page.evaluate(() => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth);
+    img.onerror = () => resolve(0);
+    img.src = "/data/icons/badges/first-check-96.png";
+  }))).toBeGreaterThan(0);
 
   // The identification guide is bundled in the shell, so a tree's card still draws with no network.
   await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));

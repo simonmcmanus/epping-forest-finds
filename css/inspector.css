@@ -3529,7 +3529,9 @@ dd {
 .community-badge-chip .community-icon { width: 22px; height: 22px; }
 .community-badge-chips { gap: 6px; }
 /* A chip with artwork: the picture is the medal, so no gold ring or tint behind it (the shapes differ). */
-.community-badge-chip.has-art { background: none; box-shadow: none; }
+.community-badge-chip.has-art { position: relative; border-radius: 10px; background: none; box-shadow: none; }
+/* The tap area reaches 44px without moving anything. */
+.community-badge-chip.has-art::before { content: ""; position: absolute; inset: -2px; }
 .community-badge-chip.has-art img { display: block; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(23, 34, 30, 0.28)); -webkit-user-drag: none; }
 .community-actions { margin: 12px 0; }
 .community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }

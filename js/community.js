@@ -552,7 +552,36 @@ function communityBadgeImageHtml(badge, size = 40, className = "") {
   if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
   const px = Math.max(1, Math.round(Number(size) || 40));
   const cls = className ? ` class="${className}"` : "";
-  return `<img${cls} src="${communityBadgeArtSrc(badge, px * 2)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false">`;
+  return `<img${cls} src="${communityBadgeArtSrc(badge, px * 2)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false" data-badge-art="${badge.id}">`;
+}
+
+// A picture that cannot load (not cached yet and offline, or blocked) is swapped for the badge's own line icon, so a badge
+// is never blank. The chip gets its ringed look back; a card or close look shows the icon in the ringed circle.
+function communityBadgeArtFailed(img) {
+  const id = img && img.dataset && img.dataset.badgeArt;
+  const badge = id && (COMMUNITY_BADGES.find((b) => b.id === id) || (typeof collectionBadge === "function" ? collectionBadge(id) : null));
+  if (!badge) return;
+  const chip = img.closest(".community-badge-chip");
+  if (chip) { chip.classList.remove("has-art"); img.replaceWith(...communityBadgeIconNodes(badge)); return; }
+  const wrap = img.closest(".community-badge-art") || img;
+  const ring = document.createElement("span");
+  ring.className = "badge-moment-badge";
+  ring.innerHTML = communityIcon(badge.icon, "community-icon badge-moment-icon");
+  wrap.replaceWith(ring);
+}
+
+function communityBadgeIconNodes(badge) {
+  const holder = document.createElement("span");
+  holder.innerHTML = communityIcon(badge.icon);
+  return [...holder.childNodes];
+}
+
+// Image errors do not bubble, so one capturing listener watches every badge picture, whenever it is drawn.
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset && img.dataset.badgeArt) communityBadgeArtFailed(img);
+  }, true);
 }
 
 // The artwork with a one-off glint across it, for moments of delight only (the new-badge card and the close look):
@@ -586,9 +615,9 @@ const COMMUNITY_BADGE_LOOK_ID = "badgeLookOverlay";
 
 // Tapping an earned badge opens the close look: a modal card with the artwork large, the name and how it is earned.
 // It reuses the onboarding overlay and card (as the new-badge moment does): labelled, focus held inside, Escape, the
-// backdrop, the cross and Close all dismiss it, and focus goes back to the badge. (Named for the old inline detail,
-// which js/nav.js still calls.)
-function communityShowBadgeDetail(button) {
+// backdrop, the cross and Close all dismiss it, and focus goes back to the badge. It takes one history entry while open
+// (same URL), so the device Back closes it and leaves the screen where it was; every other way of closing steps that entry back.
+function communityOpenBadgeLook(button) {
   const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge);
   if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
   const local = communityReadLocal();
@@ -599,7 +628,7 @@ function communityShowBadgeDetail(button) {
     for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
     return el;
   };
-  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle" });
+  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle", "aria-describedby": "badgeLookHow" });
   const card = make("div", "onboarding-card badge-look-card");
   const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close" });
   cross.textContent = "×";
@@ -608,6 +637,7 @@ function communityShowBadgeDetail(button) {
   const text = make("p", "badge-look-text");
   text.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
   text.firstElementChild.id = "badgeLookTitle";
+  text.lastElementChild.id = "badgeLookHow";
   const close = make("button", "button badge-look-close", { type: "button" });
   close.textContent = "Close";
   card.append(cross, art, text, close);
@@ -620,16 +650,38 @@ function communityShowBadgeDetail(button) {
     if (event.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
   };
   const onFocusIn = (event) => { if (!overlay.contains(event.target)) close.focus(); };
-  function dismiss() {
+  // The rest of the page is out of reach (for a screen reader and the keyboard) while the look is open.
+  const madeInert = [];
+  for (const el of document.body.children) {
+    if (el === overlay || el.inert || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName)) continue;
+    el.inert = true;
+    madeInert.push(el);
+  }
+  let pushed = false;
+  try { history.pushState({ ...(history.state || {}), badgeLook: true }, "", location.href); pushed = true; } catch {}
+  let open = true;
+  function teardown() {
+    if (!open) return;
+    open = false;
+    window.removeEventListener("popstate", onPop);
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
+    for (const el of madeInert) el.inert = false;
     // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
     const back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`);
     if (back) back.focus();
     // A new-badge card that was waiting behind this one is found now.
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   }
+  // Back (or any traversal off the look's own entry) closes it; the route underneath is the same URL, so nothing else moves.
+  function onPop() { if (!(history.state && history.state.badgeLook)) teardown(); }
+  function dismiss() {
+    // Step our entry back so none is left behind; the popstate then closes it. Without an entry, close directly.
+    if (pushed && history.state && history.state.badgeLook) history.back();
+    else teardown();
+  }
+  window.addEventListener("popstate", onPop);
   cross.addEventListener("click", dismiss);
   close.addEventListener("click", dismiss);
   overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });

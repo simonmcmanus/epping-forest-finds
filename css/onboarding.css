@@ -803,18 +803,20 @@
 .badge-moment-art, .badge-look-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(23, 34, 30, 0.3)); -webkit-user-drag: none; }
 .badge-moment-visual .community-badge-art { width: 80px; height: 80px; }
 
-/* The close look at a badge (js/community.js, communityShowBadgeDetail): the onboarding overlay and card, the artwork large. */
-.badge-look-overlay { overscroll-behavior: contain; touch-action: none; }
-.badge-look-card { align-items: center; text-align: center; gap: 12px; max-width: 380px; }
+/* The close look at a badge (js/community.js, communityOpenBadgeLook): the onboarding overlay and card, the artwork large. */
+.badge-look-overlay { overscroll-behavior: contain; }
+.badge-look-card { align-items: center; text-align: center; gap: 12px; max-width: 380px; /* the card scrolls where the screen is too short or the text too large */ overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .badge-look-art { margin-top: 28px; display: grid; place-items: center; }
-.badge-look-art .community-badge-art { width: min(72vw, 320px); height: min(72vw, 320px); }
+.badge-look-art { flex: none; }
+.badge-look-art .community-badge-art { width: min(72vw, 320px, 40vh, 40dvh); height: min(72vw, 320px, 40vh, 40dvh); }
+.badge-look-text, .badge-look-close { flex: none; }
 .badge-look-text { margin: 0; display: grid; gap: 4px; font-size: 0.98rem; line-height: 1.45; color: var(--muted); }
 .badge-look-text strong { font-size: 1.25rem; line-height: 1.25; color: var(--ink); }
 .badge-look-close { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; }
 
 /* The glint: the picture stays still and a soft diagonal band of light sweeps once across it, clipped to the picture's own
    shape by a mask of the same file. Only where motion is welcome; otherwise nothing is painted. Moments of delight only. */
-.community-badge-art { position: relative; display: block; }
+.community-badge-art { position: relative; display: block; isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
   .community-badge-art--sheen::after {
     content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
