@@ -17,9 +17,10 @@ project, user or contributor details in a search or fetch; query only the public
 Where historic claims live in this repo:
 
 - `data/local-landmarks-historic.geojson` and the other `data/local-landmarks-*.geojson` files
-  (plaque inscriptions, `start_date`, `inscription`, `subject:*`, `historic` and `heritage` tags,
-  `wikipedia`/`wikidata` links), with verified corrections in `data/landmark-corrections.json`
-  (each carries a source URL and verification date).
+  (flat properties: `name`, `category`, `historic`, `heritage`, `memorial` for plaque subtypes,
+  `address`, `website`, `aliasIds`; they carry no dates or inscriptions, so a date lives in the
+  linked folklore entry, a correction or the source page, not in these records), with verified
+  corrections in `data/landmark-corrections.json` (each carries `source` and `verifiedOn`).
 - `data/epping_forest_folklore_locations.json` and `..._v14_external_links.json` (summaries, `type`,
   `confidence`, `source_links`). Folklore entries are legend by design; the question is whether
   a claim is labelled as legend, not whether the legend is true.
@@ -41,7 +42,7 @@ Check, in this order:
 2. **Date validity.** Dates are real and in range: not in the future, not before the subject
    existed, birth before death, a person alive when the event happened, a building standing in the year
    claimed. Check format and precision: a century, decade, circa or "by" stays that way and is not
-   rewritten as an exact year; ISO/OSM `start_date` values parse (`1887`, `1887-06`, `C19`, `~1887`).
+   rewritten as an exact year; any date string in a record parses and keeps its stated precision.
    Watch calendar traps: Old Style/New Style dates, regnal years, `c.` ranges, and the plaque
    date (when it was erected) confused with the event date.
 3. **Anachronism and consistency.** The same fact agrees everywhere the diff and repo state it
@@ -63,7 +64,7 @@ Check, in this order:
 6. **Copy honesty.** Marketing and in-app text uses no unsupported superlative or "oldest",
    "first", "only" claim, and no date or count that a nearby dataset contradicts.
 
-You can search the web; static review of the repo cannot settle a real-world fact on its own. For
+You can search the web (this agent gets a higher turn budget than its siblings for that research); static review of the repo cannot settle a real-world fact on its own. For
 each claim you could not confirm, say so as `needs-verification` and name the exact source the owner
 or `data-curator` should consult (for example a list-entry number or a record office catalogue
 reference). Never present a recollection, a single forum or aggregator hit, or a search snippet as
