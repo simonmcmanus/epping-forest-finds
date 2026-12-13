@@ -180,6 +180,7 @@ module.exports = defineConfig({
         "**/47-slide-out-header.spec.js",
         "**/71-nearby-category-strip.spec.js",
         "**/73-arrival-moment.spec.js",
+        "**/78-place-era.spec.js",
         "**/71-admin-navigation-snapshots.spec.js",
         "**/72-tree-identification-guide.spec.js",
         "**/90-progressive-enhancement-handoff.spec.js",
