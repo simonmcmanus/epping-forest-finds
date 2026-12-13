@@ -222,18 +222,8 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 // and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
 // no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
-  // Tap Nearby until the camera stops changing: the fit one tap makes from the first-load camera can be capped
-  // by the zoom ceiling where the next tap, from the fit itself, settles on the ring fit proper.
-  let previous = null;
-  for (let tap = 0; tap < 4; tap++) {
-    await nearbyButton(page).click();
-    // Read the fit where it lands, not part-way through the ease that gets there.
-    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
-    const camera = await readCamera(page);
-    if (previous && Math.abs(camera.scale - previous.scale) < 0.5) return camera;
-    previous = camera;
-  }
-  return previous;
+  await nearbyButton(page).click();
+  return readCamera(page);
 }
 
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
