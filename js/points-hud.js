@@ -981,6 +981,13 @@ function pointsHudSparkPlan(count = POINTS_HUD_SPARKS) {
   return sparks;
 }
 
+// The slot keeps its backface-hiding class until the last overlapping flip has finished.
+function pointsHudCoinFlipEnd(slot) {
+  const left = Math.max(0, (Number(slot.dataset.flips) || 0) - 1);
+  slot.dataset.flips = String(left);
+  if (left === 0) slot.classList.remove("is-flipping");
+}
+
 function pointsHudCoinMotion(parts, big) {
   const slot = parts.root.querySelector(".nav-points-coin-slot");
   if (!slot || typeof slot.animate !== "function" || typeof document.createElement !== "function") return;
@@ -997,6 +1004,7 @@ function pointsHudCoinMotion(parts, big) {
   pointsHudRun(fade, { node: glint, release: pointsHudHold() });
   if (big) {
     const back = layer(pointsCurrencyBackHtml, "nav-points-coin-back");
+    slot.dataset.flips = String((Number(slot.dataset.flips) || 0) + 1);
     slot.classList.add("is-flipping");
     let flip;
     try {
@@ -1006,12 +1014,12 @@ function pointsHudCoinMotion(parts, big) {
         { transform: "perspective(120px) rotateY(360deg) rotateZ(0deg) scale(1)" },
       ], { duration: POINTS_HUD_COIN_FLIP_MS, easing: "cubic-bezier(0.22, 0.8, 0.25, 1)" });
     } catch (error) {
-      slot.classList.remove("is-flipping");
+      pointsHudCoinFlipEnd(slot);
       pointsHudDetach(back);
       throw error;
     }
     const held = pointsHudHold();
-    pointsHudRun(flip, { node: back, release: () => { slot.classList.remove("is-flipping"); held(); } });
+    pointsHudRun(flip, { node: back, release: () => { pointsHudCoinFlipEnd(slot); held(); } });
     pointsHudSparks(parts, slot);
   } else {
     const pop = slot.animate([

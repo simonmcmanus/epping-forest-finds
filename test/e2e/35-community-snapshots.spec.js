@@ -144,7 +144,7 @@ test.describe("Community screen snapshots", () => {
     // One coin icon beside the big score and on every gold chip.
     await expect(page.locator(".community-points-big img.community-points-big-coin")).toHaveCount(1);
     await expect(page.locator(".community-points-big")).toContainText("7");
-    await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
+    await expect(page.locator(".community-log-item .community-points-chip").first().locator("img.community-points-coin")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });

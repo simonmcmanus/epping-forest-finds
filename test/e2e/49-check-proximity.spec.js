@@ -224,12 +224,12 @@ test.describe("Check card header and position correction without location", () =
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     const chip = card.locator(".community-quiet-toggle .community-points-chip");
-    await expect(chip.locator("svg[aria-hidden='true']")).toHaveCount(1);
+    await expect(chip.locator("img.community-points-coin[aria-hidden='true']")).toHaveCount(1);
     await expect(chip).toHaveAttribute("aria-label", /3 coins/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
     await expect(inline).toHaveCount(1);
-    await expect(inline.first().locator("svg[aria-hidden='true']")).toHaveCount(1);
+    await expect(inline.first().locator("img.community-points-coin[aria-hidden='true']")).toHaveCount(1);
     await expect(inline.first()).toHaveText("two coins");
   });
 
@@ -355,7 +355,7 @@ test.describe("Check card while walking up to a tree", () => {
       expect(box.height).toBeGreaterThanOrEqual(26);
       expect(box.x).toBeGreaterThanOrEqual(cardBox.x);
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
-      const coin = await chip.locator("svg").boundingBox();
+      const coin = await chip.locator("img.community-points-coin").boundingBox();
       expect(coin.width).toBeGreaterThanOrEqual(14);
       // The title stays inside the copy column at both widths, over the two distance lines.
       const lines = await toggle.evaluate((el) => {
