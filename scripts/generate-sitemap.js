@@ -21,6 +21,7 @@ const path = require("node:path");
 const { listReportFiles } = require("./generate-reports-index.js");
 const { listFindSlugs } = require("./generate-find-pages.js");
 const { listBusinessSlugs } = require("./generate-business-pages.js");
+const { listTownPagePaths } = require("./generate-town-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITEMAP_FILE_NAME = "sitemap.xml";
@@ -105,6 +106,14 @@ function collectUrls(siteRoot, now = Date.now()) {
   // static pages above, so they share "now" as a build-time lastmod rather than a per-page one.
   for (const slug of listFindSlugs(siteRoot)) {
     urls.push({ loc: `/nearby/${slug}/`, lastmod: isoDate(now), changefreq: "weekly", priority: "0.5" });
+  }
+
+  // Town pages and, once their stage writes them, town category pages (scripts/generate-town-pages.js):
+  // exactly the pages already on disk. A town page is a hub like the category pages, so it shares their
+  // priority; a town category page is the app page itself under a town URL, like /nearby/<slug>/.
+  for (const loc of listTownPagePaths(siteRoot)) {
+    const isTownPage = loc.split("/").filter(Boolean).length === 2;
+    urls.push({ loc, lastmod: isoDate(now), changefreq: "weekly", priority: isTownPage ? "0.6" : "0.5" });
   }
 
   // Individual business/location pages (scripts/generate-business-pages.js) and the events
