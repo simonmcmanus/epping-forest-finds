@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Rendered badge system</title>
+  <style>
+    :root { color-scheme: light; font-family: ui-rounded, "Avenir Next", system-ui, sans-serif; color:#2e3a46; background:#e7e5e1; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:28px 18px 56px; background:linear-gradient(135deg,#e7e5e1,#f6f5f2 48%,#d9e3dc); }
+    main { width:min(1100px,100%); margin:auto; }
+    h1 { margin:0 0 8px; letter-spacing:-.05em; }
+    h2 { margin:0 0 14px; font-size:1.05rem; }
+    p { max-width:780px; margin:0 0 24px; color:#62706d; line-height:1.5; }
+    section { margin-top:18px; padding:22px; border-radius:22px; background:#fff; box-shadow:0 14px 38px rgb(32 51 42 / .12); }
+    section.dark { color:#f0f3f1; background:#1a2420; }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:18px; }
+    button { border:1px solid #c58b00; border-radius:999px; padding:8px 13px; color:#5c4600; background:#fbf0c8; font:inherit; font-size:.8rem; font-weight:800; cursor:pointer; }
+    button[aria-pressed="true"] { color:#fff; background:#5c4600; }
+    .grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:18px; }
+    .badge-card { position:relative; display:grid; justify-items:center; gap:8px; min-width:0; padding:10px 6px 12px; text-align:center; }
+    .badge-visual { position:relative; display:grid; place-items:center; width:128px; height:128px; }
+    .badge-visual img { position:relative; z-index:1; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 7px 7px rgb(0 0 0 / .2)); }
+    .badge-visual::after { content:""; position:absolute; z-index:2; inset:0; background:linear-gradient(110deg,transparent 34%,rgb(255 255 255 / .06) 41%,rgb(255 255 255 / .85) 48%,rgb(255 255 255 / .14) 54%,transparent 62%); background-size:230% 100%; -webkit-mask:var(--badge-mask) center/contain no-repeat; mask:var(--badge-mask) center/contain no-repeat; opacity:0; pointer-events:none; }
+    .sheen-on .badge-visual::after { opacity:1; animation:badge-sheen 3.2s cubic-bezier(.4,0,.2,1) infinite; }
+    @keyframes badge-sheen { 0%,18% { background-position:150% 0; } 54%,100% { background-position:-45% 0; } }
+    .dark .badge-visual img { filter:drop-shadow(0 7px 7px rgb(0 0 0 / .45)); }
+    strong { font-size:.8rem; line-height:1.2; }
+    small { color:#62706d; font-size:.68rem; line-height:1.3; }
+    .dark small { color:#aabbb1; }
+    .sizes { display:flex; align-items:end; gap:24px; flex-wrap:wrap; }
+    .size { display:grid; justify-items:center; gap:5px; color:#62706d; font-size:.72rem; }
+    .size img { width:var(--size); height:var(--size); object-fit:contain; }
+    .snippet { overflow:auto; margin:0; padding:14px; border-radius:12px; color:#f2f5f6; background:#20272d; font: .75rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+    @media (max-width:860px) { .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (max-width:560px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .badge-visual { width:112px; height:112px; } }
+    @media (prefers-reduced-motion:reduce) { .sheen-on .badge-visual::after { animation:none; opacity:.16; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Rendered badge system</h1>
+    <p>Badges keep the polished metal-and-enamel render, but use meaning-led silhouettes so they cannot be mistaken for reward coins. The sheen is a CSS layer clipped to each PNG's alpha; the artwork itself stays static and reusable.</p>
+    <section id="light" class="sheen-on">
+      <div class="toolbar"><h2>Earned badges</h2><button id="toggle" type="button" aria-pressed="true">Sheen on</button></div>
+      <div class="grid" id="badgeGrid"></div>
+    </section>
+    <section id="dark" class="dark sheen-on">
+      <h2>Dark theme</h2>
+      <div class="grid" id="badgeGridDark"></div>
+    </section>
+    <section>
+      <h2>Small-size check</h2>
+      <div class="sizes">
+        <span class="size" style="--size:22px"><img src="rendered/badges-noncoin/first-check.png" alt="">22px chip</span>
+        <span class="size" style="--size:40px"><img src="rendered/badges-noncoin/second-opinion.png" alt="">40px badge</span>
+        <span class="size" style="--size:56px"><img src="rendered/badges-noncoin/place-spotter.png" alt="">56px card</span>
+        <span class="size" style="--size:80px"><img src="rendered/badges-noncoin/plaque-completist.png" alt="">80px celebration</span>
+      </div>
+    </section>
+    <section>
+      <h2>Recommended implementation</h2>
+      <pre class="snippet">&lt;div class="badge badge--sheen" style="--badge-mask:url('/assets/badges/first-check.png')"&gt;
+  &lt;img src="/assets/badges/first-check.png" alt="First check"&gt;
+&lt;/div&gt;
+
+/* Keep the PNG static; clip the animated sheen to its alpha. */
+.badge--sheen::after {
+  -webkit-mask: var(--badge-mask) center / contain no-repeat;
+  mask: var(--badge-mask) center / contain no-repeat;
+}</pre>
+    </section>
+  </main>
+  <script>
+    const badges = [
+      ["first-check", "Shield", "shield"], ["ten-checks", "Rosette", "rosette"], ["fifty-checks", "Shield", "shield"],
+      ["second-opinion", "Hex enamel", "hex-enamel"], ["tree-finder", "Rosette", "rosette"], ["place-spotter", "Hex enamel", "hex-enamel"],
+      ["week-streak", "Rosette", "rosette"], ["loughton-plaque-hunter", "Ribbon crest", "ribbon-crest"],
+      ["epping-plaque-hunter", "Ribbon crest", "ribbon-crest"], ["plaque-completist", "Shield", "shield"],
+    ];
+    const path = (id) => `rendered/badges-noncoin/${id}.png`;
+    const card = ([id, shape]) => `<article class="badge-card"><div class="badge-visual" style="--badge-mask:url('${path(id)}')"><img src="${path(id)}" alt=""></div><strong>${id.replaceAll("-", " ")}</strong><small>${shape}</small></article>`;
+    document.getElementById("badgeGrid").innerHTML = badges.map(card).join("");
+    document.getElementById("badgeGridDark").innerHTML = badges.map(card).join("");
+    document.getElementById("toggle").addEventListener("click", (event) => {
+      const on = event.currentTarget.getAttribute("aria-pressed") !== "true";
+      event.currentTarget.setAttribute("aria-pressed", String(on));
+      event.currentTarget.textContent = on ? "Sheen on" : "Sheen off";
+      document.querySelectorAll("section.sheen-on").forEach((section) => section.classList.toggle("sheen-on", on));
+    });
+  </script>
+</body>
+</html>
