@@ -83,6 +83,27 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 
 `loadTowns()` throws on an unknown or duplicate slug, a ring that is not closed or has too few vertices, a centre outside the bounds or border, a vertex outside the bounds, a bad `borderQuality`, an `icon` with no registry entry or file, and a story without sources. Counts are never stored: `placesByTown()` places each place by its coordinates and classifies it with `placeLabelFilterKey`, the same rule the map inventory (`scripts/report/map-inventory.js`) uses, so a town's categories are exactly the filter chips it has places for, with the same numbers. Trees, ponds and cows are separate datasets and are not part of a town's place counts. Towns planned for later (the next three) are not in the file until they launch.
 
+### Walks (data)
+
+`data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages and the app read it, and nothing fetches it at runtime yet. A walk is also a quest in the app, so it carries its rewards. Each walk has:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | Unique, lowercase words joined by hyphens |
+| `title` | Display name |
+| `town` | A slug from `data/towns.json`; must be the town the walk starts in (`townForPoint` on `start`), so "Walks starting here" lists it once |
+| `tag` | `history`, `legend`, `wartime`, `pubs` or `archaeology` |
+| `icon` | Icon registry name (`ICON_PATHS`) with a file behind it |
+| `note` | Optional line shown with the walk (for example that a link is a legend) |
+| `start` | `{name, lat, lon}`; the first stop |
+| `stops` | At least two, in walking order: `{name, kind, lat, lon, ...}` |
+| `coins` | `{perStop, completion}`, kept for the app and never shown on a public page |
+| `km`, `route`, `routeQuality` | Written by `scripts/compute-walk-routes.js`: the length and the `[lon, lat]` line along the roads and paths, and `straight-leg` when a leg had no walk on the network (the page then calls the route approximate) |
+
+A stop is a `place` or a `tradition`. Every stop names the data record it comes from (`ref`, an OpenStreetMap landmark id, or `folkloreId`, a record in the folklore file) and sits within a few metres of that record's coordinates; `dataName` is set when the stop's display name differs from the record's. A `fact` is the record's own wording, so a legend is never reworded as history. A tradition stop (a story tied to a spot nobody can fix exactly) always carries `locationNote` "tradition, location approximate"; a place stop whose coordinates the data calls approximate carries a note saying so. A stop that cannot be found in `data/**` is left out of the walk, never invented.
+
+`loadWalks()` throws on an unknown town, a start outside its town, an unknown icon, fewer than two stops, a non-finite or out-of-area coordinate, a tradition stop without its label, a start that is not the first stop, bad coins or route, and a duplicate id. Time is derived, never stored: `walkMinutes(km)` uses the app's own walking pace (the walking-distance slider's `walkingDistanceToMetres`, 5 km an hour), and `formatWalkSummary(km)` gives the "3.5 km · 42 min" line. `walksForTown()` lists the walks that start in a town, and `publicWalk()` is the only accessor a public page may use: it removes coins. `scripts/compute-walk-routes.js` rebuilds each route with the app's own router (`js/routing.js`) on `data/local-roads.geojson` and `data/local-paths.geojson`, leg by leg between stops, and writes the file in one stable format (fixed key order, 5-decimal coordinates), so running it on an unchanged file changes nothing.
+
 ---
 
 ## Loading Strategy

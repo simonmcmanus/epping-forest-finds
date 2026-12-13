@@ -1,0 +1,245 @@
+"use strict";
+// Walks: the hand-edited list in data/walks.json (see spec/spec-data-fetching.md, "Walks (data)") and
+// the pure helpers the town pages and the app build on. No DOM, no network.
+//
+// Every walk starts in exactly one town (the town its first stop is inside), so walksForTown() lists
+// "Walks starting here". Coins live in the file for the app and are stripped by publicWalk(), the only
+// accessor a public page may use.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { pointInTown } = require("./towns.js");
+
+const APP_ROOT = path.join(__dirname, "..", "..");
+const WALKS_FILE = "data/walks.json";
+
+const WALK_TAGS = ["history", "legend", "wartime", "pubs", "archaeology"];
+const STOP_KINDS = ["place", "tradition"];
+const ROUTE_QUALITIES = ["straight-leg"];
+// A tradition stop is a story tied to a place whose exact spot nobody knows; it always says so.
+const TRADITION_LABEL = "tradition, location approximate";
+// Wide enough for every town and the forest, tight enough to catch a swapped lat/lon or a typo.
+const SANITY_BOUNDS = { west: -0.06, south: 51.54, east: 0.17, north: 51.75 };
+// A stop is the same place as the walk's start when it is within a metre or so.
+const START_TOLERANCE_DEGREES = 1e-5;
+const APPROXIMATE_ACCURACY = /approx|rough|forest-wide/i;
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
+
+let appRules = null;
+/** The app's own rules (js/normalize.js, js/categories.js) as the map inventory loads them. */
+function loadRules() {
+  if (!appRules) appRules = require("../report/map-inventory.js").loadAppRules();
+  return appRules;
+}
+
+/** Metres walked per minute: the app's own pace (the walking-distance slider), never a second constant. */
+function walkingMetresPerMinute() {
+  return loadRules().walkingDistanceToMetres(1);
+}
+
+/** Length of a [lon, lat][] route in kilometres, by the app's own distance function. */
+function walkDistanceKm(route) {
+  if (!Array.isArray(route) || route.length < 2) return 0;
+  const { distanceMetres } = loadRules();
+  let metres = 0;
+  for (let i = 1; i < route.length; i += 1) {
+    metres += distanceMetres(route[i - 1][1], route[i - 1][0], route[i][1], route[i][0]);
+  }
+  return metres / 1000;
+}
+
+/** Whole minutes to walk `km` at the app's pace; never less than one. */
+function walkMinutes(km) {
+  if (!isNumber(km) || km <= 0) return 0;
+  return Math.max(1, Math.round((km * 1000) / walkingMetresPerMinute()));
+}
+
+/** "3.5 km · 45 min". */
+function formatWalkSummary(km) {
+  return `${km.toFixed(1)} km · ${walkMinutes(km)} min`;
+}
+
+function fail(where, message) {
+  throw new Error(`${WALKS_FILE}: ${where}: ${message}`);
+}
+
+function inBounds(lon, lat) {
+  const b = SANITY_BOUNDS;
+  return lon >= b.west && lon <= b.east && lat >= b.south && lat <= b.north;
+}
+
+function validateStop(stop, where) {
+  if (!stop || typeof stop !== "object") fail(where, "must be an object");
+  if (!isNonEmptyString(stop.name)) fail(where, "name is required");
+  if (!isNumber(stop.lat) || !isNumber(stop.lon)) fail(where, "lat and lon must be finite numbers");
+  if (!inBounds(stop.lon, stop.lat)) fail(where, `(${stop.lat}, ${stop.lon}) is outside the Epping Forest area`);
+  if (!STOP_KINDS.includes(stop.kind)) fail(where, `kind must be one of ${STOP_KINDS.join(", ")}`);
+  if (stop.kind === "tradition" && stop.locationNote !== TRADITION_LABEL) {
+    fail(where, `a tradition stop must carry locationNote "${TRADITION_LABEL}"`);
+  }
+  if (stop.kind === "place" && stop.accuracy !== undefined && APPROXIMATE_ACCURACY.test(String(stop.accuracy))
+    && !isNonEmptyString(stop.locationNote)) {
+    fail(where, "an approximate stop needs a locationNote saying so");
+  }
+  if (stop.fact !== undefined && !isNonEmptyString(stop.fact)) fail(where, "fact must be text when present");
+  if (stop.sourceLinks !== undefined
+    && !(Array.isArray(stop.sourceLinks) && stop.sourceLinks.every((url) => typeof url === "string" && /^https:\/\//.test(url)))) {
+    fail(where, "sourceLinks must be https URLs");
+  }
+}
+
+/**
+ * Throws on any schema violation. `options.towns` (loadTowns' result) lets it check the town and that the
+ * walk really starts inside it; `options.iconExists(slug)` says whether an icon is in the registry with a
+ * file behind it (loadWalks supplies the real check).
+ */
+function validateWalks(doc, options = {}) {
+  const towns = options.towns || null;
+  const iconExists = options.iconExists || (() => true);
+  if (!doc || typeof doc !== "object" || doc.version !== 1) fail("document", "version must be 1");
+  if (!Array.isArray(doc.walks) || !doc.walks.length) fail("document", "walks must be a non-empty array");
+
+  const seen = new Set();
+  doc.walks.forEach((walk, index) => {
+    const where = `walks[${index}]${walk && walk.id ? ` (${walk.id})` : ""}`;
+    if (!walk || typeof walk !== "object") fail(where, "must be an object");
+    if (typeof walk.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(walk.id)) fail(where, "id must be lowercase words joined by hyphens");
+    if (seen.has(walk.id)) fail(where, `duplicate id "${walk.id}"`);
+    seen.add(walk.id);
+    if (!isNonEmptyString(walk.title)) fail(where, "title is required");
+    if (!WALK_TAGS.includes(walk.tag)) fail(where, `tag must be one of ${WALK_TAGS.join(", ")}`);
+    if (typeof walk.icon !== "string" || !walk.icon || !iconExists(walk.icon)) fail(where, `icon "${walk.icon}" has no icon file`);
+    if (walk.note !== undefined && !isNonEmptyString(walk.note)) fail(where, "note must be text when present");
+
+    if (!Array.isArray(walk.stops) || walk.stops.length < 2) fail(where, "a walk needs at least 2 stops");
+    walk.stops.forEach((stop, stopIndex) => validateStop(stop, `${where}.stops[${stopIndex}]`));
+
+    const { start } = walk;
+    const first = walk.stops[0];
+    if (!start || !isNonEmptyString(start.name) || !isNumber(start.lat) || !isNumber(start.lon)) fail(where, "start must be {name, lat, lon}");
+    if (Math.abs(start.lat - first.lat) > START_TOLERANCE_DEGREES || Math.abs(start.lon - first.lon) > START_TOLERANCE_DEGREES) {
+      fail(where, "start must be the first stop");
+    }
+
+    if (typeof walk.town !== "string") fail(where, "town is required");
+    if (towns) {
+      const town = towns.find((candidate) => candidate.slug === walk.town);
+      if (!town) fail(where, `unknown town "${walk.town}"`);
+      if (!pointInTown(town, start.lon, start.lat)) fail(where, `starts outside ${walk.town}`);
+    }
+
+    const { coins } = walk;
+    if (!coins || !Number.isInteger(coins.perStop) || coins.perStop < 0 || !Number.isInteger(coins.completion) || coins.completion < 0) {
+      fail(where, "coins must be {perStop, completion} whole numbers");
+    }
+
+    if (walk.route !== undefined) {
+      if (!Array.isArray(walk.route) || walk.route.length < 2
+        || !walk.route.every((pair) => Array.isArray(pair) && pair.length === 2 && isNumber(pair[0]) && isNumber(pair[1]) && inBounds(pair[0], pair[1]))) {
+        fail(where, "route must be [lon, lat] pairs inside the Epping Forest area");
+      }
+      if (!isNumber(walk.km) || walk.km <= 0) fail(where, "a walk with a route needs its km");
+    }
+    if (walk.routeQuality !== undefined && !ROUTE_QUALITIES.includes(walk.routeQuality)) {
+      fail(where, `routeQuality must be one of ${ROUTE_QUALITIES.join(", ")}`);
+    }
+  });
+  return doc;
+}
+
+let appIconPaths = null;
+function loadIconPaths() {
+  if (!appIconPaths) appIconPaths = loadRules().ICON_PATHS;
+  return appIconPaths;
+}
+
+/** Reads and validates data/walks.json against data/towns.json and the icon registry. */
+function loadWalks(root = APP_ROOT) {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, WALKS_FILE), "utf8"));
+  const { loadTowns } = require("./towns.js");
+  const iconExists = (name) => {
+    const file = loadIconPaths()[name];
+    return Boolean(file) && fs.existsSync(path.join(root, file));
+  };
+  return validateWalks(doc, { towns: loadTowns(root), iconExists }).walks;
+}
+
+/** The walks that start in a town, in file order. */
+function walksForTown(walks, townSlug) {
+  return walks.filter((walk) => walk.town === townSlug);
+}
+
+function withoutCoins(value) {
+  if (Array.isArray(value)) return value.map(withoutCoins);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "coins").map(([key, inner]) => [key, withoutCoins(inner)]));
+  }
+  return value;
+}
+
+/** A copy of a walk that is safe for a public page: no coins anywhere in it. */
+function publicWalk(walk) {
+  return withoutCoins(walk);
+}
+
+// --- Stable file format --------------------------------------------------------------------------
+
+const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "start", "stops", "coins", "routeQuality", "km", "route"];
+const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "sourceLinks"];
+const ROUTE_PAIRS_PER_LINE = 4;
+
+function orderedKeys(object, order) {
+  const known = order.filter((key) => object[key] !== undefined);
+  const extra = Object.keys(object).filter((key) => !order.includes(key) && object[key] !== undefined).sort();
+  return [...known, ...extra];
+}
+
+// `kind` tells the serializer what an object is, so walks and stops get their fixed key order.
+function serializeValue(value, depth, kind) {
+  const pad = "  ".repeat(depth);
+  const inner = "  ".repeat(depth + 1);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    if (kind === "route") {
+      const pairs = value.map((pair) => `[${pair[0]},${pair[1]}]`);
+      const lines = [];
+      for (let i = 0; i < pairs.length; i += ROUTE_PAIRS_PER_LINE) lines.push(`${inner}${pairs.slice(i, i + ROUTE_PAIRS_PER_LINE).join(",")}`);
+      return `[\n${lines.join(",\n")}\n${pad}]`;
+    }
+    const itemKind = kind === "walks" ? "walk" : kind === "stops" ? "stop" : null;
+    return `[\n${value.map((item) => `${inner}${serializeValue(item, depth + 1, itemKind)}`).join(",\n")}\n${pad}]`;
+  }
+  if (value && typeof value === "object") {
+    const order = kind === "walk" ? WALK_KEY_ORDER : kind === "stop" ? STOP_KEY_ORDER : null;
+    const keys = order ? orderedKeys(value, order) : Object.keys(value).filter((key) => value[key] !== undefined);
+    return `{\n${keys.map((key) => `${inner}${JSON.stringify(key)}: ${serializeValue(value[key], depth + 1, key)}`).join(",\n")}\n${pad}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * The one way data/walks.json is written: fixed key order, two-space indent, routes four points a line.
+ * Rewriting an unchanged file reproduces it byte for byte, so a regenerate leaves no diff.
+ */
+function serializeWalks(doc) {
+  return `${serializeValue({ version: doc.version, walks: doc.walks }, 0, null)}\n`;
+}
+
+module.exports = {
+  WALKS_FILE,
+  WALK_TAGS,
+  STOP_KINDS,
+  TRADITION_LABEL,
+  SANITY_BOUNDS,
+  walkingMetresPerMinute,
+  walkDistanceKm,
+  walkMinutes,
+  formatWalkSummary,
+  validateWalks,
+  loadWalks,
+  walksForTown,
+  publicWalk,
+  serializeWalks,
+};
