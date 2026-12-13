@@ -9264,32 +9264,37 @@ function growthModelForTree(tree) {
   return { cmPerYear: 2.9 };
 }
 
+// The tree register's GPS date arrives as an ISO day ("2006-12-12"), an Excel day serial ("42032"), a bare year ("2004") or junk ("0", "3.7").
+// Each is read by hand, never by new Date(text): engines disagree on those strings (Safari reads "0" as the year 0, which made a young tree
+// ~2000 years old). A date outside 1990 to next year is no GPS date, so the age falls back to the age at measurement.
+const TREE_GPS_FIRST_YEAR = 1990;
 function parseLooseDate(value) {
   if (!value) return null;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-
-  if (typeof value === "number") {
-    const fromNumber = new Date(value);
-    return Number.isNaN(fromNumber.getTime()) ? null : fromNumber;
-  }
+  const lastYear = new Date().getFullYear() + 1;
+  const inRange = (date) => (date && Number.isFinite(date.getTime()) && date.getFullYear() >= TREE_GPS_FIRST_YEAR && date.getFullYear() <= lastYear ? date : null);
+  if (value instanceof Date) return inRange(value);
 
   const text = String(value).trim();
-  if (!text) return null;
-
-  const direct = new Date(text);
-  if (!Number.isNaN(direct.getTime())) return direct;
-
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  if (iso) {
+    const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const parsed = new Date(year, month - 1, day);
+    return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
+  }
+  if (/^\d{4}$/.test(text)) return inRange(new Date(Number(text), 0, 1));
+  if (/^\d{5}$/.test(text)) {
+    // Excel counts days from 1899-12-30.
+    const serial = new Date(Date.UTC(1899, 11, 30 + Number(text)));
+    return Number(text) >= 20000 ? inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate())) : null;
+  }
   const dayMonthYear = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (!dayMonthYear) return null;
-
   const day = Number(dayMonthYear[1]);
   const month = Number(dayMonthYear[2]);
   const rawYear = Number(dayMonthYear[3]);
   const year = rawYear < 100 ? 2000 + rawYear : rawYear;
   const parsed = new Date(year, month - 1, day);
-  if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
-  return parsed;
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
 }
 
 // normalizeFolkloreLocations, isGenericFolkloreLocation, parseFolkloreCoordinates → js/normalize.js

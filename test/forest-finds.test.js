@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -382,6 +382,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
 
   const context = {
     console,
+    ...(dateClass ? { Date: dateClass } : {}),
     document,
     window,
     navigator: { geolocation: null, userAgent: "node-test" },
@@ -25397,4 +25398,51 @@ test("the since-you-were-last-here line is worded for one tree and for many, and
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
+});
+
+// A phone browser that reads a bare number as a year (Safari reads "0" as the year 0 and "42032" as nothing) and a clock fixed at 13 June 2026.
+function strictDateClass() {
+  const fixedNow = new Date(2026, 5, 13, 12).getTime();
+  return class StrictDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(fixedNow);
+      else if (args.length === 1 && typeof args[0] === "string" && /^\d+$/.test(args[0])) {
+        super(NaN);
+        if (args[0].length <= 4) this.setFullYear(Number(args[0]));
+      } else super(...args);
+    }
+    static now() { return fixedNow; }
+  };
+}
+
+test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or missing, and adds the years since a real one", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const age = (dateGpsd) => Number(phone.estimateTreeAgeFromGirth({ commonName: "English Oak", girthMetres: 2.59, dateGpsd }).match(/~(\d+) years/)[1]);
+  const atMeasurement = age(undefined);
+  assert.equal(atMeasurement, 104);
+  assert.equal(age("0"), atMeasurement, "0 is no date, not the year 0");
+  assert.equal(age("3.7"), atMeasurement);
+  assert.equal(age(""), atMeasurement);
+  assert.equal(age("2006-12-12"), 124, "an ISO day adds the years since");
+  assert.equal(age("42032"), 115, "a spreadsheet day serial is 26 January 2015");
+  assert.equal(age("2004"), 126, "a bare year is the start of that year");
+  assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
+});
+
+test("no tree in the register gains more than 40 years from its GPS date, whatever the browser makes of the date text", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const dir = path.join(__dirname, "..", "data", "trees");
+  let checked = 0;
+  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+    for (const tree of JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).trees || []) {
+      const found = phone.estimateTreeAgeFromGirth(tree);
+      if (!found) continue;
+      checked++;
+      const withoutDate = phone.estimateTreeAgeFromGirth({ ...tree, dateGpsd: undefined });
+      const years = Number(found.match(/~(\d+) years/)[1]);
+      const baseYears = Number(withoutDate.match(/~(\d+) years/)[1]);
+      assert.ok(years <= baseYears + 40, `${file} tree ${tree.recordNumber}: ${found} from GPS date ${tree.dateGpsd} (age at measurement ${baseYears})`);
+    }
+  }
+  assert.ok(checked > 1000);
 });
