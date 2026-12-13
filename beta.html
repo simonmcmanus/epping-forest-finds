@@ -132,7 +132,7 @@ h1 {
 }
 .btn:hover { background: var(--accent-hover); }
 .actions.choice { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
-.btn-secondary { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.btn-secondary { background: transparent; color: var(--accent); border: 2px solid var(--accent); }
 .btn-secondary:hover, .btn-secondary:active { background: var(--surface-alt); color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .joined #message.is-choice { font-family: "Fraunces", Georgia, serif; font-size: 1.375rem; line-height: 1.25; margin-bottom: 20px; }
@@ -281,11 +281,14 @@ h1 {
     hint.textContent = platform === "ios" ? " on TestFlight" : " on Google Play";
     get.appendChild(hint);
     actionsEl.appendChild(get);
-    messageEl.focus();
+    // No focus move: the live region announces the message once.
   }
   function redeem() {
     clearActions();
     say("Joining the beta…", false);
+    // On a phone, ask for the store link alongside the redeem so a normal connection adds no wait.
+    var platform = phonePlatform();
+    var linkP = platform ? loadAppLink(platform) : null;
     fetch("/api/beta/redeem", {
       method: "POST",
       credentials: "same-origin",
@@ -296,10 +299,9 @@ h1 {
         document.body.classList.add("joined");
         // Tells the app to show its one-time welcome. Only a fresh join, not a member who was already in.
         var markWelcome = function () { try { localStorage.setItem("ff-beta-welcome-v1", "pending"); } catch (e) {} };
-        var platform = phonePlatform();
         if (!platform) { say("Opening Nearby…", false); markWelcome(); location.replace("/nearby"); return null; }
         // On a phone, offer the app too, but only when the owner has published a link for this platform.
-        return loadAppLink(platform).then(function (link) {
+        return linkP.then(function (link) {
           if (!link) { say("Opening Nearby…", false); markWelcome(); location.replace("/nearby"); return; }
           showChoice(platform, link, markWelcome);
         });
