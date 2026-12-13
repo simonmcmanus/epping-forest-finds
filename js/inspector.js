@@ -483,7 +483,7 @@ function treeHistoryLine(startYear) {
 // The history card's picture: a monarch's portrait sits in a badge (the wrapper draws the disc and ring, the image is masked to it).
 function treeHistoryPictureHtml(icon) {
   if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
-  return `<span class="tree-history-badge">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span>`;
+  return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span><span class="tree-history-ring"></span><span class="tree-history-shine"></span></span>`;
 }
 
 function showTreeDetails(tree, distance, label) {

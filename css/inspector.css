@@ -4315,16 +4315,53 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* There is no rule between the age/girth row and the sentence, only a gap. With a portrait the badge is lifted so its head rises into that gap;
    the row's height follows the text (or the badge's lower part), so a one-line sentence leaves no dead space. */
 .tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: 20px; }
-/* A monarch's portrait sits on a sage badge outlined in forest green. The wrapper (.tree-history-badge) draws the disc and ring; the image is
-   masked to the disc's inner edge plus a column above it, so the head and crown rise above the badge while the shoulders follow the circle. */
+/* A monarch's portrait sits on a round badge: a disc and a ring drawn behind the head, with the artwork masked to the disc's inner edge plus a
+   column above it, so the head and crown rise above the disc while the shoulders follow the circle. Light: a moonlit blue-grey disc; dark: a
+   frosted green tint (tokens below). The disc is centred 62% down the box and 76% as wide, as the portrait's own framing expects. */
 .tree-history-badge {
-  --portrait: 64px; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: calc(var(--portrait) * -0.31) 0 0;
-  background: radial-gradient(circle closest-side at 50% 62%, #80a068 0, #5f8a55 86%, #284830 88%, #284830 97%, transparent 100%);
+  --portrait: 64px; --badge-disc: radial-gradient(circle at 50% 30%, #eef3f9 0, #9fb4c8 85%); --badge-ring: #8e9eaf;
+  position: relative; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: calc(var(--portrait) * -0.31) 0 0;
+  transform-origin: 50% 80%;
 }
-.tree-history-badge .tree-history-portrait {
-  display: block; width: 100%; height: 100%; margin: 0;
+:root[data-theme="dark"] .tree-history-badge { --badge-disc: rgba(127, 160, 120, 0.28); --badge-ring: #285f41; }
+.tree-history-disc, .tree-history-ring, .tree-history-shine {
+  position: absolute; left: 50%; top: 62%; width: 76%; height: 76%; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+}
+.tree-history-disc { background: var(--badge-disc); }
+.tree-history-ring { box-sizing: border-box; border: 1.5px solid var(--badge-ring); }
+.tree-history-shine { overflow: hidden; }
+.tree-history-clip {
+  position: absolute; inset: 0;
   -webkit-mask: linear-gradient(#000 0 0) 50% 0 / 62% 40% no-repeat, radial-gradient(circle closest-side at 50% 62%, #000 87%, transparent 88%);
   mask: linear-gradient(#000 0 0) 50% 0 / 62% 40% no-repeat, radial-gradient(circle closest-side at 50% 62%, #000 87%, transparent 88%);
+}
+.tree-history-badge .tree-history-portrait { display: block; width: 100%; height: 100%; margin: 0; }
+/* The card arrives once, when it is inserted: age, girth, then the sentence fade up in turn; then the badge pops, its disc grows from the
+   centre, the head rises, the ring draws round and a shine crosses it. Only transform, opacity and the ring's mask move, and nothing replays
+   when the card is patched in place. With reduced motion the finished state shows at once. */
+@property --tree-history-sweep { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
+@keyframes tree-history-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes tree-history-pop { 0% { transform: scale(0.55); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes tree-history-iris { from { transform: translate(-50%, -50%) scale(0); } to { transform: translate(-50%, -50%) scale(1); } }
+@keyframes tree-history-head-rise { from { transform: translateY(34%); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes tree-history-ring-draw { from { --tree-history-sweep: 0deg; } to { --tree-history-sweep: 360deg; } }
+@keyframes tree-history-shine-sweep { 0% { left: -60%; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: 120%; opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tree-measurement-story .tree-measurements .row:nth-child(1) { animation: tree-history-fade-up 0.35s ease-out 0s both; }
+  .tree-measurement-story .tree-measurements .row:nth-child(2) { animation: tree-history-fade-up 0.35s ease-out 0.11s both; }
+  .tree-measurement-story .tree-history p { animation: tree-history-fade-up 0.38s ease-out 0.25s both; }
+  .tree-history-badge { animation: tree-history-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.38s both; }
+  .tree-history-disc { animation: tree-history-iris 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) 0.38s both; }
+  .tree-history-badge .tree-history-portrait { animation: tree-history-head-rise 0.46s cubic-bezier(0.2, 0.9, 0.25, 1) 0.5s both; }
+  .tree-history-ring {
+    -webkit-mask: conic-gradient(#000 var(--tree-history-sweep), transparent 0); mask: conic-gradient(#000 var(--tree-history-sweep), transparent 0);
+    animation: tree-history-ring-draw 0.69s ease-in-out 0.42s both;
+  }
+  .tree-history-shine::before {
+    content: ""; position: absolute; top: -20%; bottom: -20%; width: 40%; left: -60%; opacity: 0; transform: skewX(-20deg);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: tree-history-shine-sweep 0.69s ease-in-out 0.92s both;
+  }
 }
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }

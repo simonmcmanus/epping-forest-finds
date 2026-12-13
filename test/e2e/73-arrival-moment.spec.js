@@ -350,6 +350,55 @@ test.describe("a tree old enough for a line of history", () => {
   }
 });
 
+test.describe("the monarch badge arrives once, and only with motion allowed", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+
+  const finishAnimations = (page) => page.evaluate(() => Promise.all(document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true));
+  const runningAnimations = (page) => page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+
+  test("with motion allowed the card and badge animate in, then rest fully visible and in place", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTreeStartedAround(page, 1863);
+    expect(await runningAnimations(page), "the card is animating as it arrives").toBeGreaterThan(0);
+    await finishAnimations(page);
+    expect(await runningAnimations(page)).toBe(0);
+    const badge = page.locator("#inspectorBody .tree-history-badge");
+    await expect(badge).toHaveCSS("opacity", "1");
+    await expectHistoryIcon(page, "monarch-queen-victoria");
+    const box = await badge.boundingBox();
+    expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
+    // Nothing replays when the card is only laid out again (a resize, a patched slot).
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForTimeout(150);
+    expect(await runningAnimations(page)).toBe(0);
+  });
+
+  test("with reduced motion the badge and card show at once, with no animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeStartedAround(page, 1863);
+    expect(await runningAnimations(page)).toBe(0);
+    await expect(page.locator("#inspectorBody .tree-history-badge")).toHaveCSS("opacity", "1");
+    await expect(page.locator("#inspectorBody .tree-history p")).toHaveCSS("opacity", "1");
+    await expectHistoryIcon(page, "monarch-queen-victoria");
+  });
+
+  test("the badge disc and ring are drawn in light mode and change with dark mode", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeStartedAround(page, 1863);
+    const looks = () => page.evaluate(() => {
+      const ring = getComputedStyle(document.querySelector("#inspectorBody .tree-history-ring"));
+      const disc = getComputedStyle(document.querySelector("#inspectorBody .tree-history-disc"));
+      return { ring: ring.borderTopColor, ringWidth: ring.borderTopWidth, disc: disc.backgroundImage + disc.backgroundColor };
+    });
+    const light = await looks();
+    expect(Number.parseFloat(light.ringWidth)).toBeGreaterThan(0);
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    const dark = await looks();
+    expect(dark.ring).not.toBe(light.ring);
+    expect(dark.disc).not.toBe(light.disc);
+  });
+});
+
 test.describe("arriving at a tree with Community off", () => {
   test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
 
