@@ -4933,6 +4933,10 @@ body.nearby-missing-open { overflow: hidden; }
    secondary (a plain disclosure, no border or box). */
 .community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree-fill); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
 .community-account-line:has(.community-signin-button) { display: block; }
+/* The app's sign-in is a button (the system browser opens), not a link; "Signing in…" greys it and offers Cancel beneath. */
+.community-account-line button.community-signin-button { border: 0; font-family: inherit; cursor: pointer; }
+.community-account-line button.community-signin-button:disabled { opacity: 0.6; cursor: default; }
+.community-account-line .community-signin-cancel { display: block; min-height: 44px; margin: 4px auto 0; }
 .community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
 .community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }
