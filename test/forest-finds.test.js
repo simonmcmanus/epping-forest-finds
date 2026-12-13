@@ -963,7 +963,12 @@ globalThis.__forestFindsTest = {
   animationLoopsWedged,
   recoverWedgedAnimationFrames,
   communityRank,
-  communityMedalHtml,
+  communityLevelCoinHtml,
+  pointsCurrencyLevelCoin,
+  pointsCurrencyFaceHtml,
+  pointsCurrencyFlightIconHtml,
+  pointsCurrencyOnImageError,
+  COMMUNITY_RANKS,
   communityWeekDays,
   communityBadgeProgress,
   communityBadgeDetailHtml,
@@ -1046,6 +1051,7 @@ globalThis.__forestFindsTest = {
   pointsHudResolveIdentity,
   pointsHudRingScale,
   badgeMomentStep,
+  badgeMomentRankIndex,
   badgeMomentList,
   badgeMomentContent,
   badgeMomentConfettiPlan,
@@ -18366,26 +18372,54 @@ test("a contributor's own report is Confirmed once others agree and stays Pendin
   assert.equal(communityConsensus.reportOutcome(doubt, undefined, [doubt.target]), "review");
 });
 
-test("contributors move up from Seedling to Warden by points", () => {
+test("contributors move up from Seedling by points", () => {
   assert.equal(app.communityRank(0).name, "Seedling");
   assert.equal(app.communityRank(5).name, "Sapling");
   assert.equal(app.communityRank(19).name, "Sapling");
   assert.equal(app.communityRank(20).name, "Woodward");
   assert.equal(app.communityRank(50).name, "Warden");
-  assert.equal(app.communityRank(50).next, null);
+  assert.equal(app.communityRank(50).next.name, "Verderer");
   assert.equal(app.communityRank(3).next.name, "Sapling");
 });
 
 // A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
 function assertShowsCoinImage(html, message) {
-  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/coin-front-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
+  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/(?:levels\/[a-z-]+-front|coin-front)-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
   assert.ok(!/<svg/.test(html) && !html.includes("\u2605"), `${message}: no SVG or star glyph`);
 }
 
-test("each rank gets its own medal and the points chip shows what a check earns", () => {
-  for (const name of ["Seedling", "Sapling", "Woodward", "Warden"]) {
-    assertHasElement(app.communityMedalHtml(app.communityRank(name === "Seedling" ? 0 : name === "Sapling" ? 5 : name === "Woodward" ? 20 : 50)), `.community-medal-${name.toLowerCase()}`);
+test("the rank follows the coins at every threshold, up to Master of the Forest", () => {
+  const expected = { 0: "Seedling", 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden", 99: "Warden", 100: "Verderer", 249: "Verderer", 250: "Conservator", 499: "Conservator", 500: "Master of the Forest", 600: "Master of the Forest" };
+  for (const [points, name] of Object.entries(expected)) assert.equal(app.communityRank(Number(points)).name, name, `${points} coins`);
+  assert.equal(app.communityRank(499).next.name, "Master of the Forest");
+  assert.equal(app.communityRank(500).next, null, "Master of the Forest is the top rank");
+});
+
+test("each level shows its own coin picture, taken from the walker's coins", () => {
+  const coins = { 0: "seedling", 5: "sapling", 20: "woodward", 50: "warden", 100: "verderer", 250: "conservator", 500: "master-of-the-forest", 9999: "master-of-the-forest" };
+  for (const [points, coin] of Object.entries(coins)) assert.equal(app.pointsCurrencyLevelCoin(Number(points)), coin, `${points} coins`);
+  const hero = app.communityLevelCoinHtml(app.communityRank(100), "community-level-coin", 96);
+  assert.ok(/src="data\/icons\/coin\/levels\/verderer-front-128\.png"/.test(hero) && /verderer-front-256\.png 2x/.test(hero), "a 96px coin uses the 128 file, 256 on sharp screens");
+  assert.ok(/src="data\/icons\/coin\/levels\/master-of-the-forest-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "master-of-the-forest")));
+  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "")), "no level asks for the generic coin");
+  const flight = app.pointsCurrencyFlightIconHtml("f", 28, "", "warden");
+  assert.ok(/warden-front-32/.test(flight) && /coin-back-32\.png/.test(flight), "the flying coin is the level's front over the generic reverse");
+  assert.ok(!/coin-front-shimmer/.test(flight), "the generic shimmer frame (the wrong coin) is not laid over a level coin");
+});
+
+test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
+  for (const rank of app.COMMUNITY_RANKS) {
+    for (const size of [16, 32, 64, 128, 256]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", "levels", `${rank.coin}-front-${size}.png`)), `${rank.name} ${size}px`);
   }
+  const html = app.pointsCurrencyIconHtml("c", 14, "sapling");
+  const attrs = {};
+  const img = { tagName: "IMG", dataset: { coinFallback: /data-coin-fallback="([^"]+)"/.exec(html)[1] }, removeAttribute: (n) => { attrs[n] = null; }, setAttribute: (n, v) => { attrs[n] = v; } };
+  app.pointsCurrencyOnImageError({ target: img });
+  assert.equal(attrs.src, "data/icons/coin/coin-front-16.png");
+  assert.equal(attrs.srcset, null);
+});
+
+test("each rank gets its own coin and the points chip shows what a check earns", () => {
   assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near")), "+1");
   assertShowsCoinImage(app.communityPointsChipFor("NOT_HERE", "near"), "the up-to chip shows the coin");
   assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 coins from this check");
@@ -18432,7 +18466,7 @@ const communityValidation = require("../netlify/functions/lib/community-validati
 test("the Community screen's ranks match the server's configured ranks", () => {
   for (const rank of communityPointsConfig.RANKS) {
     assert.equal(app.communityRank(rank.min).name, rank.name);
-    assert.equal(app.communityRank(rank.min).icon, rank.icon);
+    assert.equal(app.communityRank(rank.min).coin, rank.coin);
   }
 });
 
@@ -19189,7 +19223,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
     assert.ok(/<span class="community-points-inline"><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
     assert.ok(/class="community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
-    assert.ok(/community-points-coin-glint/.test(never) && /coin-front-shimmer-\d+\.png/.test(never), "the folded row's chip glints its coin once to draw the eye");
+    assert.ok(/community-points-coin-glint/.test(never) && /points-currency-level-glint/.test(never), "the folded row's chip glints its coin once to draw the eye");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 coin from this check");
@@ -21158,7 +21192,7 @@ test("a verify sends four coins along with the chip, which reach the total as it
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.coins().length, 4);
     assert.ok(fx.coins().every((node) => /<img\b/.test(node.innerHTML || "") && !/<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin image, not an SVG or a star character");
-    assert.ok(fx.coins().every((node) => /coin-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /coin-front-shimmer-\d+\.png/.test(node.innerHTML)), "each flying coin turns over from front to back and glints with the baked shimmer frame");
+    assert.ok(fx.coins().every((node) => /levels\/[a-z-]+-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /points-currency-level-glint/.test(node.innerHTML)), "each flying coin turns over from the level coin's front to the generic back and glints with the level coin brightened");
     const chipDuration = chipAnimations(fx)[0].options.duration;
     const coins = coinAnimations(fx);
     assert.equal(coins.length, 4);
@@ -21213,7 +21247,7 @@ test("a coin landing on the total pops and glints the pill's coin with the baked
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     const layers = fx.coinLayers();
     assert.equal(layers.length, 1, "one glint layer over the coin");
-    assert.ok(/coin-front-shimmer-\d+\.png/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the baked shimmer frame, decorative");
+    assert.ok(/levels\/[a-z-]+-front-\d+\.png/.test(layers[0].innerHTML) && /points-currency-level-glint/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the level coin brightened, decorative");
     assert.equal(fx.sparks().length, 0, "an ordinary coin scatters no sparks");
     assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /scale/.test(a.keyframes[1].transform)), "the coin pops");
     assert.ok(!fx.animations.some((a) => a.node === fx.coinSlot && /rotateY/.test(a.keyframes[1].transform)), "an ordinary coin does not flip");
@@ -21497,9 +21531,9 @@ test("what a person earns is called a coin, with one coin icon, everywhere a cou
   assertShowsCoinImage(icon, "the icon");
   assert.ok(icon.includes('class="some-class"') && icon.includes('width="14"') && icon.includes('height="14"') && icon.includes('decoding="async"'));
   assert.ok(!icon.includes("<svg") && !icon.includes("m12 3 2.8 5.7"), "no SVG or star path is left");
-  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(icon) && /coin-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
-  assert.ok(/coin-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
-  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14)) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
+  assert.ok(/src="data\/icons\/coin\/levels\/seedling-front-16\.png"/.test(icon) && /seedling-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
+  assert.ok(/seedling-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
+  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14, "")) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
   // The gold chip carries that same icon.
   assertShowsCoinImage(app.communityPointsChipHtml(3), "the chip shows the coin");
 });
@@ -22254,8 +22288,24 @@ test("the rank-up card names the rank and says how far the next one is, or that 
   assert.equal(sapling.body, "13 more coins to reach Woodward.");
   assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more coin to reach Woodward.");
   const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
-  assert.equal(warden.body, "This is the top rank.");
+  assert.equal(warden.body, "40 more coins to reach Verderer.");
   assert.equal("shareText" in warden, false);
+  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 100);
+  assert.equal(verderer.title, "You're now a Verderer");
+  assert.ok(/verderer-front-256\.png/.test(verderer.visualHtml), "the card shows the new level's coin large");
+  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 600);
+  assert.equal(master.title, "You're now a Master of the Forest");
+  assert.equal(master.body, "This is the top rank.");
+  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 300);
+  assert.equal(conservator.title, "You're now a Conservator");
+});
+
+test("a walker already past several ranks gets one rank-up card, for their highest rank only", () => {
+  assert.equal(app.badgeMomentRankIndex(600), 6);
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(600));
+  assert.equal(step.rankUp, 6);
+  assert.deepEqual(plain(app.badgeMomentList(step)), [{ kind: "rank", index: 6 }]);
+  assert.equal(app.badgeMomentStep(step.record, [], 6).rankUp, null, "and not again");
 });
 
 test("the achievement confetti plan is the same every time, bounded and kept inside the screen", () => {

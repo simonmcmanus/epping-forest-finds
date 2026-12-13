@@ -304,6 +304,19 @@ function pointsHudTotal(waiting = pointsHudState.waiting) {
   return Math.max(0, Math.floor(Number(score.points) || 0));
 }
 
+// The pill's coin shows the walker's current level (js/points-currency.js); when the level changes only the picture
+// is swapped, so a glint or flip layer in the slot is left alone.
+function pointsHudSyncCoin(parts) {
+  const img = parts && parts.root.querySelector(".nav-points-coin-slot img.nav-points-coin");
+  if (!img) return;
+  const coin = pointsCurrencyCurrentCoin();
+  if (coin === (img.dataset.coin || "")) return;
+  const next = document.createElement("span");
+  next.innerHTML = pointsCurrencyIconHtml("nav-points-coin", 14, coin);
+  const fresh = next.firstElementChild;
+  if (fresh) img.replaceWith(fresh);
+}
+
 function pointsHudHeldTarget() {
   return Math.max(0, pointsHudState.total - pointsHudState.owed);
 }
@@ -524,6 +537,7 @@ function pointsHudSync() {
     pointsHudSyncAvatar();
     const parts = pointsHudParts();
     if (!parts) return;
+    pointsHudSyncCoin(parts);
     if (!communityEnabled() || held) {
       pointsHudCancelAll();
       state.shown = null;
@@ -939,6 +953,7 @@ function pointsHudLand({ n, add, big }) {
   const parts = pointsHudParts();
   if (!parts || parts.root.hidden) { pointsHudSync(); return; }
   if (typeof appHaptic === "function") appHaptic("reward");
+  pointsHudSyncCoin(parts);
   pointsHudBump(parts);
   pointsHudPulse(parts);
   pointsHudRing(parts);

@@ -43,11 +43,10 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
-// Shared reward vocabulary: a rank medal (one look per rank, drawn in CSS) and a gold "+N" points chip,
-// the only gold on the check UI so that gold always means reward.
-function communityMedalHtml(rank) {
-  const tier = String((rank && rank.name) || "Seedling").toLowerCase().replace(/[^a-z]/g, "");
-  return `<span class="community-medal community-medal-${tier}" aria-hidden="true">${communityIcon((rank && rank.icon) || "sprout", "community-icon community-medal-icon")}</span>`;
+// Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
+// chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
+function communityLevelCoinHtml(rank, className = "community-level-coin", size = 96) {
+  return pointsCurrencyFaceHtml("front", className, size, rank && rank.coin);
 }
 
 // The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
@@ -119,10 +118,13 @@ const COMMUNITY_STATUS_ICON = {
 };
 
 const COMMUNITY_RANKS = [
-  { min: 0, name: "Seedling", icon: "sprout" },
-  { min: 5, name: "Sapling", icon: "leaf" },
-  { min: 20, name: "Woodward", icon: "tree" },
-  { min: 50, name: "Warden", icon: "shield" },
+  { min: 0, name: "Seedling", coin: "seedling" },
+  { min: 5, name: "Sapling", coin: "sapling" },
+  { min: 20, name: "Woodward", coin: "woodward" },
+  { min: 50, name: "Warden", coin: "warden" },
+  { min: 100, name: "Verderer", coin: "verderer" },
+  { min: 250, name: "Conservator", coin: "conservator" },
+  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
@@ -3978,7 +3980,7 @@ function communityRank(points) {
   let current = COMMUNITY_RANKS[0];
   for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
   const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, icon: current.icon, min: current.min, next };
+  return { name: current.name, coin: current.coin, min: current.min, next };
 }
 
 function communityReadLog() {
@@ -4066,7 +4068,7 @@ function communityContributionsHtml() {
         <div data-hero="volatile"></div>
         <p class="settings-description" data-hero="note" role="status" hidden></p>
         <div class="community-rank-card">
-          <span class="community-rank-icon" data-hero="medal">${communityMedalHtml(COMMUNITY_RANKS[0])}</span>
+          <span class="community-rank-icon" data-hero="medal">${communityLevelCoinHtml(COMMUNITY_RANKS[0])}</span>
           <div class="community-rank-text">
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
@@ -4473,7 +4475,7 @@ function communityPaintContributions(waitingIds) {
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
-  const medalHtml = communityMedalHtml(rank);
+  const medalHtml = communityLevelCoinHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   communityNoteVisitIfScopeChanged();
