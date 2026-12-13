@@ -960,6 +960,32 @@ test.describe("A coin for each level", () => {
     });
   }
 
+  for (const points of [120, 1500]) {
+    test(`the points total in the hero shows the plain coin, not the level coin, at ${points} coins`, async ({ page }) => {
+      await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+      const plain = page.locator(".community-points-big img.community-points-big-coin");
+      await expect(plain).toBeVisible();
+      await expect.poll(() => loaded(plain)).toBe(true);
+      expect(await plain.evaluate((el) => /** @type {HTMLImageElement} */ (el).currentSrc)).toContain("/data/icons/coin/coin-simple-");
+      await expect(plain).not.toHaveAttribute("data-coin", /.+/);
+      await expect(plain).toHaveAttribute("alt", "");
+      await expect(page.locator(".community-rank-card .community-level-coin")).toHaveAttribute("data-coin", /.+/);
+      // About a quarter smaller than before (36px at the widest), and level with the number.
+      const box = await plain.boundingBox();
+      const num = await page.locator("[data-hero='points']").boundingBox();
+      expect(box?.width).toBeLessThanOrEqual(36.5);
+      expect(Math.abs((box?.y || 0) + (box?.height || 0) / 2 - ((num?.y || 0) + (num?.height || 0) / 2))).toBeLessThanOrEqual(4);
+    });
+  }
+
+  test("a plain coin picture that fails to load is replaced by the generic coin", async ({ page }) => {
+    await page.route("**/data/icons/coin/coin-simple-*", (route) => route.abort());
+    await openApp(page, { path: "/community", points: 120, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    const plain = page.locator(".community-points-big img.community-points-big-coin");
+    await expect.poll(() => plain.evaluate((el) => /** @type {HTMLImageElement} */ (el).currentSrc)).toContain("/data/icons/coin/coin-front-");
+    await expect.poll(() => loaded(plain)).toBe(true);
+  });
+
   test("the hero says how many coins are left to the next level, with the unit", async ({ page }) => {
     await openApp(page, { path: "/community", points: 62, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
     await expect(page.locator("[data-hero='rank-points']")).toHaveText("62 coins · 38 coins to Verderer");

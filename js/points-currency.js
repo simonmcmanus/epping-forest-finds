@@ -14,6 +14,10 @@ const POINTS_CURRENCY = {
   // reverse or shimmer art: the flip keeps the generic reverse and the glint is drawn from the level's own front.
   levelFolder: "data/icons/coin/levels",
   levelSizes: [16, 32, 64, 128, 256],
+  // The plain coin: no emblem, the same at every level. Only the Community hero's big total uses it, so the total reads as a
+  // count and the level coin beside the rank name reads as the level. data/icons/coin/coin-simple-<size>.png at these sizes.
+  simpleFace: "coin-simple",
+  simpleSizes: [32, 64, 96, 128],
 };
 
 // "coin" for exactly 1, otherwise "coins".
@@ -87,6 +91,21 @@ function pointsCurrencyOnImageError(event) {
 }
 // Image errors do not bubble, so one capturing listener on the document covers every coin ever drawn.
 if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") document.addEventListener("error", pointsCurrencyOnImageError, true);
+
+// The plain coin as a decorative image, `size` CSS pixels wide, with a 2x file for sharp screens. A picture that fails to
+// load is replaced by the generic coin (pointsCurrencyOnImageError), so it is never blank.
+function pointsCurrencySimpleIconHtml(className = "", size = 16) {
+  const px = Math.max(1, Math.round(Number(size) || 16));
+  const file = (want) => {
+    const sizes = POINTS_CURRENCY.simpleSizes;
+    return `${POINTS_CURRENCY.imageFolder}/${POINTS_CURRENCY.simpleFace}-${sizes.find((n) => n >= want) || sizes[sizes.length - 1]}.png`;
+  };
+  const src = file(px);
+  const retina = file(px * 2);
+  const cls = className ? ` class="${className}"` : "";
+  const srcset = retina !== src ? ` srcset="${src} 1x, ${retina} 2x"` : "";
+  return `<img${cls} src="${src}"${srcset} data-coin-fallback="${pointsCurrencyImageSrc("front", px)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false">`;
+}
 
 // The one coin icon: its front face (the current level's coin unless `coin` names one).
 function pointsCurrencyIconHtml(className = "", size = 16, coin = undefined) {

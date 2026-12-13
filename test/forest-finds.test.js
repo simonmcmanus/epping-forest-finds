@@ -972,6 +972,7 @@ globalThis.__forestFindsTest = {
   communityBadgeProgress,
   communityBadgeDetailHtml,
   communityBadgeImageHtml,
+  pointsCurrencySimpleIconHtml,
   communityBadgeSheenHtml,
   COMMUNITY_BADGES,
   COLLECTIONS,
@@ -22359,6 +22360,15 @@ test("the badge card names the badge, says how it is earned and offers no share"
   assert.equal(card.body, "Verify a tree from within 10m.");
   assert.equal("shareText" in card, false);
   assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("the plain coin picks a file at least twice its shown size, is decorative, and falls back to the generic coin", () => {
+  const html = app.pointsCurrencySimpleIconHtml("community-points-big-coin", 36);
+  assert.match(html, /src="data\/icons\/coin\/coin-simple-64\.png"/);
+  assert.match(html, /coin-simple-96\.png 2x/);
+  assert.match(html, /alt="" aria-hidden="true" width="36" height="36" decoding="async" draggable="false"/);
+  assert.match(html, /data-coin-fallback="data\/icons\/coin\/coin-front-\d+\.png"/);
+  for (const n of [32, 64, 96, 128]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", `coin-simple-${n}.png`)));
 });
 
 test("every badge in the shipped product has its artwork on disk at all three sizes, and the picture markup points at it", () => {
