@@ -7,7 +7,7 @@ const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
-const COMMUNITY_STARS_PAID_KEY = "ff-community-stars-paid-v1";
+const COMMUNITY_COINS_PAID_KEY = "ff-community-coins-paid-v1";
 const COMMUNITY_OLDER_PAID_KEY = "ff-community-older-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
@@ -36,7 +36,6 @@ const COMMUNITY_ICONS = {
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
-  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>',
   tree: '<path d="M12 21v-6"/><path d="M12 15a5.5 5.5 0 0 0 4-9.3A5 5 0 0 0 7.5 5 5 5 0 0 0 8 15Z"/>',
 };
 
@@ -51,20 +50,20 @@ function communityMedalHtml(rank) {
   return `<span class="community-medal community-medal-${tier}" aria-hidden="true">${communityIcon((rank && rank.icon) || "sprout", "community-icon community-medal-icon")}</span>`;
 }
 
-// The one points mark: a star, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
-function communityPointsStarHtml() {
-  return pointsCurrencyIconHtml("community-points-star");
+// The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
+function communityPointsCoinHtml() {
+  return pointsCurrencyIconHtml("community-points-coin");
 }
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
   const label = `${upTo ? "up to " : ""}${pointsCurrencyPhrase(n)}`;
-  return `<span class="community-points-chip${n ? "" : " is-zero"}" role="img" aria-label="${label}">${communityPointsStarHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
+  return `<span class="community-points-chip${n ? "" : " is-zero"}" role="img" aria-label="${label}">${communityPointsCoinHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
 }
 
-// Puts the star before each "N point(s)" in an already-escaped sentence so the figure reads as points at a glance.
-function communityStarPointsHtml(escaped) {
-  return String(escaped).replace(new RegExp(`(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m) => `<span class="community-points-inline">${communityPointsStarHtml()}${m}</span>`);
+// Puts the coin before each "N point(s)" in an already-escaped sentence so the figure reads as points at a glance.
+function communityCoinPointsHtml(escaped) {
+  return String(escaped).replace(new RegExp(`(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m) => `<span class="community-points-inline">${communityPointsCoinHtml()}${m}</span>`);
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -131,7 +130,7 @@ const COMMUNITY_OUTCOME_TEXT = {
   far: "Too far to count",
   failed: "Couldn't send",
   checking: "Waiting to be checked",
-  counted: "Counted, no stars",
+  counted: "Counted, no coins",
 };
 const COMMUNITY_OUTCOME_ICON = { waiting: "upload", pending: "clock", confirmed: "check", review: "alert", sent: "check", checked: "check", validated: "shield", fixed: "check", far: "alert", failed: "alert", checking: "clock", counted: "check" };
 
@@ -371,7 +370,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
-      // Not the first-check star: the overlay can be an hour old and two walkers can both see a tree unchecked, so
+      // Not the first-check coin: the overlay can be an hour old and two walkers can both see a tree unchecked, so
       // only the server knows who was first. The running total rises when it answers; it never has to fall.
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
@@ -379,7 +378,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
     } else if (entry.status === "MOVED_CONFIRMED") {
       // Made at the reported spot (a far one was skipped above) while the tree was shown as moved with places still
       // paid. It stops counting if a newer overlay no longer shows the move, and a refused report is `failed`.
-      // Also not once the overlay shows the paid places taken: a stale cache may have offered stars that are gone.
+      // Also not once the overlay shows the paid places taken: a stale cache may have offered coins that are gone.
       if (communityMovedConfirmPays(entry, communityKeyTarget(key), overlay)) pending.points += COMMUNITY_POINTS.movedConfirm;
     }
   }
@@ -631,8 +630,8 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
     && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
-  // A confirmation at a reported spot whose paid places are taken is saved but promises no stars.
-  const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
+  // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
+  const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
@@ -703,12 +702,12 @@ const COMMUNITY_MOVED_COPY = {
   poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)}m. Step into the open and wait a moment.`,
   walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away.`,
   spotAway: (metres) => `Reported spot, ${formatDistance(metres)} away`,
-  atSpotNoStars: "At the reported spot",
-  starsTaken: "The first places for stars are taken. Your check still helps.",
+  atSpotNoCoins: "At the reported spot",
+  coinsTaken: "The first places for coins are taken. Your check still helps.",
   offer: () => `Someone reported this tree here, not where the register has it. Verify it's here to earn ${communityPointsPhrase(COMMUNITY_POINTS.movedConfirm)}.`,
 };
 
-// Only the first confirmations at a reported spot earn the stars (the server's `movedConfirmPaidMax` in
+// Only the first confirmations at a reported spot earn the coins (the server's `movedConfirmPaidMax` in
 // netlify/functions/lib/community-points.js); the overlay's `mv` counts every counted confirmation, so once it reaches
 // this the prize is gone and nothing here promises it.
 const MOVED_CONFIRM_PAID_MAX = 2;
@@ -719,8 +718,8 @@ function communityIsMovedEntry(entry) {
   return Boolean(entry) && entry.s === "questioned" && entry.st === "MOVED" && Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
 }
 
-// Are there stars left to earn at this reported spot? (see MOVED_CONFIRM_PAID_MAX)
-function communityMovedPaysStars(entry) {
+// Are there coins left to earn at this reported spot? (see MOVED_CONFIRM_PAID_MAX)
+function communityMovedPaysCoins(entry) {
   return communityIsMovedEntry(entry) && !((Number(entry.mv) || 0) >= MOVED_CONFIRM_PAID_MAX);
 }
 
@@ -749,12 +748,12 @@ function communityMovedMine(local, target) {
   return (local && local[communityMovedConfirmKey(target)]) || null;
 }
 
-// Does a confirmation this device made still promise stars? Not once it was made with the places taken, nor when the
+// Does a confirmation this device made still promise coins? Not once it was made with the places taken, nor when the
 // shared overlay (which can arrive later, from a stale cache) shows the places gone or the move no longer reported.
 function communityMovedConfirmPays(entry, target, overlay = communityOverlay) {
   if (!entry || entry.unpaid) return false;
   if (!target || !(overlay && overlay.generatedAt > 0 && overlay.entries)) return true;
-  return communityMovedPaysStars(overlay.entries[target]);
+  return communityMovedPaysCoins(overlay.entries[target]);
 }
 
 // The tree for a register record number, from the same record map the Community screen's marks use.
@@ -810,7 +809,7 @@ function communityMovedOffers() {
   return communityMovedReports().filter((moved) => moved.tree && !communityMovedMine(memo.local, moved.target));
 }
 
-// The offered trees the walker stands within COMMUNITY_NEAR_METRES of (and where stars remain): the rows whose "Reported
+// The offered trees the walker stands within COMMUNITY_NEAR_METRES of (and where coins remain): the rows whose "Reported
 // here" cue turns on or off as the walker steps in or out. Checked on every fix, cheaply: the offered list is short.
 let communityMovedNearSeen = "";
 function communityCheckMovedNear() {
@@ -832,8 +831,8 @@ function communityReportedLabel(entry) {
   if (!entry || !entry.reportedHere) return "";
   const target = communityTreeTarget(entry.item);
   if (communityRowKind(target, entry.item, true) === "moved") return COMMUNITY_MOVED_COPY.reportedHere;
-  // Standing on the spot with no stars left: say where they are, not how far away the spot is.
-  return Number.isFinite(entry.metres) && entry.metres <= COMMUNITY_NEAR_METRES ? COMMUNITY_MOVED_COPY.atSpotNoStars : COMMUNITY_MOVED_COPY.spotAway(entry.metres);
+  // Standing on the spot with no coins left: say where they are, not how far away the spot is.
+  return Number.isFinite(entry.metres) && entry.metres <= COMMUNITY_NEAR_METRES ? COMMUNITY_MOVED_COPY.atSpotNoCoins : COMMUNITY_MOVED_COPY.spotAway(entry.metres);
 }
 
 // Which trees are on offer, as one string: the Nearby list's cache key and its re-render check. Memoised with the
@@ -943,10 +942,10 @@ function communityMovedFigureHtml(moved) {
     </svg>`;
 }
 
-// The "+10 stars" chip: the points figure and the currency word, from the one currency constant.
+// The "+10 coins" chip: the points figure and the currency word, from the one currency constant.
 function communityMovedChipHtml() {
   const n = COMMUNITY_POINTS.movedConfirm;
-  return `<span class="community-points-chip community-moved-chip" role="img" aria-label="${escapeHtml(pointsCurrencyPhrase(n))}">${communityPointsStarHtml()}+${n}<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span></span>`;
+  return `<span class="community-points-chip community-moved-chip" role="img" aria-label="${escapeHtml(pointsCurrencyPhrase(n))}">${communityPointsCoinHtml()}+${n}<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span></span>`;
 }
 
 function communityMovedVerifyNow(moved) {
@@ -967,7 +966,7 @@ function communityMovedActionHtml(moved) {
   if (!communityEnabled()) return "";
   const { verify, fix } = communityMovedVerifyNow(moved);
   return `<div class="community-moved-verify" data-moved-verify data-target="${escapeHtml(moved.target)}">
-      <button type="button" class="community-verify community-moved-verify-btn" data-action="community-moved-verify"${verify.state === "near" ? "" : ' aria-disabled="true"'}>${communityIcon("check", "community-icon community-verify-icon")}<span class="community-verify-copy"><strong>${escapeHtml(COMMUNITY_MOVED_COPY.verify)}</strong></span>${communityMovedPaysStars(moved.entry) ? communityMovedChipHtml() : ""}</button>
+      <button type="button" class="community-verify community-moved-verify-btn" data-action="community-moved-verify"${verify.state === "near" ? "" : ' aria-disabled="true"'}>${communityIcon("check", "community-icon community-verify-icon")}<span class="community-verify-copy"><strong>${escapeHtml(COMMUNITY_MOVED_COPY.verify)}</strong></span>${communityMovedPaysCoins(moved.entry) ? communityMovedChipHtml() : ""}</button>
       <p class="community-moved-guide" data-moved-guide data-moved-state="${verify.state}" data-moved-metres="${Number.isFinite(verify.metres) ? Math.round(verify.metres) : ""}" aria-live="polite">${escapeHtml(communityMovedGuideText(verify, fix.accuracy))}</p>
     </div>`;
 }
@@ -990,7 +989,7 @@ function communityMovedBlockHtml(target) {
       ${communityIcon("alert")}
       <div class="community-moved-body">
         <p><strong>${escapeHtml(COMMUNITY_MOVED_COPY.title)}</strong><span>${escapeHtml(COMMUNITY_MOVED_COPY.explain)} The reported spot is about ${escapeHtml(formatDistance(communityMovedFigureLayout(moved.tlat, moved.tlon, moved.lat, moved.lon).metres))} to the ${direction}. ${escapeHtml(people)}.${escapeHtml(confirmed)} ${escapeHtml(COMMUNITY_MOVED_COPY.unchanged)}</span></p>
-        ${communityMovedPaysStars(moved.entry) ? "" : `<p class="community-moved-taken">${escapeHtml(COMMUNITY_MOVED_COPY.starsTaken)}</p>`}
+        ${communityMovedPaysCoins(moved.entry) ? "" : `<p class="community-moved-taken">${escapeHtml(COMMUNITY_MOVED_COPY.coinsTaken)}</p>`}
         <figure class="community-moved-figure">${communityMovedFigureHtml(moved)}</figure>
         <div class="community-moved-links">
           <button type="button" class="community-link community-moved-see" data-action="community-see-moved" data-target="${escapeHtml(moved.target)}">${escapeHtml(COMMUNITY_MOVED_COPY.seeSpot)}</button>
@@ -1247,7 +1246,7 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
   // A tree people say is somewhere else pays the most: a walker standing at the reported spot can confirm it (+10),
   // while places last (MOVED_CONFIRM_PAID_MAX). The cue only exists within COMMUNITY_NEAR_METRES of that spot, so the
   // caller judges `inReach` against the reported spot and that distance, not the register's position or the radius.
-  if (communityIsMovedEntry(entry)) return inReach === false || !communityMovedPaysStars(entry) ? "" : "moved";
+  if (communityIsMovedEntry(entry)) return inReach === false || !communityMovedPaysCoins(entry) ? "" : "moved";
   if (entry == null) return inReach === false ? "" : "unchecked";
   return entry.s === "verified" ? "second" : "";
 }
@@ -1259,7 +1258,7 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
 function communityPayoutKind(target) {
   if (!target || !(communityOverlay.generatedAt > 0)) return "";
   const entry = communityOverlay.entries && communityOverlay.entries[target];
-  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check star
+  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check coin
   return entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
 }
 
@@ -1298,7 +1297,7 @@ function communityHighValueInReach(memo, place) {
 }
 
 // What a tree's check card shows: nothing for a tree this device has reported on; otherwise the tree's high-value
-// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, stars
+// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, coins
 // lead or points chip (its +10 is the only points figure there): see communityCardSentenceKind.
 function communityCardHighValue(target, adventure, local) {
   if ((local || communityReadLocal())[target]) return "";
@@ -1307,7 +1306,7 @@ function communityCardHighValue(target, adventure, local) {
   return kind === "moved" ? "" : kind;
 }
 
-// The high-value kind that drives the card's sentence, stars lead and range note: none on the adventure tree.
+// The high-value kind that drives the card's sentence, coins lead and range note: none on the adventure tree.
 function communityCardSentenceKind(adventure, highValue) {
   return adventure ? "" : highValue;
 }
@@ -1594,13 +1593,13 @@ function communityPointsPhrase(n) {
 
 // What a verify earns right away. A tree one other person has already verified pays the confirmation point at
 // once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
-// A tree nobody has checked ("first") pays the verify point plus the first-check star.
+// A tree nobody has checked ("first") pays the verify point plus the first-check coin.
 function communityVerifyPoints(payout = "") {
   return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0) + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // The most a check on a high-value tree could earn: the verify point plus the confirmation point.
-// A tree nobody has checked adds the first-check star.
+// A tree nobody has checked adds the first-check coin.
 function communityMaxVerifyPoints(highValue = "") {
   return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed + (highValue === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
@@ -1616,7 +1615,7 @@ function communityPointsWords(n) {
 // approaching) it states the 10 m rule. The numbers come from COMMUNITY_POINTS and agree with the range note and chip.
 function communityHighValueNote(highValue, tier = "", html = false) {
   const text = communityHighValueNoteText(highValue);
-  return html ? communityStarPointsHtml(escapeHtml(text)) : text;
+  return html ? communityCoinPointsHtml(escapeHtml(text)) : text;
 }
 
 function communityHighValueNoteText(highValue) {
@@ -1635,7 +1634,7 @@ function communityHighValueNoteText(highValue) {
 function communityCardNoteKind(target, adventure, local, highValue) {
   if (adventure || (local && local[target])) return "";
   if (highValue) return highValue;
-  // Whatever pays the first-check star says so, even beyond the walking radius or with the gold cue off.
+  // Whatever pays the first-check coin says so, even beyond the walking radius or with the gold cue off.
   if (communityPayoutKind(target) === "first") return "unchecked";
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
@@ -1701,7 +1700,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
   const distance = showsDistance ? `<span class="community-range-distance" data-community-distance="tree"${walkOnly ? ' data-lines-icon="1"' : ""} data-lines-text="${escapeHtml(communityDistanceText(range.metres, "tree"))}">${communityLinesHtml(communityDistanceText(range.metres, "tree"), walkOnly)}</span>` : "";
   if (!text && !distance && !walkOnly) return `<div class="community-range community-range-${range.state}" data-range-key="${key}" hidden></div>`;
   if (walkOnly) return `<div class="community-range community-range-far community-range-walk" data-range-key="${key}"><div>${distance}</div></div>`;
-  return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityStarPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityCoinPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only
@@ -1888,7 +1887,7 @@ function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
   const max = communityMaxVerifyPoints(highValue);
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
+  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsCoinHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
 }
 
 // Put the chip in, or take it out, and keep the folded row's supporting line in step with the card.
@@ -1949,7 +1948,7 @@ function communityCardParts(kind, item) {
     highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
-    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or stars lead.
+    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or coins lead.
     title: adventure ? "A tree worth finding" : "Help check this tree", sub: "Is it where the map says it is?",
     ageHtml: adventure ? communityAdventureAgeHtml(item) : "",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure, tier),
@@ -2994,7 +2993,7 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
-    localStorage.removeItem(COMMUNITY_STARS_PAID_KEY);
+    localStorage.removeItem(COMMUNITY_COINS_PAID_KEY);
     localStorage.removeItem(COMMUNITY_OLDER_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
@@ -3140,7 +3139,7 @@ function communityAdventureCuePoints() {
 }
 
 // The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
-// with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
+// with the coins note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
 function communityAdventureAgeHtml(tree) {
   const { years } = communityAdventureCueFacts(tree);
   return years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "";
@@ -3987,9 +3986,9 @@ function communityReadAdventurePaid() {
 
 // What the server paid beyond the base point, per report: `{ first, confirmed, superseded }` sets of report ids, or null until a
 // list from a server that says so has been stored (an older snapshot, or nothing fetched yet).
-function communityReadStarsPaid() {
+function communityReadCoinsPaid() {
   try {
-    const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_STARS_PAID_KEY)));
+    const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_COINS_PAID_KEY)));
     return stored && Array.isArray(stored.first) && Array.isArray(stored.confirmed) ? { first: new Set(stored.first), confirmed: new Set(stored.confirmed), superseded: new Set(stored.superseded || []) } : null;
   } catch { return null; }
 }
@@ -4066,7 +4065,7 @@ function communityContributionsHtml() {
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
           </div>
-          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
+          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
@@ -4231,7 +4230,7 @@ const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFE
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
 // may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
-function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "", starsPaid = null) {
+function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "", coinsPaid = null) {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
@@ -4241,13 +4240,13 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   let final = false;
   let atLeast = false;
   const kind = entry.kind === "feedback" || entry.kind === "place" ? entry.kind : "tree";
-  // The server's own record of the first-check and confirmation stars for this report, when it has answered with one
+  // The server's own record of the first-check and confirmation coins for this report, when it has answered with one
   // (null: it has not, and the outcome is read the older way). Its answer is the row's total.
-  const serverSaid = Boolean(starsPaid && known);
-  const firstPaid = serverSaid && starsPaid.first.has(entry.id);
-  const confirmPaid = serverSaid && starsPaid.confirmed.has(entry.id);
-  // Another device on the same account reported on this tree later; only that report scores (the first-check star apart).
-  const superseded = serverSaid && starsPaid.superseded.has(entry.id);
+  const serverSaid = Boolean(coinsPaid && known);
+  const firstPaid = serverSaid && coinsPaid.first.has(entry.id);
+  const confirmPaid = serverSaid && coinsPaid.confirmed.has(entry.id);
+  // Another device on the same account reported on this tree later; only that report scores (the first-check coin apart).
+  const superseded = serverSaid && coinsPaid.superseded.has(entry.id);
   const firstLine = ["First to check this tree", P.firstCheck];
   if (outcome === "waiting") {
     none = `Still waiting to send. ${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} are counted once it is sent.`;
@@ -4262,7 +4261,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = `A place report earns ${POINTS_CURRENCY.plural} only once it is confirmed.`; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
-    // The first-check star can still sit on this row (an earlier near check on the tree, since replaced by this far one).
+    // The first-check coin can still sit on this row (an earlier near check on the tree, since replaced by this far one).
     none = firstPaid
       ? `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so this report earned nothing itself. The ${POINTS_CURRENCY.singular} below is from your earlier check.`
       : `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so it earns ${communityPointsPhrase(0)}.`;
@@ -4276,12 +4275,12 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
   } else if (entry.status === "MOVED_CONFIRMED") {
-    const stars = POINTS_CURRENCY.plural;
+    const coins = POINTS_CURRENCY.plural;
     if (outcome === "counted") {
-      none = `Counted. The first places for ${stars} were already taken, so no ${stars}.`;
+      none = `Counted. The first places for ${coins} were already taken, so no ${coins}.`;
       final = true;
     } else if (outcome !== "confirmed" && !communityMovedConfirmPays(entry, communityKeyTarget(key) || null)) {
-      none = `The first places for ${stars} are already taken, so this earns no ${stars}. Your check still helps.`;
+      none = `The first places for ${coins} are already taken, so this earns no ${coins}. Your check still helps.`;
       final = true;
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
@@ -4311,7 +4310,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     none = `A "${name}" report earns ${communityPointsPhrase(P.correction)} once another walker agrees.`;
     later.push(["Another walker agrees with your report", P.correction]);
   }
-  // The first-check star belongs to the person's first verify of a tree, and stays with them if they later changed their
+  // The first-check coin belongs to the person's first verify of a tree, and stays with them if they later changed their
   // mind, so it can sit on a row whose latest report is a problem report (or a far one); it is already there on a verify row.
   if (firstPaid && kind === "tree" && !unknown.length && !earned.includes(firstLine)) earned.push(firstLine);
   if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
@@ -4338,13 +4337,13 @@ function communityFindPointsHtml(points, id, open) {
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityPointsStarHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityPointsCoinHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
     : "";
-  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
+  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
 
 function communityFindChipHtml(points) {
-  return points.total === null ? `<span class="community-points-chip is-zero">${communityPointsStarHtml()}?</span>` : communityPointsChipHtml(points.total);
+  return points.total === null ? `<span class="community-points-chip is-zero">${communityPointsCoinHtml()}?</span>` : communityPointsChipHtml(points.total);
 }
 
 // A row key made safe for an id and a data attribute. Distinct keys must stay distinct, so a short hash of the
@@ -4422,7 +4421,7 @@ function communityPaintContributions(waitingIds) {
   const rank = communityRank(score.points);
   const outcomes = communityReadLog();
   const adventurePaid = communityReadAdventurePaid();
-  const starsPaid = communityReadStarsPaid();
+  const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
   const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
@@ -4449,7 +4448,7 @@ function communityPaintContributions(waitingIds) {
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
-    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, starsPaid);
+    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, coinsPaid);
     const safeKey = communityFindKey(rowKey);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
@@ -4607,7 +4606,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_OLDER_PAID_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_OLDER_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -4630,17 +4629,17 @@ async function communityRefreshLog() {
     const confirmPaid = [];
     const superseded = [];
     // Only a server that sends both flags on every report is taken as saying what it paid.
-    let starsKnown = Array.isArray(data.reports);
+    let coinsKnown = Array.isArray(data.reports);
     for (const report of data.reports || []) {
       outcomes[report.id] = report.outcome;
       if (report.adventurePaid === true) paid.push(report.id);
-      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") starsKnown = false;
+      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") coinsKnown = false;
       if (report.superseded === true) superseded.push(report.id);
       if (report.firstPaid === true) firstPaid.push(report.id);
       if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
-    if (starsKnown) localStorage.setItem(communityScoped(COMMUNITY_STARS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
-    else localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY));
+    if (coinsKnown) localStorage.setItem(communityScoped(COMMUNITY_COINS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
+    else localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));

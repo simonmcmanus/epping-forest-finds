@@ -11,9 +11,9 @@ const POINTS_HUD_COUNT_BIG_MS = 700;
 const POINTS_HUD_BUMP_MS = 380;
 const POINTS_HUD_RING_MS = 650;
 const POINTS_HUD_PULSE_MS = 360;
-const POINTS_HUD_STARS = 4;
-const POINTS_HUD_BIG_STARS = 6;
-const POINTS_HUD_STAR_STAGGER_MS = 55;
+const POINTS_HUD_COINS = 4;
+const POINTS_HUD_BIG_COINS = 6;
+const POINTS_HUD_COIN_STAGGER_MS = 55;
 const POINTS_HUD_HIGHLIGHT_MS = 1200;
 const POINTS_HUD_ANNOUNCE_DELAY_MS = 60;
 const POINTS_HUD_ANNOUNCE_GAP_MS = 600;
@@ -37,7 +37,7 @@ function pointsHudFormat(value) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-// What a screen reader says for the total: "1 star", "12 stars", "1,234 stars" (the name comes from js/points-currency.js).
+// What a screen reader says for the total: "1 coin", "12 coins", "1,234 coins" (the name comes from js/points-currency.js).
 function pointsHudLabel(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
   return pointsCurrencyPhrase(n, pointsHudFormat(n));
@@ -121,23 +121,23 @@ function pointsHudFlightKeyframes(from, to) {
   return { keyframes, duration };
 }
 
-// The stars that ride along with the chip: `count` of them leave the button one after another, curve to either
+// The coins that ride along with the chip: `count` of them leave the button one after another, curve to either
 // side of the chip's line and all reach the points total at the instant the chip does (so each flight is shorter
-// the later it starts). Deterministic, no random numbers. Positions are star centres in viewport pixels.
-function pointsHudStarPlan(count, from, to) {
+// the later it starts). Deterministic, no random numbers. Positions are coin centres in viewport pixels.
+function pointsHudCoinPlan(count, from, to) {
   const total = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const distance = Math.hypot(dx, dy) || 1;
   const nx = -dy / distance;
   const ny = dx / distance;
-  const stars = [];
+  const coins = [];
   for (let i = 0; i < count; i += 1) {
     const side = count > 1 ? i / (count - 1) * 2 - 1 : 0; // -1 .. 1
     const bow = side * Math.min(60, distance * 0.25) + (i % 2 ? 8 : -8);
     const cx = (from.x + to.x) / 2 + nx * bow;
     const cy = (from.y + to.y) / 2 + ny * bow;
-    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_STAR_STAGGER_MS;
+    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_COIN_STAGGER_MS;
     const duration = total - delay;
     const at = (t, scale, opacity) => {
       const u = 1 - t;
@@ -146,12 +146,12 @@ function pointsHudStarPlan(count, from, to) {
       return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${Math.round(t * 180 * (i % 2 ? 1 : -1))}deg)` };
     };
     const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
-    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the star is fully visible almost at once.
+    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the coin is fully visible almost at once.
     const first = { ...at(0, 0.5, 0), easing: "linear" };
     const keyframes = [first, ...[at(visible, 1.15, 1), at(0.5, 1, 1), at(0.85, 0.8, 1)].map((k) => ({ ...k, easing: "ease-in-out" })), at(1, 0.5, 0.9)];
-    stars.push({ delay, duration, keyframes });
+    coins.push({ delay, duration, keyframes });
   }
-  return stars;
+  return coins;
 }
 
 const pointsHudFrac = (x) => x - Math.floor(x);
@@ -555,7 +555,7 @@ function pointsHudSync() {
     }
     if (serverRise >= POINTS_HUD_BIG_DELTA) state.paidNew = false;
     state.total = total;
-    // A new person's "0 stars" says nothing yet: the pill appears with the first star (or while one is on its way).
+    // A new person's "0 coins" says nothing yet: the pill appears with the first coin (or while one is on its way).
     pointsHudSetShown(parts, total > 0 || state.owed > 0 || Boolean(state.anim));
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
     // differently) is shown once the chip has landed, not as a dip in the middle of the flight.
@@ -678,8 +678,8 @@ function pointsHudResolveIdentity() {
 function pointsHudInit() {
   if (pointsHudState.wired || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   pointsHudState.wired = true;
-  const starSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-star-slot`);
-  if (starSlot) starSlot.innerHTML = pointsCurrencyIconHtml("nav-points-star");
+  const coinSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-coin-slot`);
+  if (coinSlot) coinSlot.innerHTML = pointsCurrencyIconHtml("nav-points-coin");
   pointsHudAnnouncer();
   pointsHudSync();
   pointsHudResolveIdentity();
@@ -722,7 +722,7 @@ function pointsHudReported({ before, id, sourceEl = null } = {}) {
     const points = pointsHudDelta(before, pointsHudTotal());
     if (points > 0) pointsHudCelebrate({ points, sourceEl });
     else pointsHudSync();
-    // A badge or a rank may have come with this report (also one that earns no stars, such as a place report).
+    // A badge or a rank may have come with this report (also one that earns no coins, such as a place report).
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   } catch {}
 }
@@ -776,7 +776,7 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
       pointsHudPaint(pointsHudHeldTarget());
       pointsHudHighlight(parts, release);
       pointsHudAnnounce(n);
-      // The tick is not motion, so it plays here too, once, only when stars landed.
+      // The tick is not motion, so it plays here too, once, only when coins landed.
       if (add > 0 && typeof appHaptic === "function") appHaptic("reward");
       return true;
     }
@@ -889,23 +889,23 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   chip.className = "community-points-chip points-hud-chip";
   chip.setAttribute("aria-hidden", "true");
   chip.dataset.pointsChip = String(n);
-  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-star")}`;
+  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-coin")}`;
   layer.appendChild(chip);
   const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
   const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
   pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
-  pointsHudStars(layer, { count: big ? POINTS_HUD_BIG_STARS : POINTS_HUD_STARS, from, to });
+  pointsHudCoins(layer, { count: big ? POINTS_HUD_BIG_COINS : POINTS_HUD_COINS, from, to });
 }
 
-// Stars travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
-function pointsHudStars(layer, { count, from, to }) {
-  for (const star of pointsHudStarPlan(count, from, to)) {
+// Coins travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
+function pointsHudCoins(layer, { count, from, to }) {
+  for (const coin of pointsHudCoinPlan(count, from, to)) {
     const node = document.createElement("span");
-    node.className = "points-hud-star";
+    node.className = "points-hud-coin";
     node.setAttribute("aria-hidden", "true");
     node.textContent = "\u2605";
     layer.appendChild(node);
-    const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "linear", fill: "both" });
+    const animation = pointsHudAnimate(node, coin.keyframes, { duration: coin.duration, delay: coin.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });
   }
 }

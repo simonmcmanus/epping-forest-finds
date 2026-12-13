@@ -392,8 +392,8 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const scores = Object.create(null);
   const adventureAwarded = new Set();
   const adventureReports = new Set();
-  // What the server paid, by report id, so the app shows the same stars it was paid (spec-community.md, "Your Finds").
-  // firstCheckPaid: the report the first-check star belongs to (the first verifier's newest report on that tree, which
+  // What the server paid, by report id, so the app shows the same coins it was paid (spec-community.md, "Your Finds").
+  // firstCheckPaid: the report the first-check coin belongs to (the first verifier's newest report on that tree, which
   // is a later problem report if they changed their mind). confirmationPaid: reports paid the confirmation (a verify
   // another person also made) or the second-finder bonus (a new tree two people found).
   const firstCheckPaid = new Set();
@@ -431,7 +431,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
       // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
       ensure(firstVerify.deviceId).points += POINTS.firstCheck;
-      // The star shows on that device's newest report for the tree, the row it has there.
+      // The coin shows on that device's newest report for the tree, the row it has there.
       const theirs = valid.filter((o) => o.deviceId === firstVerify.deviceId && !isMovedConfirm(o) && targetOf(o) === target);
       theirs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || String(b.id).localeCompare(String(a.id)));
       firstCheckPaid.add(theirs[0].id);

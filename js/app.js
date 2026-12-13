@@ -2750,7 +2750,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's stars and devices are now in this account.",
+  merged: "Done: the other sign-in's coins and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };

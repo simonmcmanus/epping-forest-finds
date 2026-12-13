@@ -75,7 +75,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toContainText("Help check this tree");
-    await expect(toggle).toContainText("Turn on location to earn stars");
+    await expect(toggle).toContainText("Turn on location to earn coins");
     await expect(toggle).not.toContainText(/verify on the spot|walk up to it/i);
     await expect(card.locator(".community-verify")).toBeHidden();
     const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
@@ -115,7 +115,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
     // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
-    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
+    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn coins.");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -220,24 +220,24 @@ test.describe("Check card header and position correction without location", () =
     expect(order.more).toBeGreaterThan(order.note);
   });
 
-  test("points show a star next to the words, and the folded row's chip is labelled", async ({ page }) => {
+  test("points show a coin next to the words, and the folded row's chip is labelled", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     const chip = card.locator(".community-quiet-toggle .community-points-chip");
     await expect(chip.locator("svg[aria-hidden='true']")).toHaveCount(1);
-    await expect(chip).toHaveAttribute("aria-label", /3 stars/);
+    await expect(chip).toHaveAttribute("aria-label", /3 coins/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
     await expect(inline).toHaveCount(1);
     await expect(inline.first().locator("svg[aria-hidden='true']")).toHaveCount(1);
-    await expect(inline.first()).toHaveText("two stars");
+    await expect(inline.first()).toHaveText("two coins");
   });
 
   test("an unchecked tree's opened card explains how to verify it and what it earns", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await card.locator(".community-quiet-toggle").click();
-    await expect(card.locator(".community-verify-note")).toHaveText("Be the first to check this tree: earn two stars. One more once another person confirms.");
+    await expect(card.locator(".community-verify-note")).toHaveText("Be the first to check this tree: earn two coins. One more once another person confirms.");
   });
 });
 
@@ -245,11 +245,11 @@ test.describe("Check card sentences by verification state", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
 
   const cases = [
-    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two stars."],
-    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two stars."],
-    ["unchecked, near", null, 5, "Be the first to check this tree: earn two stars. One more once another person confirms."],
-    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn two stars."],
-    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn two stars."],
+    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two coins."],
+    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two coins."],
+    ["unchecked, near", null, 5, "Be the first to check this tree: earn two coins. One more once another person confirms."],
+    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn two coins."],
+    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn two coins."],
   ];
   for (const [name, entry, metres, sentence] of cases) {
     test(`the card says the right thing for a tree ${name}`, async ({ page, context }) => {
@@ -348,15 +348,15 @@ test.describe("Check card while walking up to a tree", () => {
       await expect(toggle).not.toContainText("Stand next to it");
       const chip = toggle.locator(".community-points-chip");
       await expect(chip).toBeVisible();
-      await expect(chip).toHaveText("up to +3 stars");
-      await expect(chip).toHaveAttribute("aria-label", "up to 3 stars if you verify it");
+      await expect(chip).toHaveText("up to +3 coins");
+      await expect(chip).toHaveAttribute("aria-label", "up to 3 coins if you verify it");
       const box = await chip.boundingBox();
       const cardBox = await card.boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(26);
       expect(box.x).toBeGreaterThanOrEqual(cardBox.x);
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
-      const star = await chip.locator("svg").boundingBox();
-      expect(star.width).toBeGreaterThanOrEqual(14);
+      const coin = await chip.locator("svg").boundingBox();
+      expect(coin.width).toBeGreaterThanOrEqual(14);
       // The title stays inside the copy column at both widths, over the two distance lines.
       const lines = await toggle.evaluate((el) => {
         const count = (node) => {
@@ -395,7 +395,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away/);
     // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
     // as a chip beside the distance reason.
-    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +3 stars");
+    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +3 coins");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);
@@ -784,14 +784,14 @@ test.describe("Place check by proximity", () => {
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText("Help check this place");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away \u00b7 confirm it when you visit/);
-    await expect(card.locator(".community-quiet-toggle")).not.toContainText(/point|\bstars?\b/i);
+    await expect(card.locator(".community-quiet-toggle")).not.toContainText(/point|\bcoins?\b/i);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(page.locator(POINTER)).toHaveAccessibleName(/check this place/i);
 
     await walkTo(page, context, 100);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(card.locator("[data-community-distance]:visible")).toContainText(/^\d+m away$/);
-    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|\bstars?\b|10m/i);
+    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|\bcoins?\b|10m/i);
     await expect(card.locator("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']")).toBeVisible();
 
     // 30 m is outside a tree's 10 m zone but inside a place's 40 m one.
@@ -839,7 +839,7 @@ test.describe("Check card with no location (places)", () => {
     await openPlace(page);
     const toggle = page.locator(CARD).locator(".community-quiet-toggle");
     await expect(toggle).toContainText("Turn on location to see how far it is");
-    await expect(toggle).not.toContainText(/verify on the spot|walk up to it|point|\bstars?\b/i);
+    await expect(toggle).not.toContainText(/verify on the spot|walk up to it|point|\bcoins?\b/i);
   });
 });
 
