@@ -438,3 +438,71 @@ test.describe("Plain Nearby with the radius pill on All", () => {
     await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
   });
 });
+
+// Owner feedback on the preview: a blurb-only landing (plaques: nothing within the High Beach walk, so the
+// generated page carries a sentence and no rows) used to sit with no list while the map showed every pin.
+test.describe("Category landing list on the survey", () => {
+  test("plaques: a loading state first, then every plaque on the map listed nearest High Beach first", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.goto("/nearby/plaques/");
+    // Never the bare blurb with no rows: the skeleton stands in until the list is ready.
+    await expect.poll(() => page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      return Boolean(body.querySelector(".nearby-skeleton, .nearest-item"));
+    }), { timeout: 20000 }).toBe(true);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20000 });
+    await waitForUiToSettle(page);
+    const { rows, total, text } = await page.evaluate(() => ({
+      rows: document.querySelectorAll("#inspectorBody .nearest-item").length,
+      total: allEntriesForActiveFilters().length,
+      text: document.getElementById("inspectorBody").textContent,
+    }));
+    expect(total).toBeGreaterThan(20);
+    expect(rows).toBeGreaterThanOrEqual(Math.min(total, 10));
+    expect(text).not.toContain("mapped and ready to walk to");
+    expect(await page.evaluate(() => state.userLocation && state.userLocation.isDefault)).toBe(true);
+  });
+});
+
+// Owner feedback: a survey is far too zoomed out for 3D, so a compass pitch must never tilt it, through the
+// first reveal and after opening a place and coming Back.
+test.describe("A survey never tilts", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  for (const path of ["/nearby/pubs/", "/nearby"]) {
+    test(`${path} with a real fix and a raised phone stays flat through reveal and after a place and Back`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.addInitScript(() => {
+        window.__maxTilt = 0;
+        const tick = () => {
+          try { if (typeof tiltRotateXDeg === "function") window.__maxTilt = Math.max(window.__maxTilt, tiltRotateXDeg(), state.renderedTiltRotateXDeg || 0); } catch {}
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: 60, gamma: 0, absolute: true })), 100);
+      });
+      await gotoAndWaitForMap(page, path);
+      if (path === "/nearby") {
+        await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+        await page.locator('[data-action="toggle-radius"]').click();
+        await expect.poll(() => page.evaluate(() => radiusOffSurvey())).toBe(true);
+        // The ring view before the pill (not a survey) may tilt; only the survey is held flat.
+        await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg || 0)).toBe(0);
+        await page.evaluate(() => { window.__maxTilt = 0; });
+      }
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => state.tiltBetaTarget)).toBeGreaterThan(30);
+      expect(await page.evaluate(() => window.__maxTilt)).toBe(0);
+
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+      await page.locator("#inspectorBack, [data-action='back']").first().click();
+      await expect.poll(() => page.evaluate(() => radiusOffSurvey() && !state.selected)).toBe(true);
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => tiltRotateXDeg())).toBe(0);
+      expect(await page.evaluate(() => state.renderedTiltRotateXDeg || 0)).toBe(0);
+    });
+  }
+});

@@ -831,6 +831,10 @@ let _serverRenderedNearbyList = false;
 // True on bare /nearby's generated index (scripts/generate-find-pages.js, renderNearbyIndexPage),
 // whose list is built for the default filters from the no-fix High Beach origin only.
 let _staticNearbyIndex = false;
+// True on a /nearby/<slug>/ landing whose generated page carries only a blurb and no list rows (a category
+// with nothing within the High Beach walk, e.g. plaques). Nothing there is worth keeping, so boot holds a
+// skeleton and the live survey list replaces it as soon as the data is in.
+let _landingStaticListEmpty = false;
 
 // The static index is only a valid stand-in for the default filter set (DEFAULT_FILTERS, js/app.js).
 function staticNearbyIndexFiltersAreDefault() {
@@ -841,7 +845,7 @@ function staticNearbyIndexFiltersAreDefault() {
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
 // /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
 function serverRenderedNearbyListStillValid() {
-  if (!_serverRenderedNearbyList || hasRealLocation()) return false;
+  if (!_serverRenderedNearbyList || hasRealLocation() || _landingStaticListEmpty) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 

@@ -780,6 +780,9 @@ async function boot() {
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
+  _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
+    && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
@@ -790,7 +793,8 @@ async function boot() {
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
-  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+  if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -1028,6 +1032,8 @@ async function boot() {
       // first so a quick fix still transitions from the same stable High Beach starting view.
       const locResult = await withBootLocationTimeout(locationPromise);
       await fallbackRevealPromise;
+      // The survey list needs no fix: it lists the whole category from High Beach and re-sorts when the fix lands.
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
 
       if (locResult.ok) {
         // Read before applyLocationFix(), which ends the landing's pending state itself.
@@ -1116,6 +1122,7 @@ async function boot() {
       // tap on the landing card has already started a request of its own.
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
     // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
     // reorder the list, so give them a short bound before the one real render replaces the skeleton.
