@@ -279,7 +279,7 @@ const ICON_PATHS = {
   waymarked: "data/icons/waymarked.png",
   wwII: "data/icons/wwII.png",
 
-  // Walks and town pages (spec-icons.md "Walk and activity icons")
+  // Walks and town pages (spec-icons.md "Walk, activity and town icons")
   "boudica-hillforts": "data/icons/boudica-hillforts.png",
   "pub-crawl": "data/icons/pub-crawl.png",
   "royal-hunting-forest": "data/icons/royal-hunting-forest.png",
@@ -287,6 +287,26 @@ const ICON_PATHS = {
   "turpins-trail": "data/icons/turpins-trail.png",
   "walks-walking": "data/icons/walks-walking.png",
   "walks-waymarked": "data/icons/walks-waymarked.png",
+
+  // Town pages: a landmark and a text-free signpost per v1 town (spec-icons.md "Town icons")
+  "town-loughton": "data/icons/town-loughton.png",
+  "town-loughton-sign": "data/icons/town-loughton-sign.png",
+  "town-epping": "data/icons/town-epping.png",
+  "town-epping-sign": "data/icons/town-epping-sign.png",
+  "town-buckhurst-hill": "data/icons/town-buckhurst-hill.png",
+  "town-buckhurst-hill-sign": "data/icons/town-buckhurst-hill-sign.png",
+  "town-theydon-bois": "data/icons/town-theydon-bois.png",
+  "town-theydon-bois-sign": "data/icons/town-theydon-bois-sign.png",
+  "town-chingford": "data/icons/town-chingford.png",
+  "town-chingford-sign": "data/icons/town-chingford-sign.png",
+  "town-woodford": "data/icons/town-woodford.png",
+  "town-woodford-sign": "data/icons/town-woodford-sign.png",
+  "town-wanstead": "data/icons/town-wanstead.png",
+  "town-wanstead-sign": "data/icons/town-wanstead-sign.png",
+  "town-leytonstone": "data/icons/town-leytonstone.png",
+  "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
+  "town-high-beach": "data/icons/town-high-beach.png",
+  "town-high-beach-sign": "data/icons/town-high-beach-sign.png",
 
   // Landmarks
   gate: "data/icons/gate.png",

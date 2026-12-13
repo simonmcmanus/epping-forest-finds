@@ -244,6 +244,60 @@ A cream walking figure in side profile with a forest-green outline, for the Walk
 walks-waymarked
 A timber signpost post with a cream arrow plaque pointing right, for the Walks chip when a trail reads better than a walker
 
+town-loughton
+A red-brick Victorian hall with a grey slate roof, a clock-tower spire, an arched entrance and green shrubs either side, on a small grass base
+
+town-loughton-sign
+A text-free pub-style signpost showing the Loughton hall with an oak sprig, on a green arched board hung from a dark-brown scrolled bracket under a gold fleur-de-lis, on a brown post
+
+town-epping
+A grey stone church tower with a clock, crenellated top and cross, with the pitched nave beside it
+
+town-epping-sign
+A text-free pub-style signpost showing the Epping church tower with an oak leaf, on a green board with a gold ball finial, on a cream and gold post
+
+town-buckhurst-hill
+A terrace of red-brick Edwardian shopfronts with bay windows and chimneys, stepping up a sloping street under a wooded hillside
+
+town-buckhurst-hill-sign
+A text-free pub-style signpost showing the Buckhurst Hill shopfronts under the wooded hill, on a green board with a gold fleur-de-lis, on a gold post
+
+town-theydon-bois
+A broad green oak tree beside a blue village pond on a grass base, with a small set of cricket stumps to its right
+
+town-theydon-bois-sign
+A text-free pub-style signpost showing a different scene from the landmark: an oak tree and a grazing black-and-white cow beside a pond under a blue sky, on a cream board on a dark-green column
+
+town-chingford
+A half-timbered Tudor house with a red roof, brick chimney and leaded windows (the hunting lodge), on grass beside a pond
+
+town-chingford-sign
+A text-free pub-style signpost showing the Tudor house on a green arched board with a gold fleur-de-lis, on a gold post
+
+town-woodford
+A bronze statue of a man in a long coat and waistcoat, one hand on his hip and the other on a cane, on a stone plinth, with a red-roofed pavilion behind
+
+town-woodford-sign
+A text-free pub-style signpost showing the bronze statue in front of a church with a clock tower and spire, with a tree behind, on a cream board with a scrolled top, hung from a brown post
+
+town-wanstead
+A rough stone arch (a grotto) of pale boulders over a blue pond with reeds, on a grass base
+
+town-wanstead-sign
+A text-free pub-style signpost showing the stone grotto arch above a pond with reeds, on a green board with a gold fleur-de-lis, on a green column
+
+town-leytonstone
+A cream film reel behind a green-and-cream clapperboard, with a London Underground roundel and a strip of coloured mosaic tiles in front
+
+town-leytonstone-sign
+A text-free pub-style signpost showing the film reel, clapperboard and Underground roundel, on a green arched board with a gold fleur-de-lis, on a gold post
+
+town-high-beach
+A grey stone church with a tall slender spire and a pitched slate roof, between two trees on a small grass base
+
+town-high-beach-sign
+A text-free pub-style signpost showing the spired church with an oak leaf, on a green board with a gold fleur-de-lis, on a gold post
+
 save-forest
 A curved cream bill-hook crossing a leafy branch, with two small impact marks (the lopping-rights history walk)
 
@@ -336,11 +390,17 @@ Two shapes read at the 35 CSS pixels a pin actually occupies; four do not.
 The memorial went through a wreath-and-cross version that closed into a dark
 blob at map size before settling on cross, plinth and poppy.
 
-## Walk and activity icons
+## Walk, activity and town icons
 
-Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 RGBA PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. They have no master under `data/icons/src/`: `npm run gen:icons` does not rebuild them, and a redraw replaces the PNG directly. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry until those towns launch.
+Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 RGBA PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The five themed-walk illustrations keep their 1254px masters in `data/icons/src/` (`save-forest.png` and so on, 450 to 680 KB each), so `npm run gen:icons` rebuilds them to the same pixels as the committed PNGs; `walks-walking` and `walks-waymarked` have no master, so a redraw replaces those two PNGs directly.
 
-A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`. No landmark art exists for the first nine towns, so both are `null` and the generator draws its generic fallback icon.
+### Town icons
+
+Each of the nine first towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingford, Woodford, Wanstead, Leytonstone, High Beach) has two registry icons: a landmark, `town-<slug>`, and a text-free pub-style signpost, `town-<slug>-sign`, where `<slug>` is the town's slug in `data/towns.json` (so `town-high-beach` and `town-high-beach-sign`). The signpost repeats the landmark's subject on a hanging board and carries no lettering, so the town name always comes from page text and a screen reader never depends on the image. A town names them by registry name in its `icon` and `signpost` fields; `loadTowns()` rejects a name with no file behind it, and `test/towns.test.js` requires all nine towns to have both. All 18 are 256x256 RGBA PNGs, fitted to the 0.48 content radius like every other registered icon, so the map-icon fit check (`test/map-icons.test.js`, `npm run audit:icons`) covers them and none needed an exemption in `UI_ONLY_ICONS`. Each is listed in `sw.js`'s opportunistic data-cache icon list.
+
+The 1024px masters are kept in `data/icons/src/` as `town-<slug>.png` and `town-<slug>-sign.png` (480 to 690 KB each, about 12 MB for the 18), and `npm run gen:icons -- town-` rebuilds the 256px files from them; the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry, the generator sources or the service worker's list until those towns launch.
+
+A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` draws the generator's generic fallback icon.
 
 ## Optional destination motion
 

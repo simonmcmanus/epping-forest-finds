@@ -248,6 +248,34 @@ test("a real town's counts add up to the places inside its border", () => {
   }
 });
 
+test("every v1 town has a landmark icon and a text-free signpost, both registered 256x256 RGBA PNGs", () => {
+  const towns = loadTowns(ROOT);
+  const paths = RULES.ICON_PATHS;
+  assert.equal(towns.length, V1_TOWN_SLUGS.length);
+  for (const town of towns) {
+    assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
+    assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
+    for (const name of [town.icon, town.signpost]) {
+      assert.ok(paths[name], `${name} is in the icon registry`);
+      const png = fs.readFileSync(path.join(ROOT, paths[name]));
+      assert.equal(png.toString("ascii", 1, 4), "PNG");
+      assert.equal(png.readUInt32BE(16), 256, `${name} width`);
+      assert.equal(png.readUInt32BE(20), 256, `${name} height`);
+      assert.equal(png[25], 6, `${name} is RGBA`);
+      assert.ok(fs.existsSync(path.join(ROOT, "data/icons/src", `${name}.png`)), `${name} keeps its master under data/icons/src`);
+    }
+  }
+});
+
+test("the town icons are precached for offline use", () => {
+  const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  for (const town of loadTowns(ROOT)) {
+    for (const name of [town.icon, town.signpost]) {
+      assert.ok(sw.includes(`"./${RULES.ICON_PATHS[name]}"`), `${name} is in the service worker's icon precache`);
+    }
+  }
+});
+
 test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
   const paths = RULES.ICON_PATHS;
   for (const name of [
@@ -261,7 +289,10 @@ test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
     assert.equal(png.readUInt32BE(20), 256, `${name} height`);
     assert.equal(png[25], 6, `${name} is RGBA`);
   }
+  // "leyton" alone would also match the live town-leytonstone, so name each future icon exactly.
   for (const later of ["leyton", "abridge", "waltham-abbey"]) {
-    assert.ok(!Object.keys(paths).some((name) => name.includes(later)), `${later} icons stay out of the live registry`);
+    for (const name of [later, `town-${later}`, `town-${later}-sign`]) {
+      assert.ok(!(name in paths), `${name} stays out of the live icon registry until the town launches`);
+    }
   }
 });
