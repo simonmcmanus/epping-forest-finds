@@ -482,6 +482,12 @@ function treeHistoryLine(startYear) {
   return history ? history.line : "";
 }
 
+// The history card's picture: a monarch's portrait sits in a badge (the wrapper draws the disc and ring, the image is masked to it).
+function treeHistoryPictureHtml(icon) {
+  if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
+  return `<span class="tree-history-badge">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span>`;
+}
+
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -513,7 +519,7 @@ function showTreeDetails(tree, distance, label) {
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
   const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${appIconHtml(history.icon, history.icon.startsWith("monarch-") ? "tree-history-icon tree-history-portrait" : "tree-history-icon")}</div>` : "";
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
   const measurementStoryHtml = measurementRows.length
     ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
     : "";
