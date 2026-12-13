@@ -2335,8 +2335,24 @@ function cloneMarkersForReuse(markers) {
 // redraw regroups once the camera settles. A zoom or anything that feeds the grouping rebuilds at once.
 const MARKER_REBUILD_MIN_MS = 150;
 const MARKER_PROBE_COUNT = 4;
+const MARKER_REBUILD_COST_FACTOR = 4;
 let _projectedMarkerCache = null;
 let _projectedRebuildTimer = null;
+
+function dropProjectedMarkerCache() {
+  _projectedMarkerCache = null;
+  if (_projectedRebuildTimer != null && typeof clearTimeout === "function") clearTimeout(_projectedRebuildTimer);
+  _projectedRebuildTimer = null;
+}
+
+// One trailing redraw, so a camera that has stopped moving is regrouped without waiting for another input.
+function armProjectedRegroup(delayMs) {
+  if (_projectedRebuildTimer != null || typeof setTimeout !== "function") return;
+  _projectedRebuildTimer = setTimeout(() => {
+    _projectedRebuildTimer = null;
+    if (typeof requestDraw === "function") requestDraw();
+  }, Math.max(1, delayMs));
+}
 
 function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
   const view = state.viewport;
@@ -2351,34 +2367,42 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
       && cache.width === state.canvasLogicalWidth && cache.height === state.canvasLogicalHeight
       && cache.rect.x === rect.x && cache.rect.y === rect.y
       && cache.rect.width === rect.width && cache.rect.height === rect.height) {
-    // The camera is whatever places a few fixed ground points: if they land where they did, nothing moved.
-    let moved = false;
-    for (const probe of cache.probes) {
-      const at = toScreen(probe.world);
-      if (!Object.is(at.x, probe.x) || !Object.is(at.y, probe.y)) { moved = true; break; }
-    }
-    // Re-projected since the last grouping: once the camera has stopped, the settled layout is grouped afresh.
-    if (!moved && !(cache.regroupDue && now - cache.builtAt >= MARKER_REBUILD_MIN_MS)) return cache.view || cache.markers;
-    if (moved && now >= cache.builtAt && now - cache.builtAt < MARKER_REBUILD_MIN_MS) {
-      cache.regroupDue = true;
-      const shown = cache.view || (cache.view = cloneMarkersForReuse(cache.markers));
-      for (let i = 0; i < shown.length; i += 1) {
-        const point = toScreen(shown[i].worldPt);
-        shown[i].screenPt.x = point.x;
-        shown[i].screenPt.y = point.y;
+    const age = now - cache.builtAt;
+    const young = now >= cache.builtAt && age < cache.interval;
+    if (!cache.probes.length) {
+      // Nothing was grouped, so there is no pin to watch move: look again once the interval is up.
+      if (young) {
+        armProjectedRegroup(cache.interval - age + 1);
+        return cache.markers;
       }
+    } else {
+      // The camera is whatever places a few fixed ground points: if they land where they did, nothing moved.
+      let moved = false;
       for (const probe of cache.probes) {
         const at = toScreen(probe.world);
-        probe.x = at.x;
-        probe.y = at.y;
+        if (!Object.is(at.x, probe.x) || !Object.is(at.y, probe.y)) { moved = true; break; }
       }
-      if (!_projectedRebuildTimer && typeof setTimeout === "function") {
-        _projectedRebuildTimer = setTimeout(() => {
-          _projectedRebuildTimer = null;
-          if (typeof requestDraw === "function") requestDraw();
-        }, MARKER_REBUILD_MIN_MS - (now - cache.builtAt) + 1);
+      const current = cache.view || cache.markers;
+      if (!moved && !cache.regroupDue) return current;
+      if (young) {
+        if (moved) {
+          cache.regroupDue = true;
+          const shown = cache.view || (cache.view = cloneMarkersForReuse(cache.markers));
+          for (let i = 0; i < shown.length; i += 1) {
+            const point = toScreen(shown[i].worldPt);
+            shown[i].screenPt.x = point.x;
+            shown[i].screenPt.y = point.y;
+          }
+          for (const probe of cache.probes) {
+            const at = toScreen(probe.world);
+            probe.x = at.x;
+            probe.y = at.y;
+          }
+        }
+        // Moving, or settled but the last regroup is too recent (the trailing redraw came early): ask again.
+        armProjectedRegroup(cache.interval - age + 1);
+        return moved ? cache.view : current;
       }
-      return shown;
     }
   }
   const markers = buildMapMarkers(lookup, toScreen, memoryKey, tilted);
@@ -2393,11 +2417,15 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
       probes.push({ world: markers[index].worldPt, x: at.x, y: at.y });
     }
   }
+  // Timed from when the build finished and spaced by what it cost: a slow build (a 25k-tree lookup) is not
+  // followed straight away by another.
+  const builtAt = performance.now();
   _projectedMarkerCache = {
     toScreen, tilted, lookup, memoryKey, epoch: _markerMemoryEpoch, scale: view.scale, dpr, emojiScale,
     width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
     rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-    builtAt: now, markers, probes, view: null, regroupDue: false,
+    builtAt, interval: Math.max(MARKER_REBUILD_MIN_MS, MARKER_REBUILD_COST_FACTOR * Math.max(0, builtAt - now)),
+    markers, probes, view: null, regroupDue: false,
   };
   return markers;
 }
@@ -2412,7 +2440,7 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
     _panMarkerCache = null;
     return (_lastMarkerBuild = buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted));
   }
-  _projectedMarkerCache = null;
+  dropProjectedMarkerCache();
   const dpr = pixelRatio();
   const emojiScale = mapEmojiScale();
   const cache = _panMarkerCache;
@@ -3299,10 +3327,12 @@ function groupFootprintPoints(items, toFlat, project, padding, headOf = null) {
 // A group's hull is decided by the members on its own hull; the rest lie inside it and add nothing (the ground
 // is an affine map of the world, so the world hull's vertices are the flat hull's), so a thousand-member
 // group is outlined from a handful of members. Memoised per marker: its members never change. Used whenever
-// every member's pin head is the same size (always, unless a tilt is shrinking pins by distance).
+// the pin heads' sizes differ little (while a tilt shrinks pins by distance, an interior member's head can be
+// a few percent taller than a hull member's; the 6 px padding takes that up). Walking every member each frame
+// there cost about 48 ms for a 5,000-member group.
 const _footprintHullItems = new WeakMap();
 function footprintItems(marker, headOf, tilted) {
-  if (marker.items.length < 12 || (headOf && tilted && typeof tiltInfluence === "function" && tiltInfluence() > 0)) return marker.items;
+  if (marker.items.length < 12) return marker.items;
   let hull = _footprintHullItems.get(marker);
   if (!hull) {
     const cloud = [];
@@ -3950,14 +3980,19 @@ function memberWorldBounds(marker) {
   return bounds;
 }
 
-// The groups whose anchor is off the canvas (so they are not in `visible`) but whose members' bounds meet it:
-// their hull can lie across the screen even when no member does. One box test per group, not per member: the
-// screen box of the member box's four corners holds every member (rotation is affine; the tilt's perspective
-// maps a convex box to the hull of its corners while all of it is in front of the camera). A corner that
-// does not project to a finite point is treated as reaching, never silently excluded.
-function groupsReachingCanvas(markers, visible, toScreen) {
+// The groups whose anchor is off the canvas (so they are not in `visible`) but whose footprint can meet it: their
+// hull can lie across the screen even when no member does. One box test per group, not per member. The member
+// box is projected at its corners (and, when tilted, edge midpoints and centre too), and the screen box of those
+// points is widened by what the footprint adds round a member (its pin head standing above it, the padding and
+// the stroke) and, tilted, by a tenth of its own size. Rotation is affine, so the corners hold every member. The
+// tilt's perspective maps a straight edge to a straight one only up to the depth where its scale is eased
+// (tiltDepthScale's knee); past it an edge bows, which the extra samples and the slack cover. A point that does
+// not project to a finite value counts as reaching, never silently excluded.
+function groupsReachingCanvas(markers, visible, toScreen, tilted = false) {
   const drawn = new Set(visible);
   const rect = visibleCanvasRect();
+  const dpr = pixelRatio();
+  const reach = pinHeadExtent(dpr, 1).height + (FOOTPRINT_PADDING_CSS_PX + FOOTPRINT_STROKE_CSS_PX) * dpr;
   const result = [];
   for (const marker of markers) {
     if (marker.items.length < 2 || drawn.has(marker)) continue;
@@ -3965,15 +4000,26 @@ function groupsReachingCanvas(markers, visible, toScreen) {
     if (!(b.minX <= b.maxX)) continue;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     let finite = true;
-    for (let corner = 0; corner < 4; corner += 1) {
-      const p = toScreen({ x: corner & 1 ? b.maxX : b.minX, y: corner & 2 ? b.maxY : b.minY });
-      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { finite = false; break; }
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
+    const steps = tilted ? 3 : 2;
+    for (let iy = 0; iy < steps && finite; iy += 1) {
+      for (let ix = 0; ix < steps; ix += 1) {
+        const p = toScreen({
+          x: b.minX + (b.maxX - b.minX) * ix / (steps - 1),
+          y: b.minY + (b.maxY - b.minY) * iy / (steps - 1),
+        });
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { finite = false; break; }
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
     }
-    if (!finite || (maxX >= rect.x && minX <= rect.x + rect.width && maxY >= rect.y && minY <= rect.y + rect.height)) result.push(marker);
+    if (finite) {
+      const slack = tilted ? Math.max(maxX - minX, maxY - minY) * 0.1 : 0;
+      const pad = reach + slack;
+      if (!(maxX + pad >= rect.x && minX - pad <= rect.x + rect.width && maxY + pad >= rect.y && minY - pad <= rect.y + rect.height)) continue;
+    }
+    result.push(marker);
   }
   return result;
 }
@@ -4042,7 +4088,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   ctx.save();
   // A group whose anchor is off the canvas but whose members reach onto it still paints its coverage, so
   // no part of the screen it covers looks empty (its face is drawn only where its anchor is).
-  const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen);
+  const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen, tilted);
   drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];

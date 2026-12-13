@@ -627,6 +627,7 @@ globalThis.__forestFindsTest = {
   mapPinFadeOpacity,
   buildActiveMapMarkers,
   groupsReachingCanvas,
+  pinHeadExtent,
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
@@ -1710,6 +1711,150 @@ test("a group whose anchor is off the canvas but whose members reach it still pa
   const behindCamera = (p) => (p.x < -500 ? { x: NaN, y: NaN } : p);
   const unprojectable = app.groupsReachingCanvas([far], [], behindCamera);
   assert.equal(unprojectable.length, 1, "a corner that does not project is treated as reaching, not excluded");
+});
+
+// A rotated projection over the Nearby fixture, and a way to read how many times the grouping pass ran.
+function withRotatedMarkerFixture(run) {
+  setUpWheelNearby(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.resetMarkerGroupMemory();
+  const turn = { angle: 0.2 };
+  const rotated = (point) => {
+    const p = app.worldToScreen(point);
+    return { x: 300 + (p.x - 300) * Math.cos(turn.angle) - (p.y - 300) * Math.sin(turn.angle), y: 300 + (p.x - 300) * Math.sin(turn.angle) + (p.y - 300) * Math.cos(turn.angle) };
+  };
+  withAppClock(({ at }) => withCountedCalls(["buildMapMarkers"], (counts) => run({ rotated, turn, at, counts })));
+}
+
+test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
+  withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+    let clock = 0;
+    const real = app.swapGlobalFunction("buildMapMarkers", null);
+    app.swapGlobalFunction("buildMapMarkers", (...args) => { const out = real(...args); clock += 100; at(clock); return out; });
+    try {
+      at(0);
+      app.buildActiveMapMarkers(rotated, true);
+      assert.equal(clock, 100, "fixture: the build took 100 ms on the clock");
+      turn.angle = 0.3;
+      at(clock + 300);
+      app.buildActiveMapMarkers(rotated, true);
+      const rebuilt = clock;
+      assert.equal(rebuilt, 100, "300 ms after a 100 ms build is inside 4x its cost: no second build");
+      at(500);
+      app.buildActiveMapMarkers(rotated, true);
+      assert.equal(clock, 200, "once 4x the build cost has passed, it regroups");
+    } finally {
+      app.swapGlobalFunction("buildMapMarkers", real);
+    }
+  });
+});
+
+test("a rotated redraw regroups at once when anything the grouping reads changes", () => {
+  const mutations = {
+    "scale": () => { app.state.viewport.scale = 1.4; },
+    "canvas size": () => { app.state.canvasLogicalWidth += 10; },
+    "memory epoch": () => { app.resetMarkerGroupMemory(); },
+    "visible rect": (restore) => { restore.push(app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 77, height: 88 }))); },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    withRotatedMarkerFixture(({ rotated, at, counts }) => {
+      const width = app.state.canvasLogicalWidth;
+      const restore = [];
+      try {
+        at(0);
+        app.buildActiveMapMarkers(rotated, true);
+        at(10);
+        mutate(restore);
+        app.buildActiveMapMarkers(rotated, true);
+        assert.equal(counts.buildMapMarkers, 2, `a changed ${name} regroups inside the interval`);
+      } finally {
+        app.state.canvasLogicalWidth = width;
+        if (restore.length) app.swapGlobalFunction("bestVisibleCanvasRect", restore[0]);
+        app.resetMarkerGroupMemory();
+      }
+    });
+  }
+});
+
+test("a rotated camera that stops moving is regrouped by the next redraw after the interval, even if the trailing one came early", () => {
+  withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+    at(0);
+    app.buildActiveMapMarkers(rotated, true);
+    turn.angle = 0.3;
+    at(50);
+    app.buildActiveMapMarkers(rotated, true);
+    assert.equal(counts.buildMapMarkers, 1, "fixture: re-projected, not regrouped");
+    at(100);
+    app.buildActiveMapMarkers(rotated, true);
+    assert.equal(counts.buildMapMarkers, 1, "a redraw that arrives early (a timer firing ahead of time) leaves it for later");
+    at(200);
+    app.buildActiveMapMarkers(rotated, true);
+    assert.equal(counts.buildMapMarkers, 2, "the settled camera is regrouped once the interval is up");
+    at(210);
+    app.buildActiveMapMarkers(rotated, true);
+    assert.equal(counts.buildMapMarkers, 2, "and only once");
+  });
+});
+
+test("a rotated build that found no pins is looked at again once the interval is up, so pins that arrive are not missed", () => {
+  withRotatedMarkerFixture(({ rotated, at, counts }) => {
+    const real = app.swapGlobalFunction("buildMapMarkers", null);
+    let empty = true;
+    app.swapGlobalFunction("buildMapMarkers", (...args) => (empty ? (counts.buildMapMarkers += 0, []) : real(...args)));
+    try {
+      at(0);
+      assert.equal(app.buildActiveMapMarkers(rotated, true).length, 0, "fixture: nothing grouped at first");
+      empty = false;
+      at(50);
+      assert.equal(app.buildActiveMapMarkers(rotated, true).length, 0, "inside the interval the empty build is kept");
+      at(400);
+      assert.ok(app.buildActiveMapMarkers(rotated, true).length > 0, "after it, the pins that are there now are grouped");
+    } finally {
+      app.swapGlobalFunction("buildMapMarkers", real);
+    }
+  });
+});
+
+test("a group whose members sit just below the canvas edge, within a pin head, still reaches the canvas; one far below does not", () => {
+  const rect = app.visibleCanvasRect();
+  const head = app.pinHeadExtent(app.pixelRatio(), 1).height;
+  const below = (offset, id) => {
+    const items = [markerItem("tree", `${id}a`, rect.x + 20, rect.y + rect.height + offset), markerItem("tree", `${id}b`, rect.x + 30, rect.y + rect.height + offset)].map((entry) => entry.item);
+    return { items, screenPt: { x: 0, y: rect.y + rect.height + offset }, worldPt: items[0].point };
+  };
+  const near = below(head * 0.6, "n");
+  const far = below(head * 6, "f");
+  const reaching = app.groupsReachingCanvas([near, far], [], markerScreen);
+  assert.equal(reaching.length, 1);
+  assert.equal(reaching[0], near, "the head of a member below the edge rises onto the canvas");
+});
+
+test("a tilted perspective (eased past its knee) does not hide a group whose box edge bows onto the canvas", () => {
+  const rect = app.visibleCanvasRect();
+  // Straight-line corners of the box all land off the canvas above it; the midpoint of the edge bows onto it.
+  const bowed = (p) => ({ x: p.x, y: p.y === 100 ? rect.y - 400 : (p.x === 150 ? rect.y + 5 : rect.y - 400) });
+  const items = [markerItem("tree", "a", 100, 0), markerItem("tree", "b", 200, 100)].map((entry) => entry.item);
+  const group = { items, screenPt: { x: 0, y: 0 }, worldPt: items[0].point };
+  assert.equal(app.groupsReachingCanvas([group], [], bowed, false).length, 0, "fixture: the corners alone miss the canvas");
+  assert.equal(app.groupsReachingCanvas([group], [], bowed, true).length, 1, "tilted, the edge midpoints are sampled too");
+});
+
+test("a heading-up group's footprint outlines a big group from its hull members even while the tilt is shrinking pins", () => {
+  const items = Array.from({ length: 5000 }, (_, i) => markerItem("tree", `m${i}`, (i % 100) * 3, Math.floor(i / 100) * 3).item);
+  const marker = { items, screenPt: { x: 0, y: 0 }, worldPt: items[0].point };
+  const influence = app.swapGlobalFunction("tiltInfluence", () => 0.5);
+  const real = app.swapGlobalFunction("groupFootprintPoints", null);
+  let walked = 0;
+  app.swapGlobalFunction("groupFootprintPoints", (members, ...rest) => { walked = members.length; return real(members, ...rest); });
+  try {
+    const out = app.markerFootprints([marker], markerScreen, markerScreen, null, true);
+    assert.equal(out.length, 1, "the group still has its footprint");
+    assert.ok(walked < 100, `outlined from its hull members, not all 5,000 each frame (walked ${walked})`);
+  } finally {
+    app.swapGlobalFunction("groupFootprintPoints", real);
+    app.swapGlobalFunction("tiltInfluence", influence);
+  }
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
