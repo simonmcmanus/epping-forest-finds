@@ -518,7 +518,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await expect(page).not.toHaveURL(/[?&]show=/);
 
     await expect(page).toHaveTitle("Nearby Cafés in Epping Forest | Epping Forest Finds");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Cafés");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Cafés");
   });
 });
 
