@@ -1077,6 +1077,17 @@ test.describe("Level coin snapshots", () => {
     });
   }
 
+  test("snapshot: community hero, plain total coin failed to load", async ({ page }) => {
+    await page.route("**/data/icons/coin/coin-simple-*", (route) => route.abort());
+    await openApp(page, { path: "/community", points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await expect(page.locator(".community-rank")).toHaveText("Warden");
+    const plain = page.locator(".community-points-big img.community-points-big-coin");
+    await expect.poll(() => plain.evaluate((el) => /** @type {HTMLImageElement} */ (el).currentSrc)).toContain("/coin-front-");
+    await expect.poll(() => loaded(plain)).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#communityContributions")).toHaveScreenshot("community-hero-plain-coin-fallback.png");
+  });
+
   test("snapshot: community hero, level coin failed to load", async ({ page }) => {
     await page.route("**/data/icons/coin/levels/**", (route) => route.abort());
     await openApp(page, { path: "/community", points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
