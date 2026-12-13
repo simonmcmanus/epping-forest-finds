@@ -80,6 +80,10 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `seo-reviewer` for search optimisation of the public landing pages (titles, descriptions,
   canonicals, headings, structured data, social tags, sitemap/robots and crawl paths), read-only and
   static, leaving ranking claims `needs-verification`;
+  `history-reviewer` whenever a change adds or alters a historic fact or date (plaque, heritage or folklore
+  text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
+  sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
+  on-demand CI run has no web tools, so it checks source support and consistency only);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -138,7 +142,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/heads-up.js` — heads-up ordering of the nearby list. Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
-- `js/points-currency.js` — the one place for the name ("star") and icon of the points currency; loaded before `community.js`
+- `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`

@@ -5,7 +5,7 @@
 //   rail    8 ms     the filter rail's own tap (unchanged feel)
 //   select  light    picking a pin or a Nearby row
 //   arrive  double   arriving at the find you walked to
-//   reward  one tick a star reward landing on the points total
+//   reward  one tick a coin reward landing on the points total
 //
 // Every tick plays under reduced motion: a tick is not motion. Only the arrival's animated settle ring is skipped
 // there (js/arrival.js).
