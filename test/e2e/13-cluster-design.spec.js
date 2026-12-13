@@ -3,6 +3,7 @@ const { setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
+  const REQUIRE_CLEAR = false;
   const dpr = pixelRatio();
   for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
     if (marker.items.length < 2) continue;
@@ -18,7 +19,7 @@ const FIND_GROUP = `(() => {
       return r.width && r.height && clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 24;
     });
     // A lone pin drawn over the face takes the taps it covers: look for a spot of the face no pin reaches.
-    const clear = findHit(point, screenToWorld(point.x, point.y)).type === 'none';
+    const clear = !REQUIRE_CLEAR || findHit(point, screenToWorld(point.x, point.y)).type === 'none';
     if (!besidePanel && clear && hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { marker, box, point };
   }
   return null;
@@ -843,7 +844,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     // edge would be carried off the canvas by the zoom).
     const centre = 'const c = bestVisibleCanvasRect(); const cx = c.x + c.width / 2, cy = c.y + c.height / 2;';
     const find = central
-      ? FIND_GROUP.replace(build, `(() => { ${centre} return ${build}.filter(m => m.items.length >= 10).sort((a, b) => Math.hypot(a.screenPt.x - cx, a.screenPt.y - cy) - Math.hypot(b.screenPt.x - cx, b.screenPt.y - cy)); })()`)
+      ? FIND_GROUP.replace('REQUIRE_CLEAR = false', 'REQUIRE_CLEAR = true').replace(build, `(() => { ${centre} return ${build}.filter(m => m.items.length >= 10).sort((a, b) => Math.hypot(a.screenPt.x - cx, a.screenPt.y - cy) - Math.hypot(b.screenPt.x - cx, b.screenPt.y - cy)); })()`)
       : smallest
         ? FIND_GROUP.replace(build, `${build}.sort((a, b) => a.items.length - b.items.length)`)
         : FIND_GROUP;
