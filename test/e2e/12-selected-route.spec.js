@@ -542,8 +542,8 @@ test.describe("Selected route line follows the road/path network", () => {
         if (previous && frame >= GPS_EVERY) {
           const moved = Math.hypot(screen.x - previous.x, screen.y - previous.y);
           (frame % GPS_EVERY === 0 ? onFixFrames : betweenFrames).push(moved);
-          if (frame % GPS_EVERY === 0) windows.push({ onFix: moved, total: moved });
-          else windows[windows.length - 1].total += moved;
+          if (frame % GPS_EVERY === 0) windows.push({ onFix: moved, total: moved, frames: 1 });
+          else { windows[windows.length - 1].total += moved; windows[windows.length - 1].frames += 1; }
         }
         previous = screen;
       }
@@ -553,7 +553,11 @@ test.describe("Selected route line follows the road/path network", () => {
       // The share of a window's movement that happened on the fix frame. Both sides of the share
       // stretch together when a slow frame covers more time, so unlike a pixel count it does not
       // depend on how long the browser took to paint.
-      const fixShares = windows.filter((w) => w.total > 0).map((w) => w.onFix / w.total);
+      // Only whole windows count. The walk ends mid-window (FRAMES is not a multiple of
+      // GPS_EVERY), and a window cut to a few frames has its fix frame -- always the biggest ease
+      // step -- over a much smaller total, so its share is large however gently the map glides:
+      // that truncated last window (4 frames) is what read 0.51-0.54 on a loaded runner.
+      const fixShares = windows.filter((w) => w.frames === GPS_EVERY && w.total > 0).map((w) => w.onFix / w.total);
       return {
         fixShare: { worst: worst(fixShares), samples: fixShares.length },
         onFix: { worst: worst(onFixFrames), mean: mean(onFixFrames), samples: onFixFrames.length },
