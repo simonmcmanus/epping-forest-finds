@@ -560,6 +560,10 @@ globalThis.__forestFindsTest = {
   groupOpacity,
   lonePinOpacity,
   clusterTapScaleCeiling,
+  clusterTapScale,
+  clusterTapStats,
+  expandedClusterMinScale,
+  groupMapMarkers,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1928,11 +1932,95 @@ test("a cluster tap asks for the scale where the group falls into pieces, not wh
   assert.equal(app.clusterSplitScale(group, 1, 4, null, { largestShare: 0.6 }), null, "never past the ceiling it was given");
 });
 
-test("a tap on a cluster zooms to a scale far past the 220x ceiling when that is what separates it", () => {
+test("a tap on a giant, dense cluster asks for a zoom far past the old 220x cap, and the answer is cheap and strictly splits it", () => {
   setUpWheelNearby(app);
-  const base = app.state.baseFitScale || 1;
-  app.state.baseFitScale = base;
-  assert.ok(app.clusterTapScaleCeiling() >= base * 220 * 48, "the ceiling is a free-panned map's, as the Community tap's is");
+  app.state.baseFitScale = 1;
+  const items = [];
+  // 40 x 30 places a hundredth of a unit apart: each pin needs about 5000x to stand clear of its neighbours.
+  for (let i = 0; i < 1200; i += 1) items.push(markerItem("tree", `g${i}`, (i % 40) * 0.01, Math.floor(i / 40) * 0.01).item);
+  const group = { items, itemsByType: { tree: items }, itemType: "tree", screenPt: { x: 0, y: 0 }, worldPt: items[0].point };
+  app.state.clusterExpanded = group;
+  try {
+    const scale = app.expandedClusterMinScale();
+    assert.ok(scale > 220 * 10, `the camera is asked to go far past 220x of base (${scale})`);
+    const built = app.groupMapMarkers({ tree: items }, (p) => ({ x: p.x * scale, y: p.y * scale }), "tap-check", false);
+    assert.ok(built.length > 1, "at that scale the group is several markers");
+    assert.ok(Math.max(...built.map((m) => m.items.length)) <= items.length * 0.6, "and none holds most of it");
+  } finally {
+    app.state.clusterExpanded = null;
+  }
+});
+
+test("the cluster tap's search is bounded in probes however many members the group has, and still splits it", () => {
+  setUpWheelNearby(app);
+  app.state.baseFitScale = 1;
+  const ceiling = app.clusterTapScaleCeiling();
+  for (const count of [1155, 5000, 25000]) {
+    const side = Math.ceil(Math.sqrt(count));
+    const items = Array.from({ length: count }, (_, i) => markerItem("tree", `b${count}-${i}`, (i % side) * 0.01, Math.floor(i / side) * 0.01).item);
+    const group = { items, itemsByType: { tree: items } };
+    const before = { ...app.clusterTapStats };
+    const started = performance.now();
+    const scale = app.clusterTapScale(group, 1, ceiling);
+    const ms = performance.now() - started;
+    const probes = app.clusterTapStats.probes - before.probes;
+    const verifies = app.clusterTapStats.verifies - before.verifies;
+    assert.ok(probes <= 9, `${count} members: a fixed handful of probes (${probes})`);
+    assert.ok(verifies <= 2, `${count} members: at most two checks against the real members (${verifies})`);
+    assert.ok(scale > 1, `${count} members: it asks for a zoom`);
+    if (process.env.TAP_TIMING) console.log("TAP", count, "probes", probes, "verifies", verifies, "ms", ms.toFixed(1));
+    const built = app.groupMapMarkers({ tree: items }, (p) => ({ x: p.x * scale, y: p.y * scale }), "tap-check", false);
+    assert.ok(built.length > 1, `${count} members: at that scale the real group is several markers`);
+    assert.ok(Math.max(...built.map((m) => m.items.length)) < count, `${count} members: and the largest is smaller than the group`);
+  }
+});
+
+test("a cluster wholly outside the ring dims its face, count chip and footprint alike, and follows the ring and the All toggle", () => {
+  const out1 = markerItem("tree", "o1", 40, 60).item;
+  const out2 = markerItem("tree", "o2", 44, 60).item;
+  const out3 = markerItem("tree", "o3", 48, 60).item;
+  const lookup = { tree: new Set([out1, out2, out3]), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set([out1, out2, out3]) };
+  const markers = app.buildMapMarkers(lookup, markerScreen);
+  assert.equal(markers.length, 1, "fixture: one cluster");
+  const paint = () => {
+    const state = { globalAlpha: 1 };
+    const calls = [];
+    const note = (name) => () => { calls.push({ name, alpha: state.globalAlpha }); };
+    const ctx = new Proxy({}, {
+      get(_, key) {
+        if (key === "globalAlpha") return state.globalAlpha;
+        if (key === "measureText") return (text) => ({ width: String(text).length * 8 });
+        if (key === "createRadialGradient" || key === "createLinearGradient") return () => ({ addColorStop() {} });
+        return note(String(key));
+      },
+      set(_, key, value) { if (key === "globalAlpha") state.globalAlpha = value; return true; },
+    });
+    app.drawMapMarkers(ctx, markers, markerScreen, false);
+    return calls;
+  };
+  const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
+  const previousAll = app.state.showAllOutsideRadius;
+  try {
+    app.state.showAllOutsideRadius = false;
+    const alphas = (calls, names) => calls.filter((c) => names.includes(c.name)).map((c) => c.alpha);
+    const dimmed = paint();
+    const footprint = alphas(dimmed, ["fill"]);
+    const chip = alphas(dimmed, ["fillText"]);
+    assert.ok(footprint.length && chip.length, "fixture: the footprint and the count chip are painted");
+    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * 0.12), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
+    assert.ok(footprint.filter((a) => a >= 0.12).every((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
+    assert.ok(chip.every((a) => a > 0.5 && a < 0.7), `the count chip is painted at the dimmed alpha (${chip})`);
+    assert.ok(alphas(dimmed, ["drawImage", "stroke"]).some((a) => a > 0.5 && a < 0.7), "and so are the face's own strokes and images");
+    lookup.outOfRadius = new Set([out1, out2]);
+    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "a new ring that takes one member back in puts the cluster back to full strength");
+    lookup.outOfRadius = new Set([out1, out2, out3]);
+    assert.ok(alphas(paint(), ["fillText"]).every((a) => a < 1), "and out again dims it again");
+    app.state.showAllOutsideRadius = true;
+    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "with All distances nothing is dimmed");
+  } finally {
+    app.state.showAllOutsideRadius = previousAll;
+    app.swapGlobalFunction("activeIconLookup", original);
+  }
 });
 
 test("a cluster wholly outside the walking ring is drawn quieter; one straddling it, the All radius and a lone pin are not", () => {

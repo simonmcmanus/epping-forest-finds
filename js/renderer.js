@@ -3225,8 +3225,12 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
     const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
-    const markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
-    _markerMemory.delete(key);
+    let markers;
+    try {
+      markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
+    } finally {
+      _markerMemory.delete(key);
+    }
     // largestShare < 1: a group that only sheds a place or two at its edge is still, for a tap's purposes, one marker.
     return markers.length === 1 || (largestShare < 1 && markers.some((marker) => marker.items.length > count * largestShare));
   };
@@ -3240,6 +3244,109 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
     else high = mid;
   }
   return Math.exp(high);
+}
+
+// The scale a tap on a cluster zooms to (Nearby, see expandedClusterMinScale in js/app.js): the smallest in
+// [minScale, maxScale] at which no marker holds more than `largestShare` of the group, found by one bisection over
+// the whole range, so a group that only sheds a place at its edge does not count as split. A group that never
+// falls into pieces by the ceiling but does separate somewhere is given the lowest scale probed where it did.
+// null when it never separates (members on one spot), and the caller opens it as the Nearby list.
+//
+// Cost is bounded whatever the group's size: above CLUSTER_TAP_SAMPLE_LIMIT members the bisection runs on a
+// deterministic spatially stratified sample of that many (one build of the sample per probe, a fixed 1 +
+// CLUSTER_TAP_SEARCH_STEPS probes), and the answer is then checked with the real members -- bumped by the margin, a
+// bounded number of times, while more than `largestShare` of the group is still one marker.
+const CLUSTER_TAP_SAMPLE_LIMIT = 1200;
+const CLUSTER_TAP_SEARCH_STEPS = 7;
+const CLUSTER_TAP_VERIFY_STEPS = 2;
+const CLUSTER_TAP_VERIFY_BUMP = 1.5;
+const clusterTapStats = { probes: 0, verifies: 0 };
+
+function clusterTapSample(byType, limit) {
+  const entries = [];
+  for (const type of Object.keys(byType)) for (const item of byType[type]) if (item && item.point) entries.push({ type, item });
+  if (entries.length <= limit) return byType;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const { item } of entries) {
+    minX = Math.min(minX, item.point.x); maxX = Math.max(maxX, item.point.x);
+    minY = Math.min(minY, item.point.y); maxY = Math.max(maxY, item.point.y);
+  }
+  const cells = Math.max(1, Math.floor(Math.sqrt(limit)));
+  const width = Math.max(1e-9, maxX - minX), height = Math.max(1e-9, maxY - minY);
+  const chosen = new Set();
+  const seen = new Set();
+  entries.forEach((entry, index) => {
+    const cx = Math.min(cells - 1, Math.floor((entry.item.point.x - minX) / width * cells));
+    const cy = Math.min(cells - 1, Math.floor((entry.item.point.y - minY) / height * cells));
+    const key = cy * cells + cx;
+    if (!seen.has(key)) { seen.add(key); chosen.add(index); }
+  });
+  // The rest of the allowance by an even stride over what is left, so dense areas stay represented.
+  const room = limit - chosen.size;
+  const rest = entries.length - chosen.size;
+  if (room > 0 && rest > 0) {
+    const stride = rest / room;
+    let next = 0, taken = 0;
+    for (let i = 0; i < entries.length && taken < room; i += 1) {
+      if (chosen.has(i)) continue;
+      if (next >= taken * stride) { chosen.add(i); taken += 1; }
+      next += 1;
+    }
+  }
+  const sample = {};
+  entries.forEach((entry, index) => { if (chosen.has(index)) (sample[entry.type] || (sample[entry.type] = [])).push(entry.item); });
+  return sample;
+}
+
+function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin = 1.1 } = {}) {
+  const full = clusterItemsByType(group);
+  const total = Object.values(full).reduce((sum, list) => sum + list.length, 0);
+  if (total < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
+  const sample = clusterTapSample(full, CLUSTER_TAP_SAMPLE_LIMIT);
+  const key = "cluster-split-probe";
+  // The largest marker's share of the members given, when they are laid out at `scale`.
+  const shareAt = (members, scale, counter) => {
+    counter();
+    _markerMemory.delete(key);
+    let markers;
+    try {
+      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false);
+    } finally {
+      _markerMemory.delete(key);
+    }
+    const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
+    return markers.reduce((most, marker) => Math.max(most, marker.items.length), 0) / count;
+  };
+  const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
+  const top = probe(maxScale);
+  if (top >= 1) return null;
+  let firstSplit = maxScale;
+  let scale = maxScale;
+  if (top <= largestShare) {
+    let low = Math.log(minScale), high = Math.log(maxScale);
+    for (let i = 0; i < CLUSTER_TAP_SEARCH_STEPS; i += 1) {
+      const mid = (low + high) / 2;
+      const share = probe(Math.exp(mid));
+      if (share < 1) firstSplit = Math.min(firstSplit, Math.exp(mid));
+      if (share > largestShare) low = mid; else high = mid;
+    }
+    scale = Math.exp(high);
+  } else {
+    scale = firstSplit;
+  }
+  if (sample !== full) {
+    // A thinner sample separates earlier than the group does: on an even spread the spacing between members shrinks
+    // with the square root of how many there are, so start from that, then check against every member.
+    const sampled = Object.values(sample).reduce((sum, list) => sum + list.length, 0);
+    scale = Math.min(maxScale, scale * Math.sqrt(total / sampled) * margin);
+    for (let i = 0; i < CLUSTER_TAP_VERIFY_STEPS && scale < maxScale; i += 1) {
+      if (shareAt(full, scale, () => { clusterTapStats.verifies += 1; }) <= largestShare) break;
+      scale = Math.min(maxScale, scale * CLUSTER_TAP_VERIFY_BUMP);
+    }
+  } else {
+    scale = Math.min(maxScale, scale * margin);
+  }
+  return scale;
 }
 
 // The dark green of a group's count chip; group footprints reuse it at low opacity.
@@ -3978,14 +4085,19 @@ function lonePinOpacity(type, item) {
 const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
 const _outOfRingMemo = new WeakMap();
 
-// True when every member of the group is outside the walking ring, as the Nearby lookup records it
-// (lookup.outOfRadius). A group straddling the ring counts as inside, so one a walker can reach is never dimmed;
-// with the ring off ("All" distances) there is nothing to be outside of. Memoised per member list and lookup.
-function clusterOutsideRing(marker) {
-  if (state.showAllOutsideRadius || marker.items.length < 2) return false;
+// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed: with the
+// ring off ("All" distances) there is nothing to be outside of. Resolved once per draw pass.
+function ringOutsideSet() {
+  if (state.showAllOutsideRadius) return null;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
-  if (!outside || !outside.size) return false;
+  return outside && outside.size ? outside : null;
+}
+
+// True when every member of the group is outside the walking ring (`outside`, from ringOutsideSet). A group
+// straddling the ring counts as inside, so one a walker can reach is never dimmed. Memoised per member list and set.
+function clusterOutsideRing(marker, outside) {
+  if (!outside || marker.items.length < 2) return false;
   const memo = _outOfRingMemo.get(marker.items);
   if (memo && memo.outside === outside) return memo.value;
   let value = true;
@@ -3998,8 +4110,8 @@ function clusterOutsideRing(marker) {
 
 // A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours; one wholly
 // outside the walking ring is quieter again (OUT_OF_RING_CLUSTER_ALPHA).
-function groupOpacity(marker) {
-  const ring = clusterOutsideRing(marker) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
+function groupOpacity(marker, outside = ringOutsideSet()) {
+  const ring = clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
   return ring * groupMemberOpacity(marker);
 }
 
@@ -4098,7 +4210,7 @@ function groupsReachingCanvas(markers, visible, toScreen, tilted = false) {
 
 // Footprints paint first, beneath every face, at the same opacity their group is drawn at. They are
 // not hit targets and take no part in clustering.
-function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching = []) {
+function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching = [], outside = null) {
   if (reveal <= 0) return;
   // Only groups that will actually paint get a hull built.
   const alphaOf = new Map();
@@ -4107,13 +4219,13 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
     const marker = visible[i];
     if (marker.items.length < 2) continue;
     const transitionOpacity = options.markerOpacity ? options.markerOpacity(i, visible.length, marker) : 1;
-    const alpha = reveal * transitionOpacity * groupOpacity(marker);
+    const alpha = reveal * transitionOpacity * groupOpacity(marker, outside);
     if (alpha <= 0) continue;
     alphaOf.set(marker, alpha);
     only.add(marker);
   }
   for (const marker of reaching) {
-    const alpha = reveal * groupOpacity(marker);
+    const alpha = reveal * groupOpacity(marker, outside);
     if (alpha <= 0) continue;
     alphaOf.set(marker, alpha);
     only.add(marker);
@@ -4161,7 +4273,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   // A group whose anchor is off the canvas but whose members reach onto it still paints its coverage, so
   // no part of the screen it covers looks empty (its face is drawn only where its anchor is).
   const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen, tilted);
-  drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching);
+  const outside = ringOutsideSet();
+  drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity
@@ -4173,7 +4286,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     const joinState = clusterJoinAnimationState(marker);
     const joinScale = joinState ? joinState.badgeScale : 1;
     if (items.length > 1) {
-      ctx.globalAlpha = reveal * transitionOpacity * groupOpacity(marker);
+      ctx.globalAlpha = reveal * transitionOpacity * groupOpacity(marker, outside);
       const groupScale = Math.max(0.65, tiltScale) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
       const kinds = clusterKindsByCategory(marker);

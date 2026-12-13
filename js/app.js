@@ -6423,41 +6423,41 @@ function nearestSelectedFilterPoints() {
 // tapped: each tap re-narrowed state.clusterExpanded correctly, but the camera kept framing the
 // same floor-sized ring, so the same unsplit badge just redrew in the same spot. Reported as
 // "I get down to a cluster that does not expand". Fitting the group's own points instead lets
-// the camera zoom in exactly as far as separating them needs, capped at the same 220x-of-base
-// ceiling applyBoundsToViewport already enforces for the pinch gesture.
+// the camera zoom in exactly as far as separating them needs, up to clusterTapScaleCeiling (a free-panned
+// map's, far past the 220x-of-base a pinch is held to).
 function expandedClusterFitPoints(group) {
   const items = Object.values(clusterItemsByType(group)).flat();
   return items.map((item) => item.point).filter(Boolean);
 }
 
-// The least scale the expanded group's camera may settle at: the one where the group's own
-// members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
-// real sub-clusters rather than the same badge again. Only for an expanded group; undefined
-// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
-// a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
-// every heading-up frame.
 // How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
-// (zoomToCommunityCluster), so a group of places metres apart still splits. Never below the usual 220x of base.
+// (zoomToCommunityCluster), so a group of places metres apart still splits.
 const CLUSTER_TAP_LARGEST_SHARE = 0.6;
 const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
 function clusterTapScaleCeiling() {
-  return state.baseFitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  return base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
 }
 
+// The least scale the expanded group's camera may settle at: the one where the group's own
+// members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
+// real sub-clusters rather than the same badge again. Only for an expanded group; undefined
+// everywhere else and when the group never splits within clusterTapScaleCeiling. The group is
+// a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
+// every heading-up frame.
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
   if (!group || !(state.baseFitScale > 0)) return undefined;
-  const dpr = pixelRatio();
-  const cache = _clusterSplitCache;
-  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
   const ceiling = clusterTapScaleCeiling();
-  // The scale at which the group falls into pieces (none holding most of it), else the one where it first
-  // stops being a single marker; a little past it so the regrouped layout does not sit on the edge of merging.
-  const pieces = clusterSplitScale(group, state.baseFitScale, ceiling, null, { largestShare: CLUSTER_TAP_LARGEST_SHARE });
-  const first = pieces == null ? clusterSplitScale(group, state.baseFitScale, ceiling) : pieces;
-  const scale = first == null ? null : Math.min(ceiling, first * CLUSTER_TAP_SPLIT_MARGIN);
-  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  const cache = _clusterSplitCache;
+  // The split scale is in absolute map scale, so it holds across rotation and resize; it is solved again only
+  // when the ceiling it could not reach has moved.
+  if (cache && cache.group === group && (cache.ceiling === ceiling || (cache.scale !== undefined && cache.scale < cache.ceiling))) return cache.scale;
+  // The scale at which the group falls into pieces (none holding most of it), a little past it so the regrouped
+  // layout does not sit on the edge of merging; bounded in cost however large the group is (clusterTapScale).
+  const scale = clusterTapScale(group, state.baseFitScale, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  _clusterSplitCache = { group, ceiling, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
 
@@ -7998,6 +7998,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
       padding: OVERVIEW_FIT_PADDING_PX,
     });
   } else {
