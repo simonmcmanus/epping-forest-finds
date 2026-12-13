@@ -4214,13 +4214,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-species { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: var(--tree-guide-row-gap); }
-.tree-guide-credits[hidden], .tree-guide-credits li[hidden], .tree-guide-photo-credits[hidden] { display: none; }
 .tree-guide-credits { margin: 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
 .tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
 .tree-guide-credits > summary::-webkit-details-marker { display: none; }
 .tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
 .tree-guide-credits[open] { margin-bottom: var(--tree-guide-row-gap); }
-.tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }
 .tree-guide-credits p { margin: 4px 0 0; }
 .tree-guide-credits .tree-guide-forest-credit { margin-top: 6px; }
 .tree-guide-credits a { color: inherit; text-decoration: underline; }
@@ -4238,7 +4236,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
 /* The form note, set apart from the Latin name above it (so that does not read as its heading), with the Heritage Trust page that explains it
    as a quiet text link on its own row under it (only drawn with a pollard, coppard or coppice). The row is 44px tall to touch and no wider
-   than its words, so its tap area never reaches the note above or the Image credits summary below, and its text sits in the note's own size
+   than its words, so its tap area never reaches the note above or the Credits summary below, and its text sits in the note's own size
    and colour family. */
 .tree-guide-form { margin: var(--tree-inset) 0 0; }
 .tree-guide-form-note { margin: 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
@@ -4253,7 +4251,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-link-icon { flex: none; color: var(--muted); }
 .tree-guide-link-find .tree-guide-link-icon { color: var(--forest-deep); } /* the in-app row is the primary action */
 .tree-guide-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
-/* The photo viewer: a native modal dialog (top layer), one photo large with its own description, credit and a swap button. */
+/* The photo viewer: a native modal dialog (top layer), one photo large with its own description and a swap button. */
 .tree-guide-viewer {
   box-sizing: border-box; width: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 440px); max-width: none;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
@@ -4270,7 +4268,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 .tree-guide-viewer-close { flex: none; border: 1px solid var(--tree-guide-fill); background: var(--tree-guide-fill); color: #fff; }
 .tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: var(--surface); color: var(--forest-deep); }
-.tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-credit[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
+.tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
 .tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tree-guide-viewer-unavailable { flex: none; margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
@@ -4280,9 +4278,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-text { flex: none; margin: 0; font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
 .tree-guide-viewer-detail { flex: none; margin: 0; color: var(--ink); font-size: 0.88rem; line-height: 1.45; }
 .tree-guide-viewer-detail:empty { display: none; }
-.tree-guide-viewer-credit { flex: none; margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
-.tree-guide-viewer-credit-label { font-weight: 700; }
-.tree-guide-viewer-credit a { color: inherit; text-decoration: underline; }
 /* Large text (root font 24px or more, set by treeGuideSyncLargeText): let the lead strip grow with the words rather than clip the only
    copy of the hook. The title row stays the same open and closed at every size. */
 .tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }

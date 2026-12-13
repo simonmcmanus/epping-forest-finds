@@ -326,7 +326,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
   });
 });
 
-// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Image credits open)
+// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Credits open)
 // and the photo viewer. The page audit above judges the tree inspector only closed, so the open card's rows, links and credits and the
 // viewer (a modal dialog with its own surfaces) are audited here, plus the parts that carry meaning without text: the pill, the photo
 // frames, the viewer buttons and the keyboard focus ring.
@@ -366,7 +366,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
   });
 
-  test("dark: the open card with its pollard note and link, rows, links and Image credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+  test("dark: the open card with its pollard note and link, rows, links and Credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
     const guide = await openBeech(page);
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", true);
@@ -375,10 +375,10 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(link).toBeVisible();
     await guide.locator("details.tree-guide-credits > summary").click();
     await expect(guide.locator("details.tree-guide-credits")).toHaveJSProperty("open", true);
-    await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from the/)).toBeVisible();
     await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Image credits", 20);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Credits", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
@@ -397,7 +397,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
       "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
       "a photo thumbnail": [rowBtn(guide, "bark"), null],
       "the pollards link": [link, null],
-      "the Image credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
+      "the Credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
       "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
       "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
     };
@@ -424,7 +424,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
     await expect.poll(() => viewer.locator("img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-guide-viewer", "photo viewer", 8);
+    await expectClean(page, ".tree-guide-viewer", "photo viewer", 5); // the viewer no longer shows an image credit line, so it judges 6 text items (was 8+)
     const look = await viewer.evaluate((dialog) => {
       const css = (sel, prop) => getComputedStyle(dialog.querySelector(sel))[prop];
       const other = [...dialog.querySelectorAll(".tree-guide-viewer-other")].find((b) => !b.hidden);

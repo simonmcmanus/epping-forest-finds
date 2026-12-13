@@ -2892,16 +2892,11 @@ test("every identification guide has a bark, leaf and buds-and-fruit image on di
   assert.ok(totalBytes <= 300 * 1024, `guide image bundle stays under 300 KB (${totalBytes} bytes)`);
 });
 
-test("every species card's image credits list its bark, leaf and buds-and-fruit images", () => {
+test("no species card credits its images, and the credits disclosure holds only the Forest notes attribution", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
-    const items = queryHtmlAll(html, ".tree-guide-credits li");
-    assert.deepEqual(items.map((li) => li.attrs.get("data-photo")), ["bark", "leaf", "fruit"], guide.key);
-    for (const li of items) {
-      const text = htmlNodeText(li);
-      assert.match(text, /Generated for Epping Forest Finds\./, `${guide.key} ${li.attrs.get("data-photo")} credit line`);
-    }
-    assert.match(htmlNodeText(items[2]), /^Buds & fruit:/);
+    assert.equal(queryHtmlAll(html, ".tree-guide-credits li").length, 0, guide.key);
+    assert.doesNotMatch(htmlNodeText(queryHtmlAll(html, ".tree-guide-credits")[0]), /Generated for Epping Forest Finds|image credit|photo licence/i, guide.key);
   }
 });
 
@@ -2957,7 +2952,7 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
-test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the image credits, and offers a find-others link", () => {
+test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
     const rows = queryHtmlAll(html, ".tree-guide-cues .tree-guide-cue").filter((li) => /^In the Forest/.test(htmlNodeText(li)));
@@ -2976,7 +2971,7 @@ test("every species card has one In the Forest row in the cue list style, credit
   }
 });
 
-test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed image credits disclosure", () => {
+test("the open identification card gives Bark, Leaf and Buds & fruit each a photo button beside its own description, with a closed Credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
   const thumbs = queryHtmlAll(html, "summary img");
   assert.equal(thumbs.length, 3, "three decorative stack photos on the closed card");
@@ -3006,9 +3001,9 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(credits.length, 1);
   assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
   const text = htmlNodeText(credits[0]);
-  assert.ok(text.startsWith("Image credits"));
-  assert.match(text, /Generated for Epping Forest Finds\./);
-  assert.match(text, /All three images use this attribution: Generated for Epping Forest Finds\. No external photo licence applies\./);
+  assert.ok(text.startsWith("Credits"));
+  assert.doesNotMatch(text, /Image credits|Generated for Epping Forest Finds/);
+  assert.match(text, /Forest notes adapted from the\s+Epping Forest Heritage Trust/);
   const links = queryHtmlAll(html, ".tree-guide-credits a");
   assert.equal(links.length, 1, "only the Heritage Trust source remains an external link");
   for (const a of links) {
