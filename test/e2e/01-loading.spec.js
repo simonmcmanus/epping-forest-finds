@@ -186,8 +186,18 @@ test.describe("Loading experience", () => {
     await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
     await expect(page.locator("#mapCanvas")).toBeVisible();
     await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
-    // Let the other steps finish while places is held, so the progress strip rests at a fixed
-    // width (unchanged across 30 frames) instead of the screenshot catching it part-way.
+    // Wait for exactly the steps that can finish while places is held. Forest also waits on the
+    // place sources, so it stays pending with places; every other step must be done or failed.
+    await page.waitForFunction(() => {
+      const steps = [...document.querySelectorAll("[data-load-step]")];
+      const rest = steps.filter((el) => !["places", "forest"].includes(el.dataset.loadStep));
+      if (!rest.length || !rest.every((el) => /\b(done|error)\b/.test(el.className))) return false;
+      const expected = Math.round((rest.length / steps.length) * 100);
+      return document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected);
+    }, null, { timeout: 30_000 });
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    await expect(page.locator('[data-load-step="forest"]')).not.toHaveClass(/done/);
+    // Then confirm the strip has rested (unchanged across 30 frames) before the capture.
     await page.waitForFunction(() => {
       const now = document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
       const same = now === window.__bootProgress;
