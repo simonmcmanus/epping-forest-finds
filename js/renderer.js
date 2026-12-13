@@ -2987,6 +2987,15 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       }
     }
     rootList = live;
+    // Lowest seed rank first, and each group merges with its lowest-rank overlapping neighbour, so which
+    // pairs merge does not depend on where the grid's cell edges fall.
+    if (work.length > 1) {
+      // Sorted as numbers (rank, then index): a typed-array sort, not a comparator calling back per pair.
+      const keys = new Float64Array(work.length);
+      for (let k = 0; k < work.length; k++) keys[k] = nodes[nodes[work[k]].seed].rank * count + work[k];
+      keys.sort();
+      for (let k = 0; k < work.length; k++) work[k] = keys[k] % count;
+    }
     for (const index of work) {
       const node = nodes[index];
       if (node.parent !== index || node.size < 2) continue;
@@ -2994,22 +3003,24 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       // One merge per group per round (all of them in the final sweep): the face changes with it, so
       // the next round measures it again.
       const faceX = Math.floor(seedNode.sp.x / faceCell), faceY = Math.floor(seedNode.sp.y / faceCell);
-      scan:
+      let best = -1, bestRank = Infinity;
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
           let i = faceFlat ? faceFlat[(faceX + dx - faceMinX + 1) * faceRow + (faceY + dy - faceMinY + 1)] : markerGrid.get(markerCellKey(faceX + dx, faceY + dy));
           if (i === undefined) i = -1;
           for (; i >= 0; i = cellNext[i]) {
             const other = nodes[i];
+            if (!sweep && other.rank >= bestRank) continue;
             const otherRoot = markerFindRoot(nodes, i);
             if (otherRoot === index || nodes[nodes[otherRoot].seed] !== other) continue;
             if (markerDepthTo(nodes, seedNode, otherRoot, seedNode.faceUnit, node.size, threshold) > threshold) {
-              markerUnion(nodes, index, otherRoot);
-              if (!sweep) break scan;
+              if (sweep) markerUnion(nodes, index, otherRoot);
+              else { best = otherRoot; bestRank = other.rank; }
             }
           }
         }
       }
+      if (best >= 0) markerUnion(nodes, index, best);
     }
   }
 

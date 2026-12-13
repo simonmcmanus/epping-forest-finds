@@ -1595,6 +1595,39 @@ test("a far outlier or a huge offset does not change how pins group", () => {
   assert.equal(partition(far), partition(build(2 ** 38, false)), "deterministic");
 });
 
+test("panning every pin by the same arbitrary distance, with memory, regroups nothing", () => {
+  const partition = (markers) => markers.map(m => m.items.map(i => i.id).sort().join(",")).sort().join("|");
+  const previous = app.state.emojiScaleAnimated;
+  let regrouped = 0, total = 0, first = "";
+  try {
+    for (const scale of [0.3, 0.65, 1]) {
+      app.state.emojiScaleAnimated = scale;
+      for (let layout = 0; layout < 30; layout++) {
+        let seed = 977 * (layout + 1);
+        const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+        const spread = [300, 500, 800][layout % 3];
+        const base = Array.from({ length: 60 + 10 * (layout % 7) }, (_, i) =>
+          markerItem(["tree", "landmark", "cow"][i % 3], `p${i}`, next() * spread, next() * spread));
+        const place = (dx, dy) => placeMarkerItems(base, id => {
+          const point = base.find(entry => entry.item.id === id).item.point;
+          return { x: point.x + dx, y: point.y + dy };
+        });
+        app.resetMarkerGroupMemory();
+        place(0, 0);
+        const before = partition(app.buildMapMarkers(markerLookup(base), markerScreen));
+        place(Math.round(next() * 997) / 7, Math.round(next() * 997) / 7);
+        const after = partition(app.buildMapMarkers(markerLookup(base), markerScreen));
+        total++;
+        if (before !== after) { regrouped++; first = first || `scale ${scale} layout ${layout}`; }
+      }
+    }
+  } finally {
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+  assert.equal(regrouped, 0, `${regrouped} of ${total} layouts regrouped on a pure pan (first: ${first})`);
+});
+
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
   const items = markerScatter(400, 500, ["tree", "landmark", "cow", "path", "water"]);
   const previous = app.state.emojiScaleAnimated;
