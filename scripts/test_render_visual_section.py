@@ -144,6 +144,12 @@ class RenderSectionTests(unittest.TestCase):
         self.assertIn("3 hidden", markdown)
         self.assertIn("screen-0 (1.00% of pixels changed)", markdown)
 
+    def test_a_ratio_shared_by_several_comparisons_in_one_test_is_not_trusted_to_hide_any_of_them(self):
+        test = changed_test("multi", 0.0001)
+        test["images"] += [{"name": "multi-b-expected.png", "file": "multi-b-e.png"}, {"name": "multi-b-actual.png", "file": "multi-b-a.png"}]
+        markdown = self.render(self.manifest(test), ["css/app.css"])
+        self.assertIn("2 changed", markdown)
+
     def test_unknown_scope_hides_nothing_for_the_file_list(self):
         markdown = self.render(self.manifest(changed_test("map", 0.04)))
         self.assertIn("1 changed", markdown)
@@ -162,14 +168,17 @@ class PixelStatsTests(unittest.TestCase):
         self.assertEqual(stats, {"pixels": 1234, "ratio": 0.37})
 
     def test_exact_ratio_comes_from_pixels_over_the_image_size(self):
-        script = (
-            "const fs = require('fs'); const os = require('os'); const path = require('path');"
-            "const R = require('./.github/scripts/visual-reporter.cjs');"
-            "const png = Buffer.alloc(24); png.writeUInt32BE(100, 16); png.writeUInt32BE(200, 20);"
-            "const file = path.join(os.tmpdir(), 'ratio-' + process.pid + '.png'); fs.writeFileSync(file, png);"
-            "process.stdout.write(String(R.exactRatio(40, file)));"
-        )
-        self.assertEqual(float(run_node(script)), 0.002)
+        with tempfile.TemporaryDirectory() as folder:
+            png = Path(folder, "a.png")
+            header = bytearray(24)
+            header[16:20] = (100).to_bytes(4, "big")
+            header[20:24] = (200).to_bytes(4, "big")
+            png.write_bytes(bytes(header))
+            script = (
+                "const R = require('./.github/scripts/visual-reporter.cjs');"
+                "process.stdout.write(JSON.stringify([R.exactRatio(40, process.env.P), R.exactRatio(40, process.env.P + '.missing') ?? null]));"
+            )
+            self.assertEqual(json.loads(run_node(script, {"P": str(png)})), [0.002, None])
 
     def test_absent_when_the_failure_is_not_a_comparison(self):
         self.assertIsNone(self.stats("Timeout 15000ms exceeded").get("ratio"))

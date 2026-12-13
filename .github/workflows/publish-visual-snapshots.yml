@@ -78,11 +78,19 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner: context.repo.owner, repo: context.repo.repo,
-              pull_number: Number('${{ steps.pr.outputs.number }}'), per_page: 100,
-            });
-            fs.writeFileSync(`${process.env.RUNNER_TEMP}/pr-changed-files.txt`, files.map((file) => file.filename).join('\n'));
+            const target = `${process.env.RUNNER_TEMP}/pr-changed-files.txt`;
+            try {
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                owner: context.repo.owner, repo: context.repo.repo,
+                pull_number: Number('${{ steps.pr.outputs.number }}'), per_page: 100,
+              });
+              // GitHub lists at most 3000 files; past that the scope is unknown, so nothing is hidden for it.
+              if (files.length < 3000) {
+                fs.writeFileSync(target, files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean).join('\n'));
+              }
+            } catch (error) {
+              core.warning(`Could not list the PR's files; visual changes will not be scoped: ${error.message}`);
+            }
 
       - name: Publish baseline, actual, and diff images
         if: steps.pr.outputs.process == 'true'

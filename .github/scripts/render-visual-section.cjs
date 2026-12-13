@@ -12,7 +12,7 @@ const share = (ratio) => (typeof ratio === 'number' ? `${(ratio * 100).toFixed(2
 const MIN_VISIBLE_RATIO = 0.0015;
 // Past this many changes the description lists the rest by name, so the largest ones are what gets read.
 const MAX_SHOWN = 8;
-// Files whose edits can move pixels in a snapshot. Mirrors the "Files in this PR that can change a snapshot" step in ci.yml.
+// Files whose edits can move pixels in a snapshot. Starts from the "Files in this PR that can change a snapshot" step in ci.yml, plus beta.html and contribute/, and narrows scripts/ to the page generators.
 const PIXEL_RELEVANT = /^(?:(?:index|app|admin|terms|beta)\.html|cookie-consent\.js|sw\.js|(?:css|js|data|assets|reports|netlify|contribute)\/.*|scripts\/(?:generate-|lib\/).*|test\/e2e\/__screenshots__\/.*)$/;
 const touchesPixels = (files) => files.some((file) => PIXEL_RELEVANT.test(file));
 const comparisonHeader = '<thead><tr><th width="50%">Before</th><th width="50%">After</th></tr></thead>';
@@ -80,7 +80,8 @@ function render(candidates, destination, {
         const stem = actual.name.slice(0, -'-actual.png'.length);
         const expected = test.images.find((item) => item.name === `${stem}-expected.png`);
         const diff = test.images.find((item) => item.name === `${stem}-diff.png`);
-        changes.push({ stem, ratio: test.diffRatio, expected, actual, diff });
+        // One ratio describes the test's first comparison only, so it is trusted only when the test has one.
+        changes.push({ stem, ratio: comparisons.length === 1 ? test.diffRatio : undefined, expected, actual, diff });
       }
       if (comparisons.length) counts.changed++;
     }
