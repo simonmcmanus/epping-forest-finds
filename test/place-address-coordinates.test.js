@@ -24,6 +24,11 @@ const STREET_ALLOW_LIST = [
   // (Bacot, Kennedy, Cummings) has merged. They are exempt from the stale-entry check below.
   { name: 'Blue Plaque: Arthur Bacot', siblingPr: true, reason: 'sibling PR correcting 19 York Hill plaques (Bacot, Kennedy, Cummings)' },
   { name: 'Blue Plaque: Diana Kennedy', siblingPr: true, reason: 'sibling PR correcting 19 York Hill plaques (Bacot, Kennedy, Cummings)' },
+  { name: 'Blue Plaque: Charles Frederick Clark', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
+  { name: 'Blue Plaque: Epping Charter Market', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
+  { name: 'Blue Plaque: Sir William Addison', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
+  { name: 'Blue Plaque: Ernest Wythes', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
+  { name: 'Blue Plaque: Percy Thompson', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
 ];
 
 const allowed = new Map(STREET_ALLOW_LIST.map(e => [e.name, e]));
@@ -123,7 +128,10 @@ test('addressed places whose coordinates are described as approximate or a postc
 const STACK_DISTANCE_M = 3;
 // Places on the same building legitimately share a point when they share an address (for example
 // two plaques at 91 Staples Road). Anything else needs an entry here: [nameA, nameB, reason].
-const STACK_ALLOW_LIST = [];
+const STACK_ALLOW_LIST = [
+  // Identical placeholder coordinates awaiting a source (#1183).
+  ['Blue Plaque: Sir William Addison', 'Blue Plaque: Ernest Wythes'],
+];
 
 function stackedPairs(list) {
   const norm = a => geo.normaliseStreetName(a);
