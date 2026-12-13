@@ -127,11 +127,16 @@ test('addressed places whose coordinates are described as approximate or a postc
 
 const STACK_DISTANCE_M = 3;
 // Places on the same building legitimately share a point when they share an address (for example
-// two plaques at 91 Staples Road). Anything else needs an entry here: [nameA, nameB, reason].
+// two plaques at 91 Staples Road). Anything else needs an entry here: { names: [nameA, nameB], reason }.
 const STACK_ALLOW_LIST = [
-  // Identical placeholder coordinates awaiting a source (#1183).
-  ['Blue Plaque: Sir William Addison', 'Blue Plaque: Ernest Wythes'],
+  { names: ['Blue Plaque: Sir William Addison', 'Blue Plaque: Ernest Wythes'], reason: 'identical placeholder coordinates awaiting a source (#1183)' },
 ];
+
+test('stack allow-list entries have a reason', () => {
+  for (const e of STACK_ALLOW_LIST) {
+    assert.ok(e.reason && e.reason.length > 10, `${e.names.join(' / ')} needs a reason`);
+  }
+});
 
 function stackedPairs(list) {
   const norm = a => geo.normaliseStreetName(a);
@@ -144,7 +149,7 @@ function stackedPairs(list) {
       if (d > STACK_DISTANCE_M) continue;
       if (a.address && b.address && norm(a.address) === norm(b.address)) continue;
       if ((a.aliases || []).includes(b.name) || (b.aliases || []).includes(a.name)) continue;
-      if (STACK_ALLOW_LIST.some(e => (e[0] === a.name && e[1] === b.name) || (e[0] === b.name && e[1] === a.name))) continue;
+      if (STACK_ALLOW_LIST.some(e => (e.names[0] === a.name && e.names[1] === b.name) || (e.names[0] === b.name && e.names[1] === a.name))) continue;
       out.push(`${a.name} and ${b.name}: ${d.toFixed(1)} m apart${d === 0 ? ' (identical coordinates, likely a shared placeholder or postcode centroid)' : ''}`);
     }
   }
