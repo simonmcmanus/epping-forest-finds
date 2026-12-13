@@ -171,6 +171,46 @@ test.describe("Loading experience", () => {
     expect(appLogo.equals(homepageMark)).toBe(true);
   });
 
+  test("snapshot: boot loading state, inline progress over the map shell", async ({ page }) => {
+    // Hold a data file so the overlay stays in its inline boot state for the screenshot.
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(new Date("2026-06-15T10:00:00Z"));
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await page.goto("/nearby");
+    await expect(page.locator("#loadingOverlay")).toBeVisible();
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page.locator("#mapCanvas")).toBeVisible();
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    // Wait for exactly the steps that can finish while places is held. Forest also waits on the
+    // place sources, so it stays pending with places; every other step must be done or failed.
+    await page.waitForFunction(() => {
+      const steps = [...document.querySelectorAll("[data-load-step]")];
+      const rest = steps.filter((el) => !["places", "forest"].includes(el.dataset.loadStep));
+      if (!rest.length || !rest.every((el) => /\b(done|error)\b/.test(el.className))) return false;
+      const expected = Math.round((rest.length / steps.length) * 100);
+      return document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected);
+    }, null, { timeout: 30_000 });
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    await expect(page.locator('[data-load-step="forest"]')).not.toHaveClass(/done/);
+    // Then confirm the strip has rested (unchanged across 30 frames) before the capture.
+    await page.waitForFunction(() => {
+      const now = document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
+      const same = now === window.__bootProgress;
+      window.__bootProgress = now;
+      window.__bootProgressFrames = same ? (window.__bootProgressFrames || 0) + 1 : 0;
+      return window.__bootProgressFrames >= 30;
+    }, null, { polling: "raf" });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page).toHaveScreenshot("boot-loading-inline.png", { fullPage: false });
+    releasePlaces();
+  });
+
   test("snapshot: map ready state", async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await page.goto("/nearby");

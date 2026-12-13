@@ -509,6 +509,28 @@ test.describe("Free-panned map snapshot", () => {
     });
   }
 
+  test("snapshot: selected place with no walking route", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // Only road in the data is ~1.5km from both the walker and the tree, so neither end can join a
+    // walkable path: there is no route to draw.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [{
+        type: "Feature", properties: { highway: "residential", name: "Distant fixture road" },
+        geometry: { type: "LineString", coordinates: [[0.0450, 51.6800], [0.0460, 51.6800]] },
+      }] },
+    }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [] },
+    }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
+    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
+    await waitForUiToSettle(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("selected-place-no-walking-route.png", { fullPage: false });
+  });
+
   test("snapshot: selected place panned away with Back to route", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);

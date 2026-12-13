@@ -1948,6 +1948,62 @@ function traceNearbyUserConePath(ctx, points) {
 // 20m is small enough that the drawn line still tracks a walking user reasonably promptly.
 const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 
+// True when the straight walk from world point `a` to world point `b` would pass through a building.
+// Used for the short connector between where someone stands (or a pin sits) and the nearest path:
+// a connector through a house is not a walk anyone can take. A building that holds one of the ends
+// is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
+// somewhere. Buildings that have not loaded yet block nothing.
+function routeConnectorBlocked(a, b) {
+  const buildings = state.buildingFeatures;
+  if (!buildings || !buildings.length) return false;
+  const view = {
+    minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+    minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
+  };
+  const inner = {
+    a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
+    b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
+  };
+  for (const feature of environmentFeaturesInView(buildings, view)) {
+    const geometry = projectedEnvironmentGeometry(feature.geometry || {});
+    for (const polygon of geometry.polygons) {
+      const ring = polygon[0];
+      if (!ring || ring.length < 6) continue;
+      if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
+      // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
+      // read as touching that wall.
+      if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
+    }
+  }
+  return false;
+}
+
+function routePointInRing(ring, p) {
+  let inside = false;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const xi = ring[i * 2], yi = ring[i * 2 + 1], xj = ring[j * 2], yj = ring[j * 2 + 1];
+    if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function routeSegmentCrossesRing(ring, a, b) {
+  const n = ring.length / 2;
+  const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const cx = ring[j * 2], cy = ring[j * 2 + 1], dx = ring[i * 2], dy = ring[i * 2 + 1];
+    const o1 = orient(a.x, a.y, b.x, b.y, cx, cy);
+    const o2 = orient(a.x, a.y, b.x, b.y, dx, dy);
+    const o3 = orient(cx, cy, dx, dy, a.x, a.y);
+    const o4 = orient(cx, cy, dx, dy, b.x, b.y);
+    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
 // road/path route when the routing graph is ready and a route can be found, or a plain 2-point
 // straight line otherwise (graph still building, or findRoutePoints couldn't find a sensible
@@ -1971,7 +2027,8 @@ function selectedRoutePoints(target) {
 
   const cache = state.selectedRouteCache;
   const isSameTarget = cache && cache.target === target;
-  const movedMetres = isSameTarget
+  const buildingsChanged = isSameTarget && cache.buildingsLoaded === false && Boolean(state.buildingsLoaded);
+  const movedMetres = isSameTarget && !buildingsChanged
     ? distanceMetres(cache.fromLatitude, cache.fromLongitude, state.userLocation.latitude, state.userLocation.longitude)
     : Infinity;
   // Only the *tail* of the route is memoized -- the junctions between here and the
@@ -1985,6 +2042,7 @@ function selectedRoutePoints(target) {
   const routed = findRoutePoints(state.routingGraph, from, to, {
     toLatLon: unprojectPoint,
     distanceMetresFn: distanceMetres,
+    connectorBlocked: routeConnectorBlocked,
   });
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
@@ -1994,6 +2052,7 @@ function selectedRoutePoints(target) {
     fromLongitude: state.userLocation.longitude,
     tail,
     routed: Boolean(routed),
+    buildingsLoaded: Boolean(state.buildingsLoaded),
   };
   return [from, ...tail];
 }
@@ -2039,6 +2098,8 @@ function drawSelectedRoute(ctx) {
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
   if (!state.routingGraphReady) return;
+  // No walkable route: say so (the walk chip does) rather than draw a line across houses and gardens.
+  if (selectedRouteIsFallback(target)) return;
 
   const dpr = pixelRatio();
   const points = selectedRoutePoints(target).map(worldToScreen);

@@ -545,6 +545,8 @@ function loadBuildingsIfNeeded() {
       state.buildingsRetryAt = 0;
       state.buildingsFailures = 0;
       state.buildingsRevealStartTime = performance.now();
+      // A route that crossed a house now reads differently, so the walk chip is refreshed with the line.
+      if (typeof updateSelectedDetailFields === "function") updateSelectedDetailFields();
       requestDraw();
     })
     .catch(() => {

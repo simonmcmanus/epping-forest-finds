@@ -9356,6 +9356,8 @@ function updateSelectedDetailFields() {
   // still building, item has no routable point e.g. a path/water feature, or no route
   // could be found) so the figure is never blank.
   const routedMetres = selectedRouteMetres(item);
+  const noWalkableRoute = routedMetres != null && state.routingGraphReady && state.routingGraph && item.point
+    && typeof selectedRouteIsFallback === "function" && selectedRouteIsFallback(item);
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
   const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
@@ -9364,7 +9366,7 @@ function updateSelectedDetailFields() {
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
   if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
