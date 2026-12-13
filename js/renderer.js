@@ -2282,6 +2282,11 @@ const MARKER_DENSITY_EXACT_LIMIT = 32;
 // stays with the marker of the seed it had last time until it is clearly separated: until the gap
 // between their painted rectangles exceeds this, rather than merely stops overlapping.
 const MARKER_SPLIT_MARGIN_CSS_PX = 6;
+// A cluster holds at most this many places, so its chip shows an exact count and a dense patch reads as several
+// neighbouring clusters rather than one blob. A chain of overlapping pins larger than this is cut along fixed world
+// cells (partitionLargeComponents); nothing is dropped, every place is in exactly one marker.
+const MAX_CLUSTER_MEMBERS = 60;
+const CLUSTER_CELL_MIN_WORLD = 1e-9;
 // Memory per lookup context (see markerMemoryKey): { seeds }, seeds a Map of seed item -> the items
 // it held, in seed order. Replaced wholesale by every build in its context, so it never outlives
 // the items.
@@ -2725,6 +2730,79 @@ function markerDepthTo(nodes, node, otherRoot, nodeUnit, nodeCount, floor) {
 // rejects (unit membership below also compares the real cell).
 function markerCellKey(cx, cy) {
   return cx * 4194304 + cy;
+}
+
+// The leaf cell of every node in a fixed, dyadic quadtree over the world points: a cell is split into four at its
+// midlines while it holds more than MAX_CLUSTER_MEMBERS of the scan's places. The cells depend only on where the
+// places are (not on the viewport, pin size or any overlap), so a pan, rotation, tilt or zoom changes none of
+// them, and because they are fixed in the world a cluster that shrinks as the map zooms in is cut along the
+// same lines as before: zooming only ever splits parts. Returns Int32Array leaf ids by node index.
+function clusterLeafCells(nodes) {
+  const leafOf = new Int32Array(nodes.length);
+  let extent = 1e-6;
+  for (const node of nodes) extent = Math.max(extent, Math.abs(node.item.point.x), Math.abs(node.item.point.y));
+  let half = 1;
+  while (half < extent) half *= 2;
+  let leaves = 0;
+  const stack = [{ idx: Array.from({ length: nodes.length }, (_, i) => i), x: 0, y: 0, half }];
+  while (stack.length) {
+    const { idx, x, y, half: h } = stack.pop();
+    if (idx.length <= MAX_CLUSTER_MEMBERS || h <= CLUSTER_CELL_MIN_WORLD) {
+      for (const i of idx) leafOf[i] = leaves;
+      leaves += 1;
+      continue;
+    }
+    const quarters = [[], [], [], []];
+    for (const i of idx) {
+      const p = nodes[i].item.point;
+      quarters[(p.x >= x ? 1 : 0) + (p.y >= y ? 2 : 0)].push(i);
+    }
+    const q = h / 2;
+    for (let k = 0; k < 4; k++) if (quarters[k].length) stack.push({ idx: quarters[k], x: x + (k & 1 ? q : -q), y: y + (k & 2 ? q : -q), half: q });
+  }
+  return leafOf;
+}
+
+// After a component is cut into parts, a part's face sits at its own seed and can reach a lone pin that the
+// whole component's face did not: such a pin is a pointer a face would cover, so it joins the part whose painted
+// face it overlaps (the one with fewest members when several do). That is the one place a cluster may pass
+// MAX_CLUSTER_MEMBERS. Faces of neighbouring parts may overlap each other; only lone pins are protected.
+function absorbPinsUnderPartFaces(nodes, groups, threshold, dpr) {
+  const cell = 128 * dpr;
+  const grid = new Map();
+  const key = (x, y) => Math.floor(x / cell) * 4194304 + Math.floor(y / cell);
+  for (const group of groups) {
+    if (!group.cut || group.members.length < 2) continue;
+    const seed = nodes[group.seed];
+    seed.seed = group.seed;
+    seed.size = group.members.length;
+    const k = key(seed.sp.x, seed.sp.y);
+    const list = grid.get(k);
+    if (list) list.push(group); else grid.set(k, [group]);
+  }
+  for (const group of groups) {
+    if (group.members.length !== 1) continue;
+    const node = nodes[group.members[0]];
+    const cx = Math.floor(node.sp.x / cell), cy = Math.floor(node.sp.y / cell);
+    let best = null;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = grid.get((cx + dx) * 4194304 + cy + dy);
+        if (!list) continue;
+        for (const other of list) {
+          if (other === group) continue;
+          if (markerDepthTo(nodes, node, other.seed, node.loneUnit, 1, threshold) > threshold
+            && (!best || other.members.length < best.members.length)) best = other;
+        }
+      }
+    }
+    if (best) {
+      best.members.push(group.members[0]);
+      best.members.sort((a, b) => a - b);
+      nodes[best.seed].size = best.members.length;
+      group.members = [];
+    }
+  }
 }
 
 // Seed-anchored overlap clustering (see the spec's "Clustering"). Nothing is ever hidden or dropped:
@@ -3177,15 +3255,39 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     if (headOfRoot[root] < 0) { headOfRoot[root] = i; mtail[i] = i; roots.push(root); }
     else { const first = headOfRoot[root]; mnext[mtail[first]] = i; mtail[first] = i; }
   }
-  roots.sort((a, b) => nodes[nodes[a].seed].rank - nodes[nodes[b].seed].rank);
+  // Each component becomes one group: { members: node indices in original order, seed: its lowest-ranked member }.
+  // One over MAX_CLUSTER_MEMBERS is cut along the fixed world cells first (see clusterLeafCells).
+  let leafOf = null;
+  const groups = [];
+  let cutAny = false;
+  for (const root of roots) {
+    const members = [];
+    for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
+    if (members.length <= MAX_CLUSTER_MEMBERS) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+    if (!leafOf) leafOf = clusterLeafCells(nodes);
+    cutAny = true;
+    const byLeaf = new Map();
+    for (const i of members) {
+      const list = byLeaf.get(leafOf[i]);
+      if (list) list.push(i); else byLeaf.set(leafOf[i], [i]);
+    }
+    for (const part of byLeaf.values()) {
+      let seed = part[0];
+      for (const i of part) if (nodes[i].rank < nodes[seed].rank) seed = i;
+      groups.push({ members: part, seed, cut: true });
+    }
+  }
+  if (cutAny) absorbPinsUnderPartFaces(nodes, groups, threshold, dpr);
+  groups.sort((a, b) => nodes[a.seed].rank - nodes[b.seed].rank);
   const markers = [];
   const nextMemory = new Map();
-  for (const root of roots) {
-    const seed = nodes[nodes[root].seed];
+  for (const group of groups) {
+    if (!group.members.length) continue;
+    const seed = nodes[group.seed];
     const itemsByType = {};
-    const items = new Array(nodes[root].size);
+    const items = new Array(group.members.length);
     let n = 0;
-    for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) {
+    for (const i of group.members) {
       const member = nodes[i];
       items[n++] = member.item;
       (itemsByType[member.type] || (itemsByType[member.type] = [])).push(member.item);

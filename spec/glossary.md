@@ -107,7 +107,7 @@ The dashed circle drawn on the map centred on the user, showing the walking radi
 The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
 
 **Cluster**
-Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A cluster holds at most 60 places (a dense patch is several neighbouring clusters, whose faces may overlap at the seams; a lone pin is never under a face). A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
 
 **Plaque collection**
 A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.

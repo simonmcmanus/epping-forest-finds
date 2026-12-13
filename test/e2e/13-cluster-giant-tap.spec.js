@@ -1,7 +1,7 @@
 // @ts-check
-// A tap on any cluster visibly makes progress toward separating it, however many places it holds: on the real
-// data at the default Nearby view the biggest group is a "99+" badge over most of the ring, and each tap must
-// zoom the map in until it splits (up to the zoom ceiling), never reopening the same single badge.
+// Clusters hold at most 60 places, so the real forest's dense patch is several neighbouring clusters, never one
+// "99+" blob; and a tap on any cluster visibly makes progress toward separating it: the map zooms in until it
+// splits (up to the zoom ceiling), never reopening the same single badge.
 const { test, expect } = require("@playwright/test");
 const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
@@ -12,6 +12,8 @@ const LAYOUT = () => {
   const groups = markers.filter((m) => m.items.length > 1).sort((a, b) => b.items.length - a.items.length);
   return {
     markers: markers.length,
+    clusters: groups.length,
+    sizes: groups.map((g) => g.items.length),
     largest: groups.length ? groups[0].items.length : 0,
     scale: state.viewport.scale,
     expanded: state.clusterExpanded ? state.clusterExpanded.items.length : 0,
@@ -45,7 +47,11 @@ test.describe("Tapping a huge cluster", () => {
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
     const first = await page.evaluate(LAYOUT);
-    expect(first.largest, "the real forest at the default view holds a group of well over 99 places").toBeGreaterThan(99);
+    // A dense patch is several neighbouring clusters: none holds more than the cap (60), bar the odd lone pin a
+    // neighbour's face absorbed, so no "99+" blob covers the forest.
+    console.log("SIZES", first.clusters, "clusters, largest", first.largest, "p95", first.sizes.slice().sort((a, b) => a - b)[Math.floor(first.sizes.length * 0.95)]);
+    expect(first.largest, "no cluster at the default view is a 99+ blob").toBeLessThanOrEqual(70);
+    expect(first.clusters, "the real forest's dense patch is several clusters").toBeGreaterThan(5);
     let previous = first;
     const trail = [first.largest];
     for (let round = 0; round < 12 && previous.largest > 1; round += 1) {

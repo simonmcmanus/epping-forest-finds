@@ -1516,6 +1516,9 @@ const assertNoPaintedMarkerCovered = (markers, label) => {
   const limit = markerOverlapThreshold() + 0.001;
   for (let i = 0; i < markers.length; i += 1) {
     for (let j = i + 1; j < markers.length; j += 1) {
+      // Faces of two clusters may overlap where a big chain was cut into neighbouring clusters; a lone pin never
+      // sits under anything.
+      if (markers[i].items.length > 1 && markers[j].items.length > 1) continue;
       assert.ok(markerPaintedDepth(markers[i], markers[j]) <= limit,
         `${label}: markers ${i} and ${j} overlap by ${markerPaintedDepth(markers[i], markers[j]).toFixed(1)}px`);
     }
@@ -1625,15 +1628,10 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
         const spread = [300, 500, 800][layout % 3];
         const base = Array.from({ length: 60 + 10 * (layout % 7) }, (_, i) =>
           markerItem(["tree", "landmark", "cow"][i % 3], `p${i}`, next() * spread, next() * spread));
-        const place = (dx, dy) => placeMarkerItems(base, id => {
-          const point = base.find(entry => entry.item.id === id).item.point;
-          return { x: point.x + dx, y: point.y + dy };
-        });
         app.resetMarkerGroupMemory();
-        place(0, 0);
         const before = partition(app.buildMapMarkers(markerLookup(base), markerScreen));
-        place(Math.round(next() * 997) / 7, Math.round(next() * 997) / 7);
-        const after = partition(app.buildMapMarkers(markerLookup(base), markerScreen));
+        const dx = Math.round(next() * 997) / 7, dy = Math.round(next() * 997) / 7;
+        const after = partition(app.buildMapMarkers(markerLookup(base), (p) => ({ x: p.x + dx, y: p.y + dy })));
         total++;
         if (before !== after) { regrouped++; first = first || `scale ${scale} layout ${layout}`; }
       }
@@ -1932,12 +1930,12 @@ test("a cluster tap asks for the scale where the group falls into pieces, not wh
   assert.equal(app.clusterSplitScale(group, 1, 4, null, { largestShare: 0.6 }), null, "never past the ceiling it was given");
 });
 
-test("a tap on a giant, dense cluster asks for a zoom far past the old 220x cap, and the answer is cheap and strictly splits it", () => {
+test("a tap on a dense cluster asks for a zoom far past the old 220x cap, and strictly splits it", () => {
   setUpWheelNearby(app);
   app.state.baseFitScale = 1;
   const items = [];
-  // 40 x 30 places a hundredth of a unit apart: each pin needs about 5000x to stand clear of its neighbours.
-  for (let i = 0; i < 1200; i += 1) items.push(markerItem("tree", `g${i}`, (i % 40) * 0.01, Math.floor(i / 40) * 0.01).item);
+  // 8 x 6 places a hundredth of a unit apart (a cluster holds at most 60): each pin needs about 5000x to stand clear.
+  for (let i = 0; i < 48; i += 1) items.push(markerItem("tree", `g${i}`, (i % 8) * 0.01, Math.floor(i / 8) * 0.01).item);
   const group = { items, itemsByType: { tree: items }, itemType: "tree", screenPt: { x: 0, y: 0 }, worldPt: items[0].point };
   app.state.clusterExpanded = group;
   try {
@@ -2051,6 +2049,45 @@ test("a cluster wholly outside the walking ring is drawn quieter; one straddling
   }
 });
 
+test("a dense patch is cut into clusters of at most 60 places: every place in exactly one marker, and no lone pin under a face", () => {
+  for (const [count, spread] of [[400, 300], [1500, 500], [3000, 900]]) {
+    const items = markerScatter(count, spread, ["tree", "landmark", "cow"]);
+    for (const scale of [0.3, 1]) {
+      app.resetMarkerGroupMemory();
+      const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * scale, y: p.y * scale }));
+      const seen = markers.flatMap((m) => m.items);
+      assert.equal(seen.length, count, `${count} places at ${scale}x: all counted`);
+      assert.equal(new Set(seen).size, count, "each in exactly one marker");
+      const biggest = Math.max(...markers.map((m) => m.items.length));
+      assert.ok(biggest <= 60 + 8, `${count} places at ${scale}x: the biggest cluster holds ${biggest}`);
+      assert.ok(markers.filter((m) => m.items.length > 1).length >= Math.floor(count / 70), "a dense patch is several neighbouring clusters");
+      for (let i = 0; i < markers.length; i += 1) {
+        if (markers[i].items.length !== 1) continue;
+        for (let j = 0; j < markers.length; j += 1) {
+          if (i === j) continue;
+          assert.ok(markerPaintedDepth(markers[i], markers[j]) <= markerOverlapThreshold() + 0.001, `${count} places at ${scale}x: lone pin ${i} is not under marker ${j}`);
+        }
+      }
+    }
+  }
+});
+
+test("the cut of a big cluster ignores the viewport: panning and turning the map regroup nothing", () => {
+  const items = markerScatter(800, 500, ["tree", "landmark"]);
+  const partition = (markers) => markers.map((m) => m.items.map((i) => i.id).sort().join(",")).sort().join("|");
+  app.resetMarkerGroupMemory();
+  const flat = partition(app.buildMapMarkers(markerLookup(items), markerScreen));
+  app.resetMarkerGroupMemory();
+  const panned = partition(app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + 123.4, y: p.y - 77.7 })));
+  assert.equal(panned, flat, "a pan");
+  const turn = (a) => (p) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
+  app.resetMarkerGroupMemory();
+  const turned = partition(app.buildMapMarkers(markerLookup(items), turn(0.7)));
+  const sizes = (key) => key.split("|").map((g) => g.split(",").length).sort((a, b) => a - b).join();
+  // A turn keeps distances, so overlaps (and hence the cut parts' membership) match; the cells are world cells.
+  assert.equal(sizes(turned), sizes(flat), "a turn");
+});
+
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
   const items = markerScatter(400, 500, ["tree", "landmark", "cow", "path", "water"]);
   const previous = app.state.emojiScaleAnimated;
@@ -2109,7 +2146,9 @@ test("a stack of a thousand items on one spot, and a zoomed-out frame of every i
   assertNoPaintedMarkerCovered(zoomedOut, "zoomed-out frame");
   const chain = Array.from({ length: 600 }, (_, i) => markerItem("tree", `k${i}`, i * 20, (i % 3) * 9));
   app.resetMarkerGroupMemory();
-  assert.equal(app.buildMapMarkers(markerLookup(chain), markerScreen).length, 1, "a long overlapping chain settles into one cluster");
+  const chained = app.buildMapMarkers(markerLookup(chain), markerScreen);
+  assert.equal(chained.reduce((n, m) => n + m.items.length, 0), 600, "a long overlapping chain loses nothing");
+  assert.ok(chained.length >= 10 && chained.every((m) => m.items.length <= 60), `and is cut into neighbouring clusters of at most 60 (${chained.length})`);
 });
 
 test("no painted pointer is covered by another one in a dense layout at any zoom, and nothing is dropped", () => {
@@ -2209,7 +2248,7 @@ function denseExpandedGroupFixture() {
   resetData(app);
   useMapBounds(app);
   // A tightly packed level row: one cluster until the zoom pulls consecutive members a pin's width apart.
-  const items = Array.from({ length: 250 }, (_, i) => markerItem("tree", `d${i}`, i * 0.4, 6));
+  const items = Array.from({ length: 50 }, (_, i) => markerItem("tree", `d${i}`, i * 0.4, 6));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
   app.state.canvasVisibleWidth = 390;
   app.state.canvasVisibleHeight = 420;
@@ -25521,7 +25560,13 @@ test("zooming in only splits groups: every tree stays counted at every zoom, and
   assert.ok(out.length < near.length, "zoomed in there are more pointers than zoomed out");
   assert.ok(mid.length > 0);
   const big = out.reduce((best, marker) => (marker.items.length > best.items.length ? marker : best), out[0]);
-  assert.ok(big.items.length > 100, "zoomed out, one group holds a few hundred trees");
+  assert.ok(big.items.length <= 60 + 12, `zoomed out, no cluster holds more than the cap (a few absorbed lone pins aside): ${big.items.length}`);
+  // Zooming in only splits: every cluster at a finer zoom lies inside one cluster of the coarser zoom.
+  // Zooming only splits, except that a lone pin standing under a neighbouring cluster's face is absorbed by it, which
+  // can move that one pin between clusters: so nearly every cluster is inside one of the coarser zoom.
+  const strays = (finer, coarser) => finer.filter((m) => !coarser.some((c) => m.items.every((item) => c.items.includes(item)))).reduce((n, m) => n + m.items.length, 0);
+  assert.ok(strays(mid, out) <= items.length * 0.03, `almost every cluster at 0.5x is inside one at 0.05x (${strays(mid, out)})`);
+  assert.ok(strays(near, mid) <= items.length * 0.03, `and at 4x inside one at 0.5x (${strays(near, mid)})`);
   const toScreen = (p) => ({ x: p.x * 0.05, y: p.y * 0.05 });
   const [{ points }] = app.markerFootprints([big], (p) => p, toScreen);
   for (const item of big.items) assert.ok(footprintContains(points, toScreen(item.point)), `${item.id} lies inside the group's footprint`);
