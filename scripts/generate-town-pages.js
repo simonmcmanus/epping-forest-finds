@@ -4,10 +4,11 @@
 /**
  * Generates one static, no-JS page per v1 town (data/towns.json): towns/<slug>/index.html, served at
  * /towns/<slug>/. Each is a standalone public page, not the app: its own inline CSS, no app JS, no web
- * font, no location prompt and no request to another origin. It shows, top to bottom, the town's name and
- * icon; a map with the town's real border (build-time inline SVG); its story, when there is a sourced one;
- * "Nearby in <Town>" count buttons; the walks that start in the town; how to get there; and a way into the
- * app framed on the town.
+ * font, no location prompt and no request to another origin. The source order (which is also the Tab order) is the
+ * town's name and icon; its story, when there is a sourced one; "Nearby in <Town>" count buttons; a map with the
+ * town's real border (build-time inline SVG; a phone shows it under the name through CSS, which moves no focusable
+ * content); the walks that start in the town; how to get there; a way into the app framed on the town; and links to
+ * the other town pages.
  *
  * Every figure is computed here from the repo's data, never typed: category counts come from
  * scripts/lib/towns.js (the map inventory's own classification), walks from data/walks.json through
@@ -34,14 +35,20 @@ const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { loadWalks, walksForTown, publicWalk, walkMinutes, walkDistanceKm, TRADITION_LABEL } = require("./lib/walks.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
 const { gettingThere } = require("./lib/town-transport.js");
-const { loadMapLayers, townMapSvg, routeThumbnailSvg } = require("./lib/town-map.js");
+const { loadMapLayers, townMapSvg, routeThumbnailSvg, COLOURS: MAP_COLOURS } = require("./lib/town-map.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
 const TOWN_PAGES_DIR_NAME = "towns";
 // The same entry the homepage's open-the-map call to action uses.
 const APP_ENTRY_PATH = "/nearby";
+// The homepage's social card, with the dimensions and alt text index.html gives it.
 const SOCIAL_IMAGE = `${SITE_ORIGIN}/assets/home/epping-longhorns-social.jpg`;
+const SOCIAL_IMAGE_WIDTH = 1200;
+const SOCIAL_IMAGE_HEIGHT = 630;
+const SOCIAL_IMAGE_ALT = "GPS-collared English Longhorn cattle grazing in Epping Forest.";
+const TITLE_MAX = 60;
+const DESCRIPTION_MAX = 160;
 const STYLESHEET = fs.readFileSync(path.join(__dirname, "lib", "town-page.css"), "utf8");
 
 const WALK_TAG_LABELS = { history: "History", legend: "Legend", wartime: "Wartime", pubs: "Pubs", archaeology: "Archaeology" };
@@ -95,28 +102,46 @@ function boundaryNote(town) {
   return town.parish ? `${town.name} parish border` : `${town.name} boundary`;
 }
 
-function mapDescription(town) {
+// Says only what the drawn map shows: a town whose SVG has no path (or road) layer is not described as having one.
+function mapDescription(town, svg) {
   const outline = town.borderQuality === "approximate"
     ? "an approximate boundary for the town"
     : (town.parish ? "the town's parish border" : "the town's boundary");
-  return `Map of ${town.name} and its surroundings. The thick outline is ${outline}; the area outside it is dimmed. Forest land is shown in green, with roads and paths.`;
+  const drawn = [];
+  if (svg.includes(`fill="${MAP_COLOURS.land}"`)) drawn.push("Forest land is shown in green");
+  const lines = [];
+  if (svg.includes(`stroke="${MAP_COLOURS.road}"`)) lines.push("roads");
+  if (svg.includes(`stroke="${MAP_COLOURS.path}"`)) lines.push("paths");
+  if (lines.length) drawn.push(`${drawn.length ? "with" : "Shown are"} ${lines.join(" and ")}`);
+  return `Map of ${town.name} and its surroundings. The thick outline is ${outline}; the area outside it is dimmed.${drawn.length ? ` ${drawn.join(", ")}.` : ""}`;
 }
 
+// The visible text of an app link stays short; its accessible name adds the town and always contains the visible text.
+function appLinkHtml(town, { className, visible, arrow = false, label }) {
+  return `<a class="${className}" href="${escapeHtml(appTownUrl(town.slug))}" rel="nofollow" aria-label="${escapeHtml(label)}">${escapeHtml(visible)}` +
+    `${arrow ? ' <span aria-hidden="true">→</span>' : ""}</a>`;
+}
+
+// No landmark label of its own: the map image below carries the name, so it is announced once.
 function mapSectionHtml(town, layers) {
-  const svg = townMapSvg(town, layers, { description: mapDescription(town) });
-  return `<section class="town-map-section" aria-label="Map of ${escapeHtml(town.name)}">` +
+  const probe = townMapSvg(town, layers, { description: "" });
+  const svg = townMapSvg(town, layers, { description: mapDescription(town, probe) });
+  return `<div class="town-map-section">` +
     `<figure class="town-map">${svg}<figcaption class="map-note">${escapeHtml(boundaryNote(town))}</figcaption>` +
-    `<a class="open-btn map-open" href="${escapeHtml(appTownUrl(town.slug))}">Open this area in the app →</a></figure></section>`;
+    `${appLinkHtml(town, { className: "open-btn map-open", visible: "Open this area in the app", arrow: true, label: `Open this area in the app: ${town.name}` })}</figure></div>`;
 }
 
+// The story's text sits beside the disclosure, not inside its <summary>, so the summary is just "Read more" and a
+// screen reader's control name is not a paragraph. The text is clamped to two lines while the details are closed.
 function storyHtml(town) {
   if (!town.story) return "";
   const sources = town.story.sources
     .map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`)
     .join(", ");
   return `<section class="card story" aria-labelledby="storyHeading"><h2 id="storyHeading" class="card-label">The story of ${escapeHtml(town.name)}</h2>` +
-    `<details class="story-details"><summary><span class="story-text">${escapeHtml(town.story.text)}</span>` +
-    `<span class="story-toggle"><span class="story-more">Read more ▾</span><span class="story-less">Show less ▴</span></span></summary>` +
+    `<p class="story-text">${escapeHtml(town.story.text)}</p>` +
+    `<details class="story-details"><summary><span class="chev" aria-hidden="true"></span>` +
+    `<span class="story-more">Read more</span><span class="story-less">Show less</span></summary>` +
     `<p class="story-sources">Sources: ${sources}</p></details></section>`;
 }
 
@@ -152,7 +177,7 @@ function walkCardHtml(walk, layers) {
     `<p class="walk-meta">${escapeHtml(meta)}</p>` +
     `<p class="walk-start">Starts: ${stopText(start)}</p>` +
     (walk.note ? `<p class="walk-note">${escapeHtml(walk.note)}</p>` : "") +
-    `<details class="walk-stops"><summary>Stops<span class="sr-only"> on ${escapeHtml(walk.title)}</span></summary><ol>${stops}</ol></details>` +
+    `<details class="walk-stops"><summary><span class="chev" aria-hidden="true"></span>Stops<span class="sr-only"> on ${escapeHtml(walk.title)}</span></summary><ol>${stops}</ol></details>` +
     `</div></li>`;
 }
 
@@ -176,7 +201,7 @@ function gettingThereHtml(town, transport, rules) {
       return `<li class="row">${iconImg(rules, icon, "row-icon", 44)}<span class="row-text"><span class="row-name">${escapeHtml(station.name)}</span>` +
         `<span class="row-sub">${escapeHtml(sub)}</span></span></li>`;
     }).join("");
-    const title = stations[0].inTown ? "Train" : "Nearest station";
+    const title = stations[0].inTown ? "Station" : "Nearest station";
     cards.push(`<div class="card"><h3 class="card-label">${title}</h3><ul>${rows}</ul></div>`);
   }
 
@@ -202,16 +227,30 @@ function gettingThereHtml(town, transport, rules) {
   return `<section aria-labelledby="gettingHeading"><h2 id="gettingHeading">Getting there</h2><div class="getting">${cards.join("")}</div></section>`;
 }
 
+// Plain crawlable links to the other town pages: the only inbound links these pages have between them.
+function otherTownsHtml(otherTowns) {
+  if (!otherTowns.length) return "";
+  const items = otherTowns.map((other) => `<li><a href="${escapeHtml(townPagePath(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("");
+  return `<nav class="other-towns" aria-labelledby="otherTownsHeading"><h2 id="otherTownsHeading">Other towns around the forest</h2><ul>${items}</ul></nav>`;
+}
+
 // --- head -----------------------------------------------------------------------------------------
 
+// The title names what the page has: walks only when the town has some. Kept to TITLE_MAX characters.
 function pageTexts(town, links, walks) {
-  const counts = links.map(({ category, count }) => `${count} ${category.noun}`);
-  const walkText = walks.length ? `, ${plural(walks.length, "walk", "walks")} starting here` : "";
-  const description = counts.length
-    ? `${town.name}: ${joinList(counts)} mapped near Epping Forest${walkText} and how to get there.`
-    : `${town.name} near Epping Forest: the map${walkText} and how to get there.`;
+  const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
+  const walkText = plural(walks.length, "walk", "walks");
+  const lists = counts.length ? joinList(counts) : "";
+  // Longest wording first; the first that fits DESCRIPTION_MAX is used.
+  const candidates = [
+    lists ? `${town.name}: ${lists} mapped near Epping Forest${walks.length ? `, ${walkText} starting here` : ""} and how to get there.`
+      : `${town.name} near Epping Forest: the map${walks.length ? `, ${walkText} starting here` : ""} and how to get there.`,
+    lists ? `${town.name}: ${joinList(walks.length ? [...counts, walkText] : counts)} near Epping Forest.` : `${town.name} near Epping Forest: the map and how to get there.`,
+    lists ? `${town.name}: ${lists} near Epping Forest.` : `${town.name} near Epping Forest.`,
+  ];
+  const description = candidates.find((text) => text.length <= DESCRIPTION_MAX) || candidates[candidates.length - 1];
   return {
-    title: `${town.name}: places, walks and getting there | ${SITE_NAME}`,
+    title: `${town.name}: ${walks.length ? "places and walks" : "places and getting there"} | ${SITE_NAME}`,
     description,
   };
 }
@@ -221,10 +260,9 @@ function pageTexts(town, links, walks) {
  * town's own fields come from data/towns.json. Returns the full HTML document.
  */
 function renderTownPage(town, context) {
-  const { rules, layers, links, walks, transport } = context;
+  const { rules, layers, links, walks, transport, otherTowns = [] } = context;
   const canonical = `${SITE_ORIGIN}${townPagePath(town.slug)}`;
   const { title, description } = pageTexts(town, links, walks);
-  const appUrl = appTownUrl(town.slug);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -257,32 +295,40 @@ function renderTownPage(town, context) {
 <meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:url" content="${canonical}">
 <meta property="og:image" content="${SOCIAL_IMAGE}">
+<meta property="og:image:width" content="${SOCIAL_IMAGE_WIDTH}">
+<meta property="og:image:height" content="${SOCIAL_IMAGE_HEIGHT}">
+<meta property="og:image:alt" content="${SOCIAL_IMAGE_ALT}">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
+<meta name="twitter:image" content="${SOCIAL_IMAGE}">
+<meta name="twitter:image:alt" content="${SOCIAL_IMAGE_ALT}">
+<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>
 <style>${STYLESHEET}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-head">
 <a class="brand" href="/">${SITE_NAME}</a>
-<a class="open-btn" href="${escapeHtml(appUrl)}">Open the map</a>
+${appLinkHtml(town, { className: "open-btn", visible: "Open the map", label: `Open the map of ${town.name} in the app` })}
 </header>
 <main id="main">
 <div class="col col-a">
 <div class="town-head">${iconHtml}<h1>${escapeHtml(town.name)}</h1></div>
-${mapSectionHtml(town, layers)}
 ${storyHtml(town)}
 ${nearbyHtml(town, links, rules)}
+${mapSectionHtml(town, layers)}
 </div>
 <div class="col col-b">
 ${walksHtml(walks, layers)}
 ${gettingThereHtml(town, transport, rules)}
 </div>
-<div class="cta-row"><a class="open-btn" href="${escapeHtml(appUrl)}">Open in the app</a></div>
+<div class="cta-row">${appLinkHtml(town, { className: "open-btn", visible: "Open in the app", label: `Open in the app: ${town.name}` })}</div>
+${otherTownsHtml(otherTowns)}
 </main>
 <footer class="site-foot">
 <p>Map data from OpenStreetMap contributors and the Epping Forest land boundary. Distances are straight-line and measured from the places named, not from you.</p>
-<p><a href="/">${SITE_NAME}</a> · <a href="/terms.html">Terms</a></p>
+<p class="foot-links"><a href="/">${SITE_NAME}</a><a href="/terms.html">Terms</a></p>
 </footer>
 </body>
 </html>
@@ -309,6 +355,7 @@ function buildTownPageContexts(root = path.join(__dirname, "..")) {
       links: townCategoryLinks(town.slug, grouped[town.slug], categories),
       walks: walksForTown(walks, town.slug).map(publicWalk),
       transport: gettingThere(town, places, rules),
+      otherTowns: towns.filter((other) => other.slug !== town.slug).map(({ slug, name }) => ({ slug, name })),
     },
   }));
 }

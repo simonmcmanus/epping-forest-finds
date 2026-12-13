@@ -8,6 +8,8 @@
   --paper: #e7e5e1;
   --surface: #fff;
   --line: #d6d3cc;
+  /* A control's edge: at least 3:1 against both the page and a white card. */
+  --control-line: #6e7279;
   --action: #2e3a46;
   --brand: #205b3c;
   --label: #806100;
@@ -20,21 +22,26 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.45; }
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; }
-a:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 h1, h2, h3, p { margin: 0; }
 
-.skip-link { position: absolute; top: -100px; left: 12px; z-index: 10; padding: 10px 16px; border-radius: 0 0 8px 8px; background: var(--action); color: #fff; font-weight: 700; text-decoration: none; }
+.skip-link { max-width: calc(100% - 24px); display: inline-flex; align-items: center; min-height: 44px; position: absolute; top: -100px; left: 12px; z-index: 10; padding: 10px 16px; border-radius: 0 0 8px 8px; background: var(--action); color: #fff; font-weight: 700; text-decoration: none; }
 .skip-link:focus { top: 0; }
 
-.site-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
-.brand { color: var(--brand); font-size: 1.02rem; white-space: nowrap; font-weight: 800; letter-spacing: -.01em; text-decoration: none; line-height: 1.15; }
-.open-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border-radius: 999px; background: var(--action); color: #fff; font-weight: 700; text-decoration: none; text-align: center; white-space: nowrap; }
+.site-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 14px 16px; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand); font-size: 1.02rem; font-weight: 800; letter-spacing: -.01em; text-decoration: none; line-height: 1.15; }
+.open-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border-radius: 999px; background: var(--action); color: #fff; font-weight: 700; text-decoration: none; text-align: center; }
 .open-btn:focus-visible { outline-color: var(--ink); outline-offset: 3px; }
 
-main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 8px; display: grid; gap: 22px; }
+main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+/* On a phone the map follows the name above the rest. It sits after the counts in the source (so Tab order is the
+   same as the desktop's), and only these two non-interactive blocks are reordered: the map's own link is hidden
+   until the wide layout, where nothing is reordered. */
+.town-head { order: -2; }
+.town-map-section { order: -1; }
 
 .town-head { display: flex; align-items: center; gap: 14px; }
 .town-icon { flex: none; width: 56px; height: 56px; object-fit: contain; }
@@ -53,30 +60,35 @@ h2 { font-size: 1.3rem; font-weight: 800; letter-spacing: -.01em; line-height: 1
 .card-label { margin: 0 0 8px; color: var(--label); font-size: .82rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .card-note { margin-top: 10px; color: var(--muted); font-size: .88rem; }
 
-.story-details > summary { list-style: none; cursor: pointer; }
-.story-details > summary::-webkit-details-marker { display: none; }
-.story-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 1.05rem; }
-.story-details[open] .story-text { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
-.story-toggle { display: inline-block; margin-top: 6px; padding: 8px 0; font-weight: 700; }
+.story-text { font-size: 1.05rem; }
+/* Clamped to two lines while the details are closed. Without :has() support the whole text simply shows. */
+@supports selector(:has(a)) {
+  .story:not(:has(.story-details[open])) .story-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+}
+.story-details { margin-top: 2px; }
+.story-details > summary, .walk-stops > summary { display: flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; font-weight: 700; cursor: pointer; list-style: none; }
+.story-details > summary::-webkit-details-marker, .walk-stops > summary::-webkit-details-marker { display: none; }
+.chev { flex: none; width: .55em; height: .55em; margin: 0 .2em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+details[open] > summary > .chev { transform: rotate(45deg); }
 .story-less { display: none; }
 .story-details[open] .story-less { display: inline; }
 .story-details[open] .story-more { display: none; }
 .story-sources { margin-top: 8px; color: var(--muted); font-size: .88rem; }
 
 .count-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-.count-btn { display: flex; align-items: center; gap: 8px; min-height: 72px; height: 100%; padding: 8px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); text-decoration: none; }
+.count-btn { display: flex; align-items: center; gap: 8px; min-height: 72px; height: 100%; padding: 8px 8px; border: 1px solid var(--control-line); border-radius: 14px; background: var(--surface); text-decoration: none; }
 .count-btn:hover { background: #f6f5f2; }
 .count-icon { flex: none; width: 38px; height: 38px; object-fit: contain; }
 .count-text { display: flex; flex-direction: column; min-width: 0; }
-.count-label { font-size: clamp(.86rem, 3.8vw, .98rem); font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
+.count-label { font-size: clamp(.86rem, 3.8vw, .98rem); font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .count-grid li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .count-n { color: var(--muted); font-size: .95rem; }
 
-.walk-list { display: grid; gap: 12px; margin-top: 12px; }
+.walk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .walk-card { display: flex; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .walk-thumb { flex: none; width: 88px; height: 88px; border-radius: 10px; overflow: hidden; }
 .walk-thumb svg { width: 100%; height: 100%; }
-.walk-body { min-width: 0; flex: 1; }
+.walk-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .walk-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 h3 { font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
 .walk-tag { padding: 2px 10px; border-radius: 999px; background: #f4ecc8; color: #5c4600; font-size: .78rem; font-weight: 700; }
@@ -84,30 +96,40 @@ h3 { font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
 .walk-start, .walk-note { margin-top: 2px; color: var(--ink); font-size: .9rem; }
 .walk-note { color: var(--muted); }
 .walk-stops { margin-top: 4px; font-size: .9rem; }
-.walk-stops summary { display: inline-block; min-height: 44px; padding: 10px 0; font-weight: 700; cursor: pointer; }
 .walk-stops ol { padding-left: 1.3em; list-style: decimal; }
 .stop-label { color: var(--muted); }
 
-.getting { display: grid; gap: 12px; margin-top: 12px; }
+.getting { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .row:first-child { border-top: 0; padding-top: 2px; }
 .row-icon { flex: none; width: 44px; height: 44px; object-fit: contain; }
 .row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .row-name { font-weight: 800; overflow-wrap: anywhere; }
 .row-sub { color: var(--muted); font-size: .92rem; }
-.badge { flex: none; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: .85rem; font-weight: 800; white-space: nowrap; }
+.badge { flex: 0 1 auto; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: .85rem; font-weight: 800; text-align: center; }
 .stop-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .stop-row:first-child { border-top: 0; padding-top: 2px; }
-.stop-row .dist { flex: none; color: var(--muted); white-space: nowrap; }
+.stop-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.stop-row .dist { flex: 0 1 auto; color: var(--muted); text-align: right; }
 
 .cta-row { display: flex; }
 .cta-row .open-btn { width: 100%; min-height: 52px; font-size: 1.1rem; }
 
 .site-foot { max-width: 1180px; margin: 0 auto; padding: 18px 16px 32px; color: var(--muted); font-size: .85rem; }
 .site-foot p + p { margin-top: 6px; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.foot-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.other-towns ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0 16px; margin-top: 4px; }
+.other-towns a { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .count-btn, .open-btn { transition: background-color .15s ease; }
+}
+
+/* On a narrow screen, larger text drops the count buttons to one column rather than breaking their words. */
+@media (max-width: 400px) {
+  .count-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
 }
 
 @media (min-width: 560px) {
@@ -124,8 +146,9 @@ h3 { font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
   .site-head { padding: 18px 40px; }
   main { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 28px; align-items: start; padding: 36px 40px 12px; }
   .site-foot { padding-left: 40px; padding-right: 40px; }
-  /* The map sits below the count buttons in this layout and above them on a phone. */
-  .town-map-section { order: 5; }
+  /* Wide layout: nothing is reordered, the page reads in source order. */
+  .town-head, .town-map-section { order: 0; }
+  .other-towns { grid-column: 1 / -1; }
   .map-open { display: inline-flex; }
   h1 { font-size: 3.2rem; }
   .town-icon { width: 96px; height: 96px; }

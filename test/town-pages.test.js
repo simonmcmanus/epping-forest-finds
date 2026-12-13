@@ -19,6 +19,7 @@ const {
   formatMetres,
   formatWalkTime,
 } = require("../scripts/generate-town-pages.js");
+const { COLOURS: MAP_COLOURS } = require("../scripts/lib/town-map.js");
 const { collectUrls } = require("../scripts/generate-sitemap.js");
 const { townCategories, townCategoryLinks, townCategoryPath, TOWN_CATEGORY_DEFS } = require("../scripts/lib/town-categories.js");
 const { gettingThere, RADIUS_METRES } = require("../scripts/lib/town-transport.js");
@@ -377,6 +378,19 @@ test("the story block is left out while a town has no sourced story, and collaps
   assert.match(html, /line-clamp: 2/);
 });
 
+test("the story's text is outside the disclosure's summary, which reads Read more and hides its chevron from assistive tech", () => {
+  const story = { text: "A sourced paragraph about the town that is long enough to need collapsing.", sources: [{ label: "A source", url: "https://example.org/source" }] };
+  const html = renderWith("loughton", (town, context) => ({ town: { ...town, story }, context }));
+  const summary = /<summary>([\s\S]*?)<\/summary>/.exec(html.slice(html.indexOf('class="story-details"')))[1];
+  assert.ok(!summary.includes(story.text), "the paragraph is not part of the control's name");
+  const chevron = /<span class="chev"([^>]*)><\/span>/.exec(summary);
+  assert.ok(chevron && /aria-hidden="true"/.test(chevron[1]), "the chevron is decoration");
+  assert.equal(visibleText(summary.replace(/<span class="story-less">[\s\S]*?<\/span>/, "").replace(/<span class="chev"[^>]*><\/span>/, "")), "Read more");
+  assert.ok(html.indexOf(story.text) < html.indexOf("<summary>"), "the text comes before the control that expands the page's sources");
+  const before = html.slice(0, html.indexOf('<details class="story-details"'));
+  assert.ok(before.includes(`<p class="story-text">${story.text}</p>`));
+});
+
 test("every town page has its own title, description and canonical, one h1 and is indexable", () => {
   const titles = new Set(); const descriptions = new Set(); const canonicals = new Set();
   for (const [slug, html] of PAGES) {
@@ -395,6 +409,8 @@ test("every town page has its own title, description and canonical, one h1 and i
     JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
     titles.add(title); descriptions.add(description); canonicals.add(canonical);
   }
+  for (const title of titles) assert.ok(title.length <= 60, `"${title}" is ${title.length} characters`);
+  for (const description of descriptions) assert.ok(description.length <= 160, `"${description}" is ${description.length} characters`);
   assert.equal(titles.size, PAGES.size);
   assert.equal(descriptions.size, PAGES.size);
   assert.equal(canonicals.size, PAGES.size);
@@ -404,32 +420,50 @@ test("the description's figures are the page's own counts", () => {
   for (const [slug, html] of PAGES) {
     const description = /<meta name="description" content="([^"]+)"/.exec(html)[1];
     for (const button of countButtons(html)) {
-      const noun = townCategories(RULES).find((c) => c.label === button.label).noun;
+      const category = townCategories(RULES).find((c) => c.label === button.label);
+      const noun = button.count === 1 ? category.singular : category.noun;
       assert.ok(description.includes(`${button.count} ${noun}`), `${slug}: description says ${button.count} ${noun}`);
     }
   }
 });
 
-test("the page is headed by the town's icon and name, and ordered map, story, nearby, walks, getting there, app link", () => {
+test("the page is headed by the town's icon and name, and reads in one order: story, nearby, map, walks, getting there, app link, other towns", () => {
   for (const [slug, html] of PAGES) {
     const town = TOWNS.find((t) => t.slug === slug);
     assert.ok(html.includes(`<div class="town-head"><img class="town-icon" src="/${RULES.ICON_PATHS[town.icon]}"`), `${slug}: icon beside the name`);
-    const order = ['<h1>', 'id="townMap"', "Nearby in ", 'id="walksHeading"', 'id="gettingHeading"', "Open in the app"]
+    const order = ["<h1>", 'id="nearbyHeading"', 'id="townMap"', 'id="walksHeading"', 'id="gettingHeading"', 'class="cta-row"', 'id="otherTownsHeading"']
       .map((marker) => [marker, html.indexOf(marker)]).filter(([, at]) => at !== -1);
-    assert.deepEqual(order.map(([, at]) => at), order.map(([, at]) => at).sort((a, b) => a - b), `${slug}: sections in the brief's order`);
+    assert.ok(order.length >= 5);
+    assert.deepEqual(order.map(([, at]) => at), order.map(([, at]) => at).sort((a, b) => a - b), `${slug}: source order is the focus order`);
+    assert.ok(html.indexOf('id="otherTownsHeading"') < html.indexOf("<footer"), `${slug}: the other towns end the page's content`);
   }
+  // The story, when a town has one, comes before the counts and the map.
+  const story = { text: "A sourced paragraph.", sources: [{ label: "A source", url: "https://example.org/source" }] };
+  const withStory = renderWith("loughton", (town, context) => ({ town: { ...town, story }, context }));
+  const at = (marker) => withStory.indexOf(marker);
+  assert.ok(at("<h1>") < at('id="storyHeading"') && at('id="storyHeading"') < at('id="nearbyHeading"') && at('id="nearbyHeading"') < at('id="townMap"'));
   // Loughton has every section.
   const loughton = PAGES.get("loughton");
   for (const marker of ["Nearby in Loughton", "Walks starting here", "Getting there"]) assert.ok(loughton.includes(marker));
 });
 
-test("Open the map, Open this area and Open in the app all lead to the app framed on the town", () => {
+test("Open the map, Open this area and Open in the app all lead to the app framed on the town, each named for the town", () => {
   for (const [slug, html] of PAGES) {
+    const town = TOWNS.find((t) => t.slug === slug);
     const target = appTownUrl(slug);
     assert.equal(target, `/nearby?town=${slug}`);
-    const labelled = [...html.matchAll(/<a\b([^>]*)>(Open the map|Open this area in the app →|Open in the app)<\/a>/g)];
-    assert.deepEqual(labelled.map((m) => m[2]), ["Open the map", "Open this area in the app →", "Open in the app"]);
-    for (const m of labelled) assert.equal(attr(`<a${m[1]}>`, "href"), target);
+    const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(`<a${m[1]}>`, "href") === target);
+    assert.deepEqual(links.map((m) => visibleText(m[2].replace(/<span aria-hidden="true">[\s\S]*?<\/span>/g, ""))), ["Open the map", "Open this area in the app", "Open in the app"]);
+    const names = links.map((m) => attr(`<a${m[1]}>`, "aria-label").replace(/&#39;/g, "'"));
+    for (const [i, m] of links.entries()) {
+      const visible = visibleText(m[2].replace(/<span aria-hidden="true">[\s\S]*?<\/span>/g, ""));
+      assert.ok(names[i].includes(visible), `${slug}: the accessible name "${names[i]}" contains the visible text "${visible}"`);
+      assert.ok(names[i].includes(town.name.replace(/&/g, "&")), `${slug}: "${names[i]}" names the town`);
+      assert.equal(attr(`<a${m[1]}>`, "rel"), "nofollow", `${slug}: the app link is not followed`);
+    }
+    assert.equal(new Set(names).size, 3, `${slug}: three links, three different names`);
+    assert.ok(/Open this area in the app <span aria-hidden="true">→<\/span>/.test(html), `${slug}: the arrow is decoration`);
+    assert.ok(!/>Open this area in the app →</.test(html));
   }
 });
 
@@ -441,6 +475,8 @@ test("every link on a town page goes somewhere that exists or will exist", () =>
       if (/^https:\/\//.test(href) || /^https:\/\/www\.eppingforestfinds\.uk/.test(href)) continue;
       if (generatedElsewhere.has(href)) { if (href !== "/") assert.ok(fs.existsSync(path.join(ROOT, href.slice(1))), `${href} exists`); continue; }
       if (href === appTownUrl(slug)) continue;
+      const otherTown = /^\/towns\/([a-z0-9-]+)\/$/.exec(href);
+      if (otherTown) { assert.ok(V1_TOWN_SLUGS.includes(otherTown[1]) && otherTown[1] !== slug, `${slug}: ${href} is another town page`); continue; }
       const category = /^\/towns\/([a-z0-9-]+)\/([a-z0-9-]+)\/$/.exec(href);
       assert.ok(category, `${slug}: unexpected link ${href}`);
       assert.equal(category[1], slug);
@@ -511,4 +547,150 @@ test("formatting helpers read the way the page shows them", () => {
   assert.equal(formatWalkTime(0.5), "about 6 min");
   assert.match(formatWalkTime(6), /^about 1 hr 12 min$/);
   assert.equal(formatWalkTime(5), "about 1 hr");
+});
+
+test("every town page links to the other eight town pages with plain, descriptive links, as its last section before the footer", () => {
+  for (const [slug, html] of PAGES) {
+    const nav = /<nav class="other-towns"[\s\S]*?<\/nav>/.exec(html)[0];
+    assert.match(nav, /<h2 id="otherTownsHeading">Other towns around the forest<\/h2>/);
+    const links = [...nav.matchAll(/<a\b[^>]*>([^<]*)<\/a>/g)].map((m) => ({ href: attr(m[0], "href"), text: m[1], rel: attr(m[0], "rel") }));
+    assert.deepEqual(links.map((l) => l.href).sort(), V1_TOWN_SLUGS.filter((other) => other !== slug).map(townPagePath).sort(), `${slug}: every other town, never itself`);
+    for (const link of links) {
+      const town = TOWNS.find((t) => townPagePath(t.slug) === link.href);
+      assert.equal(link.text, `Places in ${town.name}`, "the link text says where it goes");
+      assert.equal(link.rel, null, "these links are followed");
+    }
+    assert.ok(html.indexOf(nav) < html.indexOf("<footer"));
+    assert.equal(html.slice(html.indexOf(nav) + nav.length).trim().startsWith("</main>"), true, `${slug}: nothing between the other towns and the end of the content`);
+  }
+});
+
+test("a description says 1 café, never 1 cafés, and stays within 160 characters at any count", () => {
+  const cafes = (n) => ({ cafes: Array.from({ length: n }, () => ({})) });
+  const entry = CONTEXTS.find(({ town }) => town.slug === "epping");
+  const withCounts = (byKey, walks) => {
+    const html = renderTownPage(entry.town, {
+      ...entry.context,
+      links: townCategoryLinks("epping", byKey, townCategories(RULES)),
+      walks: entry.context.walks.slice(0, walks),
+    });
+    return /<meta name="description" content="([^"]+)"/.exec(html)[1];
+  };
+  const one = withCounts({ pubs: cafes(1).cafes, cafes: cafes(1).cafes, restaurants: cafes(1).cafes, shops: cafes(1).cafes, bar: [] }, 1);
+  assert.match(one, /1 pub, 1 café, 1 restaurant and 1 shop/);
+  assert.ok(!/\b1 (pubs|cafés|restaurants|shops|historic places and plaques)\b/.test(one), one);
+  const history = RULES.FILTER_GROUPS.find((group) => group.key === "history").subfilters[0].key;
+  assert.match(withCounts({ [history]: [{}] }, 1), /1 historic place or plaque\b/);
+  assert.match(withCounts({ [history]: [{}, {}] }, 0), /2 historic places and plaques\b/);
+  // Four-digit counts and a long town name still fit.
+  const big = Array.from({ length: 1234 }, () => ({}));
+  const long = renderTownPage({ ...entry.town, name: "Buckhurst Hill" }, {
+    ...entry.context,
+    links: townCategoryLinks("epping", { pubs: big, cafes: big, restaurants: big, shops: big, [history]: big }, townCategories(RULES)),
+    walks: [...entry.context.walks, ...entry.context.walks, ...entry.context.walks],
+  });
+  const longDescription = /<meta name="description" content="([^"]+)"/.exec(long)[1];
+  assert.ok(longDescription.length <= 160 && longDescription.includes("1234 pubs"), `${longDescription.length}: ${longDescription}`);
+});
+
+test("the title mentions walks only for a town that has walks, and every title is at most 60 characters", () => {
+  let withWalks = 0; let without = 0;
+  for (const { town, context } of CONTEXTS) {
+    const title = /<title>([^<]+)<\/title>/.exec(PAGES.get(town.slug))[1];
+    assert.ok(title.length <= 60, `${title} is ${title.length}`);
+    assert.equal(/walks/.test(title), context.walks.length > 0, `${town.slug}: "${title}"`);
+    if (context.walks.length) withWalks += 1; else without += 1;
+  }
+  assert.ok(withWalks > 0 && without > 0, "both kinds of town are in the data");
+});
+
+test("a town page carries the homepage's social card: image, size, alt text and the Twitter tags", () => {
+  const home = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const meta = (html, key, value) => new RegExp(`<meta ${key}="${value}" content="([^"]*)"`).exec(html)?.[1];
+  for (const [slug, html] of PAGES) {
+    for (const property of ["og:image", "og:image:width", "og:image:height", "og:image:alt"]) {
+      assert.equal(meta(html, "property", property), meta(home, "property", property), `${slug}: ${property} as on the homepage`);
+    }
+    assert.equal(meta(html, "name", "twitter:card"), "summary_large_image");
+    assert.equal(meta(html, "name", "twitter:image"), meta(home, "name", "twitter:image"));
+    assert.equal(meta(html, "name", "twitter:image:alt"), meta(home, "name", "twitter:image:alt"));
+    assert.equal(meta(html, "name", "twitter:title"), meta(html, "property", "og:title"));
+    assert.equal(meta(html, "name", "twitter:description"), meta(html, "name", "description"));
+  }
+});
+
+test("the structured data cannot close its script tag, whatever a town is called", () => {
+  const entry = CONTEXTS.find(({ town }) => town.slug === "epping");
+  const html = renderTownPage({ ...entry.town, name: "</script><img src=x onerror=alert(1)>" }, entry.context);
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(blocks.length, 1);
+  assert.ok(!blocks[0][1].includes("<"), "no raw < inside the JSON");
+  assert.equal(JSON.parse(blocks[0][1]).about.name, "</script><img src=x onerror=alert(1)>", "the JSON still reads back as written");
+  assert.equal((html.match(/<script\b/g) || []).length, 1, "no second script was opened");
+});
+
+test("the map's text alternative names only the layers the drawn map has", () => {
+  const entry = CONTEXTS.find(({ town }) => town.slug === "loughton");
+  const layers = loadMapLayers(ROOT);
+  const descriptionFor = (edit) => {
+    const html = renderTownPage(entry.town, { ...entry.context, layers: edit(layers) });
+    return { html, text: /<title id="townMapTitle">([^<]*)<\/title>/.exec(html)[1] };
+  };
+  const full = descriptionFor((l) => l);
+  assert.ok(full.html.includes(`stroke="${MAP_COLOURS.path}"`) && /roads and paths\./.test(full.text));
+  const noPaths = descriptionFor((l) => ({ ...l, paths: [] }));
+  assert.ok(!noPaths.html.includes(`stroke="${MAP_COLOURS.path}"`));
+  assert.ok(!/paths/.test(noPaths.text) && /roads\./.test(noPaths.text), noPaths.text);
+  const noLines = descriptionFor((l) => ({ ...l, paths: [], roads: [] }));
+  assert.ok(!/roads|paths/.test(noLines.text) && /Forest land is shown in green\./.test(noLines.text), noLines.text);
+  const bare = descriptionFor((l) => ({ land: [], paths: [], roads: [] }));
+  assert.ok(!/roads|paths|Forest land/.test(bare.text), bare.text);
+});
+
+test("the map is announced once: no landmark label repeats the image's own name", () => {
+  for (const [slug, html] of PAGES) {
+    assert.ok(!/<section[^>]*aria-label="Map of/.test(html), `${slug}: the map's wrapper carries no second name`);
+    assert.equal((html.match(/aria-label="Map of/g) || []).length, 0);
+    assert.equal((html.match(/<svg id="townMap"[^>]*role="img"/g) || []).length, 1, `${slug}: the image carries the name`);
+  }
+});
+
+test("the station card is headed Station for any in-town station, with the kind on each row, and Nearest station otherwise", () => {
+  const loughton = sectionOf(PAGES.get("loughton"), "gettingHeading");
+  assert.match(loughton, /<h3 class="card-label">Station<\/h3>/);
+  assert.ok(!/>Train</.test(loughton));
+  assert.match(visibleText(loughton), /Underground station/);
+  assert.match(sectionOf(PAGES.get("high-beach"), "gettingHeading"), /<h3 class="card-label">Nearest station<\/h3>/);
+});
+
+test("every string taken from the data is HTML-escaped on the page", () => {
+  const evil = '<img src=x onerror=alert(1)> & "q" \'s\'';
+  const entry = CONTEXTS.find(({ town }) => town.slug === "loughton");
+  const stop = (name) => ({ name, lat: 51.65, lon: 0.05, kind: "tradition", locationNote: evil });
+  const walk = { ...entry.context.walks[0], title: evil, note: evil, tag: "history", stops: [stop(evil), stop(evil)] };
+  const transport = {
+    origin: { kind: "station", name: evil },
+    stations: [{ id: "x", name: evil, kind: "Underground station", metres: 10, inTown: true }],
+    bus: [{ id: "b", name: evil, metres: 40 }],
+    parking: [{ id: "p", name: evil, metres: 40 }],
+    taxis: [{ id: "t", name: evil, metres: 40, note: evil }],
+    bicycle: [{ id: "c", name: evil, metres: 40, note: evil }],
+  };
+  const story = { text: evil, sources: [{ label: evil, url: 'https://example.org/"><script>alert(1)</script>' }] };
+  const html = renderTownPage({ ...entry.town, name: evil, story }, {
+    ...entry.context,
+    walks: [walk],
+    transport,
+    otherTowns: [{ slug: "epping", name: evil }],
+  });
+  assert.ok(!html.includes("<img src=x"), "the raw tag never appears");
+  assert.ok(!/<script>alert/.test(html), "the raw script never appears");
+  assert.equal((html.match(/<script\b/g) || []).length, 1, "only the structured data script");
+  assert.ok(!/<img[^>]*onerror/i.test(html), "no element carries the handler");
+  const text = visibleText(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, ""));
+  assert.ok(text.includes('<img src=x onerror=alert(1)> & "q"'), "the reader sees the text as written");
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt; &amp;"));
+  for (const tag of html.match(/<[a-z][^>]*>/g)) {
+    assert.ok(!/ onerror=/.test(tag.replace(/="[^"]*"/g, "")), `${tag} has no handler of its own`);
+  }
 });

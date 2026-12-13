@@ -1012,35 +1012,61 @@ One static page per v1 town in `data/towns.json`, written to `towns/<slug>/index
 `/find/<slug>/` pages it is **not** the app: it is a standalone public page with its own inline stylesheet, no script
 (only JSON-LD), no web font, no location prompt and no request to another origin. It is public and indexable
 (`alpha-gate.js` guards exact app paths only), one `<h1>` (the town's name beside its landmark icon), a unique title,
-meta description (built from the page's own counts), canonical and Open Graph tags, and a `WebPage` JSON-LD block.
+meta description (built from the page's own counts), canonical, Open Graph tags and a `WebPage` JSON-LD block.
 
-Order, top to bottom, each block left out when it has nothing to show:
+Head tags. The title is "<Town>: places and walks | Epping Forest Finds" for a town with walks and "<Town>: places and
+getting there | Epping Forest Finds" for one without, at most 60 characters. The description lists the counts with the
+singular noun for a count of 1 ("1 café", "1 historic place or plaque", `singular` in `TOWN_CATEGORY_DEFS`), then the
+walks, and drops its trailing phrases until it fits 160 characters. Open Graph and Twitter tags (`twitter:card`, title,
+description, image and image alt, `og:image` width, height and alt) use the homepage's social card with the homepage's
+dimensions and alt text. The JSON-LD is written with every `<` escaped as `\u003c`, so a name can never close the script
+tag. Every data-derived string on the page is HTML-escaped.
 
-1. **Map.** A build-time inline SVG (`scripts/lib/town-map.js`, no tiles): forest land, paths and roads from the repo's
-   own data clipped to the town, the area outside the border dimmed, and the town's real border drawn thick. It is a
-   `role="img"` with a text alternative naming the town and stays under a size budget (coarser detail is tried until it
-   fits). A pill on the map says "<Town> parish border", or "Approximate boundary" when `borderQuality` is `approximate`
-   (the shape is shown, never passed off as a surveyed border). On desktop an "Open this area in the app" button sits on
-   the map.
-2. **Story**, only when `towns.json` has a sourced `story` (none yet): collapsed to two lines with a native
-   `<details>` "Read more", sources listed when open. Works without JS.
+Order, top to bottom. The source order is the Tab and reading order and the wide screen's visual order (CSS never
+reorders focusable content). Each block is left out when it has nothing to show:
+
+1. **The town's name and icon** (the `<h1>`).
+2. **Story**, only when `towns.json` has a sourced `story` (none yet): the text, clamped to two lines while closed,
+   beside a native `<details>` whose `<summary>` is "Read more" ("Show less" when open) with a decorative
+   (`aria-hidden`) chevron, so the control's name is never the paragraph; sources listed when open. Works without JS.
 3. **"Nearby in <Town>"**: large count buttons for the town's categories that have at least one place, in the order of
    `TOWN_CATEGORY_DEFS` (`scripts/lib/town-categories.js`: Pubs, Cafés, Restaurants, Shops, then the History group as
-   "History and plaques"). Counts are computed at build time by `scripts/lib/towns.js` (each place counted once under
+   "History and plaques"). Each button has a visible edge at least 3:1 against the page and a white card (not just a
+   hairline). Counts are computed at build time by `scripts/lib/towns.js` (each place counted once under
    the chip `placeLabelFilterKey` gives it; a group is the sum of its chips), never stored. Each button links to
    `/towns/<town>/<category-slug>/`, the slug being the `/nearby/<slug>/` slug (`scripts/lib/category-slug.js`).
-4. **"Walks starting here"**: the walks in `data/walks.json` that start in the town, read through `publicWalk()`, so no
+4. **Map.** A build-time inline SVG (`scripts/lib/town-map.js`, no tiles): forest land, paths and roads from the repo's
+   own data clipped to the town, the area outside the border dimmed, and the town's real border drawn thick. It is a
+   `role="img"` whose text alternative names the town (the block has no second label, so the name is announced once)
+   and mentions roads and paths only when the drawn map has them. It stays under a size budget (coarser detail is tried
+   until it fits). A pill on the map says "<Town> parish border", or "Approximate boundary" when `borderQuality` is
+   `approximate` (the shape is shown, never passed off as a surveyed border). On desktop an "Open this area in the app"
+   button sits on the map. On a phone the map is shown directly under the name: only the name and the map blocks are
+   reordered by CSS, and the map's link is hidden there, so no focusable content moves.
+5. **"Walks starting here"**: the walks in `data/walks.json` that start in the town, read through `publicWalk()`, so no
    coins, points or badges appear on the page. Each card shows a small inline SVG of the route, the stop count,
-   length, time at the app's walking pace, the start, the walk's note and a stops list; a tradition or approximate stop
+   length, time at the app's walking pace, the start, the walk's note and a stops list behind a "Stops" disclosure (a
+   visible chevron and a target of at least 44px); a tradition or approximate stop
    always carries its label ("tradition, location approximate", "location approximate"). The one line of copy is
    "Every walk is also a quest you can complete in the app."
-5. **"Getting there"** (`scripts/lib/town-transport.js`): train or Underground stations in the town (or the nearest one
-   within 5 km, named as such), nearest bus stops, parking, taxis and bicycle parking, every item a place in
+6. **"Getting there"** (`scripts/lib/town-transport.js`): train or Underground stations in the town (card "Station", each
+   row saying which kind; or, with none in the town, "Nearest station" within 5 km), nearest bus stops, parking, taxis
+   and bicycle parking, every item a place in
    `data/local-landmarks-transport.geojson` / `data/local-landmarks-facilities.geojson`. Distances are straight-line from
    the town's station (or the town centre when it has none), never from the visitor. A block with no source place is
    omitted; line names and bus route numbers are shown only when the data has them (it has neither today, so neither is
    shown).
-6. **"Open in the app"**, plus "Open the map" in the header.
+7. **"Open in the app"**, plus "Open the map" in the header. Each of the three app links (header, map, bottom) keeps
+   its short visible text and has an accessible name that contains it and names the town ("Open the map of <Town> in the
+   app", "Open this area in the app: <Town>", "Open in the app: <Town>"); the arrow on the map link is decoration.
+8. **"Other towns around the forest"**, the last block before the footer: a plain list of links to the other eight town
+   pages ("Places in <Town>"), the pages' only inbound links between each other. A link to `/nearby?town=<slug>` is
+   `rel="nofollow"` (it is a gated app entry, not a page to index).
+
+Layout and accessibility. The page does not scroll sideways at 320px wide or at a root font size of 150% or 200%: the
+header wraps, grid columns are `minmax(0, 1fr)`, long names and distances wrap and the count buttons drop to one
+column when text is large. The brand link, the footer links, the other-town links, the Stops and Read more controls
+and the skip link are at least 44px tall. The focus ring never changes a control's own corner radius.
 
 **App link contract.** Every "open" button links to `/nearby?town=<slug>`: the homepage's open-the-map entry (`/nearby`)
 with the town's slug as the `town` query parameter. The app frames the town from it once the in-app town context
@@ -1073,7 +1099,9 @@ from the centre, addresses, counts equal to the town page's buttons, the way bac
 shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spec.js` (the live list equals the
 static one, breadcrumb, sub-filter chip, empty state) and `test/town-pages.test.js` (counts equal the map's, only categories with places, no rewards or location, labels,
 the approximate note, getting-there data provenance, head tags, sitemap, links) and the `snapshot: town page ...`
-Playwright tests in `test/e2e/31-public-snapshots.spec.js`.
+Playwright tests in `test/e2e/31-public-snapshots.spec.js` (Loughton, approximate border, no walks, and the nearest
+station), plus its `town page behaviour` tests: no sideways scroll at 320px and 150% / 200% text, 44px targets, Tab order
+equal to visual order on a phone and a desktop, focus ring shape, count-button edge contrast and the story disclosure.
 
 ## 7. The hero image
 
