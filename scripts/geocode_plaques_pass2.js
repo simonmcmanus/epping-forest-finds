@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const https = require('https');
+const placeGeo = require('./lib/place-geo.js');
 
 const DATA_PATH = '/Users/simonmcmanus/node/trees/data/epping_forest_folklore_locations_v14_external_links.json';
 
@@ -76,6 +77,8 @@ async function main() {
 
   const updated = [];
   const failed = [];
+  const reviewList = [];
+  const geoContext = placeGeo.loadGeoContext();
 
   for (const spec of MANUAL_GEOCODE) {
     const plaque = items.find(i => i.name === spec.name);
@@ -87,52 +90,36 @@ async function main() {
       continue;
     }
 
-    let result = null;
-
-    if (spec.nominatim) {
-      result = await nominatimGeocode(spec.nominatim);
-      if (result) {
-        plaque.coordinates = {
-          latitude: Math.round(result.lat * 1e6) / 1e6,
-          longitude: Math.round(result.lon * 1e6) / 1e6,
-          accuracy: 'geocoded_address',
-          source: 'nominatim.openstreetmap.org'
-        };
-        plaque.location_precision = 'geocoded_address';
-        updated.push({ name: spec.name, lat: result.lat, lon: result.lon, method: 'nominatim' });
-        continue;
-      }
-    }
-
+    // Gather every candidate, then let the shared decision accept one only if it agrees with the
+    // street named in the plaque's address (and a building footprint). Otherwise the plaque is
+    // left unchanged and written to the review list. Never silently take the best candidate.
+    const candidates = [];
+    const add = (r, source, method) => { if (r) candidates.push({ lat: r.lat, lon: r.lon, source, method, display: r.display }); };
+    if (spec.nominatim) add(await nominatimGeocode(spec.nominatim), 'nominatim.openstreetmap.org', 'nominatim');
     if (spec.postcode) {
-      // Try houseNo + road + postcode with Nominatim first
-      if (spec.houseNo && spec.road) {
-        const addr = `${spec.houseNo} ${spec.road}, Loughton ${spec.postcode}`;
-        result = await nominatimGeocode(addr);
-      }
-
-      // Fallback to postcode centroid
-      if (!result) {
-        result = await postcodeLatLon(spec.postcode);
-        if (result) result.method = 'postcode_centroid';
-      }
-
-      if (result) {
-        plaque.coordinates = {
-          latitude: Math.round(result.lat * 1e6) / 1e6,
-          longitude: Math.round(result.lon * 1e6) / 1e6,
-          accuracy: result.method === 'postcode_centroid' ? 'postcode_centroid' : 'geocoded_address',
-          source: result.method === 'postcode_centroid' ? 'postcodes.io' : 'nominatim.openstreetmap.org'
-        };
-        plaque.location_precision = result.method === 'postcode_centroid' ? 'postcode_centroid' : 'geocoded_address';
-        updated.push({ name: spec.name, lat: result.lat, lon: result.lon, method: result.method || 'nominatim' });
-      } else {
-        failed.push({ name: spec.name, reason: 'all methods failed' });
-      }
+      if (spec.houseNo && spec.road) add(await nominatimGeocode(`${spec.houseNo} ${spec.road}, Loughton ${spec.postcode}`), 'nominatim.openstreetmap.org', 'nominatim');
+      add(await postcodeLatLon(spec.postcode), 'postcodes.io', 'postcode_centroid');
     }
+
+    const decision = placeGeo.decideGeocodeCandidate({ address: plaque.address, candidates, roadIndex: geoContext.roadIndex, footprints: geoContext.footprints });
+    if (decision.status !== 'accept') {
+      reviewList.push(placeGeo.reviewRecord(plaque, decision));
+      failed.push({ name: spec.name, reason: 'sent to review: ' + decision.reasons.join('; ') });
+      continue;
+    }
+    const result = decision.chosen;
+    plaque.coordinates = {
+      latitude: Math.round(result.lat * 1e6) / 1e6,
+      longitude: Math.round(result.lon * 1e6) / 1e6,
+      accuracy: result.method === 'postcode_centroid' ? 'postcode_centroid' : 'geocoded_address',
+      source: result.source
+    };
+    plaque.location_precision = result.method === 'postcode_centroid' ? 'postcode_centroid' : 'geocoded_address';
+    updated.push({ name: spec.name, lat: result.lat, lon: result.lon, method: result.method });
   }
 
   fs.writeFileSync(DATA_PATH, JSON.stringify(data, null, 2));
+  if (reviewList.length) console.log(`Review list (${reviewList.length}) written to ${placeGeo.writeReviewList(reviewList)}`);
 
   console.log(`\n=== PASS 2 RESULTS ===`);
   console.log(`\nUpdated (${updated.length}):`);
@@ -141,4 +128,4 @@ async function main() {
   failed.forEach(f => console.log(`  ✗ ${f.name}: ${f.reason}`));
 }
 
-main().catch(console.error);
+if (require.main === module) main().catch(console.error);
