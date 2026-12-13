@@ -434,7 +434,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 301,
+        "distanceToForestBoundaryMetres": 301.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
@@ -511,7 +511,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 388,
+        "distanceToForestBoundaryMetres": 388.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
@@ -1466,7 +1466,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 198,
+        "distanceToForestBoundaryMetres": 198.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
@@ -1504,7 +1504,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 466,
+        "distanceToForestBoundaryMetres": 466.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": 1918,
@@ -1642,7 +1642,7 @@
         "id": "node/10005216805",
         "osmType": "node",
         "osmId": 10005216805,
-        "name": "Baden-Powell\u2019s Boot",
+        "name": "Baden-Powell’s Boot",
         "category": "monument",
         "categoryLabel": "Monument",
         "amenity": null,
@@ -2076,7 +2076,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 395,
+        "distanceToForestBoundaryMetres": 395.0,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
@@ -2129,8 +2129,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.056235,
-          51.6526439
+          0.057725,
+          51.651385
         ]
       },
       "properties": {
@@ -2152,7 +2152,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 43.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -2160,7 +2160,7 @@
         ],
         "era": {
           "year": 1923,
-          "basis": "The plaque summary held in this record reads 'Diana Kennedy n\u00e9e Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
+          "basis": "The plaque summary held in this record reads 'Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
           "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
           "verifiedOn": "2026-12-13"
         }
@@ -2172,8 +2172,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562509,
-          51.6526357
+          0.0577787,
+          51.6513983
         ]
       },
       "properties": {
@@ -2195,7 +2195,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461,
+        "distanceToForestBoundaryMetres": 45.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -2214,8 +2214,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562179,
-          51.6526527
+          0.0576713,
+          51.6513717
         ]
       },
       "properties": {
@@ -2224,7 +2224,7 @@
         "osmId": 13049742874,
         "name": "Edward Manley Cummings",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -2237,9 +2237,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 42.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque",
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-156"
+        ],
         "era": {
           "year": null,
           "reason": "No dated source.",
@@ -2253,8 +2256,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0563263,
-          51.6526299
+          0.057685,
+          51.651404
         ]
       },
       "properties": {
@@ -2263,7 +2266,7 @@
         "osmId": 13049742875,
         "name": "Christopher Cutchey",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -2276,9 +2279,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 458.1,
+        "distanceToForestBoundaryMetres": 40.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque",
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-157"
+        ],
         "era": {
           "year": null,
           "reason": "No dated source.",
