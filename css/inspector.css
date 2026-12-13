@@ -2741,7 +2741,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* The level coin (js/points-currency.js) is the rank's picture; the rank text sits beside it. */
 .community-level-coin { display: block; width: 72px; height: 72px; }
 /* On a narrow phone the coin gives way so a long rank name (Conservator) is not squeezed under the points total. */
-/* 420px, not the 359px of the points total's own rule below: Conservator and Master of the Forest already crowd the row on a typical 360 to 420px phone, and the 359px rule only covers the smallest ones. */
+/* 420px rather than the 359px of the points total's own rule: these two ranks crowd the row on common 360 to 420px phones. */
 @media (max-width: 420px) { .community-level-coin { width: 56px; height: 56px; } .community-rank-card { gap: 10px; } }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
@@ -3514,8 +3514,7 @@ dd {
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.community-points-big { flex: none; }
-.community-points-big { display: grid; justify-items: end; line-height: 1; }
+.community-points-big { flex: none; display: grid; justify-items: end; line-height: 1; }
 .community-points-big-row { display: inline-flex; align-items: center; gap: 6px; }
 .community-points-big-coin { flex: none; width: 3rem; height: 3rem; }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
