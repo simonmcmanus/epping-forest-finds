@@ -1146,6 +1146,7 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
+    restoreLandingBlurb();
     // A landing page already carries real, working server-rendered content: a failed boot must not
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());

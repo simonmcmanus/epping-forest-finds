@@ -445,12 +445,23 @@ test.describe("Category landing list on the survey", () => {
   test("plaques: a loading state first, then every plaque on the map listed nearest High Beach first", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
+    // Record every body mutation from the first paint: the skeleton must be seen before any row, and the
+    // heading must never flash through the generic "Nearby" while it waits.
+    await page.addInitScript(() => {
+      window.__seq = [];
+      window.__titles = [];
+      // Observe from the very first parse, before the app's own scripts can paint anything.
+      const note = () => {
+        const body = document.getElementById("inspectorBody");
+        const title = document.getElementById("inspectorTitle");
+        if (!body || !title) return;
+        window.__titles.push(title.textContent);
+        const kind = body.querySelector(".nearest-item") ? "rows" : body.querySelector(".nearby-skeleton") ? "skeleton" : "";
+        if (kind && window.__seq[window.__seq.length - 1] !== kind) window.__seq.push(kind);
+      };
+      new MutationObserver(note).observe(document, { childList: true, subtree: true, characterData: true });
+    });
     await page.goto("/nearby/plaques/");
-    // Never the bare blurb with no rows: the skeleton stands in until the list is ready.
-    await expect.poll(() => page.evaluate(() => {
-      const body = document.getElementById("inspectorBody");
-      return Boolean(body.querySelector(".nearby-skeleton, .nearest-item"));
-    }), { timeout: 20000 }).toBe(true);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20000 });
     await waitForUiToSettle(page);
     const { rows, total, text } = await page.evaluate(() => ({
@@ -462,6 +473,23 @@ test.describe("Category landing list on the survey", () => {
     expect(rows).toBeGreaterThanOrEqual(Math.min(total, 10));
     expect(text).not.toContain("mapped and ready to walk to");
     expect(await page.evaluate(() => state.userLocation && state.userLocation.isDefault)).toBe(true);
+    expect(await page.evaluate(() => window.__seq)).toEqual(["skeleton", "rows"]);
+    expect(await page.evaluate(() => window.__titles.filter((t) => t === "Nearby"))).toEqual([]);
+  });
+
+  test("plaques: when boot cannot load the map data the blurb comes back instead of a skeleton that never ends", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // loadMapData tolerates single failed files, so a dead network is simulated as boot's data step throwing.
+    await page.route(/js\/loader\.js/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `${await response.text()}\nloadMapData = async () => { throw new Error("map data unavailable"); };` });
+    });
+    await page.goto("/nearby/plaques/");
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody")).toContainText("mapped and ready to walk to");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Plaques");
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 });
 
