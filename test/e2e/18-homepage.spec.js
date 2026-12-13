@@ -892,7 +892,7 @@ test.describe("contribute and community icons", () => {
 
   test("every contribute card and community point shows its own icon", async ({ page }) => {
     await page.goto("/contribute");
-    await expectOwnIconPerItem(page, page.locator("main .info-card"), 9);
+    await expectOwnIconPerItem(page, page.locator("main .info-card"), 12);
     await page.goto("/");
     await expectOwnIconPerItem(page, page.locator("#community .community-points li"), 3);
   });

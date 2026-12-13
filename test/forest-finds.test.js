@@ -18407,6 +18407,16 @@ test("each level shows its own coin picture, taken from the walker's coins", () 
   assert.ok(!/coin-front-shimmer/.test(flight), "the generic shimmer frame (the wrong coin) is not laid over a level coin");
 });
 
+test("the public /contribute page lists every rank with its threshold and its own picture, never the app's icons", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "contribute", "index.html"), "utf8");
+  const cards = [...html.matchAll(/<article class="info-card rank-card">\s*<img[^>]*src="([^"]+)"[^>]*>\s*<h3>([^<]+)<\/h3><span class="rank-points">(\d+) coins<\/span>/g)];
+  assert.equal(JSON.stringify(cards.map((c) => [c[2], Number(c[3])])), JSON.stringify(app.COMMUNITY_RANKS.map((r) => [r.name, r.min])));
+  for (const c of cards) {
+    assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
+  }
+  assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+});
+
 test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
   for (const rank of app.COMMUNITY_RANKS) {
     for (const size of [16, 32, 64, 128, 256]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", "levels", `${rank.coin}-front-${size}.png`)), `${rank.name} ${size}px`);
