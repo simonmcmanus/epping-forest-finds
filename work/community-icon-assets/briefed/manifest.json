@@ -1,0 +1,104 @@
+{
+  "ranks": [
+    {
+      "id": "seedling",
+      "name": "Seedling",
+      "file": "ranks/seedling.svg"
+    },
+    {
+      "id": "sapling",
+      "name": "Sapling",
+      "file": "ranks/sapling.svg"
+    },
+    {
+      "id": "woodward",
+      "name": "Woodward",
+      "file": "ranks/woodward.svg"
+    },
+    {
+      "id": "warden",
+      "name": "Warden",
+      "file": "ranks/warden.svg"
+    }
+  ],
+  "badges": [
+    {
+      "id": "first-check",
+      "name": "First check",
+      "file": "badges/first-check.svg",
+      "lockedFile": "badges/first-check-locked.svg"
+    },
+    {
+      "id": "ten-checks",
+      "name": "Ten checks",
+      "file": "badges/ten-checks.svg",
+      "lockedFile": "badges/ten-checks-locked.svg"
+    },
+    {
+      "id": "fifty-checks",
+      "name": "Fifty checks",
+      "file": "badges/fifty-checks.svg",
+      "lockedFile": "badges/fifty-checks-locked.svg"
+    },
+    {
+      "id": "second-opinion",
+      "name": "Second opinion",
+      "file": "badges/second-opinion.svg",
+      "lockedFile": "badges/second-opinion-locked.svg"
+    },
+    {
+      "id": "tree-finder",
+      "name": "Tree finder",
+      "file": "badges/tree-finder.svg",
+      "lockedFile": "badges/tree-finder-locked.svg"
+    },
+    {
+      "id": "place-spotter",
+      "name": "Place spotter",
+      "file": "badges/place-spotter.svg",
+      "lockedFile": "badges/place-spotter-locked.svg"
+    },
+    {
+      "id": "week-streak",
+      "name": "Week streak",
+      "file": "badges/week-streak.svg",
+      "lockedFile": "badges/week-streak-locked.svg"
+    },
+    {
+      "id": "loughton-plaque-hunter",
+      "name": "Loughton plaque hunter",
+      "file": "badges/loughton-plaque-hunter.svg",
+      "lockedFile": "badges/loughton-plaque-hunter-locked.svg"
+    },
+    {
+      "id": "epping-plaque-hunter",
+      "name": "Epping plaque hunter",
+      "file": "badges/epping-plaque-hunter.svg",
+      "lockedFile": "badges/epping-plaque-hunter-locked.svg"
+    },
+    {
+      "id": "plaque-completist",
+      "name": "Plaque completist",
+      "file": "badges/plaque-completist.svg",
+      "lockedFile": "badges/plaque-completist-locked.svg"
+    }
+  ],
+  "colors": {
+    "forest": "#4f8b62",
+    "forestDeep": "#205b3c",
+    "tree": "#2f6f4e",
+    "accent": "#4fc97e",
+    "slate": "#2e3a46",
+    "gold": "#c58b00",
+    "halo": "#f0b83a",
+    "goldInk": "#5c4600",
+    "tint": "#fbf0c8",
+    "paper": "#f6f5f2",
+    "purple": "#7f4f9f",
+    "olive": "#76702f",
+    "rust": "#b95838",
+    "locked": "#8a948d",
+    "lockedFace": "#eef1ec"
+  },
+  "notes": "Transparent centre art for the app's existing medal wrappers; no text is embedded."
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Community rank and badge art brief</title>
+  <style>
+    :root { color-scheme: light; --ink:#2e3a46; --muted:#62706d; --gold:#c58b00; --gold-ink:#5c4600; --cream:#fbf0c8; --forest:#4f8b62; --paper:#f6f5f2; font-family: ui-rounded, "Avenir Next", system-ui, sans-serif; background:#e7e5e1; color:var(--ink); }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:30px 18px 60px; background:linear-gradient(135deg,#e7e5e1,#f6f5f2 45%,#d9e3dc); }
+    main { width:min(1100px,100%); margin:auto; }
+    h1 { margin:0 0 6px; font-size:clamp(1.7rem,4vw,2.6rem); letter-spacing:-.05em; }
+    .intro { margin:0 0 28px; max-width:760px; color:var(--muted); line-height:1.5; }
+    h2 { margin:28px 0 12px; font-size:1.05rem; letter-spacing:.03em; }
+    .surface { padding:20px; border-radius:22px; background:#fff; box-shadow:0 14px 38px rgb(32 51 42 / .12); }
+    .surface.dark { color:#f0f3f1; background:#1a2420; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
+    .badges { grid-template-columns:repeat(5,minmax(0,1fr)); }
+    .item { display:grid; justify-items:center; gap:8px; min-width:0; text-align:center; }
+    .item strong { font-size:.82rem; line-height:1.2; }
+    .item small { color:var(--muted); font-size:.7rem; line-height:1.25; }
+    .dark .item small { color:#aabbb1; }
+    .medal { position:relative; display:grid; place-items:center; width:112px; height:112px; }
+    .medal img { position:relative; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 5px 6px rgb(0 0 0 / .2)); }
+    .badge { position:relative; display:grid; place-items:center; width:74px; height:74px; }
+    .badge img { position:relative; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 4px 5px rgb(0 0 0 / .2)); }
+    .badge.locked img { filter:grayscale(1) saturate(.15) opacity(.72) drop-shadow(0 3px 4px rgb(0 0 0 / .16)); }
+    .size-row { display:flex; align-items:end; gap:18px; flex-wrap:wrap; }
+    .size { display:grid; justify-items:center; gap:5px; color:var(--muted); font-size:.7rem; }
+    .size img { width:var(--size); height:var(--size); }
+    @media (max-width:760px) { .grid,.badges { grid-template-columns:repeat(2,minmax(0,1fr)); } .badges .item:last-child { grid-column:1 / -1; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Community rank and badge art</h1>
+    <p class="intro">Rendered medal art using the polished Epping Forest treasure-coin treatment. These PNGs are transparent, carry no text, and are already composed as complete medals so the UI does not need to stack a flat icon over a second ring.</p>
+    <section class="surface">
+      <h2>Ranks · 56px centre art in the app</h2>
+      <div class="grid">
+        <div class="item"><span class="medal"><img src="rendered/ranks/seedling.png" alt=""></span><strong>Seedling</strong><small>Matte grey-green</small></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/sapling.png" alt=""></span><strong>Sapling</strong><small>Brighter green</small></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/woodward.png" alt=""></span><strong>Woodward</strong><small>Gold-bronze oak</small></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/warden.png" alt=""></span><strong>Warden</strong><small>Peak shield mark</small></div>
+      </div>
+    </section>
+    <section class="surface dark">
+      <h2>Ranks on dark theme</h2>
+      <div class="grid">
+        <div class="item"><span class="medal"><img src="rendered/ranks/seedling.png" alt=""></span><strong>Seedling</strong></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/sapling.png" alt=""></span><strong>Sapling</strong></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/woodward.png" alt=""></span><strong>Woodward</strong></div>
+        <div class="item"><span class="medal"><img src="rendered/ranks/warden.png" alt=""></span><strong>Warden</strong></div>
+      </div>
+    </section>
+    <section class="surface">
+      <h2>Badges · earned and locked</h2>
+      <div class="grid badges">
+        <div class="item"><span class="badge"><img src="rendered/badges/first-check.png" alt=""></span><strong>First check</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/ten-checks.png" alt=""></span><strong>Ten checks</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/fifty-checks.png" alt=""></span><strong>Fifty checks</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/second-opinion.png" alt=""></span><strong>Second opinion</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/tree-finder.png" alt=""></span><strong>Tree finder</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/place-spotter.png" alt=""></span><strong>Place spotter</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/week-streak.png" alt=""></span><strong>Week streak</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/loughton-plaque-hunter.png" alt=""></span><strong>Loughton plaque</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/epping-plaque-hunter.png" alt=""></span><strong>Epping plaque</strong><small>Earned</small></div>
+        <div class="item"><span class="badge"><img src="rendered/badges/plaque-completist.png" alt=""></span><strong>Plaque completist</strong><small>Earned</small></div>
+        <div class="item"><span class="badge locked"><img src="rendered/badges/plaque-completist.png" alt=""></span><strong>Locked example</strong><small>CSS grey treatment</small></div>
+      </div>
+    </section>
+    <section class="surface">
+      <h2>Small-size check</h2>
+      <div class="size-row">
+        <span class="size" style="--size:20px"><img src="rendered/badges/first-check.png" alt="">20px chip</span>
+        <span class="size" style="--size:28px"><img src="rendered/badges/second-opinion.png" alt="">28px action</span>
+        <span class="size" style="--size:40px"><img src="rendered/badges/tree-finder.png" alt="">40px badge</span>
+        <span class="size" style="--size:56px"><img src="rendered/ranks/warden.png" alt="">56px rank</span>
+        <span class="size" style="--size:95px"><img src="rendered/ranks/warden.png" alt="">95px celebration</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "styleReference": "Epping Forest treasure coin render",
+  "transparent": true,
+  "displaySizes": {
+    "heroChip": 20,
+    "actionChip": 28,
+    "badge": 40,
+    "rank": 56,
+    "celebration": 95
+  },
+  "ranks": [
+    { "id": "seedling", "file": "ranks/seedling.png" },
+    { "id": "sapling", "file": "ranks/sapling.png" },
+    { "id": "woodward", "file": "ranks/woodward.png" },
+    { "id": "warden", "file": "ranks/warden.png" }
+  ],
+  "badges": [
+    { "id": "first-check", "file": "badges/first-check.png" },
+    { "id": "ten-checks", "file": "badges/ten-checks.png" },
+    { "id": "fifty-checks", "file": "badges/fifty-checks.png" },
+    { "id": "second-opinion", "file": "badges/second-opinion.png" },
+    { "id": "tree-finder", "file": "badges/tree-finder.png" },
+    { "id": "place-spotter", "file": "badges/place-spotter.png" },
+    { "id": "week-streak", "file": "badges/week-streak.png" },
+    { "id": "loughton-plaque-hunter", "file": "badges/loughton-plaque-hunter.png" },
+    { "id": "epping-plaque-hunter", "file": "badges/epping-plaque-hunter.png" },
+    { "id": "plaque-completist", "file": "badges/plaque-completist.png" }
+  ],
+  "locked": "Use the same badge PNG with grayscale(1) saturate(.15) opacity(.72)."
+}
