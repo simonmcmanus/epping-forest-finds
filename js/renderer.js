@@ -3254,9 +3254,11 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
 //
 // Cost is bounded whatever the group's size: above CLUSTER_TAP_SAMPLE_LIMIT members the bisection runs on a
 // deterministic spatially stratified sample of that many (one build of the sample per probe, a fixed 1 +
-// CLUSTER_TAP_SEARCH_STEPS probes), and the answer is then checked with the real members -- bumped by the margin, a
-// bounded number of times, while more than `largestShare` of the group is still one marker.
+// CLUSTER_TAP_SEARCH_STEPS probes), and the answer is then checked against a larger sample (up to
+// CLUSTER_TAP_VERIFY_LIMIT members, all of them for a smaller group) -- bumped, a bounded number of times, while
+// more than `largestShare` of the group is still one marker. Each later tap re-solves for the smaller group it opens.
 const CLUSTER_TAP_SAMPLE_LIMIT = 1200;
+const CLUSTER_TAP_VERIFY_LIMIT = 2500;
 const CLUSTER_TAP_SEARCH_STEPS = 7;
 const CLUSTER_TAP_VERIFY_STEPS = 2;
 const CLUSTER_TAP_VERIFY_BUMP = 1.5;
@@ -3335,12 +3337,13 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
     scale = firstSplit;
   }
   if (sample !== full) {
+    const checked = clusterTapSample(full, CLUSTER_TAP_VERIFY_LIMIT);
     // A thinner sample separates earlier than the group does: on an even spread the spacing between members shrinks
     // with the square root of how many there are, so start from that, then check against every member.
     const sampled = Object.values(sample).reduce((sum, list) => sum + list.length, 0);
     scale = Math.min(maxScale, scale * Math.sqrt(total / sampled) * margin);
     for (let i = 0; i < CLUSTER_TAP_VERIFY_STEPS && scale < maxScale; i += 1) {
-      if (shareAt(full, scale, () => { clusterTapStats.verifies += 1; }) <= largestShare) break;
+      if (shareAt(checked, scale, () => { clusterTapStats.verifies += 1; }) <= largestShare) break;
       scale = Math.min(maxScale, scale * CLUSTER_TAP_VERIFY_BUMP);
     }
   } else {

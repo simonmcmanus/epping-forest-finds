@@ -184,6 +184,29 @@ test.describe("Free pan, pins and the Nearby view", () => {
     expect(scanned, "far more trees than the old cap").toBeGreaterThan(400);
   });
 
+  test("snapshot: nearby map panned past the ring, a cluster wholly outside it drawn quieter than one in reach", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const box = await openNearby(page);
+    // Pan until the screen holds a cluster wholly outside the ring and one the walker can reach, as a hand would.
+    const outsideAndInside = () => page.evaluate(() => {
+      const groups = buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1 && isNearCanvas(m.screenPt, 120 * pixelRatio()));
+      return { quiet: groups.filter((m) => groupOpacity(m) < 1).length, full: groups.filter((m) => groupOpacity(m) === 1).length };
+    });
+    let previous = null;
+    let seen = { quiet: 0, full: 0 };
+    for (let step = 0; step < 8 && !(seen.quiet > 0 && seen.full > 0); step += 1) {
+      await dragMap(page, box, -Math.round(box.width * 0.04), Math.round(box.height * 0.01));
+      await waitForPanSettled(page, previous);
+      previous = await reachKey(page);
+      seen = await outsideAndInside();
+    }
+    expect(seen.quiet, "a cluster wholly outside the ring is on screen, drawn quieter").toBeGreaterThan(0);
+    expect(seen.full, "and one the walker can reach is at full strength beside it").toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-free-pan-out-of-ring-cluster.png", { fullPage: false });
+  });
+
   test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
     // The "Not checked yet" cue is held back for a brand-new walker, so this walker starts with a coin.
     await page.addInitScript(() => {
