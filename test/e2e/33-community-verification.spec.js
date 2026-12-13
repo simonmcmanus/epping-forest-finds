@@ -723,17 +723,17 @@ test.describe("Community tree verification with location shared", () => {
     test("re-entering the Community screen groups its marks from scratch", async ({ page }) => {
       await open(page, { "tree:900400": { id: "r1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
         "tree:900401": { id: "r2", status: "NOT_HERE", ts: 1, lat: 51.665, lon: 0.046 } });
-      // 24 px apart puts each mark inside the other's group face footprint (about 27 px to the left of a
-      // pin), whichever one seeds the group. A mark whose box only overlaps a face is not claimed.
+      // 24 px apart overlaps the two painted pins (about 50 px wide) deeply, so they merge.
       await frameTwoMarks(page, 24);
       await expect.poll(() => markerSizes(page)).toEqual([2]);
-      await frameTwoMarks(page, 70);
-      // Zooming a little keeps the group together (grouping memory, kept up to the split width)...
+      await frameTwoMarks(page, 54);
+      // Zooming a little, to 54 px apart (a few px clear of touching, inside the 6 px split margin), keeps the
+      // group together (grouping memory)...
       await expect.poll(() => markerSizes(page)).toEqual([2]);
       await page.click("#nearbyToggle");
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
       // ...but a new visit at the same scale starts clean, and the two marks are separate.
-      await frameTwoMarks(page, 70);
+      await frameTwoMarks(page, 54);
       await page.click("#reportToggle");
       await expect(page.locator(".community-action-card")).toBeVisible();
       await expect.poll(() => markerSizes(page)).toEqual([1, 1]);
@@ -904,9 +904,11 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
-      // Marks a metre or so apart: they only separate well past the usual 220x zoom ceiling.
+      // Marks about three metres apart: they only separate well past the usual 220x zoom ceiling (the tap goes on
+      // to the free-pan ceiling). A pointer is a painted pin about 50 px wide, so marks closer than the ceiling can
+      // pull apart to that width stay one group however far the camera goes.
       test("a tapped group of very tight marks still ends on screen and separated", async ({ page }) => {
-        await openAtForest(page, { step: 8e-6, scale: 6000 });
+        await openAtForest(page, { step: 3e-5, scale: 6000 });
         await expect.poll(() => markerSizes(page)).toEqual([6]);
         await tapCanvasPoint(page, await groupFace(page));
         await waitForUiToSettle(page);

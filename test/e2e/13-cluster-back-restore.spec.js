@@ -10,12 +10,17 @@ test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, pe
 // preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into
 // single pins that can be tapped on the map.
 const FIND_GROUP = (preferSmall) => `(() => {
+  // Pointers merge only where they overlap, so a view may hold no group a finger can open yet: zoom in
+  // about the centre, step by step as a user pinching would, until one is tappable.
+  const scan = () => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
   if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
   if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
+    // A group small enough to open and, once expanded, to tell apart in the Nearby list.
+    if (marker.items.length > 60) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -29,6 +34,23 @@ const FIND_GROUP = (preferSmall) => `(() => {
       }
     }
     if (point) return { point, count: marker.items.length };
+  }
+  return null;
+  };
+  for (let step = 0; step < 14; step++) {
+    const found = scan();
+    if (found) return found;
+    const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+    const world = screenToWorld(centre.x, centre.y);
+    state.viewport.scale *= 1.3;
+    for (let i = 0; i < 2; i++) {
+      const now = worldToScreen(world);
+      state.viewport.tx += centre.x - now.x;
+      state.viewport.ty += centre.y - now.y;
+    }
+    state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    settleClusterJoinAnimations();
+    draw();
   }
   return null;
 })()`;
@@ -50,7 +72,7 @@ async function tapGroupOnMap(page, preferSmall = false) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(preferSmall)}; })()`);
-  expect(target, "a group badge is on screen at the default view").not.toBeNull();
+  expect(target, "a group badge is on screen at the default view or after zooming in").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
   await waitForUiToSettle(page);

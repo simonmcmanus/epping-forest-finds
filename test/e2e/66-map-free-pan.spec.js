@@ -1267,12 +1267,15 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const key = (item) => `${item.type || item.kind || ""}:${item.point ? item.point.x + "," + item.point.y : item.latitude + "," + item.longitude}`;
     const rect = els.canvas.getBoundingClientRect();
     const dpr = pixelRatio();
-    const margin = 80 * dpr;
     const open = bestVisibleCanvasRect();
-    const groups = buildActiveMapMarkers(worldToScreen, false)
+    // Pointers merge only where they overlap, so a view may hold one huge badge and no more: take the biggest
+    // group whose badge is well inside the visible map, else the biggest whose badge is on it at all.
+    const inside = (margin) => buildActiveMapMarkers(worldToScreen, false)
       .filter((m) => m.items.length > 1 && m.screenPt.x > open.x + margin && m.screenPt.y > open.y + margin
         && m.screenPt.x < open.x + open.width - margin && m.screenPt.y < open.y + open.height - margin)
       .sort((a, b) => b.items.length - a.items.length);
+    let groups = inside(80 * dpr);
+    if (!groups.length) groups = inside(30 * dpr);
     if (!groups.length) return null;
     const g = groups[0];
     return { ids: g.items.map(key), at: { x: rect.left + g.screenPt.x / dpr, y: rect.top + g.screenPt.y / dpr } };
