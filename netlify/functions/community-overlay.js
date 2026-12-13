@@ -86,7 +86,7 @@ exports.handler = async (event) => {
     const movedConfirmPaid = Array.isArray(computed.movedConfirmPaid) ? new Set(computed.movedConfirmPaid) : null;
     // The +10 adventure reward is paid only to an eligible report; the walker's device shows it only once paid.
     const adventurePaid = new Set(Array.isArray(computed.adventureReports) ? computed.adventureReports : []);
-    // Which stars the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
+    // Which coins the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
     // left out), and the app keeps its older reading of the outcome for it.
     const firstCheckPaid = Array.isArray(computed.firstCheckPaid) ? new Set(computed.firstCheckPaid) : null;
     const confirmationPaid = Array.isArray(computed.confirmationPaid) ? new Set(computed.confirmationPaid) : null;

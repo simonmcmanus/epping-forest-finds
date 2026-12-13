@@ -84,7 +84,7 @@ function showBetaWelcome({ community }) {
   title.textContent = "You’re in the beta";
   const body = betaNoticeEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
   body.textContent = community
-    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn stars as you explore."
+    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn coins as you explore."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
   const actions = betaNoticeEl("div", "beta-welcome-actions");
   const gotIt = betaNoticeEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });

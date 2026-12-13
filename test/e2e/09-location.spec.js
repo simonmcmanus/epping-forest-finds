@@ -303,8 +303,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding", { timeout: 20_000 });
     });
 
-    test("the veteran tree adventure shows to everyone but mentions stars only for Community testers", async ({ page }) => {
-      // Community is off for this visitor: the cue still appears, without the stars.
+    test("the veteran tree adventure shows to everyone but mentions coins only for Community testers", async ({ page }) => {
+      // Community is off for this visitor: the cue still appears, without the coins.
       await page.unroute("**/api/features**");
       await page.route("**/api/features**", (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) })
@@ -318,7 +318,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(adventure).toContainText("A tree worth finding", { timeout: 20_000 });
-      await expect(adventure).not.toContainText(/\b(points?|stars?)\b/i);
+      await expect(adventure).not.toContainText(/\b(points?|coins?)\b/i);
     });
 
     test("on a train, the You marker keeps moving between GPS fixes rather than holding still and then jumping", async ({ page, context }) => {
