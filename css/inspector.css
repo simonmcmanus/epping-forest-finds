@@ -4234,7 +4234,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
 /* The form note, set apart from the Latin name above it (so that does not read as its heading), with the Heritage Trust page that explains it
    as a quiet text link on its own row under it (only drawn with a pollard, coppard or coppice). The row is 44px tall to touch and no wider
-   than its words, so its tap area never reaches the note above or the Photo credits summary below, and its text sits in the note's own size
+   than its words, so its tap area never reaches the note above or the Image credits summary below, and its text sits in the note's own size
    and colour family. */
 .tree-guide-form { margin: var(--tree-inset) 0 0; }
 .tree-guide-form-note { margin: 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
