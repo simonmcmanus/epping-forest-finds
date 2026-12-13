@@ -972,7 +972,12 @@ globalThis.__forestFindsTest = {
   communityWeekDays,
   communityBadgeProgress,
   communityBadgeDetailHtml,
+  communityBadgeImageHtml,
+  pointsCurrencySimpleIconHtml,
+  communityBadgeSheenHtml,
   COMMUNITY_BADGES,
+  COLLECTIONS,
+  collectionBadge,
   communityRelativeDay,
   communityPointsChipFor,
   communityCardNoteKind,
@@ -22386,6 +22391,46 @@ test("the badge card names the badge, says how it is earned and offers no share"
   assert.equal(card.body, "Verify a tree from within 10m.");
   assert.equal("shareText" in card, false);
   assert.equal(app.badgeMomentContent({ kind: "badge", id: "no-such-badge" }, 1), null);
+});
+
+test("the plain coin picks a file at least twice its shown size, is decorative, and falls back to the generic coin", () => {
+  const html = app.pointsCurrencySimpleIconHtml("community-points-big-coin", 36);
+  assert.match(html, /src="data\/icons\/coin\/coin-simple-64\.png"/);
+  assert.match(html, /coin-simple-96\.png 2x/);
+  assert.match(html, /alt="" aria-hidden="true" width="36" height="36" decoding="async" draggable="false"/);
+  assert.match(html, /data-coin-fallback="data\/icons\/coin\/coin-front-\d+\.png"/);
+  for (const n of [32, 64, 96, 128]) assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "coin", `coin-simple-${n}.png`)));
+});
+
+test("every badge in the shipped product has its artwork on disk at all three sizes, and the picture markup points at it", () => {
+  const folder = path.join(__dirname, "..", "data", "icons", "badges");
+  const badges = [...app.COMMUNITY_BADGES, ...app.COLLECTIONS.map((c) => app.collectionBadge(c.id))];
+  assert.equal(badges.length, 10);
+  for (const badge of badges) {
+    assert.equal(badge.art, true, `${badge.id} has artwork`);
+    for (const size of [96, 192, 384]) assert.ok(fs.existsSync(path.join(folder, `${badge.id}-${size}.png`)), `${badge.id}-${size}.png is on disk`);
+    const chip = app.communityBadgeImageHtml(badge, 40);
+    assert.match(chip, new RegExp(`src="data/icons/badges/${badge.id}-96\\.png"`), "a chip shows the 96px file");
+    assert.match(chip, /alt="" aria-hidden="true" width="40" height="40" decoding="async" draggable="false"/);
+    assert.match(app.communityBadgeImageHtml(badge, 80), new RegExp(`${badge.id}-192\\.png`), "the card uses the 192px file");
+    assert.match(app.communityBadgeImageHtml(badge, 320), new RegExp(`${badge.id}-384\\.png`), "the close look uses the 384px file");
+  }
+});
+
+test("a badge with no artwork keeps its line icon, and the glint wraps the picture and a mask of the same file", () => {
+  const plain = { id: "no-art", name: "No art", icon: "check" };
+  assert.match(app.communityBadgeImageHtml(plain, 40), /<svg/);
+  assert.doesNotMatch(app.communityBadgeImageHtml(plain, 40), /<img/);
+  const sheen = app.communityBadgeSheenHtml(app.COMMUNITY_BADGES[0], 80, "x");
+  assert.match(sheen, /--badge-mask:url\('data\/icons\/badges\/first-check-192\.png'\)/);
+  assert.match(sheen, /<img class="x" src="data\/icons\/badges\/first-check-192\.png"/);
+});
+
+test("the new-badge card shows the badge artwork, and a patch card keeps its icon", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
+  assert.match(card.visualHtml, /<img[^>]+plaque-completist-192\.png/);
+  assert.doesNotMatch(card.visualHtml, /badge-moment-badge/, "the picture is the medal: no ring behind it");
+  assert.match(app.badgeMomentContent({ kind: "patch", tree: "1" }, 1).visualHtml, /badge-moment-badge/);
 });
 
 test("weeks walked counts the distinct Monday-to-Sunday weeks with a check, and nothing for an empty log", () => {

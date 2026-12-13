@@ -15,9 +15,9 @@ const PATCH_MIN_TREES = 5;
 
 // `area` is matched against the town in a place's address; null means every plaque.
 const COLLECTIONS = [
-  { id: "loughton-plaque-hunter", area: "loughton", name: "Loughton plaque hunter", label: "Loughton plaques", how: "You've checked every plaque in Loughton.", icon: "check" },
-  { id: "epping-plaque-hunter", area: "epping", name: "Epping plaque hunter", label: "Epping plaques", how: "You've checked every plaque in Epping.", icon: "check" },
-  { id: "plaque-completist", area: null, name: "Plaque completist", label: "Forest plaques", how: "You've checked every plaque in the Forest.", icon: "shield" },
+  { id: "loughton-plaque-hunter", art: true, area: "loughton", name: "Loughton plaque hunter", label: "Loughton plaques", how: "You've checked every plaque in Loughton.", icon: "check" },
+  { id: "epping-plaque-hunter", art: true, area: "epping", name: "Epping plaque hunter", label: "Epping plaques", how: "You've checked every plaque in Epping.", icon: "check" },
+  { id: "plaque-completist", art: true, area: null, name: "Plaque completist", label: "Forest plaques", how: "You've checked every plaque in the Forest.", icon: "shield" },
 ];
 
 // --- Pure helpers (no DOM, no storage) ---
@@ -73,7 +73,7 @@ function collectionsSticky(stored, complete) {
 
 function collectionBadge(id) {
   const c = COLLECTIONS.find((x) => x.id === id);
-  return c ? { id: c.id, name: c.name, how: c.how, icon: c.icon } : null;
+  return c ? { id: c.id, name: c.name, how: c.how, icon: c.icon, art: c.art === true } : null;
 }
 
 // The progress lines shown on the Community screen, or [] to show nothing: none until at least one plaque is checked.

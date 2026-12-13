@@ -403,13 +403,13 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
 // --- Badges and streaks: derived on the device from the score and the local log, nothing stored ---
 // Thresholds are the only configuration (documented in docs/community-points.md).
 const COMMUNITY_BADGES = [
-  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
-  { id: "ten-checks", name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
-  { id: "fifty-checks", name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
-  { id: "second-opinion", name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
-  { id: "tree-finder", name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
-  { id: "place-spotter", name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
-  { id: "week-streak", name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
+  { id: "first-check", art: true, name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
+  { id: "ten-checks", art: true, name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
+  { id: "fifty-checks", art: true, name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
+  { id: "second-opinion", art: true, name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
+  { id: "tree-finder", art: true, name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
+  { id: "place-spotter", art: true, name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
+  { id: "week-streak", art: true, name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
 ];
 
 function communityLocalDay(ts) {
@@ -544,11 +544,75 @@ function communityWeekDays(local, now = Date.now()) {
 // Streaks are built and tested but switched off for now. Badges show only as small earned icons in the hero.
 const COMMUNITY_GAMIFICATION_ON = false;
 
-// Earned badges as icon-only chips beside the rank name; nothing at all when none are earned.
+// The badge artwork: transparent PNGs in data/icons/badges/<badge id>-<size>.png (the coin pictures' convention, see
+// js/points-currency.js). A badge without `art` keeps its line icon.
+const COMMUNITY_BADGE_ART = { folder: "data/icons/badges", sizes: [96, 192, 384] };
+
+// The artwork file for a badge at the smallest stored size that is at least `px` pixels wide (the largest when none is).
+function communityBadgeArtSrc(badge, px) {
+  const sizes = COMMUNITY_BADGE_ART.sizes;
+  const size = sizes.find((s) => s >= px) || sizes[sizes.length - 1];
+  return `${COMMUNITY_BADGE_ART.folder}/${badge.id}-${size}.png`;
+}
+
+// One badge as a decorative picture (its name is carried by the words or button around it), shown `size` CSS pixels
+// wide on a file with room for a sharp screen. A badge with no artwork gets its line icon instead.
+function communityBadgeImageHtml(badge, size = 40, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 40));
+  const cls = className ? ` class="${className}"` : "";
+  return `<img${cls} src="${communityBadgeArtSrc(badge, px * 2)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false" data-badge-art="${badge.id}">`;
+}
+
+// A picture that cannot load (not cached yet and offline, or blocked) is swapped for the badge's own line icon, so a badge
+// is never blank. The chip gets its ringed look back; a card or close look shows the icon in the ringed circle.
+function communityBadgeArtFailed(img) {
+  const id = img && img.dataset && img.dataset.badgeArt;
+  const badge = id && (COMMUNITY_BADGES.find((b) => b.id === id) || (typeof collectionBadge === "function" ? collectionBadge(id) : null));
+  if (!badge) return;
+  const chip = img.closest(".community-badge-chip");
+  if (chip) { chip.classList.remove("has-art"); img.replaceWith(...communityBadgeIconNodes(badge)); return; }
+  const wrap = img.closest(".community-badge-art") || img;
+  const ring = document.createElement("span");
+  ring.className = "badge-moment-badge";
+  ring.innerHTML = communityIcon(badge.icon, "community-icon badge-moment-icon");
+  wrap.replaceWith(ring);
+}
+
+function communityBadgeIconNodes(badge) {
+  const holder = document.createElement("span");
+  holder.innerHTML = communityIcon(badge.icon);
+  return [...holder.childNodes];
+}
+
+// Image errors do not bubble, so one capturing listener watches every badge picture, whenever it is drawn.
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset && img.dataset.badgeArt) communityBadgeArtFailed(img);
+  }, true);
+}
+
+// The artwork with a one-off glint across it, for moments of delight only (the new-badge card and the close look):
+// the picture stays still and a light band, clipped to the picture's own shape, sweeps over it (css/onboarding.css).
+function communityBadgeSheenHtml(badge, size = 80, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 80));
+  const src = communityBadgeArtSrc(badge, px * 2);
+  // A url() inside a custom property resolves against the stylesheet that uses it (css/), not the page, so the mask is
+  // given as a full address.
+  let maskSrc = src;
+  try { if (typeof document !== "undefined" && document.baseURI) maskSrc = new URL(src, document.baseURI).href; } catch {}
+  return `<div class="community-badge-art community-badge-art--sheen" style="--badge-mask:url('${maskSrc}')">${communityBadgeImageHtml(badge, px, className)}</div>`;
+}
+
+// Earned badges as picture-only chips beside the rank name; nothing at all when none are earned. Each opens the close look.
 function communityBadgeChipsHtml(score, local) {
-  const { earned } = communityBadges(score, local);
+  // The seven check and streak badges, then the plaque collections earned (js/collections.js), in their own order.
+  const collected = typeof collectionsEarned === "function" && typeof collectionBadge === "function" ? collectionsEarned().map((id) => collectionBadge(id)).filter(Boolean) : [];
+  const earned = [...communityBadges(score, local).earned, ...collected];
   if (!earned.length) return "";
-  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip" data-action="community-badge" data-badge="${b.id}" aria-pressed="false" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityIcon(b.icon)}</button>`).join("")}</span>`;
+  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip${b.art ? " has-art" : ""}" data-action="community-badge" data-badge="${b.id}" aria-haspopup="dialog" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityBadgeImageHtml(b, 40)}</button>`).join("")}</span>`;
 }
 
 // Progress towards a badge as { have, goal }, capped at the goal.
@@ -557,26 +621,125 @@ function communityBadgeProgress(badge, metrics) {
 }
 
 function communityBadgeDetailHtml(badge, metrics) {
+  // A plaque collection has no count to reach: it is only ever shown once earned.
+  if (!badge.metric) return `<strong>${escapeHtml(badge.name)} · earned</strong><span>${escapeHtml(badge.how)}</span>`;
   const { have, goal } = communityBadgeProgress(badge, metrics);
   const earned = have >= goal;
   return `<strong>${escapeHtml(badge.name)}${earned ? " · earned" : ""}</strong><span>${escapeHtml(badge.how)}${earned ? "" : ` You're at ${have} of ${goal}.`}</span>`;
 }
 
-// Tapping a badge explains how it is earned, in place under the scroller; tapping it again closes it.
-function communityShowBadgeDetail(button) {
-  const host = button.closest(".community-badges");
-  const detail = host && host.querySelector(".community-badge-detail");
-  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge);
-  if (!detail || !badge) return;
-  const open = button.getAttribute("aria-pressed") !== "true";
-  host.querySelectorAll("[data-action='community-badge']").forEach((b) => b.setAttribute("aria-pressed", "false"));
-  button.setAttribute("aria-pressed", String(open));
-  detail.hidden = !open;
-  if (open) {
-    const local = communityReadLocal();
-    const score = communityDisplayScore(communityReadScore(), local, new Set());
-    detail.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+const COMMUNITY_BADGE_LOOK_ID = "badgeLookOverlay";
+
+// Tapping an earned badge opens the close look: a modal card with the artwork large, the name and how it is earned.
+// It reuses the onboarding overlay and card (as the new-badge moment does): labelled, focus held inside, Escape, the
+// backdrop, the cross and Close all dismiss it, and focus goes back to the badge. It takes one history entry while open
+// (same URL), so the device Back closes it and leaves the screen where it was; every other way of closing steps that entry back.
+function communityOpenBadgeLook(button) {
+  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge) || (typeof collectionBadge === "function" ? collectionBadge(button.dataset.badge) : null);
+  if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
+  const local = communityReadLocal();
+  const score = communityDisplayScore(communityReadScore(), local, new Set());
+  const make = (tag, className, attrs = {}) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle", "aria-describedby": "badgeLookHow" });
+  const card = make("div", "onboarding-card badge-look-card");
+  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close badge" });
+  cross.textContent = "×";
+  const art = make("div", "badge-look-art");
+  art.innerHTML = communityBadgeSheenHtml(badge, 320, "badge-look-image");
+  const text = make("p", "badge-look-text");
+  text.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+  text.firstElementChild.id = "badgeLookTitle";
+  text.lastElementChild.id = "badgeLookHow";
+  const close = make("button", "button badge-look-close", { type: "button" });
+  close.textContent = "Close";
+  card.append(cross, art, text, close);
+  overlay.append(card);
+  const onKeydown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
+    if (event.key !== "Tab") return;
+    const stops = [cross, close];
+    const at = stops.indexOf(document.activeElement);
+    if (event.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
+  };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) close.focus(); };
+  // The rest of the page is out of reach (for a screen reader and the keyboard) while the look is open.
+  const madeInert = [];
+  for (const el of document.body.children) {
+    if (el === overlay || el.inert || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName)) continue;
+    el.inert = true;
+    madeInert.push(el);
   }
+  // This open's own token marks its history entry. Only an entry carrying this exact token keeps the look open, so a stale
+  // entry (reached by Forward, or kept across a reload) can never hold it up; a stale mark is dropped before pushing.
+  const token = `look-${Date.now()}-${(communityOpenBadgeLook.opened = (communityOpenBadgeLook.opened || 0) + 1)}`;
+  const mine = () => Boolean(history.state) && history.state.badgeLook === token;
+  let pushed = false;
+  try {
+    if (history.state && history.state.badgeLook) { const { badgeLook, ...rest } = history.state; history.replaceState(rest, "", location.href); }
+    history.pushState({ ...(history.state || {}), badgeLook: token }, "", location.href);
+    pushed = true;
+  } catch {}
+  let open = true;
+  let closing = false;
+  // Nodes added to the page while the look is open (a toast, another overlay) are put out of reach too.
+  let watcher = null;
+  try {
+    watcher = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || node === overlay || node.inert || /^(SCRIPT|STYLE|LINK)$/.test(node.tagName)) continue;
+        node.inert = true;
+        madeInert.push(node);
+      }
+    });
+    watcher.observe(document.body, { childList: true });
+  } catch { watcher = null; }
+  function teardown() {
+    if (!open) return;
+    open = false;
+    closing = true;
+    if (watcher) watcher.disconnect();
+    window.removeEventListener("popstate", onPop);
+    overlay.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("focusin", onFocusIn);
+    overlay.remove();
+    for (const el of madeInert) el.inert = false;
+    // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
+    // If the row was rebuilt without it, the first remaining badge, else the rank line, so focus never falls to the page.
+    let back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`) || document.querySelector(".community-hero-badges .community-badge-chip");
+    if (!back) {
+      back = communityHeroEl("rank");
+      if (back) back.setAttribute("tabindex", "-1");
+    }
+    if (back) back.focus();
+    // A new-badge card that was waiting behind this one is found now.
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
+  }
+  // Back (or any traversal off this open's own entry) closes it; the route underneath is the same URL, so nothing else moves.
+  function onPop() { if (!mine()) teardown(); }
+  // Runs once however it is asked (a double tap, Escape then the cross, key repeat): one step back at most, so the walker's
+  // own previous screen is never reached.
+  function dismiss() {
+    if (closing) return;
+    closing = true;
+    if (pushed && mine()) {
+      history.back();
+      // Where no popstate follows, it still closes.
+      setTimeout(teardown, 600);
+    } else teardown();
+  }
+  window.addEventListener("popstate", onPop);
+  cross.addEventListener("click", dismiss);
+  close.addEventListener("click", dismiss);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  overlay.addEventListener("keydown", onKeydown);
+  document.body.append(overlay);
+  document.addEventListener("focusin", onFocusIn);
+  close.focus();
 }
 
 function communityDisplayScore(score, local, waitingIds) {
@@ -4080,14 +4243,13 @@ function communityContributionsHtml() {
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
           </div>
-          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-coin", 48)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
+          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencySimpleIconHtml("community-points-big-coin", 36)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
         <div class="community-collections" data-hero="collections" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
-          <p class="community-badge-detail" role="status" hidden></p>
         </div>
         <div class="community-progress" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-hero="bar"><span style="width:0%"></span></div>
         <div class="community-stats">
@@ -4515,8 +4677,6 @@ function communityPaintContributions(waitingIds) {
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
       badgesEl.hidden = !chipsEl.innerHTML;
-      const detail = badgesEl.querySelector(".community-badge-detail");
-      if (detail) detail.hidden = true;
     }
   }
   host.classList.remove("is-loading", "has-note");
