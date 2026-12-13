@@ -36,6 +36,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   pinFill: "white",
@@ -70,6 +71,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   pinFill: "#cfd4da",
@@ -533,6 +535,7 @@ function drawFrame() {
   drawEnvironment(ctx);
   drawRoads(ctx);
   drawPaths(ctx);
+  drawTownBorder(ctx);
   drawWalkingRadius(ctx);
   drawSelectedRoute(ctx);
   if (!useOverlayForPins) {
@@ -910,6 +913,56 @@ function drawCowPastures(ctx) {
     }
   }
 
+  ctx.restore();
+}
+
+// The border of the town a town category page is scoped to (towns.json ring, js/towns.js), drawn as a line over the
+// land and under the pins while that scope is in force. Follows the environment layers' pattern: the ring is projected
+// to flat world coordinates once per town (a typed array, kept by the ring itself) and each frame only runs the
+// camera transform over it, and not at all when the town is off screen.
+const _townBorderWorld = new WeakMap();
+function townBorderWorld(border) {
+  let cached = _townBorderWorld.get(border);
+  if (cached) return cached;
+  const flat = new Float64Array(border.length * 2);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < border.length; i += 1) {
+    const point = projectLonLat(Number(border[i][0]), Number(border[i][1]));
+    flat[i * 2] = point.x;
+    flat[i * 2 + 1] = point.y;
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+  }
+  cached = { flat, count: border.length, minX, maxX, minY, maxY };
+  _townBorderWorld.set(border, cached);
+  return cached;
+}
+
+function drawTownBorder(ctx) {
+  const scope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 2) return;
+  const ring = townBorderWorld(scope.town.border);
+  const view = environmentViewWorldBounds();
+  if (view && (ring.maxX < view.minX || ring.minX > view.maxX || ring.maxY < view.minY || ring.minY > view.maxY)) return;
+  const dpr = pixelRatio();
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let index = 0; index < ring.count; index += 1) {
+    const point = environmentVertexToScreen(ring.flat, index);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = MP.townBorderCasing;
+  ctx.lineWidth = 6 * dpr;
+  ctx.stroke();
+  ctx.strokeStyle = MP.townBorder;
+  ctx.lineWidth = 3 * dpr;
+  ctx.stroke();
   ctx.restore();
 }
 
