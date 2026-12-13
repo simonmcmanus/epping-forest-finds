@@ -53,8 +53,8 @@ test.describe("Community screen snapshots", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your coins with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, coins and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
@@ -66,7 +66,7 @@ test.describe("Community screen snapshots", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const signIn = page.getByRole("link", { name: "Sign in to take your coins with you" });
     const backup = page.locator(".community-recover summary");
     await expect(signIn).toBeVisible();
     await expect(backup).toBeVisible();
@@ -100,28 +100,31 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     const card = page.locator("#communityAccount");
-    await expect(card).toContainText("Sign in to take your stars with you");
+    await expect(card).toContainText("Sign in to take your coins with you");
     await settle(page);
     // The card is shown where the screen opens, with nothing scrolled past it.
     await expect(card).toBeInViewport({ ratio: 1 });
     await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
   });
 
-  test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
-    const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
+  test("a Community screen with no coins shows the hero coin muted, and in full colour once there are coins", async ({ page }) => {
+    const look = () => page.locator(".community-points-big-coin").evaluate((el) => { const c = getComputedStyle(el); return { filter: c.filter, opacity: c.opacity }; });
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
-    expect(await fill()).not.toBe(await token(page, "c-reward"));
+    await expect(page.locator(".community-rank-points")).toContainText("0 coins");
+    expect(await look()).toEqual({ filter: "grayscale(1)", opacity: "0.55" });
   });
 
-  test("a Community screen with stars shows the hero star's centre in gold", async ({ page }) => {
+  test("a Community screen with coins shows the hero coin in full colour", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
-    expect(await page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill)).toBe(await token(page, "c-reward"));
+    await expect(page.locator(".community-rank-points")).toContainText("7 coins");
+    const big = page.locator(".community-points-big-coin");
+    await expect(big).toHaveAttribute("alt", "");
+    await expect(big).toHaveAttribute("aria-hidden", "true");
+    expect(await big.evaluate((el) => { const c = getComputedStyle(el); return { filter: c.filter, opacity: c.opacity }; })).toEqual({ filter: "none", opacity: "1" });
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
@@ -137,11 +140,11 @@ test.describe("Community screen snapshots", () => {
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
-    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
-    // One star icon beside the big score and on every gold chip.
-    await expect(page.locator(".community-points-big svg")).toHaveCount(1);
+    await expect(page.locator(".community-rank-points")).toContainText("7 coins");
+    // One coin icon beside the big score and on every gold chip.
+    await expect(page.locator(".community-points-big img.community-points-big-coin")).toHaveCount(1);
     await expect(page.locator(".community-points-big")).toContainText("7");
-    await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
+    await expect(page.locator(".community-log-item .community-points-chip").first().locator("img.community-points-coin")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
@@ -220,13 +223,13 @@ test.describe("Community screen snapshots", () => {
     await expect(rows).toHaveCount(3);
     const treeRow = rows.filter({ hasText: "English Oak" });
     await expect(treeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(treeRow.locator("img")).toBeVisible();
+    await expect(treeRow.locator("img.community-log-cat-icon")).toBeVisible();
     const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
     await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(placeRow.locator("img")).toBeVisible();
+    await expect(placeRow.locator("img.community-log-cat-icon")).toBeVisible();
     const feedbackRow = rows.filter({ hasText: "A note" });
     await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    await expect(feedbackRow.locator("img.community-log-cat-icon")).toHaveCount(0);
     const log = page.locator("#communityLog");
     await log.scrollIntoViewIfNeeded();
     await settle(page);
@@ -511,7 +514,7 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     const card = page.locator("#communityAccount");
-    await expect(card).toContainText("Sign in to take your stars with you");
+    await expect(card).toContainText("Sign in to take your coins with you");
     await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
     await settle(page);
     await expect(card).toHaveScreenshot("community-account-card-signed-out.png", { animations: "disabled" });
@@ -640,8 +643,8 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
-  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
-  // tests are about a walker who has taken part, so they start with a star.
+  // The cue is held back for someone with no coins and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a coin.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
@@ -663,7 +666,7 @@ test.describe("Nearby row clue snapshots", () => {
     await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
-      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      // A brand-new walker has no stored score either, so nothing counts as a coin or a report yet.
       if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
     }, { local, newWalker });
@@ -734,7 +737,7 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, new walker", async ({ page }) => {
     const row = await openRow(page, { newWalker: true });
-    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    // A brand-new walker (no coins, no reports) sees no "Not checked yet" on the row (E2).
     await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-new-walker.png");
   });
@@ -869,8 +872,8 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
-  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
-  // tests are about a walker who has taken part, so they start with a star.
+  // The cue is held back for someone with no coins and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a coin.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
@@ -1061,14 +1064,14 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const row = rowFor(page, "English Oak");
     await expect(row.locator(".community-points-chip")).toHaveText("+2");
-    const toggle = row.getByRole("button", { name: "+2 stars, English Oak: why?" });
+    const toggle = row.getByRole("button", { name: "+2 coins, English Oak: why?" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".community-find-points")).toBeHidden();
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("+2 stars earned so far");
+    await expect(panel).toContainText("+2 coins earned so far");
     await expect(panel).toContainText("Verified a tree you stood next to within 10m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1085,7 +1088,7 @@ test.describe("Your Finds points", () => {
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("outside the 10m check zone");
-    await expect(panel).toContainText("+0 stars");
+    await expect(panel).toContainText("+0 coins");
     await expect(panel).not.toContainText("earned so far");
   });
 
@@ -1120,7 +1123,7 @@ test.describe("Your Finds points", () => {
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
     await expect(row.locator(".community-points-chip")).toHaveText("?");
-    await expect(row.getByRole("button", { name: "? stars not known, Tree #900004: why?" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "? coins not known, Tree #900004: why?" })).toBeVisible();
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toContainText("Confirmed by others: not known yet");
     await expect(row.locator(".community-find-points")).not.toContainText("earned so far");
@@ -1208,7 +1211,7 @@ test.describe("Your Finds points snapshots", () => {
   // The server says what it paid per report (firstPaid, confirmPaid, superseded; the app reads them only when all three are there).
   const paidReport = (find, extra) => ({ id: find.value.id, kind: "tree", target: find.key, status: find.value.status, ts: 1, outcome: "pending", firstPaid: false, confirmPaid: false, superseded: false, ...extra });
 
-  test("snapshot: community screen, Your Finds rows expanded with first-check and confirmation stars", async ({ page }) => {
+  test("snapshot: community screen, Your Finds rows expanded with first-check and confirmation coins", async ({ page }) => {
     const finds = [
       { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-both", kind: "tree", status: "VERIFIED" } },
       { key: "tree:900002", value: { id: "snap-paid-first", kind: "tree", status: "VERIFIED" } },
@@ -1229,7 +1232,7 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-first-check.png");
   });
 
-  test("snapshot: community screen, Your Finds adventure row expanded with first-check star", async ({ page }) => {
+  test("snapshot: community screen, Your Finds adventure row expanded with first-check coin", async ({ page }) => {
     const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-adventure", kind: "tree", status: "VERIFIED", adventure: true } }];
     await seedFinds(page, finds, [paidReport(finds[0], { adventurePaid: true, firstPaid: true })]);
     await openYourFindsLog(page, 1);
@@ -1239,7 +1242,7 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-adventure-first-check.png");
   });
 
-  test("snapshot: community screen, Your Finds flipped tree row expanded with first-check star", async ({ page }) => {
+  test("snapshot: community screen, Your Finds flipped tree row expanded with first-check coin", async ({ page }) => {
     const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-flipped", kind: "tree", status: "NOT_HERE" } }];
     await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
     await openYourFindsLog(page, 1);
@@ -1248,7 +1251,7 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-flipped-first-check.png");
   });
 
-  test("snapshot: community screen, Your Finds far row expanded with an earlier first-check star", async ({ page }) => {
+  test("snapshot: community screen, Your Finds far row expanded with an earlier first-check coin", async ({ page }) => {
     const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-far", kind: "tree", status: "VERIFIED", far: true } }];
     await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
     await openYourFindsLog(page, 1);

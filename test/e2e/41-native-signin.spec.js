@@ -101,7 +101,7 @@ test.describe("signing in from the native app", () => {
   test("signed out, Community offers sign-in; tapping it opens the system browser and returning signs the person in", async ({ page }) => {
     const seen = await open(page, "/community");
     const button = page.locator("#communityAccount [data-action='native-signin']");
-    await expect(button).toHaveText("Sign in to take your stars with you");
+    await expect(button).toHaveText("Sign in to take your coins with you");
     await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toHaveCount(0);
     await button.click();
     await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
@@ -130,7 +130,7 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#nativeSigninButton")).toBeDisabled();
     expect(seen.exchanged).toHaveLength(0);
     await page.evaluate(() => window.__browserClosedByUser());
-    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your stars with you");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
     await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
   });
 
@@ -230,7 +230,7 @@ test.describe("signing in from the native app", () => {
   test("a rejected stored sign-in says once that it ended, and the next attempt clears the line", async ({ page }) => {
     await open(page, "/community", { stored: ACCOUNT, api: { me: "rejected" } });
     const note = page.locator("#communityAccount .community-account-note");
-    await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your stars with you.");
+    await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your coins with you.");
     await page.locator("#communityAccount [data-action='native-signin']").click();
     await expect(note).toHaveCount(0);
   });

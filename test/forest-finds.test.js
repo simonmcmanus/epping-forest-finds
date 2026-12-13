@@ -1014,6 +1014,9 @@ globalThis.__forestFindsTest = {
   pointsCurrencyWord,
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
+  pointsCurrencyShimmerHtml,
+  pointsCurrencyBackHtml,
+  pointsHudSparkPlan,
   communityPointsChipHtml,
   communityIcon,
   pointsHudFormat,
@@ -11852,7 +11855,7 @@ test("buildRoutingGraph excludes non-walkable highway types entirely", () => {
   assert.equal(graph.nodes.length, 0, "a motorway-only feature set must not add any routing nodes");
 });
 
-test("findRoutePoints returns null for two stars on disconnected features", () => {
+test("findRoutePoints returns null for two coins on disconnected features", () => {
   const roadA = routingFeature("residential", [[51.650, 0.000], [51.650, 0.001]]);
   const roadB = routingFeature("residential", [[51.660, 0.010], [51.660, 0.011]]); // far away, no shared node
   const graph = app.buildRoutingGraph([roadA, roadB], [], app.unprojectPoint, app.distanceMetres);
@@ -11862,7 +11865,7 @@ test("findRoutePoints returns null for two stars on disconnected features", () =
     routingWorldPoint(51.660, 0.011),
     routingOptions()
   );
-  assert.equal(route, null, "two stars nowhere near the same connected component must not produce a route");
+  assert.equal(route, null, "two coins nowhere near the same connected component must not produce a route");
 });
 
 test("findRoutePoints falls back to null when a point is too far from the network", () => {
@@ -12468,7 +12471,7 @@ test("ensureRoutingGraph lazily builds a routing graph from state.roads/state.pa
   const previousUserLocation = app.state.userLocation;
 
   // A short footpath that bends through a middle vertex, so a routed line is visibly different
-  // (more than 2 stars) from the straight 2-point fallback.
+  // (more than 2 coins) from the straight 2-point fallback.
   app.state.roads = [];
   app.state.paths = [{
     highway: "footway",
@@ -16555,7 +16558,7 @@ test("selecting an item while browsing a distant anchor slides the camera origin
   // real GPS fix the instant a selection is made (selectedNavigationHeadingUpActive() flips),
   // with no slide of its own -- unlike a plain anchor-to-anchor move, which nearbyRenderOriginPoint
   // already smooths. Reported as "very jumpy" selecting an item while browsing a nearby area that
-  // is not nearby, since that is exactly when the two stars sit furthest apart.
+  // is not nearby, since that is exactly when the two coins sit furthest apart.
   enterNearby3D(app);
   const anchor = makePoint(app, 51.66, 0.033);
   app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
@@ -18170,9 +18173,9 @@ test("one device repeating a report still counts as one voice", () => {
   assert.equal(Object.keys(overlay).length, 0);
 });
 
-test("a verified tree scores 1 star, and 1 more when another device independently confirms it", () => {
+test("a verified tree scores 1 coin, and 1 more when another device independently confirms it", () => {
   const first = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" })]);
-  assert.equal(first.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 2, "the first check of a tree earns the first-check star too");
+  assert.equal(first.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 2, "the first check of a tree earns the first-check coin too");
   const both = communityConsensus.computeCommunityState([
     communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
     communityReport({ deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
@@ -18182,7 +18185,7 @@ test("a verified tree scores 1 star, and 1 more when another device independentl
   assert.equal(both.overlay["tree:1"].s, "confirmed");
 });
 
-test("only the first near verify of a tree earns the first-check star, once, and never from far away", () => {
+test("only the first near verify of a tree earns the first-check coin, once, and never from far away", () => {
   const A = "device-aaaa_padpadpadpadpadpadpadpad";
   const B = "device-bbbb_padpadpadpadpadpadpadpad";
   const C = "device-cccc_padpadpadpadpadpadpadpad";
@@ -18193,7 +18196,7 @@ test("only the first near verify of a tree earns the first-check star, once, and
     communityReport({ deviceId: A, ts: 1000 }),
   ]);
   assert.equal(two.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck);
-  assert.equal(two.scores[B].points, P.verify + P.verifyConfirmed, "a later verifier gets no first-check star");
+  assert.equal(two.scores[B].points, P.verify + P.verifyConfirmed, "a later verifier gets no first-check coin");
   assert.equal(two.scores[A].verified, 1);
   assert.equal(two.scores[A].confirmed, 1);
   // A tie in time is broken by report id.
@@ -18226,25 +18229,25 @@ test("only the first near verify of a tree earns the first-check star, once, and
   assert.equal(question.scores[B].points, P.verify + P.firstCheck);
 });
 
-test("the first-check star stays with the earliest verifier when they verify again or later change their mind", () => {
+test("the first-check coin stays with the earliest verifier when they verify again or later change their mind", () => {
   const A = "device-aaaa_padpadpadpadpadpadpadpad";
   const C = "device-cccc_padpadpadpadpadpadpadpad";
   const P = communityPointsConfig.POINTS;
-  // A verifies, C verifies, A verifies again: the star is still A's, not C's.
+  // A verifies, C verifies, A verifies again: the coin is still A's, not C's.
   const again = communityConsensus.computeCommunityState([
     communityReport({ deviceId: A, ts: 1000 }),
     communityReport({ deviceId: C, ts: 2000 }),
     communityReport({ deviceId: A, ts: 3000 }),
   ]);
-  assert.equal(again.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck, "a repeat verify keeps the star with the first checker");
+  assert.equal(again.scores[A].points, P.verify + P.verifyConfirmed + P.firstCheck, "a repeat verify keeps the coin with the first checker");
   assert.equal(again.scores[C].points, P.verify + P.verifyConfirmed, "a later verifier never takes it");
-  // A verifies, C verifies, then A flips to a problem report: A keeps the star, C does not gain it.
+  // A verifies, C verifies, then A flips to a problem report: A keeps the coin, C does not gain it.
   const flip = communityConsensus.computeCommunityState([
     communityReport({ deviceId: A, ts: 1000 }),
     communityReport({ deviceId: C, ts: 2000 }),
     communityReport({ deviceId: A, status: "NOT_HERE", ts: 3000 }),
   ]);
-  assert.equal(flip.scores[A].points, P.firstCheck, "the star was earned by the first check and stays");
+  assert.equal(flip.scores[A].points, P.firstCheck, "the coin was earned by the first check and stays");
   assert.equal(flip.scores[C].points, P.verify, "the later verifier is not promoted to first");
 });
 
@@ -18294,7 +18297,7 @@ test("a report made from far away earns no points and does not count towards con
   assert.equal(scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 0);
 });
 
-test("a new tree found by a second device is confirmed and earns the finder 4 stars", () => {
+test("a new tree found by a second device is confirmed and earns the finder 4 coins", () => {
   const found = (deviceId, lat) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, deviceId, lat, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber: "T-9001", accuracy: 8 });
   const one = communityConsensus.computeCommunityState([found("device-aaaa_padpadpadpadpadpadpadpad", 51.65)]);
   assert.equal(Object.values(one.overlay)[0].s, "new");
@@ -18368,17 +18371,23 @@ test("contributors move up from Seedling to Warden by points", () => {
   assert.equal(app.communityRank(3).next.name, "Sapling");
 });
 
+// A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
+function assertShowsCoinImage(html, message) {
+  assert.ok(/<img\b[^>]*src="data\/icons\/coin\/coin-front-\d+\.png"[^>]*alt=""[^>]*aria-hidden="true"/.test(html), `${message}: a decorative coin image`);
+  assert.ok(!/<svg/.test(html) && !html.includes("\u2605"), `${message}: no SVG or star glyph`);
+}
+
 test("each rank gets its own medal and the points chip shows what a check earns", () => {
   for (const name of ["Seedling", "Sapling", "Woodward", "Warden"]) {
     assertHasElement(app.communityMedalHtml(app.communityRank(name === "Seedling" ? 0 : name === "Sapling" ? 5 : name === "Woodward" ? 20 : 50)), `.community-medal-${name.toLowerCase()}`);
   }
   assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near")), "+1");
-  assert.ok(app.communityPointsChipFor("NOT_HERE", "near").includes(app.POINTS_CURRENCY.iconPath), "the up-to chip shows the star");
-  assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 stars from this check");
+  assertShowsCoinImage(app.communityPointsChipFor("NOT_HERE", "near"), "the up-to chip shows the coin");
+  assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 coins from this check");
   const later = app.communityFindPointsHtml({ total: 0, earned: [], later: [["Another walker agrees", 2, true]], unknown: [], maybe: [], none: "", final: false, atLeast: false }, "f", true);
-  assertShowsText(later, "up to +2 stars", "the find panel's later list names the star like the chip");
-  assert.ok(later.includes(app.POINTS_CURRENCY.iconPath));
-  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2 stars");
+  assertShowsText(later, "up to +2 coins", "the find panel's later list names the coin like the chip");
+  assertShowsCoinImage(later, "the later list shows the coin");
+  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2 coins");
   assertElementText(app.communityPointsChipFor("VERIFIED", "far"), ".is-zero", "+0");
   assertHasElement(app.communityPointsChipFor("VERIFIED", "none"), ".is-zero");
 });
@@ -18697,10 +18706,10 @@ test("a tree you are really close to is pointed at on the Nearby list's top row 
   assert.equal(shown, true);
   const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
   assert.equal(rows.length, 1);
-  assert.match(rows[0], /You(?:'|&#039;)re really close, earn \d+ stars? now/);
+  assert.match(rows[0], /You(?:'|&#039;)re really close, earn \d+ coins? now/);
   const earns = app.communityVerifyPoints(app.communityPayoutKind(app.communityTreeTarget(top)));
   assert.ok(rows[0].includes(`earn ${app.communityPointsPhrase(earns)} now`), "the figure is what a verify pays, not a fixed number");
-  assert.equal(app.communityNudgeCueText(top).includes(`${earns} star`), true);
+  assert.equal(app.communityNudgeCueText(top).includes(`${earns} coin`), true);
 
   app.nearbyCueClear();
   app.selectOverview();
@@ -18788,10 +18797,10 @@ function adventureCueSetup() {
   return { tree, calls, request };
 }
 
-test("the adventure invitation reads 'A tree worth finding', invites a tap and promises the adventure's stars", () => {
+test("the adventure invitation reads 'A tree worth finding', invites a tap and promises the adventure's coins", () => {
   const text = app.communityAdventureCueText();
-  assert.match(text, /^A tree worth finding · tap to find out more · earn \d+ stars$/, "without a tree there is no age to name");
-  assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} stars`), "the figure is the adventure's, not a fixed number");
+  assert.match(text, /^A tree worth finding · tap to find out more · earn \d+ coins$/, "without a tree there is no age to name");
+  assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} coins`), "the figure is the adventure's, not a fixed number");
 });
 
 test("the adventure cue shows the tree's age and no tag, and drops the age without a girth", () => {
@@ -18800,7 +18809,7 @@ test("the adventure cue shows the tree's age and no tag, and drops the age witho
   const years = Number(app.estimateTreeAgeFromGirth(tree).match(/(\d+) years/)[1]);
   const html = app.communityAdventureCueHtml(tree);
   const plain = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\d+ stars$`));
+  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\d+ coins$`));
   assert.doesNotMatch(plain(html), /tag|4321/i);
   assert.equal(app.communityAdventureCueText(tree), `A tree worth finding · about ${years} years old · tap to find out more · earn ${app.communityPointsPhrase(app.COMMUNITY_POINTS.adventure)}`);
   const bare = { ...tree, girthMetres: undefined };
@@ -18933,8 +18942,8 @@ test("an adventure cue's row is cleared at once for a reader who prefers reduced
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
-// The "Not checked yet" cue is held back for a brand-new walker (no stars, no reports), so these tests are about a
-// walker who has taken part: one star is on the device unless a test removes it.
+// The "Not checked yet" cue is held back for a brand-new walker (no coins, no reports), so these tests are about a
+// walker who has taken part: one coin is on the device unless a test removes it.
 function setCommunityOverlay(generatedAt, entries) {
   if (!app.localStorage.getItem("ff-community-score-v1")) app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
   app.communityHighValueChanged();
@@ -19065,7 +19074,7 @@ test("the confirmed cue skips the adventure tree's unselected pin, never meets a
   }
 });
 
-test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
+test("a brand-new walker (no coins, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
   const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
   const savedLocation = app.state.userLocation;
   const savedMinutes = app.state.walkingDistanceMinutes;
@@ -19076,11 +19085,11 @@ test("a brand-new walker (no stars, no reports) does not see Not checked yet on 
     app.communityWriteLocal({});
     app.localStorage.removeItem("ff-community-score-v1");
     setCommunityOverlayRaw(5, { "tree:910022": { s: "verified", n: 1, t: 1 } });
-    assert.equal(app.communityTreeHighValue(fresh), "", "no unchecked cue for a walker with no stars and no reports");
+    assert.equal(app.communityTreeHighValue(fresh), "", "no unchecked cue for a walker with no coins and no reports");
     assert.equal(app.communityTreeHighValue(once), "second", "Needs a second check stays for everyone");
     app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
     app.communityHighValueChanged();
-    assert.equal(app.communityTreeHighValue(fresh), "unchecked", "the cue returns once they have a star");
+    assert.equal(app.communityTreeHighValue(fresh), "unchecked", "the cue returns once they have a coin");
   } finally {
     app.state.userLocation = savedLocation;
     app.state.walkingDistanceMinutes = savedMinutes;
@@ -19145,43 +19154,44 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Be the first to check this tree: earn two stars. One more once another person confirms."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Be the first to check this tree: earn two coins. One more once another person confirms."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."));
+    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two coins."));
     assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
-    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn two stars."), "a confirmed tree says it is verified and what a further verify pays");
-    assert.equal(app.communityHighValueNote("confirmed", "near"), "Already verified. You can still earn two stars.");
+    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn two coins."), "a confirmed tree says it is verified and what a further verify pays");
+    assert.equal(app.communityHighValueNote("confirmed", "near"), "Already verified. You can still earn two coins.");
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
     assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10m of this tree", "the sentence carries the points, so the note only places the walker");
-    assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
+    assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 coin from this check", "an ordinary card is unchanged");
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn stars.");
-    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "Worth 1 star when you're within 10m", "an ordinary far card says what arriving is worth");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two stars. One more once another person confirms.");
-    assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
-    assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two stars.");
-    assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
-    assert.ok(never.includes('aria-label="up to 3 stars if you verify it"') && never.includes(">up to +3<"), "the folded row shows only the most a check could earn");
-    assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10m to earn coins.");
+    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "Worth 1 coin when you're within 10m", "an ordinary far card says what arriving is worth");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Be the first to check this tree: earn two coins. One more once another person confirms.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Be the first to check this tree: earn two coins. One more once another person confirms.");
+    assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two coins.");
+    assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two coins.");
+    assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 coins from this check");
+    assert.ok(never.includes('aria-label="up to 3 coins if you verify it"') && never.includes(">up to +3<"), "the folded row shows only the most a check could earn");
+    assert.ok(second.includes('aria-label="2 coins if you verify it"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
     assert.ok(!/<small[^>]*>[^<]*once another person confirms/.test(never), "no sentence in the folded row");
-    // The sentence sits under the Verify action, before the folded disclosure; the star marks every points figure.
+    // The sentence sits under the Verify action, before the folded disclosure; the coin marks every points figure.
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two stars<\/span>/.test(never), "the star sits beside the points in the sentence");
-    assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
-    assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 stars from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
-    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "Worth 2 stars when you're within 10m");
-    assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 stars from this adventure");
-    assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 stars from this adventure", "an unchecked adventure tree also pays the first-check star");
-    // Whatever pays the first-check star says so, with no gold cue, but never on a tree this device reported or the adventure tree.
+    assert.ok(/<span class="community-points-inline"><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
+    assert.ok(/class="community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
+    assert.ok(/community-points-coin-glint/.test(never) && /coin-front-shimmer-\d+\.png/.test(never), "the folded row's chip glints its coin once to draw the eye");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 coins from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 coins from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 coin from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "Worth 2 coins when you're within 10m");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 coins from this adventure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, "", "first"), "You'll get 11 coins from this adventure", "an unchecked adventure tree also pays the first-check coin");
+    // Whatever pays the first-check coin says so, with no gold cue, but never on a tree this device reported or the adventure tree.
     assert.equal(app.communityCardNoteKind("tree:930001", false, {}, ""), "unchecked");
     assert.equal(app.communityCardNoteKind("tree:930001", true, {}, ""), "");
     assert.equal(app.communityCardNoteKind("tree:930001", false, { "tree:930001": true }, ""), "");
@@ -19202,8 +19212,8 @@ test("the first-location adventure card carries no high-value sentence, so its +
     setCommunityOverlay(5, {});
     const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
     assert.ok(!html.includes("community-high-value-note") && !html.includes("once another person confirms"), "no sentence on the adventure tree");
-    assert.equal((html.match(/\d+ stars?/g) || []).length <= 1, true, "at most one stars figure");
-    assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 stars from this adventure");
+    assert.equal((html.match(/\d+ coins?/g) || []).length <= 1, true, "at most one coins figure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 coins from this adventure");
     const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
     assert.ok(ordinary.includes("community-verify-note"), "an ordinary never-checked tree carries the sentence in the body, under Verify");
   } finally {
@@ -19218,7 +19228,7 @@ test("a MOVED report on a high-value tree ends the high-value state and leaves t
     assert.equal(app.communityTreeHighValue(tree), "unchecked");
     app.communityWriteLocal({ "tree:950002": { id: "m", status: "MOVED", ts: 1 } });
     assert.equal(app.communityTreeHighValue(tree), "", "a local report exists");
-    assert.equal(app.communityRangeNoteText("MOVED", "near", false, ""), "You'll get up to 2 stars from this check");
+    assert.equal(app.communityRangeNoteText("MOVED", "near", false, ""), "You'll get up to 2 coins from this check");
   });
 });
 
@@ -19336,7 +19346,7 @@ test("with no real location a never-checked tree does not glow, but a tree needi
     assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "", "the stand-in location is not a real fix");
     app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
     assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "unchecked", "a real fix brings the cue back");
-    // The tree's own check card still explains an unchecked tree without a fix ("Turn on location to earn stars").
+    // The tree's own check card still explains an unchecked tree without a fix ("Turn on location to earn coins").
     assert.ok(app.communitySectionHtml({ recordNumber: "960003", ...HV_HERE }).includes("community-check-high-value"));
   }, { at: null });
 });
@@ -19383,12 +19393,12 @@ test("the first-location adventure tree keeps its gold ring on the open card and
     assert.ok(card.includes("community-check-high-value") && card.includes('data-hv="unchecked"'), "the open card has the gold ring");
     assert.ok(card.includes('data-note=""'), "with no sentence kind");
     assert.ok(!card.includes("community-high-value-note") && !card.includes("not been verified yet"), "no sentence");
-    assert.ok(!card.includes("community-high-value-lead"), "no stars lead on the folded row");
+    assert.ok(!card.includes("community-high-value-lead"), "no coins lead on the folded row");
     assert.ok(card.includes("from this adventure"), "it keeps its adventure points line");
   });
 });
 
-test("a tree others have verified, even twice, promises 2 stars on its check card; an unchecked tree promises 1", () => {
+test("a tree others have verified, even twice, promises 2 coins on its check card; an unchecked tree promises 1", () => {
   withWalker(() => {
     setCommunityOverlay(5, {
       "tree:960020": { s: "verified", n: 1, t: 1 },
@@ -19396,14 +19406,14 @@ test("a tree others have verified, even twice, promises 2 stars on its check car
     });
     const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
     const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
-    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."), "verified once");
-    assert.ok(note(960021).includes("You'll get 2 stars from this check"), "a confirmed tree still pays the verify point and the confirmation point");
+    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two coins."), "verified once");
+    assert.ok(note(960021).includes("You'll get 2 coins from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
-    assert.ok(!note(960022).includes("You'll get 2 stars"), "an unchecked tree is not promised two");
-    assert.ok(card("960022").includes("once another person confirms"), "its sentence says 1 star plus 1 once confirmed");
-    // Before the overlay arrives nothing is known, so the ordinary one star stands.
+    assert.ok(!note(960022).includes("You'll get 2 coins"), "an unchecked tree is not promised two");
+    assert.ok(card("960022").includes("once another person confirms"), "its sentence says 1 coin plus 1 once confirmed");
+    // Before the overlay arrives nothing is known, so the ordinary one coin stands.
     setCommunityOverlay(0, {});
-    assert.ok(note(960021).includes("You'll get 1 star from this check"));
+    assert.ok(note(960021).includes("You'll get 1 coin from this check"));
   });
 });
 
@@ -19418,8 +19428,8 @@ test("a verify of a tree another person had already verified adds both points at
     const points = (key) => app.communityPendingScore({ [key]: local[key] }, 0).points;
     assert.equal(points("tree:960030"), 2, "verified once before: the confirmation point is already certain");
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
-    assert.equal(points("tree:960032"), 1, "unchecked: the verify point; the first-check star waits for the server, which knows who was first");
-    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000, first: true } }, 0).points, 1, "an older record that carries the first flag no longer adds the star");
+    assert.equal(points("tree:960032"), 1, "unchecked: the verify point; the first-check coin waits for the server, which knows who was first");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000, first: true } }, 0).points, 1, "an older record that carries the first flag no longer adds the coin");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
@@ -19472,7 +19482,7 @@ test("the quiet check row says what is true: points need 10 m for trees, a place
   assert.equal(tree(240), "240m away\nWalk within 10m to verify", "the distance and the walking rule are separate lines");
   assert.equal(tree(4), "Within 10m. You can verify it now.");
   assert.equal(place(240), "240m away \u00b7 confirm it when you visit");
-  assert.equal(tree(null), "Turn on location to earn stars");
+  assert.equal(tree(null), "Turn on location to earn coins");
   assert.equal(place(null), "Turn on location to see how far it is");
   assert.doesNotMatch(place(240), /point/i);
   assert.doesNotMatch(tree(240) + place(240) + tree(null) + place(null), /walk up to it|verify on the spot/i);
@@ -20633,13 +20643,14 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   let now = 10000;
   const makeNode = (tag = "span", { record = false } = {}) => {
     const classes = new Set();
-    let text = "";
+    let text = "", html = "";
     const node = {
       tag, dataset: {}, style: {}, children: [], parent: null, hidden: false, className: "", attrs: {}, writes: [],
       rect: { left: 0, top: 0, width: 0, height: 0 },
       get textContent() { return text; },
       set textContent(value) { text = value; if (record) node.writes.push({ at: now, text: String(value) }); },
-      set innerHTML(value) { text = String(value).replace(/<[^>]*>/g, ""); if (record) node.writes.push({ at: now, text }); },
+      get innerHTML() { return html; },
+      set innerHTML(value) { html = String(value); text = String(value).replace(/<[^>]*>/g, ""); if (record) node.writes.push({ at: now, text }); },
       classList: {
         add: (...names) => names.forEach((name) => classes.add(name)),
         remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -20679,6 +20690,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     ".nav-points-body": makeNode(),
     ".nav-points-burst": makeNode(),
     ".nav-points-ring": makeNode(),
+    ".nav-points-coin-slot": makeNode(),
   };
   root.querySelector = (sel) => parts[sel] || null;
   parts[".nav-points-body"].rect = { left: 300, top: 740, width: 56, height: 20 }; // bottom right of a phone
@@ -20695,7 +20707,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const accountHost = makeNode();
   const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
   accountHost.querySelector = (sel) => accountParts[sel] || null;
-  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"] });
+  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"], coinSlot: parts[".nav-points-coin-slot"] });
 
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
@@ -20732,9 +20744,11 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     shown: () => parts[".nav-points-num"].textContent,
     shownNumber: () => Number(parts[".nav-points-num"].textContent.replace(/,/g, "")),
     accessibleText: () => parts[".nav-points-text"].textContent,
-    chips: () => layer.children.filter((node) => node.className !== "points-hud-star"),
-    stars: () => layer.children.filter((node) => node.className === "points-hud-star"),
-    pieces: () => parts[".nav-points-burst"].children,
+    chips: () => layer.children.filter((node) => node.className !== "points-hud-coin"),
+    coins: () => layer.children.filter((node) => node.className === "points-hud-coin"),
+    pieces: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-piece"),
+    sparks: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-spark"),
+    coinLayers: () => parts[".nav-points-coin-slot"].children,
     bump: () => animations.filter((a) => a.node === parts[".nav-points-body"]),
     ringAnimations: () => animations.filter((a) => a.node === parts[".nav-points-ring"]),
     celebrating: () => root.dataset.celebrating === "1",
@@ -20835,7 +20849,7 @@ async function withPointsHud(options, body) {
 const chipTexts = (fx) => fx.chips().map((chip) => chip.textContent);
 // The centre a chip's animation starts and ends on, read from its transform: where it pops, and where it lands.
 const chipPath = (fx, index = 0) => {
-  const frames = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"))[index].keyframes;
+  const frames = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"))[index].keyframes;
   const at = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
   return { from: at(frames[0]), to: at(frames[frames.length - 1]) };
 };
@@ -20847,23 +20861,23 @@ test("the points total is shown from what is stored at once for an anonymous wal
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
     assert.equal(fx.shown(), "1,234", "large totals are grouped");
-    assert.equal(fx.accessibleText(), "1,234 stars");
+    assert.equal(fx.accessibleText(), "1,234 coins");
     assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
     fx.setScore(1237);
     app.pointsHudSync();
     assert.equal(fx.shown(), "1,237", "a refresh that changes the total updates it quietly");
-    assert.equal(fx.accessibleText(), "1,237 stars");
+    assert.equal(fx.accessibleText(), "1,237 coins");
     assert.equal(fx.animations.length + fx.frames.size + fx.chips().length, 0, "no chip, no confetti, no count-up for a refresh");
     fx.setScore(1);
     app.pointsHudSync();
-    assert.equal(fx.accessibleText(), "1 star");
+    assert.equal(fx.accessibleText(), "1 coin");
   });
 });
 
 test("the points total is not shown at zero for a new walker, and gone while Community is off", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
-    assert.equal(fx.root.hidden, true, "no stars yet: no points pill");
+    assert.equal(fx.root.hidden, true, "no coins yet: no points pill");
     fx.setScore(7);
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
@@ -20885,7 +20899,7 @@ test("the total is absent at zero and turns up gold as the first point lands", a
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.root.hidden, false, "it arrives with the chip");
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
     fx.settle();
     assert.equal(fx.shown(), "1");
@@ -20909,17 +20923,17 @@ test("a first verify within range flies a +1 chip from the pressed button to the
     assert.equal(fx.shown(), "4", "the total waits for the chip");
     assert.ok(fx.celebrating());
     assert.equal(fx.pieces().length, 0, "no confetti until the chip lands");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.chips().length, 0, "the chip is gone once it lands");
     assert.equal(fx.bump().length, 1, "the total bumps");
     assert.equal(fx.ringAnimations().length, 1, "a ring pulses behind it");
     assert.equal(fx.pieces().length, 40, "confetti bursts behind the digits");
     fx.runTimers();
-    assert.equal(fx.announcer.textContent, "+1 star. You have 5 stars.", "announced once, in a live region of its own");
+    assert.equal(fx.announcer.textContent, "+1 coin. You have 5 coins.", "announced once, in a live region of its own");
     fx.step(600);
     assert.equal(fx.shown(), "5");
     fx.settle();
-    assert.equal(fx.accessibleText(), "5 stars");
+    assert.equal(fx.accessibleText(), "5 coins");
     assert.equal(fx.pieces().length + fx.chips().length, 0, "nothing is left behind");
     assert.equal(fx.celebrating(), false, "and the celebration is over");
   });
@@ -20930,7 +20944,7 @@ test("the first-location adventure shows the +1 verify point until the server co
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     assert.deepEqual(chipTexts(fx), ["+1"]);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
     fx.settle();
     assert.equal(fx.shown(), "1");
@@ -20981,14 +20995,14 @@ test("a second check made while the first +1 is still in the air ends on the rig
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
     assert.deepEqual(chipTexts(fx), ["+1", "+1"]);
     assert.equal(fx.shown(), "2", "both chips are in the air, so the number has not moved");
-    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"));
+    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"));
     first.finish();
     fx.step(600);
     assert.equal(fx.shown(), "3", "the first chip's point lands on its own");
     second.finish();
     fx.settle();
     assert.equal(fx.shown(), "4");
-    assert.equal(fx.accessibleText(), "4 stars");
+    assert.equal(fx.accessibleText(), "4 coins");
     assert.equal(fx.chips().length + fx.pieces().length, 0);
     assert.equal(fx.celebrating(), false);
     fx.advance(60000); // the announcements, one after the other, run out by themselves
@@ -21002,7 +21016,7 @@ test("a score refresh arriving mid-count carries the number on forward and never
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     const seen = [fx.shownNumber()];
     fx.step(100);
     seen.push(fx.shownNumber());
@@ -21030,7 +21044,7 @@ test("a score refresh arriving while the +1 is still in the air never dips the n
     fx.setScore(4, Date.now() + 1e9); // the server's total is below what the pill showed
     app.pointsHudSync();
     assert.equal(fx.shown(), "5", "no dip in the middle of the flight");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     fx.settle();
     assert.equal(fx.shown(), "4", "the true total once the chip has landed");
   });
@@ -21052,7 +21066,7 @@ test("a newer, higher total arriving mid-count is where the count ends", async (
     fx.setScore(5, 0);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     fx.step(100);
     await fx.outboxDrained();
     fx.setScore(40, Date.now() + 1e9);
@@ -21104,11 +21118,11 @@ test("with reduced motion the total updates at once with a brief highlight, no c
     fx.runTimers();
     assert.equal(fx.root.classList.contains("is-reward"), false, "the highlight clears itself");
     assert.equal(fx.celebrating(), false);
-    assert.equal(fx.announcer.textContent, "+1 star. You have 5 stars.");
+    assert.equal(fx.announcer.textContent, "+1 coin. You have 5 coins.");
   });
 });
 
-test("with reduced motion a star reward still plays one reward tick, and an earn that adds nothing plays none", async () => {
+test("with reduced motion a coin reward still plays one reward tick, and an earn that adds nothing plays none", async () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const buzzes = [];
@@ -21129,61 +21143,128 @@ test("with reduced motion a star reward still plays one reward tick, and an earn
   }
 });
 
-const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-star");
-const starAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-star");
+const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-coin");
+const coinAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-coin");
 
-test("a verify sends four stars along with the chip, which reach the total as it lands and leave nothing behind", async () => {
+test("a verify sends four coins along with the chip, which reach the total as it lands and leave nothing behind", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(fx.stars().length, 4);
+    assert.equal(fx.coins().length, 4);
+    assert.ok(fx.coins().every((node) => /<img\b/.test(node.innerHTML || "") && !/<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin image, not an SVG or a star character");
+    assert.ok(fx.coins().every((node) => /coin-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /coin-front-shimmer-\d+\.png/.test(node.innerHTML)), "each flying coin turns over from front to back and glints with the baked shimmer frame");
     const chipDuration = chipAnimations(fx)[0].options.duration;
-    const stars = starAnimations(fx);
-    assert.equal(stars.length, 4);
-    stars.forEach((a, i) => {
-      assert.ok(a.options.delay > 0, `star ${i} leaves the button a moment after the chip`);
-      assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives at the instant the chip does`);
-      if (i) assert.ok(a.options.delay > stars[i - 1].options.delay, `star ${i} leaves after star ${i - 1}`);
+    const coins = coinAnimations(fx);
+    assert.equal(coins.length, 4);
+    coins.forEach((a, i) => {
+      assert.ok(a.options.delay > 0, `coin ${i} leaves the button a moment after the chip`);
+      assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `coin ${i} arrives at the instant the chip does`);
+      if (i) assert.ok(a.options.delay > coins[i - 1].options.delay, `coin ${i} leaves after coin ${i - 1}`);
     });
     chipAnimations(fx).forEach((a) => a.finish());
-    stars.forEach((a) => a.finish());
-    assert.equal(fx.stars().length, 0, "the stars remove themselves");
+    coins.forEach((a) => a.finish());
+    assert.equal(fx.coins().length, 0, "the coins remove themselves");
     fx.settle();
     assert.equal(fx.shown(), "5");
   });
 });
 
-test("the first-location adventure sends the ordinary four stars with its provisional +1, all arriving with the chip", async () => {
+test("the first-location adventure sends the ordinary four coins with its provisional +1, all arriving with the chip", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     assert.deepEqual(chipTexts(fx), ["+1"]);
-    assert.equal(fx.stars().length, 4);
+    assert.equal(fx.coins().length, 4);
     const chipDuration = chipAnimations(fx)[0].options.duration;
-    starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
+    coinAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `coin ${i} arrives with the chip`));
     fx.settle();
-    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.coins().length, 0);
   });
 });
 
-test("a +10 reward the server confirmed shows the +10 chip, the big burst of six stars and sixty pieces, and a count up to the confirmed total", async () => {
+test("a +10 reward the server confirmed shows the +10 chip, the big burst of six coins and sixty pieces, and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(3);
     app.pointsHudSync();
     fx.setScore(13, Date.now() + 1e9); // the server's score now holds the +10
     assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
     assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.stars().length, 6);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.coins().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
     fx.settle();
     assert.equal(fx.shown(), "13");
-    assert.equal(fx.accessibleText(), "13 stars");
+    assert.equal(fx.accessibleText(), "13 coins");
   });
 });
 
-test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six stars and a count up to the confirmed total", async () => {
+test("a coin landing on the total pops and glints the pill's coin with the baked shimmer, then leaves nothing behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.coinLayers().length, 0, "nothing is added to the coin before the chip lands");
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    const layers = fx.coinLayers();
+    assert.equal(layers.length, 1, "one glint layer over the coin");
+    assert.ok(/coin-front-shimmer-\d+\.png/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the baked shimmer frame, decorative");
+    assert.equal(fx.sparks().length, 0, "an ordinary coin scatters no sparks");
+    assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /scale/.test(a.keyframes[1].transform)), "the coin pops");
+    assert.ok(!fx.animations.some((a) => a.node === fx.coinSlot && /rotateY/.test(a.keyframes[1].transform)), "an ordinary coin does not flip");
+    fx.settle();
+    assert.equal(fx.coinLayers().length, 0, "the glint removes itself");
+    assert.equal(fx.shown(), "5");
+    assert.equal(fx.accessibleText(), "5 coins", "the announced total does not depend on the motion");
+  });
+});
+
+test("the big adventure reward also flips the pill's coin over and scatters eight sparks, all removed when done and inside the piece cap", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    assert.equal(fx.sparks().length, 8);
+    assert.ok(fx.pieces().length + fx.sparks().length <= app.POINTS_HUD_MAX_PIECES, "sparks count against the confetti's cap");
+    assert.ok(fx.coinLayers().some((node) => /coin-back-\d+\.png/.test(node.innerHTML)), "the reverse is there for the flip");
+    assert.ok(fx.coinSlot.classList.contains("is-flipping"));
+    assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /rotateY\(360deg\)/.test(a.keyframes[2].transform)), "the coin flips a full turn");
+    fx.settle();
+    assert.equal(fx.sparks().length, 0);
+    assert.equal(fx.coinLayers().length, 0);
+    assert.equal(fx.coinSlot.classList.contains("is-flipping"), false);
+    assert.equal(fx.pieces().length, 0);
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.celebrating(), false);
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("the coin spark plan is the same every time and never random", () => {
+  const plan = app.pointsHudSparkPlan();
+  assert.equal(plan.length, 8);
+  assert.deepEqual(app.pointsHudSparkPlan(), plan);
+  assert.equal(new Set(plan.map((s) => `${s.dx},${s.dy}`)).size, 8, "the sparks leave in eight different directions");
+});
+
+test("under reduced motion a coin earned draws no coin, glint, flip or spark, and the total and announcement still arrive", async () => {
+  await withPointsHud({ reducedMotion: true }, async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    assert.equal(fx.coins().length, 0);
+    assert.equal(fx.coinLayers().length, 0);
+    assert.equal(fx.sparks().length, 0);
+    assert.equal(fx.animations.filter((a) => a.node === fx.coinSlot).length, 0);
+    assert.equal(fx.shown(), "13");
+    assert.equal(fx.accessibleText(), "13 coins");
+  });
+});
+
+test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six coins and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
     fx.setScore(3);
@@ -21192,8 +21273,8 @@ test("a score the server moves by 10 because it paid a new adventure reward arri
     fx.setScore(13, Date.now() + 1e9);
     app.pointsHudSync();
     assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.stars().length, 6);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.coins().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.pieces().length, 60);
     fx.settle();
     assert.equal(fx.shown(), "13");
@@ -21208,7 +21289,7 @@ test("the first paid list a device receives is history, not a new reward: a scor
     fx.setScore(13, Date.now() + 1e9);
     app.pointsHudSync();
     assert.deepEqual(chipTexts(fx), []);
-    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.coins().length, 0);
     assert.equal(fx.shown(), "13");
   });
 });
@@ -21221,7 +21302,7 @@ test("a score the server moves by 10 or more with no newly paid adventure reward
     fx.setScore(13, Date.now() + 1e9); // several small rewards, or another tab: the same ids are paid as before
     app.pointsHudSync();
     assert.deepEqual(chipTexts(fx), []);
-    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.coins().length, 0);
     assert.equal(fx.animations.length + fx.frames.size, 0);
     assert.equal(fx.shown(), "13");
   });
@@ -21251,7 +21332,7 @@ test("an adventure check shows the provisional +1 and then climbs to the total t
     app.pointsHudSync();
     fx.settle();
     assert.equal(fx.shown(), "13", "the score the server confirmed replaces the provisional one");
-    assert.equal(fx.accessibleText(), "13 stars");
+    assert.equal(fx.accessibleText(), "13 coins");
   });
 });
 
@@ -21270,18 +21351,18 @@ test("the score digits pulse when the chip lands and again when the count-up set
   });
 });
 
-test("cancelling a celebration mid-flight, or verifying rapidly, leaves no stars behind", async () => {
+test("cancelling a celebration mid-flight, or verifying rapidly, leaves no coins behind", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(fx.stars().length, 4);
+    assert.equal(fx.coins().length, 4);
     app.pointsHudCancelAll();
-    assert.equal(fx.stars().length, 0, "cancelling removes the stars");
+    assert.equal(fx.coins().length, 0, "cancelling removes the coins");
     assert.equal(fx.chips().length, 0, "and the chip");
     for (const tree of ["tree:2", "tree:3", "tree:4"]) await fx.submit({ target: tree, status: "VERIFIED" });
-    assert.equal(fx.stars().length, 12, "each rapid verify sends its own stars");
+    assert.equal(fx.coins().length, 12, "each rapid verify sends its own coins");
     app.pointsHudCancelAll();
-    assert.equal(fx.stars().length, 0, "cancelling empties the layer of stars");
+    assert.equal(fx.coins().length, 0, "cancelling empties the layer of coins");
     assert.equal(fx.layer.children.length, 0);
   });
 });
@@ -21290,7 +21371,7 @@ test("the confetti never exceeds its cap of live pieces, however many bursts lan
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     for (const tree of ["tree:1", "tree:2", "tree:3"]) await fx.submit({ target: tree, status: "VERIFIED", adventure: true });
-    fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).forEach((a) => a.finish());
+    fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).forEach((a) => a.finish());
     assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
     assert.equal(fx.pieces().length, 0, "every piece removes itself");
@@ -21394,24 +21475,28 @@ test("points are written the way a person reads them, and an earn reads out what
   assert.equal(app.pointsHudFormat(1234567), "1,234,567");
   assert.equal(app.pointsHudFormat(-4), "0");
   assert.equal(app.pointsHudFormat("nonsense"), "0");
-  assert.equal(app.pointsHudLabel(1), "1 star");
-  assert.equal(app.pointsHudLabel(12), "12 stars");
-  assert.equal(app.pointsHudLabel(1234), "1,234 stars");
-  assert.equal(app.pointsHudAnnouncement(1, 1), "+1 star. You have 1 star.");
-  assert.equal(app.pointsHudAnnouncement(10, 1234), "+10 stars. You have 1,234 stars.");
+  assert.equal(app.pointsHudLabel(1), "1 coin");
+  assert.equal(app.pointsHudLabel(12), "12 coins");
+  assert.equal(app.pointsHudLabel(1234), "1,234 coins");
+  assert.equal(app.pointsHudAnnouncement(1, 1), "+1 coin. You have 1 coin.");
+  assert.equal(app.pointsHudAnnouncement(10, 1234), "+10 coins. You have 1,234 coins.");
 });
 
-test("what a person earns is called a star, with one star icon, everywhere a count is shown", () => {
-  assert.equal(app.pointsCurrencyWord(1), "star");
-  assert.equal(app.pointsCurrencyWord(0), "stars");
-  assert.equal(app.pointsCurrencyWord(2), "stars");
-  assert.equal(app.pointsCurrencyPhrase(1), "1 star");
-  assert.equal(app.pointsCurrencyPhrase(1234, "1,234"), "1,234 stars");
-  const icon = app.pointsCurrencyIconHtml("some-class");
-  assert.ok(icon.includes(app.POINTS_CURRENCY.iconPath) && icon.includes('aria-hidden="true"') && icon.includes('class="some-class"'));
+test("what a person earns is called a coin, with one coin icon, everywhere a count is shown", () => {
+  assert.equal(app.pointsCurrencyWord(1), "coin");
+  assert.equal(app.pointsCurrencyWord(0), "coins");
+  assert.equal(app.pointsCurrencyWord(2), "coins");
+  assert.equal(app.pointsCurrencyPhrase(1), "1 coin");
+  assert.equal(app.pointsCurrencyPhrase(1234, "1,234"), "1,234 coins");
+  const icon = app.pointsCurrencyIconHtml("some-class", 14);
+  assertShowsCoinImage(icon, "the icon");
+  assert.ok(icon.includes('class="some-class"') && icon.includes('width="14"') && icon.includes('height="14"') && icon.includes('decoding="async"'));
+  assert.ok(!icon.includes("<svg") && !icon.includes("m12 3 2.8 5.7"), "no SVG or star path is left");
+  assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(icon) && /coin-front-32\.png 2x/.test(icon), "a 14px coin uses the 16px file, and the 32px one on sharp screens");
+  assert.ok(/coin-front-32\.png/.test(app.pointsCurrencyIconHtml("big", 26)), "a 26px coin uses a bigger file");
+  assert.ok(/coin-front-shimmer-16\.png/.test(app.pointsCurrencyShimmerHtml("g", 14)) && /coin-back-16\.png/.test(app.pointsCurrencyBackHtml("b", 14)));
   // The gold chip carries that same icon.
-  const chip = app.communityPointsChipHtml(3);
-  assert.ok(chip.includes("<svg") && chip.includes(app.POINTS_CURRENCY.iconPath), "the chip shows the star");
+  assertShowsCoinImage(app.communityPointsChipHtml(3), "the chip shows the coin");
 });
 
 test("a check earns what the total rose by, never less than nothing", () => {
@@ -21424,7 +21509,7 @@ test("a check earns what the total rose by, never less than nothing", () => {
   assert.equal(app.pointsHudDelta(4, NaN), 0);
 });
 
-test("a two-star count-up steps through the middle number, only climbs, never overshoots and ends on the target", () => {
+test("a two-coin count-up steps through the middle number, only climbs, never overshoots and ends on the target", () => {
   for (const [from, to] of [[0, 2], [6, 8], [8, 10]]) {
     const count = app.pointsHudCountStart(from, to, 1000, 450);
     const seen = [];
@@ -21811,7 +21896,7 @@ test("the Community tab is described by the points total while the pill shows, a
     assert.equal(fx.root.hidden, false);
     assert.equal(fx.textNode.id, fx.tab.attrs["aria-describedby"], "the tab is described by the accessible total");
     assert.ok(fx.textNode.id);
-    assert.equal(fx.accessibleText(), "12 stars");
+    assert.equal(fx.accessibleText(), "12 coins");
     // Community off: the tab is Feedback and must not carry points.
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     app.pointsHudSync();
@@ -21833,13 +21918,13 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
     assert.equal(fx.shown(), "6");
-    assert.equal(fx.accessibleText(), "5 stars");
+    assert.equal(fx.accessibleText(), "5 coins");
     app.pointsHudAbort();
     assert.equal(fx.shown(), "6");
-    assert.equal(fx.accessibleText(), "6 stars", "the accessible total is repainted, not left at the old one");
+    assert.equal(fx.accessibleText(), "6 coins", "the accessible total is repainted, not left at the old one");
   });
 });
 
@@ -22161,8 +22246,8 @@ test("the first score on a score-less device is taken silently only for what the
 test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
   const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
   assert.equal(sapling.title, "You're now a Sapling");
-  assert.equal(sapling.body, "13 more stars to reach Woodward.");
-  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more star to reach Woodward.");
+  assert.equal(sapling.body, "13 more coins to reach Woodward.");
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more coin to reach Woodward.");
   const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
   assert.equal(warden.body, "This is the top rank.");
   assert.equal("shareText" in warden, false);
@@ -22217,7 +22302,7 @@ test("weeks walked ignores counted-only entries, feedback and entries with no ti
   assert.equal(app.communityWeeksWalkedText(3), "You've walked 3 weeks in the Forest");
 });
 
-// --- Arrival moment, history line, star-preview copy and haptics ---
+// --- Arrival moment, history line, coin-preview copy and haptics ---
 test("arrival: walking in from outside a tree's 10m radius says 'You've arrived' once, with the settle moment", () => {
   let step = app.arrivalStep(null, 40, "tree");
   assert.equal(step.here, false);
@@ -22375,15 +22460,15 @@ test("history line: it reads the first year out of the tree's estimated age", ()
   assert.equal(app.treeHistoryStartYear("Not recorded"), null);
 });
 
-test("far-state star copy says what the check is worth on arrival, never '0 stars'", () => {
-  assert.equal(app.communityPointsText("VERIFIED", "far", false, ""), "Worth 1 star when you're within 10m");
-  assert.equal(app.communityPointsText(null, "far", false, "second"), "Worth 2 stars when you're within 10m");
-  assert.equal(app.communityPointsText(null, "far", false, "unchecked"), "Worth 2 stars when you're within 10m");
-  assert.equal(app.communityPointsText(null, "far", false, "", "first"), "Worth 2 stars when you're within 10m");
-  assert.equal(app.communityPointsText("NOT_HERE", "far", false, ""), "Worth up to 2 stars when you're within 10m");
-  assert.equal(app.communityPointsText("VERIFIED", "far", true, "second"), "Worth 10 stars when you're within 10m");
-  assert.equal(app.communityPointsText("VERIFIED", "none", false, ""), "Worth 1 star when you're within 10m");
-  assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check", "the near copy is unchanged");
+test("far-state coin copy says what the check is worth on arrival, never '0 coins'", () => {
+  assert.equal(app.communityPointsText("VERIFIED", "far", false, ""), "Worth 1 coin when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "second"), "Worth 2 coins when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "unchecked"), "Worth 2 coins when you're within 10m");
+  assert.equal(app.communityPointsText(null, "far", false, "", "first"), "Worth 2 coins when you're within 10m");
+  assert.equal(app.communityPointsText("NOT_HERE", "far", false, ""), "Worth up to 2 coins when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "far", true, "second"), "Worth 10 coins when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "none", false, ""), "Worth 1 coin when you're within 10m");
+  assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 coin from this check", "the near copy is unchanged");
 });
 
 test("haptics: a named tick vibrates, does nothing where vibrate is missing or throws, and still ticks for arrival and reward under reduced motion", () => {
@@ -22851,11 +22936,11 @@ test("an earn is announced with the total as of that earn, and two earns landing
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
-    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"));
+    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"));
     first.finish();
     second.finish(); // within the same 60 ms
     fx.advance(60000);
-    assert.deepEqual(fx.announcer.writes.filter((w) => w.text).map((w) => w.text), ["+1 star. You have 5 stars.", "+1 star. You have 6 stars."]);
+    assert.deepEqual(fx.announcer.writes.filter((w) => w.text).map((w) => w.text), ["+1 coin. You have 5 coins.", "+1 coin. You have 6 coins."]);
   });
 });
 
@@ -22867,12 +22952,12 @@ test("the points announcement waits until the Community one has been read, with 
       await fx.submit({ target: "tree:1", status: "VERIFIED" });
       // As communityHandleChoice does right after the save.
       app.communityAnnounce("Verified. Thanks, that's one more checked.");
-      if (!reducedMotion) fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+      if (!reducedMotion) fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
       fx.advance(60000);
       const community = fx.communityAnnouncer.writes.find((w) => w.text);
       const points = fx.announcer.writes.find((w) => w.text);
       assert.equal(community.text, "Verified. Thanks, that's one more checked.", "the Community message is kept as it is");
-      assert.equal(points.text, "+1 star. You have 5 stars.");
+      assert.equal(points.text, "+1 coin. You have 5 coins.");
       assert.ok(points.at - community.at >= 2000, `the points sentence comes ${points.at - community.at} ms after it, not in the same breath (reduced motion: ${reducedMotion})`);
     });
   }
@@ -22886,7 +22971,7 @@ test("the nav card drops its backdrop blur only while a celebration runs", async
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.ok(fx.nav.classList.contains("is-celebrating"));
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.ok(fx.nav.classList.contains("is-celebrating"), "still, with the confetti out");
     fx.settle();
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
@@ -22898,7 +22983,7 @@ test("while counting, the number is only rewritten when it changes", async () =>
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     const before = fx.num.writes.length;
     for (let i = 0; i < 30; i += 1) fx.step(16); // thirty frames across the whole count
     assert.equal(fx.shown(), "5");
@@ -22911,7 +22996,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     const start = fx.now();
     const curve = app.pointsHudCountStart(5, 6, start, 450);
     const seen = [];
@@ -24869,7 +24954,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
-test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 stars to someone who has not reported", () => {
+test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 coins to someone who has not reported", () => {
   withMovedTree((tree) => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
     const text = visibleTextOf(html).replace(/\s+/g, " ");
@@ -24880,7 +24965,7 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
     assert.ok(text.includes("Verify the new location"));
-    assert.ok(text.includes("+10") && text.includes("stars"), "the gold chip uses the currency word");
+    assert.ok(text.includes("+10") && text.includes("coins"), "the gold chip uses the currency word");
     assert.match(html, /<svg class="community-moved-fig"/);
     assert.ok(!text.includes("confirmed it at the reported spot"), "no confirmations yet");
     app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 3 });
@@ -25030,7 +25115,7 @@ test("the reported-here cue and its +10 chip appear only within 10 m of the repo
   }, { at: north(4) });
 });
 
-test("once two confirmations have been counted the stars are gone: no chip, no cue, no prize wording, but the walker may still confirm", () => {
+test("once two confirmations have been counted the coins are gone: no chip, no cue, no prize wording, but the walker may still confirm", () => {
   withMovedTree((tree) => {
     assert.equal(app.communityHighValueKind({ enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry({ mv: 1 }), reported: false }), "moved", "one so far: a place is left");
     assert.equal(app.communityHighValueKind({ enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry({ mv: 2 }), reported: false }), "");
@@ -25038,7 +25123,7 @@ test("once two confirmations have been counted the stars are gone: no chip, no c
     app.communityRefreshStatusSlots();
     const block = visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).replace(/\s+/g, " ");
     assert.ok(block.includes("Verify the new location"), "still possible to confirm");
-    assert.ok(!block.includes("+10") && !block.includes("earn"), "no promise of stars");
+    assert.ok(!block.includes("+10") && !block.includes("earn"), "no promise of coins");
     assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false);
     assert.ok(!visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"));
   });
@@ -25122,7 +25207,7 @@ test("confirming a tree at its reported spot keeps the walker's own verify of th
   app.communityWriteLocal({});
 });
 
-test("a stale overlay that offered stars: once the overlay shows the paid places taken, the pending +10 is taken back and the row says why", () => {
+test("a stale overlay that offered coins: once the overlay shows the paid places taken, the pending +10 is taken back and the row says why", () => {
   withMovedTree(() => {
     const record = { id: "c", status: "MOVED_CONFIRMED", ts: 1000 };
     const key = app.communityMovedConfirmKey(MOVED_TARGET);
@@ -25132,38 +25217,38 @@ test("a stale overlay that offered stars: once the overlay shows the paid places
     assert.equal(app.communityPendingScore({ [key]: record }, 0).points, 0, "the places went before it was checked");
     const says = app.communityFindPoints(record, "pending", false, false, key);
     assert.equal(says.total, 0);
-    assert.match(says.none, /first places for stars are already taken, so this earns no stars/);
-    assert.ok(!/earns 10 stars/.test(says.none), "no prize wording once unpaid");
+    assert.match(says.none, /first places for coins are already taken, so this earns no coins/);
+    assert.ok(!/earns 10 coins/.test(says.none), "no prize wording once unpaid");
   });
 });
 
 test("a confirmation the server counted but did not pay says so, never earned +10, and an unknown answer is not printed", () => {
   const counted = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "counted", true);
   assert.equal(counted.total, 0);
-  assert.equal(counted.none, "Counted. The first places for stars were already taken, so no stars.");
+  assert.equal(counted.none, "Counted. The first places for coins were already taken, so no coins.");
   assert.equal(counted.final, true);
   const unpaid = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1, unpaid: true }, "pending", false);
   assert.equal(unpaid.total, 0);
-  assert.ok(!/earns 10 stars/.test(unpaid.none));
+  assert.ok(!/earns 10 coins/.test(unpaid.none));
   assert.equal(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "confirmed", true).total, 10, "paid is paid");
-  assert.match(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "pending", false).none, /earns 10 stars once it is checked/);
+  assert.match(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "pending", false).none, /earns 10 coins once it is checked/);
 });
 
 test("with the paid places taken the tree page says so quietly, still lets the walker verify, and shows no +10", () => {
   withMovedTree(() => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
     const text = visibleTextOf(html).replace(/\s+/g, " ");
-    assert.ok(text.includes("The first places for stars are taken. Your check still helps."));
+    assert.ok(text.includes("The first places for coins are taken. Your check still helps."));
     assert.ok(!/\+10/.test(text), "no promise");
     assert.match(html, /community-moved-verify-btn/);
     assert.doesNotMatch(html, /community-moved-verify-btn"[^>]*aria-disabled/, "standing at the spot, it still works");
   }, { entry: movedEntry({ mv: 2 }) });
   withMovedTree(() => {
-    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("places for stars"));
+    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("places for coins"));
   });
 });
 
-test("standing on a reported spot whose stars are gone, the Nearby row says where the walker is, with no chip", () => {
+test("standing on a reported spot whose coins are gone, the Nearby row says where the walker is, with no chip", () => {
   withMovedTree((tree) => {
     const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
     assert.equal(app.communityReportedLabel(entry), "At the reported spot");
