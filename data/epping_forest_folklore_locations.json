@@ -5891,7 +5891,7 @@
         "inscription_or_summary": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
         "public_location": true
       },
-      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The three plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
+      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
       "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
@@ -6118,7 +6118,7 @@
         "inscription_or_summary": "Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here.",
         "public_location": true
       },
-      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The three plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
+      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
       "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
@@ -6162,7 +6162,7 @@
         "inscription_or_summary": "Edward Manley Cummings, Clerk of the Works, St Paul's Cathedral, lived here.",
         "public_location": true
       },
-      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The three plaques are spread about 4 m apart along the facade so their pins do not hide each other. The dates on the plaque could not be verified, so none are given.",
+      "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other. The dates on the plaque could not be verified, so none are given.",
       "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
@@ -6178,6 +6178,49 @@
       "id": "folklore-156",
       "osm_id": "node/13049742874",
       "coordinate_source": "https://www.openstreetmap.org/node/13049742874"
+    },
+    {
+      "name": "Blue Plaque: Christopher Cutchey",
+      "aliases": [
+        "Christopher Cutchey",
+        "Christopher Cutchey blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Loughton Town Council blue plaques",
+        "photography"
+      ],
+      "coordinates": {
+        "latitude": 51.6513584,
+        "longitude": 0.0576176,
+        "accuracy": "owner-confirmed approximate point at the house"
+      },
+      "location_precision": "owner_confirmed_approximate",
+      "address": "19 York Hill, Loughton IG10 1RL",
+      "story": "Christopher Cutchey (1832-1915), Loughton's first photographer, also lived and worked here.",
+      "plaque": {
+        "scheme_or_authority": "Loughton Town Council blue plaques",
+        "subject": "Christopher Cutchey",
+        "inscription_or_summary": "Christopher Cutchey (1832-1915) Loughton's first photographer also lived and worked here",
+        "public_location": true
+      },
+      "notes": "Coordinates set by hand to the house at 19 York Hill, beside the other plaques there; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other. Inscription and address as recorded by OpenPlaques.",
+      "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
+      "sources": [
+        "https://openplaques.org/plaques/55765"
+      ],
+      "external_links": [
+        {
+          "title": "OpenPlaques: Christopher Cutchey blue plaque",
+          "url": "https://openplaques.org/plaques/55765",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "id": "folklore-157",
+      "osm_id": "node/13049742875",
+      "coordinate_source": "https://www.openstreetmap.org/node/13049742875"
     },
     {
       "id": "folklore-154",

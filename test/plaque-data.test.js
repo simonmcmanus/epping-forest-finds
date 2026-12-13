@@ -98,11 +98,11 @@ test('reviewed OSM data retains curated aliases when the curated download is una
   }
 });
 
-test('the 19 York Hill plaques sit at the house, apart from each other, with Cummings linked to a curated entry', () => {
+test('the 19 York Hill plaques sit at the house, apart from each other, with each linked to a curated entry', () => {
   const data = loadData();
   const metres = (a, b) => Math.hypot((a.longitude - b.longitude) * 69300, (a.latitude - b.latitude) * 111200);
   const pub = { latitude: 51.6512355, longitude: 0.0578517 };
-  const points = ['Arthur Bacot', 'Diana Kennedy', 'Edward Manley Cummings'].map(name => {
+  const points = ['Arthur Bacot', 'Diana Kennedy', 'Edward Manley Cummings', 'Christopher Cutchey'].map(name => {
     const feature = data.features.find(f => f.properties.name === name);
     const curated = data.locations.find(l => l.name === 'Blue Plaque: ' + name);
     assert.ok(curated, name + ' has a curated entry');
@@ -114,5 +114,6 @@ test('the 19 York Hill plaques sit at the house, apart from each other, with Cum
     assert.ok(metres({ latitude, longitude }, pub) < 25, name + ' is next to the pub, not on Forest Way');
     return { latitude, longitude };
   });
-  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(metres(points[i], points[j]) >= 3, 'pins do not overlap');
+  assert.equal(points.length, 4);
+  for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) assert.ok(metres(points[i], points[j]) >= 3, 'pins do not overlap');
 });

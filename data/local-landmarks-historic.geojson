@@ -1866,7 +1866,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 43.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1903,7 +1903,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.0,
+        "distanceToForestBoundaryMetres": 45.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1940,7 +1940,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 42.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1954,8 +1954,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0563263,
-          51.6526299
+          0.0576176,
+          51.6513584
         ]
       },
       "properties": {
@@ -1964,7 +1964,7 @@
         "osmId": 13049742875,
         "name": "Christopher Cutchey",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1977,9 +1977,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 458.1,
+        "distanceToForestBoundaryMetres": 41.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-157"
+        ]
       }
     },
     {
