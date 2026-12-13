@@ -1965,10 +1965,15 @@ test("the cluster tap's search is bounded in probes however many members the gro
     const ms = performance.now() - started;
     const probes = app.clusterTapStats.probes - before.probes;
     const verifies = app.clusterTapStats.verifies - before.verifies;
-    assert.ok(probes <= 9, `${count} members: a fixed handful of probes (${probes})`);
-    assert.ok(verifies <= 2, `${count} members: at most two checks against the real members (${verifies})`);
+    assert.ok(probes <= 7, `${count} members: a fixed handful of probes (${probes})`);
+    assert.ok(verifies <= 1, `${count} members: at most one check against the real members (${verifies})`);
     assert.ok(scale > 1, `${count} members: it asks for a zoom`);
-    if (process.env.TAP_TIMING) console.log("TAP", count, "probes", probes, "verifies", verifies, "ms", ms.toFixed(1));
+    if (process.env.TAP_TIMING) {
+      const warm = [];
+      for (let k = 0; k < 5; k += 1) { const t = performance.now(); app.clusterTapScale(group, 1, ceiling); warm.push(performance.now() - t); }
+      warm.sort((x, y) => x - y);
+      console.log("TAP", count, "probes", probes, "verifies", verifies, "cold ms", ms.toFixed(1), "warm median ms", warm[2].toFixed(1));
+    }
     const built = app.groupMapMarkers({ tree: items }, (p) => ({ x: p.x * scale, y: p.y * scale }), "tap-check", false);
     assert.ok(built.length > 1, `${count} members: at that scale the real group is several markers`);
     assert.ok(Math.max(...built.map((m) => m.items.length)) < count, `${count} members: and the largest is smaller than the group`);

@@ -3257,10 +3257,10 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
 // CLUSTER_TAP_SEARCH_STEPS probes), and the answer is then checked against a larger sample (up to
 // CLUSTER_TAP_VERIFY_LIMIT members, all of them for a smaller group) -- bumped, a bounded number of times, while
 // more than `largestShare` of the group is still one marker. Each later tap re-solves for the smaller group it opens.
-const CLUSTER_TAP_SAMPLE_LIMIT = 1200;
-const CLUSTER_TAP_VERIFY_LIMIT = 2500;
-const CLUSTER_TAP_SEARCH_STEPS = 7;
-const CLUSTER_TAP_VERIFY_STEPS = 2;
+const CLUSTER_TAP_SAMPLE_LIMIT = 600;
+const CLUSTER_TAP_VERIFY_LIMIT = 1500;
+const CLUSTER_TAP_SEARCH_STEPS = 6;
+const CLUSTER_TAP_VERIFY_STEPS = 1;
 const CLUSTER_TAP_VERIFY_BUMP = 1.5;
 const clusterTapStats = { probes: 0, verifies: 0 };
 
