@@ -997,6 +997,8 @@ globalThis.__forestFindsTest = {
   communityPayoutKind,
   communityVerifyPoints,
   communityPointsPhrase,
+  communityEnabled,
+  communityFeaturesKnown,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -8569,6 +8571,20 @@ test("settings form never opens with the floor note showing, even with the radiu
   app.state.walkingDistanceMinutes = floor;
   const html = app.settingsFormHtml();
   assertHasElement(html, "p#settingsWalkMinsFloorNote[hidden]", "the note answers the person's own move to the floor, so it starts hidden");
+});
+
+test("a Community answer cached before the empty-list rule changed is ignored until the server answers", () => {
+  const saved = app.localStorage.getItem("ff-features-v1");
+  try {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1 }));
+    assert.equal(app.communityEnabled(), false, "an old everyone answer no longer shows Community");
+    assert.equal(app.communityFeaturesKnown(), false, "it counts as never answered, so the app asks the server");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: 1, v: 2 }));
+    assert.equal(app.communityEnabled(), true);
+    assert.equal(app.communityFeaturesKnown(), true);
+  } finally {
+    if (saved === null) app.localStorage.removeItem("ff-features-v1"); else app.localStorage.setItem("ff-features-v1", saved);
+  }
 });
 
 test("settings Your access shows the sign-up link only to someone who is not invited", () => {
@@ -23238,9 +23254,9 @@ test("reports merged from the server never add optimistic points or extend the s
 // --- Feature gate: who sees Community ---
 const featureGate = require("../netlify/functions/lib/feature-gate");
 
-test("Community is on for everyone while the early-access list is empty", () => {
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, true);
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, true);
+test("Community is on for nobody while the early-access list is empty", () => {
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, false);
+  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, false);
 });
 
 test("once anyone is listed, only the listed testers (by device or account hash) have Community", () => {
