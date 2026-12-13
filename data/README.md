@@ -37,6 +37,11 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Source: hand-curated (see "Towns (build-time)" in `spec/spec-data-fetching.md`). Borders marked `osm_polygon` are OpenStreetMap administrative boundaries (ODbL, attribute OpenStreetMap contributors), rounded to 6 decimal places and otherwise unsimplified; `approximate` borders are hand-built shapes to be replaced by official ONS boundaries.
   - Read at build time by `scripts/lib/towns.js`; never holds counts or place facts.
 
+- `walks.json`
+  - Source: hand-edited (see "Walks (data)" in `spec/spec-data-fetching.md`). One file holds every walk: id, title, town, tag, icon, start, stops, coins, and the route and length computed from the road and path files.
+  - Edit stops, titles and coins freely; every stop must be a real place in `data/**` (`ref` is a landmark id, `folkloreId` a folklore record). Then run `node scripts/compute-walk-routes.js` to rebuild `route` and `km` (`--check` only reports whether they are current). `scripts/lib/walks.js` rejects a bad file; `npm test` runs it through `test/walks.test.js`.
+  - Coins are for the app only; public pages read walks through `publicWalk()`, which removes them.
+
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-paths.overpassql`
