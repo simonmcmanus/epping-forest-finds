@@ -41,7 +41,7 @@ function loadAppRules() {
   // scope rather than becoming properties of the context object, so the ones
   // this script needs are read back out with an expression.
   return vm.runInContext(
-    "({ FILTER_GROUPS, RAIL_CHIP_CHECK, placeLabelFilterKey, buildOsmCategoryTags, normalizeFolkloreLocations, reconcileLinkedLandmarks, extractWaterFeatures, waterHashKey, filterKindEmoji, appIconHtml, treeSpeciesIconHtml, normalizeTreeNumber, treeHashKey, treeTagLabel, treeDisplayName, DEFAULT_WALKING_DISTANCE_MINUTES, LANDING_PAGE_WALKING_DISTANCE_MINUTES, DEFAULT_LOCATION, DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES, bearingDegrees, distanceMetres, formatDistance, walkingDistanceToMetres, formatWalkingRadius })",
+    "({ FILTER_GROUPS, ICON_PATHS, RAIL_CHIP_CHECK, placeLabelFilterKey, buildOsmCategoryTags, normalizeFolkloreLocations, reconcileLinkedLandmarks, extractWaterFeatures, waterHashKey, filterKindEmoji, appIconHtml, treeSpeciesIconHtml, normalizeTreeNumber, treeHashKey, treeTagLabel, treeDisplayName, DEFAULT_WALKING_DISTANCE_MINUTES, LANDING_PAGE_WALKING_DISTANCE_MINUTES, DEFAULT_LOCATION, DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES, bearingDegrees, distanceMetres, formatDistance, walkingDistanceToMetres, formatWalkingRadius })",
     context
   );
 }
@@ -75,6 +75,11 @@ function loadPlaces(rules, root) {
       .map((feature) => ({
         ...feature.properties,
         categoryTags: rules.buildOsmCategoryTags(feature.properties),
+        // The app's own loader (js/loader.js) sets these the same way; counting
+        // ignores them, but the town counts (scripts/lib/towns.js) place a place
+        // by them.
+        longitude: Number(feature.geometry.coordinates[0]),
+        latitude: Number(feature.geometry.coordinates[1]),
       }));
   });
   const folkloreData = readJsonIfPresent(root, "data/epping_forest_folklore_locations.json");
@@ -167,4 +172,4 @@ if (require.main === module) {
   process.stdout.write(JSON.stringify(inventory, null, pretty ? 2 : 0) + "\n");
 }
 
-module.exports = { buildInventory, loadAppRules };
+module.exports = { buildInventory, loadAppRules, loadPlaces };

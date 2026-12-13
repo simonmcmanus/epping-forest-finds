@@ -33,6 +33,10 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent.
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 
+- `towns.json`
+  - Source: hand-curated (see "Towns (build-time)" in `spec/spec-data-fetching.md`). Borders marked `osm_polygon` are OpenStreetMap administrative boundaries (ODbL, attribute OpenStreetMap contributors), rounded to 6 decimal places and otherwise unsimplified; `approximate` borders are hand-built shapes to be replaced by official ONS boundaries.
+  - Read at build time by `scripts/lib/towns.js`; never holds counts or place facts.
+
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-paths.overpassql`

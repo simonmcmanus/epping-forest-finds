@@ -64,6 +64,25 @@ that featured a map addition.
 
 Inside the native app (`spec-native.md`) the offline files load from the app bundle under the same relative paths, while every root-relative `/api/…` and `/.netlify/functions/…` request goes to the website's origin (`js/native.js` wraps `fetch`); no call site differs between the two. Every deploy also publishes `data/manifest.json` (the SHA-256 of each dataset, `scripts/generate-data-manifest.js`), which the native app compares with its bundled copy to download only changed datasets for its next launch (`spec-native.md` § Delta updates).
 
+### Towns (build-time)
+
+`data/towns.json` lists the towns the public town pages are built for (`{"version": 1, "towns": [...]}`). It is hand-curated and read at build time by `scripts/lib/towns.js`; the app does not fetch it at runtime. The order of `towns` is precedence: a point inside more than one border belongs to the first town listed, so the real polygons come before the approximate shapes that overlap them, and the High Beach circle comes last. Each town has:
+
+| Field | Meaning |
+|-------|---------|
+| `slug` | URL segment (`/towns/<slug>/`); one of the known slugs, unique |
+| `name` | Display name |
+| `centre` | `{lat, lon}` of the town centre (not the polygon centroid); distances on the page are measured from it |
+| `bounds` | `[west, south, east, north]`; contains the centre and every border vertex |
+| `border` | Closed ring of `[lon, lat]`, at least 8 vertices |
+| `borderQuality` | `osm_polygon` (a real OpenStreetMap administrative boundary, ODbL) or `approximate` (a hand-built shape, to be replaced by an official boundary) |
+| `borderSource` | Where the border came from, for attribution |
+| `parish` | `false` only for a place that is not a parish (the circle around a village with no boundary) |
+| `icon`, `signpost` | Icon registry names (`js/categories.js` `ICON_PATHS`) or `null`; the generator falls back to a generic icon for `null` |
+| `story` | `null`, or `{text, sources: [{label, url}]}`: only text that cites a source |
+
+`loadTowns()` throws on an unknown or duplicate slug, a ring that is not closed or has too few vertices, a centre outside the bounds or border, a vertex outside the bounds, a bad `borderQuality`, an `icon` with no registry entry or file, and a story without sources. Counts are never stored: `placesByTown()` places each place by its coordinates and classifies it with `placeLabelFilterKey`, the same rule the map inventory (`scripts/report/map-inventory.js`) uses, so a town's categories are exactly the filter chips it has places for, with the same numbers. Trees, ponds and cows are separate datasets and are not part of a town's place counts. Towns planned for later (the next three) are not in the file until they launch.
+
 ---
 
 ## Loading Strategy

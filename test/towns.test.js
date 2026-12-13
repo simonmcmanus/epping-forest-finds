@@ -1,0 +1,267 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const {
+  V1_TOWN_SLUGS,
+  pointInTown,
+  townForPoint,
+  validateTowns,
+  loadTowns,
+  placesByTown,
+  countTownPlaces,
+  loadTownPlaces,
+} = require("../scripts/lib/towns.js");
+const { buildInventory, loadAppRules, loadPlaces } = require("../scripts/report/map-inventory.js");
+
+const ROOT = path.join(__dirname, "..");
+const RULES = loadAppRules();
+
+// An octagon around (0.05, 51.65), 0.02 degrees across, closed.
+function octagon(lon, lat, r = 0.01) {
+  const k = r * 0.4142;
+  const ring = [
+    [lon - k, lat - r], [lon + k, lat - r], [lon + r, lat - k], [lon + r, lat + k],
+    [lon + k, lat + r], [lon - k, lat + r], [lon - r, lat + k], [lon - r, lat - k],
+  ];
+  return [...ring, ring[0]];
+}
+
+function townFixture(slug, lon, lat, r = 0.01) {
+  const border = octagon(lon, lat, r);
+  return {
+    slug,
+    name: slug,
+    centre: { lat, lon },
+    bounds: [lon - r, lat - r, lon + r, lat + r],
+    border,
+    borderQuality: "approximate",
+    parish: true,
+    icon: null,
+    signpost: null,
+    story: null,
+  };
+}
+
+const fixtureDoc = () => ({
+  version: 1,
+  towns: [townFixture("loughton", 0.05, 51.65), townFixture("epping", 0.11, 51.7)],
+});
+
+function mutated(change) {
+  const doc = fixtureDoc();
+  change(doc.towns[0], doc);
+  return doc;
+}
+
+test("a well-formed towns document validates", () => {
+  assert.doesNotThrow(() => validateTowns(fixtureDoc()));
+});
+
+test("towns validation rejects each kind of bad input", () => {
+  const cases = {
+    "an unknown slug": [(t) => { t.slug = "narnia"; }, /unknown slug/],
+    "a malformed slug": [(t) => { t.slug = "Loughton Town"; }, /slug must be/],
+    "a duplicate slug": [(t, doc) => { doc.towns[1].slug = t.slug; }, /duplicate slug/],
+    "a missing name": [(t) => { t.name = ""; }, /name is required/],
+    "a ring that is not closed": [(t) => { t.border = t.border.slice(0, -1); }, /not closed/],
+    "a ring with too few vertices": [(t) => { t.border = [t.border[0], t.border[2], t.border[4], t.border[0]]; }, /at least 8 vertices/],
+    "a vertex that is not a [lon, lat] pair": [(t) => { t.border[2] = ["x", 51.65]; }, /ring of \[lon, lat\]/],
+    "a centre outside the bounds": [(t) => { t.centre = { lat: 51.9, lon: t.centre.lon }; }, /centre is outside bounds/],
+    "a centre inside the bounds but outside the border": [(t) => {
+      t.centre = { lat: t.bounds[1] + 0.0001, lon: t.bounds[0] + 0.0001 };
+    }, /centre is outside the border/],
+    "bounds the wrong way round": [(t) => { t.bounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /west < east/],
+    "a border vertex outside the bounds": [(t) => { t.bounds = [t.bounds[0] + 0.005, ...t.bounds.slice(1)]; }, /outside bounds/],
+    "an unknown border quality": [(t) => { t.borderQuality = "guess"; }, /borderQuality/],
+    "a parish flag that is not a boolean": [(t) => { t.parish = "yes"; }, /parish must be/],
+    "an icon with no file behind it": [(t) => { t.icon = "no-such-icon"; }, /icon "no-such-icon" has no icon file/],
+    "a signpost with no file behind it": [(t) => { t.signpost = "no-such-icon"; }, /signpost "no-such-icon" has no icon file/],
+    "a story with no sources": [(t) => { t.story = { text: "Something happened here.", sources: [] }; }, /at least one source/],
+    "a story source without an https link": [(t) => {
+      t.story = { text: "Something happened here.", sources: [{ label: "A book", url: "http://example.org" }] };
+    }, /https url/],
+    "a story with no text": [(t) => { t.story = { text: " ", sources: [{ label: "A book", url: "https://example.org" }] }; }, /story must be null or have text/],
+  };
+  for (const [what, [change, message]] of Object.entries(cases)) {
+    assert.throws(
+      () => validateTowns(mutated(change), { iconExists: () => false }),
+      message,
+      `${what} must be rejected`
+    );
+  }
+  assert.throws(() => validateTowns({ version: 2, towns: fixtureDoc().towns }), /version/);
+  assert.throws(() => validateTowns({ version: 1, towns: [] }), /towns/);
+});
+
+test("a sourced story and a registered icon are accepted", () => {
+  const doc = mutated((t) => {
+    t.icon = "beer";
+    t.story = { text: "Something happened here.", sources: [{ label: "A book", url: "https://example.org/book" }] };
+  });
+  assert.doesNotThrow(() => validateTowns(doc, { iconExists: (name) => name === "beer" }));
+});
+
+test("loadTowns rejects an icon that is set but has no file, and accepts one that has", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "towns-"));
+  try {
+    fs.mkdirSync(path.join(root, "data", "icons"), { recursive: true });
+    const write = (icon) => {
+      const doc = fixtureDoc();
+      doc.towns[0].icon = icon;
+      fs.writeFileSync(path.join(root, "data", "towns.json"), JSON.stringify(doc));
+    };
+    write("beer");
+    assert.throws(() => loadTowns(root), /no icon file/, "registered icon, file missing from this root");
+    fs.copyFileSync(path.join(ROOT, "data/icons/beer.png"), path.join(root, "data/icons/beer.png"));
+    assert.equal(loadTowns(root)[0].icon, "beer");
+    write("not-in-the-registry");
+    assert.throws(() => loadTowns(root), /no icon file/, "an icon name the registry does not know");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pointInTown follows the border, not just the bounding box", () => {
+  const town = townFixture("loughton", 0.05, 51.65);
+  assert.equal(pointInTown(town, 0.05, 51.65), true, "the middle");
+  assert.equal(pointInTown(town, 0.0599, 51.6599), false, "inside the bounds but past the chamfered corner");
+  assert.equal(pointInTown(town, 0.07, 51.65), false, "outside the bounds");
+  assert.equal(pointInTown(town, NaN, 51.65), false, "no coordinates");
+});
+
+test("when borders overlap, the first town in file order wins", () => {
+  const first = townFixture("loughton", 0.05, 51.65);
+  const second = townFixture("high-beach", 0.055, 51.65);
+  const both = [first, second];
+  assert.equal(townForPoint(both, 0.052, 51.65).slug, "loughton", "in both: first wins");
+  assert.equal(townForPoint([second, first], 0.052, 51.65).slug, "high-beach", "reversing the file reverses the winner");
+  assert.equal(townForPoint(both, 0.062, 51.65).slug, "high-beach", "only in the second");
+  assert.equal(townForPoint(both, 0.2, 51.65), null, "in neither");
+});
+
+test("data/towns.json holds the nine v1 towns in precedence order", () => {
+  const towns = loadTowns(ROOT);
+  assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
+  assert.deepEqual(V1_TOWN_SLUGS, [
+    "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
+    "woodford", "wanstead", "leytonstone", "high-beach",
+  ]);
+  const highBeach = towns.find((t) => t.slug === "high-beach");
+  assert.equal(highBeach.parish, false);
+  assert.equal(highBeach.border.length - 1, 32, "a 32-vertex circle");
+  for (const town of towns) {
+    if (town.slug !== "high-beach") assert.equal(town.parish, true, `${town.slug} is a parish`);
+  }
+  const real = towns.filter((t) => t.borderQuality === "osm_polygon").map((t) => t.slug);
+  assert.deepEqual(real, ["loughton", "epping", "buckhurst-hill", "theydon-bois"]);
+});
+
+test("every town centre falls in its own town, and the real borders do not overlap each other", () => {
+  const towns = loadTowns(ROOT);
+  for (const town of towns) {
+    assert.equal(townForPoint(towns, town.centre.lon, town.centre.lat).slug, town.slug, `${town.slug} centre`);
+  }
+  // Real polygons are the authority: none may claim ground another real polygon owns, or file order
+  // would be silently deciding which of two official borders is right.
+  const real = towns.filter((t) => t.borderQuality === "osm_polygon");
+  let overlapping = 0;
+  for (let lon = 0.02; lon < 0.14; lon += 0.0007) {
+    for (let lat = 51.62; lat < 51.72; lat += 0.0005) {
+      if (real.filter((t) => pointInTown(t, lon, lat)).length > 1) overlapping++;
+    }
+  }
+  assert.equal(overlapping, 0, "sampled points inside two real borders");
+});
+
+test("the Loughton station is in Loughton and an Epping High Street point is not", () => {
+  const towns = loadTowns(ROOT);
+  assert.equal(townForPoint(towns, 0.0553234, 51.6412266).slug, "loughton");
+  assert.equal(townForPoint(towns, 0.1111, 51.6993).slug, "epping");
+  assert.equal(townForPoint(towns, -0.5, 51.0), null, "far outside every town");
+});
+
+test("counts are keyed by filter chip and only list categories the town has places for", () => {
+  const { towns, counts, grouped } = loadTownPlaces(ROOT);
+  const chipKeys = new Set(RULES.FILTER_GROUPS.flatMap((group) => group.subfilters.map((sub) => sub.key)));
+  for (const town of towns) {
+    for (const [key, count] of Object.entries(counts[town.slug])) {
+      assert.ok(count > 0, `${town.slug} lists ${key} with no places`);
+      assert.ok(chipKeys.has(key), `${key} is a filter chip`);
+      assert.equal(grouped[town.slug][key].length, count, "the count is the length of the list the page links to");
+    }
+  }
+  // A category with no places in a town is absent, not zero.
+  assert.ok(!("shops" in counts["high-beach"]), "High Beach has no shops");
+  assert.ok(!("events" in counts.loughton));
+
+  const loughton = counts.loughton;
+  for (const key of ["pubs", "cafes", "restaurants"]) assert.ok(loughton[key] > 0, `Loughton has ${key}`);
+  assert.deepEqual(
+    Object.keys(loughton).filter((key) => !(loughton[key] > 0)),
+    [],
+    "Loughton lists only categories that have places"
+  );
+});
+
+test("every v1 town has at least one place", () => {
+  // A town page with nothing to show would be an empty page; the borders are drawn so none is.
+  const { towns, counts } = loadTownPlaces(ROOT);
+  for (const town of towns) {
+    const total = Object.values(counts[town.slug]).reduce((sum, n) => sum + n, 0);
+    assert.ok(total > 0, `${town.slug} has no places`);
+  }
+});
+
+test("town counts equal the map inventory's classification", () => {
+  // One town that covers the whole map must reproduce every place-based number the inventory reports.
+  const everywhere = {
+    ...townFixture("loughton", 0.05, 51.65, 1),
+  };
+  const places = loadPlaces(RULES, ROOT);
+  const counts = countTownPlaces(placesByTown([everywhere], places, (place) => RULES.placeLabelFilterKey(place))).loughton;
+
+  const inventory = buildInventory(ROOT);
+  const datasetKeys = new Set(["trees", "ponds_streams", "cows"]);
+  let compared = 0;
+  for (const group of inventory.groups) {
+    for (const sub of group.subfilters) {
+      if (datasetKeys.has(sub.key)) continue;
+      assert.equal(counts[sub.key] || 0, sub.count, `${sub.key}`);
+      compared++;
+    }
+  }
+  assert.ok(compared >= 10, "compared the place-based chips");
+});
+
+test("a real town's counts add up to the places inside its border", () => {
+  const { towns, grouped } = loadTownPlaces(ROOT);
+  const places = loadPlaces(RULES, ROOT);
+  for (const town of towns) {
+    const listed = Object.values(grouped[town.slug]).reduce((sum, list) => sum + list.length, 0);
+    const inside = places.filter((place) => RULES.placeLabelFilterKey(place)
+      && townForPoint(towns, place.longitude, place.latitude)?.slug === town.slug).length;
+    assert.equal(listed, inside, town.slug);
+  }
+});
+
+test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
+  const paths = RULES.ICON_PATHS;
+  for (const name of [
+    "save-forest", "pub-crawl", "turpins-trail", "boudica-hillforts",
+    "royal-hunting-forest", "walks-waymarked", "walks-walking",
+  ]) {
+    assert.ok(paths[name], `${name} is in the icon registry`);
+    const png = fs.readFileSync(path.join(ROOT, paths[name]));
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(png.readUInt32BE(16), 256, `${name} width`);
+    assert.equal(png.readUInt32BE(20), 256, `${name} height`);
+    assert.equal(png[25], 6, `${name} is RGBA`);
+  }
+  for (const later of ["leyton", "abridge", "waltham-abbey"]) {
+    assert.ok(!Object.keys(paths).some((name) => name.includes(later)), `${later} icons stay out of the live registry`);
+  }
+});
