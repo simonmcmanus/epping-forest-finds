@@ -85,6 +85,17 @@ test.describe("a place's era badge", () => {
     }).toBe(true);
   });
 
+  test("the ancient-site scroll icon is 56px wide at a 320px phone and 64px at a wider phone", async ({ page }) => {
+    const iconWidth = () => page.locator(`${BADGE} > .tree-history-icon`).evaluate((i) => i.getBoundingClientRect().width);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openPlaceNamed(page, "Ambresbury Banks");
+    await expectPortrait(page, "data/icons/history.png");
+    await waitForUiToSettle(page);
+    await expect.poll(iconWidth).toBe(56);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(iconWidth).toBe(64);
+  });
+
   test("snapshot: plaque detail, with a reign portrait, dark theme", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
     await openPlaceNamed(page, "Blue Plaque: Sir Jacob Epstein");
