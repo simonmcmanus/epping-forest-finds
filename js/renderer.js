@@ -2561,6 +2561,11 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   for (const marker of _frozenPaintView.markers) {
     const { x, y } = marker.screenPt;
     if (screen.x >= x - box.left && screen.x <= x + box.right && screen.y >= y - box.top && screen.y <= y) return true;
+    // A cluster's face and count chip reach further than a lone pin's box: a tap anywhere on what is painted counts.
+    if (marker.items.length > 1) {
+      const face = clusterMarkerRect(x, y, marker.items.length, dpr, 1);
+      if (screen.x >= face.left && screen.x <= face.right && screen.y >= face.top && screen.y <= face.bottom) return true;
+    }
   }
   return false;
 }
