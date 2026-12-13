@@ -4355,7 +4355,7 @@
         "inscription_or_summary": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 40979; No. 44 confirmed by the Epping Town Council plaque page.",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 40979; the house number 44 comes from this entry's existing address text; OpenPlaques 40979 gives only Hemnall Street, and the Epping Town Council plaque page (https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx) was not re-checked.",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
@@ -4493,7 +4493,7 @@
         "inscription_or_summary": "The Silley family are commemorated as kind land donors.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 43722; a duplicate record, plaque 53770 at 51.70096, 0.11503, lies about 40 m away, so treat as street-level only.",
+      "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 43722; a neighbouring OpenPlaques record, plaque 53770 (https://openplaques.org/plaques/53770) at 51.70096, 0.11503, listed under Hemnall Street with no subject identified, lies about 33 m away, so treat as street-level only.",
       "confidence": "high for plaque/address, approximate (street-level only) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
@@ -4619,7 +4619,7 @@
         "inscription_or_summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinate corrected from a point near the water tower at the north end of the High Street to the OpenPlaques street-level point for 39 High Street (plaque 53439).",
+      "notes": "Public plaque/address included. Coordinate corrected from a previous point 426 m from High Street to the OpenPlaques street-level point for 39 High Street (plaque 53439).",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
       "sources": [
         "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
