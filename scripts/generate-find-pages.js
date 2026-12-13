@@ -35,6 +35,7 @@ const path = require("node:path");
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
+const { slugFor } = require("./lib/category-slug.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
 // report inventory. Keeping one copy means the static landing pages and the browser cannot drift
@@ -82,9 +83,7 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
-function slugFor(key) {
-  return key.replace(/_/g, "-");
-}
+// slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
 
 // Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
