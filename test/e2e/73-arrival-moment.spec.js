@@ -5,7 +5,7 @@
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -351,51 +351,73 @@ test.describe("a tree old enough for a line of history", () => {
 });
 
 test.describe("the monarch badge arrives once, and only with motion allowed", () => {
-  test.use({ geolocation: undefined, permissions: [] });
+  test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
 
-  const finishAnimations = (page) => page.evaluate(() => Promise.all(document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true));
-  const runningAnimations = (page) => page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+  const STORY = "#inspectorBody .tree-measurement-story";
+  const TREE_HISTORY_ANIMATIONS = ["tree-history-fade-up", "tree-history-head-rise", "tree-history-iris", "tree-history-pop", "tree-history-ring-draw", "tree-history-shine-sweep"];
+  // CSS animations only: a colour transition elsewhere in the card (the arrival line) is not the entrance.
+  const animations = (page) => page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).filter((a) => a.animationName).map((a) => ({ name: a.animationName, state: a.playState, start: a.startTime })), STORY);
+  const finishAnimations = (page) => page.evaluate((story) => Promise.all(document.querySelector(story).getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true), STORY);
 
   test("with motion allowed the card and badge animate in, then rest fully visible and in place", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openTreeStartedAround(page, 1863);
-    expect(await runningAnimations(page), "the card is animating as it arrives").toBeGreaterThan(0);
+    const started = await animations(page);
+    expect([...new Set(started.map((a) => a.name))].sort()).toEqual(TREE_HISTORY_ANIMATIONS);
     await finishAnimations(page);
-    expect(await runningAnimations(page)).toBe(0);
+    expect((await animations(page)).filter((a) => a.state === "running")).toEqual([]);
     const badge = page.locator("#inspectorBody .tree-history-badge");
     await expect(badge).toHaveCSS("opacity", "1");
     await expectHistoryIcon(page, "monarch-queen-victoria");
     const box = await badge.boundingBox();
     expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
-    // Nothing replays when the card is only laid out again (a resize, a patched slot).
-    await page.setViewportSize({ width: 360, height: 800 });
-    await page.waitForTimeout(150);
-    expect(await runningAnimations(page)).toBe(0);
   });
 
-  test("with reduced motion the badge and card show at once, with no animation", async ({ page }) => {
+  test("a patch inside the open card (walking up to the tree) does not replay the entrance", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openTreeStartedAround(page, 1863);
+    await finishAnimations(page);
+    const before = await animations(page);
+    await page.evaluate((story) => { document.querySelector(story).dataset.sameNode = "yes"; }, STORY);
+    await walkTo(page, context, 6);
+    await expect(page.locator(LINE)).toHaveText("You've arrived");
+    await waitForFrames(page, 3);
+    await expect(page.locator(STORY)).toHaveAttribute("data-same-node", "yes");
+    expect(await animations(page)).toEqual(before);
+  });
+
+  test("with reduced motion the card has no animation at all, so the badge is simply there", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeStartedAround(page, 1863);
-    expect(await runningAnimations(page)).toBe(0);
-    await expect(page.locator("#inspectorBody .tree-history-badge")).toHaveCSS("opacity", "1");
-    await expect(page.locator("#inspectorBody .tree-history p")).toHaveCSS("opacity", "1");
+    expect(await animations(page)).toEqual([]);
     await expectHistoryIcon(page, "monarch-queen-victoria");
   });
 
-  test("the badge disc and ring are drawn in light mode and change with dark mode", async ({ page }) => {
+  test("the badge ring is visible against the disc and the card, in light and in dark mode", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeStartedAround(page, 1863);
-    const looks = () => page.evaluate(() => {
+    const looks = () => page.evaluate((story) => {
       const ring = getComputedStyle(document.querySelector("#inspectorBody .tree-history-ring"));
       const disc = getComputedStyle(document.querySelector("#inspectorBody .tree-history-disc"));
-      return { ring: ring.borderTopColor, ringWidth: ring.borderTopWidth, disc: disc.backgroundImage + disc.backgroundColor };
-    });
+      return { ring: ring.borderTopColor, ringWidth: ring.borderTopWidth, disc: disc.backgroundImage + disc.backgroundColor, card: getComputedStyle(document.querySelector(story)).backgroundColor };
+    }, STORY);
     const light = await looks();
     expect(Number.parseFloat(light.ringWidth)).toBeGreaterThan(0);
+    expect(light.ring).not.toBe(light.card);
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     const dark = await looks();
+    expect(Number.parseFloat(dark.ringWidth)).toBeGreaterThan(0);
+    expect(dark.ring).not.toBe(dark.card);
     expect(dark.ring).not.toBe(light.ring);
     expect(dark.disc).not.toBe(light.disc);
+  });
+
+  test("the ring and shine are painted behind the portrait, so they never cross a face or crown", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeStartedAround(page, 1863);
+    const order = await page.evaluate(() => [...document.querySelector("#inspectorBody .tree-history-badge").children].map((el) => el.className));
+    expect(order.indexOf("tree-history-ring")).toBeLessThan(order.indexOf("tree-history-clip"));
+    expect(order.indexOf("tree-history-shine")).toBeLessThan(order.indexOf("tree-history-clip"));
   });
 });
 

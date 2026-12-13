@@ -4317,7 +4317,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: 20px; }
 /* A monarch's portrait sits on a round badge: a disc and a ring drawn behind the head, with the artwork masked to the disc's inner edge plus a
    column above it, so the head and crown rise above the disc while the shoulders follow the circle. Light: a moonlit blue-grey disc; dark: a
-   frosted green tint (tokens below). The disc is centred 62% down the box and 76% as wide, as the portrait's own framing expects. */
+   frosted green tint (tokens below). The disc is centred 62% down the box and 76% as wide, as the portrait's own framing expects. Paint order is the DOM order: disc, shine, ring, then
+   the clip, so the ring and the shine are always behind the portrait and never cross a face or crown. */
 .tree-history-badge {
   --portrait: 64px; --badge-disc: radial-gradient(circle at 50% 30%, #eef3f9 0, #9fb4c8 85%); --badge-ring: #8e9eaf;
   position: relative; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: calc(var(--portrait) * -0.31) 0 0;
