@@ -119,11 +119,26 @@ test.describe("Back returns to the expanded group", () => {
     const before = await page.evaluate(GROUP_SUMMARY);
     const pin = await page.evaluate(() => {
       stopViewportAnimation();
-      const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
-      for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
-        const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
-        const hit = findHit(point, screenToWorld(point.x, point.y));
-        if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
+      // The expanded group lands on its ordinary fit, which can still be sub-clusters only (pointers
+      // merge only where they overlap). Zoom in about the centre until a single pin stands on its own.
+      for (let step = 0; step < 14; step++) {
+        const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+        for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
+          const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+          const hit = findHit(point, screenToWorld(point.x, point.y));
+          if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
+        }
+        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.4;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+        draw();
       }
       return null;
     });

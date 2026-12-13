@@ -17,6 +17,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 const FIND_SMALL_GROUP = `(() => {
+  // Pointers merge only where they overlap, so the default view is one big cluster. Zoom in about the
+  // centre, step by step, to a camera where a small group is on screen. Its members may not separate
+  // within the zoom ceiling: a tap then narrows to them with the ordinary fit.
+  const scan = () => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
   for (const marker of markers) {
@@ -30,8 +34,6 @@ const FIND_SMALL_GROUP = `(() => {
     // targets). Tests that tap a sibling ask for a wider spread and no row cap (spread: true).
     if (marker.items.length > __MAX_ROWS__) continue;
     const xs = marker.items.map((item) => item.point.x), ys = marker.items.map((item) => item.point.y);
-    const apart = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * state.baseFitScale * 220;
-    if (apart < __MIN_APART__ * markerCollisionBox(dpr).width) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it covers,
     // so look for one no pin reaches.
@@ -45,6 +47,24 @@ const FIND_SMALL_GROUP = `(() => {
       }
     }
     if (point) return { point, count: marker.items.length };
+  }
+  return null;
+  };
+  for (let step = 0; step < 14; step++) {
+    const found = scan();
+    if (found) return found;
+    const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+    const world = screenToWorld(centre.x, centre.y);
+    state.viewport.scale *= 1.3;
+    for (let i = 0; i < 2; i++) {
+      const now = worldToScreen(world);
+      state.viewport.tx += centre.x - now.x;
+      state.viewport.ty += centre.y - now.y;
+    }
+    state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    resetMarkerGroupMemory();
+    settleClusterJoinAnimations();
+    draw();
   }
   return null;
 })()`;
@@ -82,6 +102,7 @@ async function startTrace(page, { control = true } = {}) {
   await page.evaluate(() => {
     window.__moves = [];
     window.__pins = [];
+    window.__faces = [];
     window.__draws = 0;
     if (window.__traceInstalled) return;
     window.__traceInstalled = true;
@@ -100,13 +121,18 @@ async function startTrace(page, { control = true } = {}) {
       window.__pins.push({ id: __itemKey(item), alpha: ctx.globalAlpha });
       return draw.apply(this, arguments);
     };
+    const drawFace = window.drawClusterMarker;
+    window.drawClusterMarker = function (ctx) {
+      window.__faces.push({ alpha: ctx.globalAlpha });
+      return drawFace.apply(this, arguments);
+    };
   });
   // Positive control: on this state pins are visible, so a forced draw must reach the hook. An empty
   // trace later then means nothing drew, not that the app paints through a reference the hook missed.
   if (!control) return;
   await page.evaluate(() => requestDraw());
-  await expect.poll(() => page.evaluate(() => window.__pins.length), "the pin trace records a known draw").toBeGreaterThan(0);
-  await page.evaluate(() => { window.__moves = []; window.__pins = []; window.__draws = 0; });
+  await expect.poll(() => page.evaluate(() => window.__pins.length + window.__faces.length), "the pin trace records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__moves = []; window.__pins = []; window.__faces = []; window.__draws = 0; });
 }
 
 
@@ -432,8 +458,9 @@ test.describe("Back onto a group that changed", () => {
     expect(end).toEqual({ expanded: false, record: null, anchored: true, plain: true });
     await startTrace(page);
     await page.evaluate(() => requestDraw());
-    await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);
-    for (const pin of await page.evaluate(() => window.__pins)) expect(pin.alpha, "no stale dimming").toBeGreaterThan(0.45);
+    // Pointers merge only where they overlap, so the plain view can be all group faces and no lone pin.
+    await expect.poll(() => page.evaluate(() => window.__pins.length + window.__faces.length)).toBeGreaterThan(0);
+    for (const pin of await page.evaluate(() => [...window.__pins, ...window.__faces])) expect(pin.alpha, "no stale dimming").toBeGreaterThan(0.45);
     expect(errors).toEqual([]);
   });
 });

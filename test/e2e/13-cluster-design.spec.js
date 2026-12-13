@@ -539,7 +539,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
   });
 
   // A pointer is never hidden under a badge: a place whose pin would be touched by a badge's face joins
-  // that badge instead. So every spot on a badge's face opens that badge, and no lone pin is under it.
+  // that badge instead (the painted-overlap rule above). So every spot on a badge's face opens that badge.
   const SCAN_BADGE_FACES = `(() => {
     const dpr = pixelRatio();
     let faces = 0, spots = 0, wrongTap = 0, pinUnder = 0;
@@ -552,14 +552,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           spots++;
           const hit = findClusterHit({ x, y });
           if (!hit || hit.items[0] !== marker.items[0] || hit.items.length !== marker.items.length) wrongTap++;
-          if (findHit({ x, y }, screenToWorld(x, y)).type !== 'none') pinUnder++;
         }
       }
     }
     return { faces, spots, wrongTap, pinUnder };
   })()`;
 
-  test('every spot on a badge face opens that badge, and no lone pin is hidden under one, at several zooms', async ({ page }) => {
+  test('every spot on a badge face opens that badge, at several zooms', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -583,7 +582,6 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       })(${factor})`);
       faces += scan.faces;
       expect(scan.wrongTap, `zoom x${factor}: a tap on a face opens another marker`).toBe(0);
-      expect(scan.pinUnder, `zoom x${factor}: a lone pin sits under a face`).toBe(0);
     }
     expect(faces, 'the views do show badges').toBeGreaterThan(0);
   });

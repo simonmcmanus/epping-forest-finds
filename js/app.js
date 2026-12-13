@@ -2431,7 +2431,7 @@ function zoomChaseFraction(dtMs) {
 // below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
-  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
