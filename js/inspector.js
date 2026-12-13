@@ -452,6 +452,14 @@ const TREE_HISTORY_REIGNS = [
   return rows;
 }, []);
 const TREE_HISTORY_EVENT_ONLY_ICON = "history";
+
+// The reign a year falls in: { phrase, icon } (phrase reads "in Queen Victoria's reign"), or null before the table
+// starts in 1066. The one table behind a tree's history card and a place's era badge.
+function reignForYear(year) {
+  if (year == null || !Number.isFinite(Number(year))) return null;
+  const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= Number(year)).pop();
+  return reign ? { phrase: reign.phrase, icon: reign.icon, monarch: reign.monarch } : null;
+}
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -469,7 +477,7 @@ function treeHistory(startYear) {
   if (startYear == null || !Number.isFinite(Number(startYear))) return null;
   const year = Number(startYear);
   const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
-  const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
+  const reign = reignForYear(year);
   if (!reign) return event ? { line: `Probably already growing when ${event.text}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON } : null;
   const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
   return { line: `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`, icon: reign.icon };
@@ -484,6 +492,23 @@ function treeHistoryLine(startYear) {
 function treeHistoryPictureHtml(icon) {
   if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
+}
+
+// What a place's sourced era says: { line, icon } or null. Only a sourced year (or ancient: true) shows anything;
+// an era with no reliable year, or none at all, shows nothing (never a guess). The year is when the connection began.
+function placeEraHistory(place) {
+  const era = place && place.era;
+  if (!era || typeof era !== "object") return null;
+  if (era.ancient === true) return { line: "Ancient site, from before 1066.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  const year = Number(era.year);
+  if (era.year == null || !Number.isInteger(year) || year < 1) return null;
+  const reign = reignForYear(year);
+  return reign ? { line: `From ${year}, ${reign.phrase}.`, icon: reign.icon } : { line: `From ${year}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON };
+}
+
+function placeEraHtml(place) {
+  const history = placeEraHistory(place);
+  return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
 }
 
 function showTreeDetails(tree, distance, label) {
@@ -600,7 +625,7 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isEvent ? "" : placeEraHtml(place)}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
   transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);

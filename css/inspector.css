@@ -5103,3 +5103,10 @@ body.nearby-missing-open { overflow: hidden; }
   :root[data-theme="dark"] .rail-chip.is-on:hover { border-color: var(--verified-green); }
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
+/* A place's era badge: the tree history card's sentence and portrait, as its own row in a place card (no age/girth card above it). */
+.place-era {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
+  margin: 12px 0; padding: 0;
+}
+.place-era .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+.place-era:has(.tree-history-badge) { margin-top: 24px; }
