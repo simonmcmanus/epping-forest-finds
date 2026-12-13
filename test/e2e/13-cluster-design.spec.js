@@ -17,7 +17,9 @@ const FIND_GROUP = `(() => {
       const r = panel.getBoundingClientRect();
       return r.width && r.height && clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 24;
     });
-    if (!besidePanel && hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { marker, box, point };
+    // A lone pin drawn over the face takes the taps it covers: look for a spot of the face no pin reaches.
+    const clear = findHit(point, screenToWorld(point.x, point.y)).type === 'none';
+    if (!besidePanel && clear && hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { marker, box, point };
   }
   return null;
 })()`;
@@ -841,7 +843,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     // edge would be carried off the canvas by the zoom).
     const centre = 'const c = bestVisibleCanvasRect(); const cx = c.x + c.width / 2, cy = c.y + c.height / 2;';
     const find = central
-      ? FIND_GROUP.replace(build, `(() => { ${centre} return ${build}.sort((a, b) => Math.hypot(a.screenPt.x - cx, a.screenPt.y - cy) - Math.hypot(b.screenPt.x - cx, b.screenPt.y - cy)); })()`)
+      ? FIND_GROUP.replace(build, `(() => { ${centre} return ${build}.filter(m => m.items.length >= 10).sort((a, b) => Math.hypot(a.screenPt.x - cx, a.screenPt.y - cy) - Math.hypot(b.screenPt.x - cx, b.screenPt.y - cy)); })()`)
       : smallest
         ? FIND_GROUP.replace(build, `${build}.sort((a, b) => a.items.length - b.items.length)`)
         : FIND_GROUP;
@@ -960,7 +962,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       stopViewportAnimation();
       for (let step = 0; step < 16; step++) {
         const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length > 1);
-        if (groups.length && groups.every(m => m.items.length <= 12)) break;
+        if (groups.length && groups.every(m => m.items.length <= 60)) break;
         const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
         const world = screenToWorld(centre.x, centre.y);
         state.viewport.scale *= 1.3;
@@ -998,6 +1000,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       // The badge is told apart by its first member: several small badges can share a count.
       const firstHit = findClusterHit(point);
       const firstItem = firstHit && firstHit.items[0];
+      // Where on the badge the first tap landed, so the second lands on the same part of it.
+      const offset = firstHit ? { x: point.x - firstHit.screenPt.x, y: point.y - firstHit.screenPt.y } : { x: 0, y: -8 * dpr };
       try {
         tap(2001);
         const firstAnchor = { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude };
@@ -1010,7 +1014,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         // No public signal says where the faded-out badge is painted now; the frozen set is what the renderer
         // draws (and taps) until the fade ends.
         const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count && m.items[0] === firstItem);
-        tap(2002, painted ? { x: painted.screenPt.x, y: painted.screenPt.y - 8 * dpr } : point);
+        tap(2002, painted ? { x: painted.screenPt.x + offset.x, y: painted.screenPt.y + offset.y } : point);
         return { firstAnchor, stillPainted };
       } finally {
         performance.now = realNow;
