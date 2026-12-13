@@ -14,15 +14,9 @@
 
 const { slugFor } = require("./category-slug.js");
 
-// Order is the order of the buttons on the page. `label` is the button's name (shorter than the filter
-// chip's: "Pubs", not "Pubs & bars"), `noun` the plural used in sentences (the meta description).
-const TOWN_CATEGORY_DEFS = [
-  { kind: "subfilter", key: "pubs", label: "Pubs", noun: "pubs" },
-  { kind: "subfilter", key: "cafes", label: "Cafés", noun: "cafés" },
-  { kind: "subfilter", key: "restaurants", label: "Restaurants", noun: "restaurants" },
-  { kind: "subfilter", key: "shops", label: "Shops", noun: "shops" },
-  { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques" },
-];
+// The definitions (order, labels, nouns) live in js/towns.js, which the browser also loads, so the app and the
+// static pages name a category and build its URL the same way.
+const { TOWN_CATEGORY_DEFS } = require("../../js/towns.js");
 
 /**
  * The categories resolved against the app's own filter definitions (rules.FILTER_GROUPS):
@@ -36,14 +30,14 @@ function townCategories(rules, defs = TOWN_CATEGORY_DEFS) {
       const group = rules.FILTER_GROUPS.find((candidate) => candidate.key === def.key);
       if (!group) throw new Error(`[town-categories] no filter group "${def.key}" in js/categories.js`);
       return {
-        key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, icon: group.icon,
+        key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, icon: group.icon,
         filterKeys: group.subfilters.map((subfilter) => subfilter.key), isGroup: true,
       };
     }
     const subfilter = rules.FILTER_GROUPS.flatMap((group) => group.subfilters).find((candidate) => candidate.key === def.key);
     if (!subfilter) throw new Error(`[town-categories] no filter "${def.key}" in js/categories.js`);
     return {
-      key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, icon: subfilter.icon,
+      key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, icon: subfilter.icon,
       filterKeys: [def.key], isGroup: false,
     };
   });

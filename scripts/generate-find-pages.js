@@ -36,6 +36,11 @@ const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
+const { loadTowns } = require("./lib/towns.js");
+const { townCategories } = require("./lib/town-categories.js");
+const {
+  townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
+} = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
 // report inventory. Keeping one copy means the static landing pages and the browser cannot drift
@@ -94,7 +99,7 @@ const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
-function inspectorHeadingHtml(html, rules, heading, typeLine) {
+function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null) {
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
@@ -105,7 +110,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
   return html;
 }
@@ -192,7 +197,7 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
-function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null } = {}) {
+function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION, address = "" } = {}) {
   const walkingIcon = rules ? rules.appIconHtml("walking", "app-icon walk-icon") : "";
   const parts = [
     Number.isFinite(metres) ? `<span class="walk-chip">${SHARED_RULES.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
@@ -201,7 +206,7 @@ function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = 
   ].filter(Boolean);
   const hasPosition = Number.isFinite(latitude) && Number.isFinite(longitude);
   const bearing = hasPosition
-    ? Math.round(SHARED_RULES.bearingDegrees(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude) * 10) / 10
+    ? Math.round(SHARED_RULES.bearingDegrees(origin.latitude, origin.longitude, latitude, longitude) * 10) / 10
     : null;
   const arrow = hasPosition
     ? `<span class="nearest-arrow" data-item-lat="${latitude}" data-item-lon="${longitude}" data-current-angle="${bearing}" style="transform: rotate(${bearing}deg)" aria-hidden="true">↑</span>`
@@ -209,7 +214,10 @@ function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = 
   const footer = parts.length || arrow
     ? `<div class="nearest-footer"><span class="nearest-meta">${parts.join(" · ")}</span>${arrow}</div>`
     : "";
-  return `<a class="nearest-item" href="${escapeHtml(href)}"><span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${footer}</div></a>`;
+  const addressHtml = address ? `<span class="nearest-address">${escapeHtml(address)}</span>` : "";
+  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${addressHtml}${footer}</div>`;
+  // A place with no page of its own is a plain card, not a link to nowhere.
+  return href ? `<a class="nearest-item" href="${escapeHtml(href)}">${inner}</a>` : `<div class="nearest-item nearest-item--static">${inner}</div>`;
 }
 
 function nearestListHtml(cards) {
@@ -745,6 +753,147 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   return html;
 }
 
+
+// --- Town category pages: /towns/<town>/<category>/ ---------------------------------------------
+// Each is the app page itself (the same template, DOM and scripts as /nearby/<slug>/) for one category in one
+// town, with the inspector's pre-boot content swapped for the real list: every place of that category inside the
+// town's border, nearest the TOWN CENTRE first (never the visitor), each with its name, address when the data has
+// one and distance, and a visible way back to the town page. js/app.js reads the same path at boot, applies the
+// same rule (js/towns.js townCategoryPlaces) and keeps this list on screen until it has a real location.
+const TOWN_CATEGORY_DIR_NAME = "towns";
+// The sub-filter chips of a category page, in the board's order (design/04-category-screen: Pubs, Restaurants,
+// Cafes, then Shops). History is a rail group, not a chip.
+const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "restaurants", "cafes", "shops"];
+
+/** The sub-filter chips for one town: links to the sibling category pages that exist (count above zero). */
+function townSubfilterChips(town, links, current, rules) {
+  const chips = TOWN_SUBFILTER_CHIP_KEYS
+    .map((key) => links.find((link) => link.category.key === key))
+    .filter(Boolean)
+    .map(({ category, count, href }) => {
+      const on = category.key === current.key;
+      return `<a class="town-subchip${on ? " is-on" : ""}" href="${escapeHtml(href)}"${on ? ' aria-current="page"' : ""}>${rules.appIconHtml(category.icon)}<span class="town-subchip-label">${escapeHtml(category.label)}</span> <span class="town-subchip-count">${count}</span></a>`;
+    });
+  return chips.length ? `<nav class="town-subchips" aria-label="${escapeHtml(`Categories in ${town.name}`)}">${chips.join("")}</nav>` : "";
+}
+
+/** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
+function townCrumbHtml(town, rules) {
+  const icon = town.signpost ? rules.appIconHtml(town.signpost) : "";
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-full-nav>${icon}<span>‹ ${escapeHtml(town.name)}</span></a><span class="town-crumb-note">Town page and story</span></div>`;
+}
+
+/** Each place's name as the app lists it (placeTitle for a non-bus place). */
+function townPlaceName(place) {
+  return place.name || place.categoryLabel || "Local place";
+}
+
+/**
+ * The places of one town category with their distance from the town centre, nearest first (ties by name so the
+ * order is stable). `places` is every map place (loadPlaces); the rule is js/towns.js townCategoryPlaces.
+ */
+function townCategoryEntries(town, category, towns, places, rules) {
+  return townCategoryPlaces(places, towns, town.slug, category.filterKeys, rules.placeLabelFilterKey)
+    .map((place) => ({
+      place,
+      metres: SHARED_RULES.distanceMetres(town.centre.lat, town.centre.lon, Number(place.latitude), Number(place.longitude)),
+    }))
+    .filter(({ metres }) => Number.isFinite(metres))
+    .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
+}
+
+/** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
+function renderTownCategoryPage(appHtml, context) {
+  const { town, category, links, entries, rules, businessesById = new Map() } = context;
+  const count = entries.length;
+  const canonical = `${SITE_ORIGIN}${townCategoryPathFor(town.slug, category)}`;
+  const heading = townCategoryHeading(category, town);
+  const countLine = townCategoryCountLine(category, count, town);
+  const titleTag = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} | ${SITE_NAME}`;
+  const description = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with addresses and distances from the centre.`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: heading,
+    description,
+    url: canonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
+    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
+    mainEntity: { "@type": "ItemList", numberOfItems: count },
+  };
+
+  const origin = { latitude: town.centre.lat, longitude: town.centre.lon };
+  const cards = entries.map(({ place, metres }) => {
+    const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
+    return nearestItemCardHtml(
+      business && business.slug ? `/find/${business.slug}/` : "",
+      rules.filterKindEmoji(rules.placeLabelFilterKey(place)),
+      townPlaceName(place),
+      metres,
+      {
+        rules, typeLabel: subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label,
+        latitude: Number(place.latitude), longitude: Number(place.longitude), origin,
+        address: place.address || (business && business.address) || "",
+      }
+    );
+  });
+  const displayedGroup = rules.FILTER_GROUPS.find((group) => group.key === category.key)
+    || rules.FILTER_GROUPS.find((group) => group.subfilters.some((subfilter) => subfilter.key === category.key));
+  const rail = staticFilterRailHtml(rules, {
+    activeKeys: category.filterKeys,
+    displayedGroup,
+    currentKey: category.isGroup ? null : category.key,
+    currentGroupKey: category.isGroup ? category.key : null,
+  });
+  const seoContent = townCrumbHtml(town, rules) + rail + townSubfilterChips(town, links, category, rules) +
+    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(category.label)}, nearest the centre first</h3>${nearestListHtml(cards)}</section>`;
+
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
+  html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
+  return html;
+}
+
+/**
+ * Writes towns/<town>/<category>/index.html for exactly the (town, category) pairs with at least one place. Never
+ * touches towns/<town>/index.html (the town page generator's) or removes anything. Returns [{ town, category,
+ * count }] in file order.
+ */
+function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const categories = townCategories(rules);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const businessesById = new Map();
+  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  const written = [];
+  for (const town of towns) {
+    const perCategory = categories.map((category) => ({ category, entries: townCategoryEntries(town, category, towns, places, rules) }));
+    const links = perCategory
+      .filter(({ entries }) => entries.length > 0)
+      .map(({ category, entries }) => ({ category, count: entries.length, href: townCategoryPathFor(town.slug, category) }));
+    for (const { category, entries } of perCategory) {
+      if (!entries.length) continue;
+      const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, category.slug);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "index.html"), renderTownCategoryPage(appHtml, { town, category, links, entries, rules, businessesById }), "utf8");
+      written.push({ town, category, count: entries.length });
+    }
+  }
+  return written;
+}
+
 function generate(siteRoot = path.join(__dirname, ".."), inventory = buildInventory(siteRoot)) {
   const rules = loadAppRules();
   const pages = collectPages(rules, inventory);
@@ -796,6 +945,12 @@ module.exports = {
   renderCowsPage,
   renderNearbyIndexPage,
   generate,
+  generateTownCategoryPages,
+  renderTownCategoryPage,
+  townCategoryEntries,
+  townSubfilterChips,
+  townCrumbHtml,
+  TOWN_SUBFILTER_CHIP_KEYS,
   listFindSlugs,
   slugFor,
   buildTitleIndex,
@@ -810,4 +965,6 @@ module.exports = {
 if (require.main === module) {
   const pages = generate();
   console.log(`[generate-find-pages] wrote ${pages.length} category page(s) under nearby/.`);
+  const townPages = generateTownCategoryPages();
+  console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
 }

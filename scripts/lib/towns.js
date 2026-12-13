@@ -14,6 +14,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+// The point-in-border rules are the browser's own (js/towns.js), so a place is in the same town on the static
+// pages as in the app; this file adds the build-only parts (validation, loading, counting).
+const { pointInRing, pointInTown, townForPoint } = require("../../js/towns.js");
+
 const APP_ROOT = path.join(__dirname, "..", "..");
 const TOWNS_FILE = "data/towns.json";
 
@@ -32,30 +36,6 @@ const MIN_BORDER_VERTICES = 8;
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isLonLat = (pair) => Array.isArray(pair) && pair.length === 2 && isNumber(pair[0]) && isNumber(pair[1])
   && Math.abs(pair[0]) <= 180 && Math.abs(pair[1]) <= 90;
-
-/** Ray casting. `ring` is a closed ring of [lon, lat]; a point exactly on an edge may fall either side. */
-function pointInRing(ring, lon, lat) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/** Whether a point lies inside a town's border (bounds are a cheap first test). */
-function pointInTown(town, lon, lat) {
-  if (!isNumber(lon) || !isNumber(lat)) return false;
-  const [west, south, east, north] = town.bounds;
-  if (lon < west || lon > east || lat < south || lat > north) return false;
-  return pointInRing(town.border, lon, lat);
-}
-
-/** The town a point belongs to: the first in file order whose border contains it, else null. */
-function townForPoint(towns, lon, lat) {
-  return towns.find((town) => pointInTown(town, lon, lat)) || null;
-}
 
 function fail(where, message) {
   throw new Error(`${TOWNS_FILE}: ${where}: ${message}`);

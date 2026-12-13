@@ -25,7 +25,7 @@ const { gettingThere, RADIUS_METRES } = require("../scripts/lib/town-transport.j
 const { makeView, clipLine, clipRing, simplify, townMapSvg, MAP_SVG_BUDGET_BYTES, loadMapLayers } = require("../scripts/lib/town-map.js");
 const { loadTowns, placesByTown, townForPoint, V1_TOWN_SLUGS } = require("../scripts/lib/towns.js");
 const { loadAppRules, loadPlaces, buildInventory } = require("../scripts/report/map-inventory.js");
-const { collectPages, slugFor: nearbySlugFor } = require("../scripts/generate-find-pages.js");
+const { collectPages, slugFor: nearbySlugFor, generateTownCategoryPages } = require("../scripts/generate-find-pages.js");
 const { slugFor } = require("../scripts/lib/category-slug.js");
 const { TRADITION_LABEL, loadWalks } = require("../scripts/lib/walks.js");
 
@@ -36,10 +36,9 @@ const PLACES = loadPlaces(RULES, ROOT);
 const CONTEXTS = buildTownPageContexts(ROOT);
 const PAGES = new Map(CONTEXTS.map(({ town, context }) => [town.slug, renderTownPage(town, context)]));
 
-// Flip to true in the stage that generates /towns/<town>/<category>/. Until then the count buttons link to
-// pages that do not exist yet, and the test below pins that, so the stage that adds them has to flip this
-// (and so has to verify every count button against a real page).
-const CATEGORY_PAGES_GENERATED = false;
+// The category generator (scripts/generate-find-pages.js generateTownCategoryPages) writes /towns/<town>/<category>/
+// for every count button. True now: the test below proves each button's link exists on disk.
+const CATEGORY_PAGES_GENERATED = true;
 
 function attr(tag, name) {
   const match = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
@@ -453,16 +452,17 @@ test("every link on a town page goes somewhere that exists or will exist", () =>
   }
 });
 
-test("PENDING next stage: every count button's /towns/<town>/<category>/ page", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "town-pages-pending-"));
+test("every count button's /towns/<town>/<category>/ page exists once the category pages are generated", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "town-pages-categories-"));
   fs.symlinkSync(path.join(ROOT, "data"), path.join(dir, "data"));
+  fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   generate(dir);
+  generateTownCategoryPages(dir);
   const generated = new Set(listTownPagePaths(dir));
   for (const { town, context } of CONTEXTS) {
     assert.ok(generated.has(townPagePath(town.slug)), `${town.slug}: its own page is generated`);
     for (const { href } of context.links) {
-      // The category generator must write these files, and must flip CATEGORY_PAGES_GENERATED to prove it.
-      assert.equal(generated.has(href), CATEGORY_PAGES_GENERATED, `${href}: category pages are ${CATEGORY_PAGES_GENERATED ? "" : "not yet "}generated`);
+      assert.equal(generated.has(href), CATEGORY_PAGES_GENERATED, `${href}: the category page for a count button is generated`);
     }
   }
 });
