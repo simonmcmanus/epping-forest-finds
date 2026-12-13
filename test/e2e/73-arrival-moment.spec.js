@@ -266,7 +266,7 @@ test.describe("a tree old enough for a line of history", () => {
   async function openOldTree(page) {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 8 }, null, "Tree record"));
+    await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 8.9 }, null, "Tree record"));
   }
 
   test("names the nearest event after it began growing", async ({ page }) => {
