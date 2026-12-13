@@ -165,6 +165,16 @@ function coordsOf(place) {
   return typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : null;
 }
 
+const PRECISE_PRECISIONS = new Set(['mapped_plaque_point', 'gps_precise', 'geocoded_address']);
+
+// True when a place's labels claim its point is exact: a precise `location_precision`, or a
+// `confidence` that starts "high" without qualifying the coordinate as approximate/low.
+function claimsPreciseCoordinates(place) {
+  if (PRECISE_PRECISIONS.has(place.location_precision)) return true;
+  const conf = String(place.confidence || '').toLowerCase();
+  return /^high/.test(conf) && !/approximate|centroid|\blow\b/.test(conf);
+}
+
 // Pure decision for geocoder candidates. Never picks "the best of a bad lot": a candidate is
 // accepted only when it is within thresholdM of the street the address names and, if footprints
 // are supplied, within buildingThresholdM of a building. All passing candidates must agree
@@ -218,5 +228,7 @@ module.exports = {
   houseNumberFromAddress,
   streetDistanceForAddress,
   coordsOf,
+  claimsPreciseCoordinates,
+  PRECISE_PRECISIONS,
   decideGeocodeCandidate,
 };

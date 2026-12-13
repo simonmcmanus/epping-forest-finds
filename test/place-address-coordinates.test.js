@@ -77,3 +77,80 @@ test('street parsing finds the named street in typical plaque addresses', () => 
   assert.equal(first('Staples Road Junior School, Staples Road, Loughton IG10 1HR'), 'staples road');
   assert.equal(first('Epping'), undefined);
 });
+
+// ---- Labels depend on the check (issue #1182, scope item 2) ----
+
+function labelViolations(list, index, allowList) {
+  const out = [];
+  for (const place of list) {
+    if (!place.address || !geo.claimsPreciseCoordinates(place)) continue;
+    const entry = allowList.find(e => e.name === place.name);
+    if (entry && !entry.siblingPr) { out.push(`${place.name}: allow-listed (${entry.reason}) but still labelled precise`); continue; }
+    if (entry) continue;
+    const c = geo.coordsOf(place);
+    const hit = c && geo.streetDistanceForAddress(index, place.address, c.lat, c.lon);
+    if (hit && hit.distanceM > THRESHOLD_M) out.push(`${place.name}: labelled precise but ${Math.round(hit.distanceM)} m from ${hit.street}`);
+  }
+  return out;
+}
+
+test('a place labelled mapped_plaque_point, gps_precise, geocoded_address or high confidence must pass the street check', () => {
+  assert.deepEqual(labelViolations(places, roadIndex, STREET_ALLOW_LIST), [],
+    'Labels claiming precise coordinates (location_precision mapped_plaque_point/gps_precise/geocoded_address, or confidence starting "high" without "approximate") are only allowed on places within 50 m of their named street. Downgrade the label (for example "approximate for coordinate") or correct the point; allow-listed places must not carry precise labels.');
+});
+
+test('the label rule rejects a precisely-labelled point far from its street and an allow-listed place that keeps the label', () => {
+  const index = geo.buildRoadIndex({ features: [{ geometry: { type: 'LineString', coordinates: [[0.05, 51.65], [0.052, 51.65]] }, properties: { name: 'Test Road' } }] });
+  const far = { name: 'Far', address: '1 Test Road, Loughton', coordinates: { latitude: 51.6509, longitude: 0.051 }, location_precision: 'mapped_plaque_point', confidence: 'high for plaque/address' };
+  const near = { ...far, name: 'Near', coordinates: { latitude: 51.65001, longitude: 0.051 } };
+  const honest = { ...far, name: 'Honest', location_precision: 'public_address_known_coordinates_approximate', confidence: 'high for plaque/address, approximate for coordinate' };
+  assert.equal(labelViolations([far, near, honest], index, []).length, 1);
+  assert.match(labelViolations([far], index, [])[0], /Far: labelled precise but \d+ m from test road/);
+  assert.match(labelViolations([far], index, [{ name: 'Far', reason: 'documented exception' }])[0], /allow-listed .* still labelled precise/);
+});
+
+test('addressed places whose coordinates are described as approximate or a postcode centroid are not labelled precise', () => {
+  const bad = places.filter(p => {
+    if (!p.address) return false;
+    const text = `${p.coordinates && p.coordinates.accuracy} ${p.coordinates && p.coordinates.source}`;
+    return /approximate|postcode.?centroid/i.test(text) && geo.claimsPreciseCoordinates(p);
+  }).map(p => p.name);
+  assert.deepEqual(bad, [], 'These places say their coordinates are approximate or a postcode centroid, yet are labelled precise.');
+});
+
+// ---- Stacked points (issue #1182, scope item 4) ----
+
+const STACK_DISTANCE_M = 3;
+// Places on the same building legitimately share a point when they share an address (for example
+// two plaques at 91 Staples Road). Anything else needs an entry here: [nameA, nameB, reason].
+const STACK_ALLOW_LIST = [];
+
+function stackedPairs(list) {
+  const norm = a => geo.normaliseStreetName(a);
+  const claimants = list.filter(p => geo.coordsOf(p) && (geo.PRECISE_PRECISIONS.has(p.location_precision) || (p.address && geo.streetCandidatesFromAddress(p.address).length)));
+  const out = [];
+  for (let i = 0; i < claimants.length; i++) {
+    for (let j = i + 1; j < claimants.length; j++) {
+      const a = claimants[i], b = claimants[j], ca = geo.coordsOf(a), cb = geo.coordsOf(b);
+      const d = geo.haversineMetres(ca.lat, ca.lon, cb.lat, cb.lon);
+      if (d > STACK_DISTANCE_M) continue;
+      if (a.address && b.address && norm(a.address) === norm(b.address)) continue;
+      if ((a.aliases || []).includes(b.name) || (b.aliases || []).includes(a.name)) continue;
+      if (STACK_ALLOW_LIST.some(e => (e[0] === a.name && e[1] === b.name) || (e[0] === b.name && e[1] === a.name))) continue;
+      out.push(`${a.name} and ${b.name}: ${d.toFixed(1)} m apart${d === 0 ? ' (identical coordinates, likely a shared placeholder or postcode centroid)' : ''}`);
+    }
+  }
+  return out;
+}
+
+test('places with an address or a precise label are not stacked on one point unless they share an address', () => {
+  assert.deepEqual(stackedPairs(places), [],
+    `These places with different addresses sit within ${STACK_DISTANCE_M} m of each other. Give each its own point, or add the pair to STACK_ALLOW_LIST with a reason.`);
+});
+
+test('the stacked-point rule flags different addresses on one point and accepts two plaques at one address', () => {
+  const mk = (name, address, lat = 51.65, lon = 0.05) => ({ name, address, coordinates: { latitude: lat, longitude: lon }, location_precision: 'gps_precise' });
+  assert.equal(stackedPairs([mk('A', '1 High Road, Epping'), mk('B', '3 High Road, Epping')]).length, 1);
+  assert.equal(stackedPairs([mk('A', '1 High Road, Epping'), mk('B', '1 High Road, Epping')]).length, 0);
+  assert.equal(stackedPairs([mk('A', '1 High Road, Epping'), mk('B', '3 High Road, Epping', 51.651)]).length, 0);
+});
