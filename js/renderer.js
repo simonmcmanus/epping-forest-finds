@@ -2286,6 +2286,9 @@ const MARKER_SPLIT_MARGIN_CSS_PX = 6;
 // cell is a power of two in world units (so cells nest as the map zooms in), chosen so it is at least this many
 // painted faces wide on screen: neighbouring faces then fit side by side with room to spare.
 const CLUSTER_CELL_FACES = 2;
+// The cell grid's origin in world units. Not zero: the forest straddles the Greenwich meridian, which would otherwise
+// be a cell edge at every level. A constant shift keeps the cells nested.
+const CLUSTER_GRID_ORIGIN = 41.1;
 // Keep the previous cell level while the ideal one (log2 of the needed world width) is within this much of it, so a
 // slow zoom across a power-of-two boundary does not flip every cluster back and forth.
 const CLUSTER_CELL_HYSTERESIS = 0.25;
@@ -2780,7 +2783,7 @@ function clusterCellLevel(nodes, toScreen, dpr, previous) {
 // painted marker. Each round a group merges with its lowest-ranked overlapping neighbour; past the round limit
 // every overlapping pair merges at once, so the loop always ends. A merged group keeps the seed of its largest part, so
 // the result depends on the layout alone (not on rank, which a pan can change).
-function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin) {
+function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth) {
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   let live = groups.filter((group) => group.members.length);
   for (let round = 0; ; round++) {
@@ -2800,6 +2803,53 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin) {
     const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     const touched = new Uint8Array(live.length);
     let merged = false;
+    // Two clusters never share a world cell: their footprints are drawn cell by cell, so one cell has one owner.
+    if (Number.isFinite(cellWidth) && cellWidth > 0) {
+      const owner = new Map();
+      live.forEach((group, gi) => {
+        if (group.members.length < 2) return;
+        for (const i of group.members) {
+          const point = nodes[i].item.point;
+          const key = `${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth)}`;
+          const other = owner.get(key);
+          if (other === undefined) owner.set(key, gi);
+          else if (find(other) !== find(gi)) { parent[find(gi)] = find(other); merged = true; }
+        }
+      });
+    }
+    // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
+    // cannot also stay clear of the face.
+    {
+      const memberCell = new Map();
+      live.forEach((group, gi) => {
+        if (group.members.length < 2) return;
+        for (const i of group.members) {
+          const key = markerCellKey(Math.floor(nodes[i].sp.x / cell), Math.floor(nodes[i].sp.y / cell));
+          const list = memberCell.get(key);
+          if (list) list.push(i, gi); else memberCell.set(key, [i, gi]);
+        }
+      });
+      live.forEach((group, gi) => {
+        if (group.members.length < 2) return;
+        const seedNode = nodes[group.seed];
+        const u = seedNode.faceUnit;
+        const left = seedNode.sp.x - MARKER_REACH_X * u, right = seedNode.sp.x + MARKER_REACH_X * u;
+        const top = seedNode.sp.y - MARKER_REACH_Y * u, bottom = seedNode.sp.y;
+        for (let cx = Math.floor(left / cell); cx <= Math.floor(right / cell); cx++) {
+          for (let cy = Math.floor(top / cell); cy <= Math.floor(bottom / cell); cy++) {
+            const list = memberCell.get(markerCellKey(cx, cy));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k += 2) {
+              const sp = nodes[list[k]].sp;
+              if (sp.x > left && sp.x < right && sp.y > top && sp.y < bottom && find(list[k + 1]) !== find(gi)) {
+                parent[find(list[k + 1])] = find(gi);
+                merged = true;
+              }
+            }
+          }
+        }
+      });
+    }
     for (let gi = 0; gi < live.length; gi++) {
       const a = live[gi];
       const seedA = nodes[a.seed];
@@ -3317,6 +3367,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
     nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
     if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+    const width = levelOf();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const i of members) {
       const point = nodes[i].item.point;
@@ -3325,20 +3376,19 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       if (point.y < minY) minY = point.y;
       if (point.y > maxY) maxY = point.y;
     }
-    const width = levelOf();
-    if (Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
     cutAny = true;
+    if (Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: true }); continue; }
     const byCell = new Map();
     for (const i of members) {
       const point = nodes[i].item.point;
-      const key = `${Math.floor(point.x / width)},${Math.floor(point.y / width)}`;
+      const key = `${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width)}`;
       const list = byCell.get(key);
       if (list) list.push(i); else byCell.set(key, [i]);
     }
     for (const [key, part] of byCell) {
       if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
       const [cx, cy] = key.split(",").map(Number);
-      const centreX = (cx + 0.5) * width, centreY = (cy + 0.5) * width;
+      const centreX = CLUSTER_GRID_ORIGIN + (cx + 0.5) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + 0.5) * width;
       const anyOnScreen = part.some((i) => nodes[i].onScreen);
       let seed = -1, seedDistance = Infinity;
       for (const i of part) {
@@ -3350,7 +3400,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       groups.push({ members: part, seed, cut: true });
     }
   }
-  if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin);
+  if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
   const markers = [];
@@ -3372,6 +3422,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       itemType: types.length > 1 ? "_mega" : types[0],
       screenPt: seed.sp,
       worldPt: seed.item.point,
+      cellWidth: Number.isFinite(cellWidth) ? cellWidth : 0,
     });
   }
   _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel });
@@ -3669,18 +3720,189 @@ function footprintCover(marker, toFlat, project, padding, dpr) {
   return [...cover];
 }
 
+// Sutherland-Hodgman: a convex polygon clipped to a convex one (either winding).
+function footprintClipConvex(subject, clip) {
+  let area = 0;
+  for (let i = 0; i < clip.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  const sign = area >= 0 ? 1 : -1;
+  let output = subject;
+  for (let i = 0; i < clip.length && output.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length];
+    const side = (p) => sign * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const input = output;
+    output = [];
+    for (let k = 0; k < input.length; k++) {
+      const cur = input[k], prev = input[(k + input.length - 1) % input.length];
+      const sc = side(cur), sp = side(prev);
+      if (sc >= 0) {
+        if (sp < 0) { const t = sp / (sp - sc); output.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t }); }
+        output.push(cur);
+      } else if (sp >= 0) {
+        const t = sp / (sp - sc);
+        output.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t });
+      }
+    }
+  }
+  return output;
+}
+
+// A cluster's members split by the world cell they stand in (cells are `marker.cellWidth` wide, the grid the cluster was
+// cut along): [{ cx, cy, items }]. Fixed for a marker, so memoised. A marker built without a grid is one piece.
+const _footprintPieces = new WeakMap();
+function footprintPieces(marker) {
+  let pieces = _footprintPieces.get(marker);
+  if (pieces) return pieces;
+  const width = marker.cellWidth;
+  if (!(width > 0)) {
+    pieces = [{ cx: 0, cy: 0, items: marker.items, whole: true }];
+  } else {
+    const byCell = new Map();
+    for (const item of marker.items) {
+      if (!item.point) continue;
+      const cx = Math.floor((item.point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((item.point.y - CLUSTER_GRID_ORIGIN) / width);
+      const key = `${cx},${cy}`;
+      const piece = byCell.get(key);
+      if (piece) piece.items.push(item); else byCell.set(key, { cx, cy, items: [item] });
+    }
+    pieces = [...byCell.values()];
+  }
+  _footprintPieces.set(marker, pieces);
+  return pieces;
+}
+
+// Each cluster's footprint is one polygon per world cell it occupies: the padded hull of the members standing in that cell
+// (and their pin heads), clipped to the cell itself. Cells do not overlap and a cell has one owner, so no two footprints
+// ever overlap; a head or the padding that would stick out past a cell's edge is cut at the seam, but every member's own
+// point is inside its piece. A piece is also cut back (by one side of the face's box, when that keeps all its members)
+// where it would run under a neighbouring cluster's face. The hull of a big cell is decided by its few hull members.
 function markerFootprints(markers, toFlat, project = p => p, only = null, tilted = false) {
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
   // Heading-up without a real tilt projects nothing, so its heads still sit over their points.
   const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
   const result = [];
+  // Which cluster stands in each world cell (a cell has one owner).
+  const owners = new Map();
+  for (const marker of markers) {
+    if (marker.items.length < 2 || !(marker.cellWidth > 0)) continue;
+    for (const piece of footprintPieces(marker)) owners.set(`${piece.cx},${piece.cy}`, marker);
+  }
+  let faces = null;
+  const faceGrid = () => {
+    if (faces) return faces;
+    faces = new Map();
+    const cell = 160 * dpr;
+    for (const marker of markers) {
+      if (marker.items.length < 2) continue;
+      const at = project(toFlat(marker.worldPt));
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) continue;
+      const rect = clusterMarkerRect(at.x, at.y, marker.items.length, dpr, 1);
+      const entry = { marker, rect };
+      for (let cx = Math.floor(rect.left / cell); cx <= Math.floor(rect.right / cell); cx++) {
+        for (let cy = Math.floor(rect.top / cell); cy <= Math.floor(rect.bottom / cell); cy++) {
+          const key = `${cx},${cy}`;
+          const list = faces.get(key);
+          if (list) list.push(entry); else faces.set(key, [entry]);
+        }
+      }
+    }
+    faces.cell = cell;
+    return faces;
+  };
+  const inside = (polygon, p) => {
+    let sign = 0;
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+      const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+      if (Math.abs(cross) < 1e-6) continue;
+      const here = cross > 0 ? 1 : -1;
+      if (sign && here !== sign) return false;
+      sign = here;
+    }
+    return true;
+  };
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     if (only && !only.has(marker)) continue;
-    const varied = headOf && tilted && marker.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
-    const points = groupFootprintPoints(varied ? footprintCover(marker, toFlat, project, padding, dpr) : footprintItems(marker, headOf, tilted), toFlat, project, padding, headOf);
-    if (points) result.push({ marker, points });
+    const polygons = [];
+    for (const piece of footprintPieces(marker)) {
+      const sub = piece.whole ? marker : { items: piece.items };
+      const varied = headOf && tilted && sub.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
+      let points = groupFootprintPoints(varied ? footprintCover(sub, toFlat, project, padding, dpr) : footprintItems(sub, headOf, tilted), toFlat, project, padding, headOf);
+      if (!points) continue;
+      if (!piece.whole) {
+        // Cut only along the edges of this cell that another cluster's cell touches (a diagonal neighbour counts as
+        // its vertical edge); where nothing is next door the piece keeps its full padding and heads.
+        const width = marker.cellWidth;
+        const taken = (dx, dy) => { const other = owners.get(`${piece.cx + dx},${piece.cy + dy}`); return other !== undefined && other !== marker; };
+        const left = taken(-1, 0) || taken(-1, -1) || taken(-1, 1), right = taken(1, 0) || taken(1, -1) || taken(1, 1);
+        const above = taken(0, -1), below = taken(0, 1);
+        if (left || right || above || below) {
+          const x0 = CLUSTER_GRID_ORIGIN + (piece.cx - (left ? 0 : 1)) * width, x1 = CLUSTER_GRID_ORIGIN + (piece.cx + (right ? 1 : 2)) * width;
+          const y0 = CLUSTER_GRID_ORIGIN + (piece.cy - (above ? 0 : 1)) * width, y1 = CLUSTER_GRID_ORIGIN + (piece.cy + (below ? 1 : 2)) * width;
+          const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => project(toFlat({ x, y })));
+          if (corners.some((c) => !c || !Number.isFinite(c.x) || !Number.isFinite(c.y))) continue;
+          points = footprintClipConvex(points, corners);
+          if (points.length < 3) continue;
+        }
+      }
+      // Keep clear of other clusters' faces: cut along the face box side that leaves the piece the most room and
+      // every member of it still inside.
+      const grid = faceGrid();
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of points) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+      const near = new Set();
+      for (let cx = Math.floor(minX / grid.cell); cx <= Math.floor(maxX / grid.cell); cx++) {
+        for (let cy = Math.floor(minY / grid.cell); cy <= Math.floor(maxY / grid.cell); cy++) {
+          for (const entry of grid.get(`${cx},${cy}`) || []) if (entry.marker !== marker) near.add(entry);
+        }
+      }
+      let parts = [points];
+      for (const { rect } of near) {
+        if (rect.right <= minX || rect.left >= maxX || rect.bottom <= minY || rect.top >= maxY) continue;
+        const memberPoints = piece.items.map((item) => project(toFlat(item.point))).filter(Boolean);
+        const big = 1e9;
+        const sides = [
+          [{ x: rect.left, y: -big }, { x: rect.left, y: big }, { x: -big, y: big }, { x: -big, y: -big }],
+          [{ x: rect.right, y: -big }, { x: big, y: -big }, { x: big, y: big }, { x: rect.right, y: big }],
+          [{ x: -big, y: rect.top }, { x: big, y: rect.top }, { x: big, y: -big }, { x: -big, y: -big }],
+          [{ x: -big, y: rect.bottom }, { x: -big, y: big }, { x: big, y: big }, { x: big, y: rect.bottom }],
+        ];
+        const next = [];
+        for (const part of parts) {
+          let best = null, bestArea = -1;
+          for (const side of sides) {
+            const cut = footprintClipConvex(part, side);
+            if (cut.length < 3 || !memberPoints.every((m) => inside(cut, m) || !inside(part, m))) continue;
+            let area = 0;
+            for (let i = 0; i < cut.length; i++) { const a = cut[i], b = cut[(i + 1) % cut.length]; area += a.x * b.y - b.x * a.y; }
+            if (Math.abs(area) > bestArea) { bestArea = Math.abs(area); best = cut; }
+          }
+          if (best) { next.push(best); continue; }
+          // Members on both sides of the face: what is left of it, right of it, and above and below it, as pieces.
+          const strips = [
+            [{ x: -big, y: -big }, { x: rect.left, y: -big }, { x: rect.left, y: big }, { x: -big, y: big }],
+            [{ x: rect.right, y: -big }, { x: big, y: -big }, { x: big, y: big }, { x: rect.right, y: big }],
+            [{ x: rect.left, y: -big }, { x: rect.right, y: -big }, { x: rect.right, y: rect.top }, { x: rect.left, y: rect.top }],
+            [{ x: rect.left, y: rect.bottom }, { x: rect.right, y: rect.bottom }, { x: rect.right, y: big }, { x: rect.left, y: big }],
+          ];
+          for (const strip of strips) {
+            const cut = footprintClipConvex(part, strip);
+            if (cut.length >= 3) next.push(cut);
+          }
+        }
+        parts = next;
+      }
+      for (const part of parts) polygons.push(part);
+    }
+    if (polygons.length) {
+      let largest = polygons[0];
+      for (const polygon of polygons) if (polygon.length > largest.length) largest = polygon;
+      result.push({ marker, points: largest, polygons });
+    }
   }
   return result;
 }
@@ -4417,16 +4639,18 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   ctx.strokeStyle = MP.footprint;
   ctx.lineWidth = FOOTPRINT_STROKE_CSS_PX * dpr;
   ctx.lineJoin = "round";
-  for (const { marker, points } of footprints) {
+  for (const { marker, polygons } of footprints) {
     const alpha = alphaOf.get(marker);
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
-    ctx.closePath();
-    ctx.globalAlpha = alpha * FOOTPRINT_FILL_ALPHA;
-    ctx.fill();
-    ctx.globalAlpha = alpha * FOOTPRINT_STROKE_ALPHA;
-    ctx.stroke();
+    for (const points of polygons) {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.closePath();
+      ctx.globalAlpha = alpha * FOOTPRINT_FILL_ALPHA;
+      ctx.fill();
+      ctx.globalAlpha = alpha * FOOTPRINT_STROKE_ALPHA;
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }

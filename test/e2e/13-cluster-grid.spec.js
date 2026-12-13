@@ -36,6 +36,51 @@ const MEASURE = (mode) => {
   };
 };
 
+// Footprints as the draw path builds them: the biggest overlap between two clusters' polygons, the biggest bite of a
+// polygon under another cluster's face, and how many members' points lie in no polygon of their own cluster.
+const FOOTPRINTS = (mode) => {
+  const tilted = mode === "tilted";
+  const toScreen = tilted && typeof worldToScreenForOverlayTilted === "function" ? worldToScreenForOverlayTilted : worldToScreen;
+  const dpr = pixelRatio();
+  const markers = buildActiveMapMarkers(toScreen, tilted);
+  const { toFlat, project } = footprintProjection(toScreen, tilted);
+  const fps = markerFootprints(markers, toFlat, project, null, tilted);
+  const area = (poly) => Math.abs(poly.reduce((sum, p, i) => { const q = poly[(i + 1) % poly.length]; return sum + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  const box = (poly) => ({ l: Math.min(...poly.map((p) => p.x)), r: Math.max(...poly.map((p) => p.x)), t: Math.min(...poly.map((p) => p.y)), b: Math.max(...poly.map((p) => p.y)) });
+  const flat = fps.flatMap(({ marker, polygons }) => polygons.map((polygon) => ({ marker, polygon, box: box(polygon) })));
+  let overlap = 0, underFace = 0, uncovered = 0;
+  for (let i = 0; i < flat.length; i += 1) {
+    for (let j = i + 1; j < flat.length; j += 1) {
+      const a = flat[i], b = flat[j];
+      if (a.marker === b.marker || a.box.r < b.box.l || b.box.r < a.box.l || a.box.b < b.box.t || b.box.b < a.box.t) continue;
+      const hit = footprintClipConvex(a.polygon, b.polygon);
+      if (hit.length >= 3) overlap = Math.max(overlap, area(hit));
+    }
+  }
+  const faces = markers.filter((m) => m.items.length > 1).map((m) => { const at = project(toFlat(m.worldPt)); return { m, rect: clusterMarkerRect(at.x, at.y, m.items.length, dpr, 1) }; });
+  for (const f of flat) {
+    for (const { m, rect } of faces) {
+      if (m === f.marker || rect.right < f.box.l || rect.left > f.box.r || rect.bottom < f.box.t || rect.top > f.box.b) continue;
+      const hit = footprintClipConvex(f.polygon, [{ x: rect.left, y: rect.top }, { x: rect.right, y: rect.top }, { x: rect.right, y: rect.bottom }, { x: rect.left, y: rect.bottom }]);
+      if (hit.length >= 3) underFace = Math.max(underFace, area(hit));
+    }
+  }
+  if (!tilted) {
+    const inside = (poly, p) => { let sign = 0; for (let i = 0; i < poly.length; i += 1) { const a = poly[i], b = poly[(i + 1) % poly.length]; const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); if (Math.abs(c) < 1e-6) continue; const h = c > 0 ? 1 : -1; if (sign && h !== sign) return false; sign = h; } return true; };
+    for (const { marker, polygons } of fps) for (const item of marker.items) {
+      const p = project(toFlat(item.point));
+      if (!polygons.some((poly) => inside(poly, p))) uncovered += 1;
+    }
+  }
+  return { overlap, underFace, uncovered, pieces: flat.length, dpr };
+};
+
+const expectFootprints = (f, label) => {
+  expect(f.overlap, `${label}: no two clusters' footprints overlap (${f.overlap.toFixed(1)} px2 over ${f.pieces} pieces)`).toBeLessThan(4 * f.dpr * f.dpr);
+  expect(f.underFace, `${label}: no footprint runs under another cluster's face (${f.underFace.toFixed(1)} px2)`).toBeLessThan(4 * f.dpr * f.dpr);
+  expect(f.uncovered, `${label}: every member's point is inside its cluster's footprint`).toBe(0);
+};
+
 const expectStrict = (m, label) => {
   expect(m.worst, `${label}: no painted face, chip or pin overlaps another (${m.worst}px)`).toBeLessThanOrEqual(m.threshold + 0.001);
   expect(m.distinct, `${label}: every place is in exactly one marker`).toBe(m.items);
@@ -49,6 +94,7 @@ test.describe("The cluster grid on the real forest", () => {
     const first = await page.evaluate(MEASURE, "flat");
     console.log("GRID default", JSON.stringify(first));
     expectStrict(first, "default view");
+    expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), "default view");
     expect(first.largest, "no 99+ chip: counts are exact or 1k+").toBeGreaterThan(0);
     const counts = [first.markers];
     for (const factor of [0.5, 0.5]) {
@@ -56,12 +102,16 @@ test.describe("The cluster grid on the real forest", () => {
       const out = await page.evaluate(MEASURE, "flat");
       console.log("GRID zoomed out", JSON.stringify(out));
       expectStrict(out, `zoomed out x${factor}`);
+      expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), `zoomed out x${factor}`);
       expect(out.markers, "zooming out only merges").toBeLessThanOrEqual(counts[counts.length - 1]);
       counts.push(out.markers);
     }
     await page.evaluate(() => { state.viewport.scale *= 16; });
     const zoomedIn = await page.evaluate(MEASURE, "flat");
     expectStrict(zoomedIn, "zoomed in");
+    const inFootprints = await page.evaluate(FOOTPRINTS, "flat");
+    console.log("GRID footprints zoomed in", JSON.stringify(inFootprints));
+    expectFootprints(inFootprints, "zoomed in");
     expect(zoomedIn.markers, "zooming in subdivides the clusters into more markers").toBeGreaterThan(first.markers);
     expect(zoomedIn.largest, "and the biggest cluster shrinks").toBeLessThan(first.largest);
   });
@@ -79,6 +129,7 @@ test.describe("The cluster grid on the real forest", () => {
     const tilted = await page.evaluate(MEASURE, "tilted");
     console.log("GRID tilted", JSON.stringify(tilted));
     expectStrict(tilted, "tilted");
+    expectFootprints(await page.evaluate(FOOTPRINTS, "tilted"), "tilted");
     await page.evaluate(() => { state.viewport.scale *= 0.4; draw(); });
     expectStrict(await page.evaluate(MEASURE, "tilted"), "tilted and zoomed out");
   });
@@ -99,6 +150,7 @@ test.describe("The cluster grid on the real forest", () => {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     });
     expectStrict(await page.evaluate(MEASURE, "flat"), "heading-up");
+    expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), "heading-up");
     const turned = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => a - b).join());
     console.log("GRID heading-up", turned === north ? "same sizes as north-up" : `north ${north} vs turned ${turned}`);
   });
