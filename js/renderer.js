@@ -3973,8 +3973,37 @@ function lonePinOpacity(type, item) {
   return type === "landmark" || type === "cow" ? markerOpacityFor(type, item) : 1;
 }
 
-// A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours.
+// How strongly a cluster whose members all lie outside the walking ring is drawn (face, count chip and footprint),
+// against 1 inside it: clearly quieter, still easy to read and tap. Lone pins are not dimmed.
+const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
+const _outOfRingMemo = new WeakMap();
+
+// True when every member of the group is outside the walking ring, as the Nearby lookup records it
+// (lookup.outOfRadius). A group straddling the ring counts as inside, so one a walker can reach is never dimmed;
+// with the ring off ("All" distances) there is nothing to be outside of. Memoised per member list and lookup.
+function clusterOutsideRing(marker) {
+  if (state.showAllOutsideRadius || marker.items.length < 2) return false;
+  const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
+  const outside = lookup && lookup.outOfRadius;
+  if (!outside || !outside.size) return false;
+  const memo = _outOfRingMemo.get(marker.items);
+  if (memo && memo.outside === outside) return memo.value;
+  let value = true;
+  for (const item of marker.items) {
+    if (!outside.has(item)) { value = false; break; }
+  }
+  _outOfRingMemo.set(marker.items, { outside, value });
+  return value;
+}
+
+// A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours; one wholly
+// outside the walking ring is quieter again (OUT_OF_RING_CLUSTER_ALPHA).
 function groupOpacity(marker) {
+  const ring = clusterOutsideRing(marker) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
+  return ring * groupMemberOpacity(marker);
+}
+
+function groupMemberOpacity(marker) {
   let best = 0;
   for (const type of MARKER_LOOKUP_TYPES) {
     const items = marker.itemsByType[type];
@@ -4533,7 +4562,7 @@ function buildFullNearbyIconLookup() {
   const path = new Set();
   const water = new Set();
   // Which of the highlighted items sit outside the walking radius. Nothing in the draw path
-  // reads this any more: out-of-radius pins used to be drawn at 0.4 opacity, and the dim is
+  // reads this for lone pins: they used to be drawn at 0.4 opacity, and the dim is
   // gone -- the walking-radius wash already darkens everything beyond the ring, so a pin out
   // there is visibly outside it without being faded as well, and fading the pin only made the
   // one thing the user is trying to read the hardest thing on that part of the map. Kept as

@@ -557,6 +557,8 @@ globalThis.__forestFindsTest = {
   treeHashKey,
   clusterItemsByType,
   clusterSplitScale,
+  groupOpacity,
+  lonePinOpacity,
   clusterTapScaleCeiling,
   exitClusterExpansion,
   findTreeByHashKey,
@@ -1931,6 +1933,29 @@ test("a tap on a cluster zooms to a scale far past the 220x ceiling when that is
   const base = app.state.baseFitScale || 1;
   app.state.baseFitScale = base;
   assert.ok(app.clusterTapScaleCeiling() >= base * 220 * 48, "the ceiling is a free-panned map's, as the Community tap's is");
+});
+
+test("a cluster wholly outside the walking ring is drawn quieter; one straddling it, the All radius and a lone pin are not", () => {
+  const inside = markerItem("tree", "in", 0, 0).item;
+  const out1 = markerItem("tree", "o1", 500, 0).item;
+  const out2 = markerItem("tree", "o2", 510, 0).item;
+  const lookup = { tree: new Set([inside, out1, out2]), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set([out1, out2]) };
+  const groupOf = (items) => ({ items, itemsByType: { tree: items }, itemType: "tree", screenPt: { x: 0, y: 0 }, worldPt: items[0].point });
+  const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
+  const previousAll = app.state.showAllOutsideRadius;
+  try {
+    app.state.showAllOutsideRadius = false;
+    const outside = app.groupOpacity(groupOf([out1, out2]));
+    assert.ok(outside < 1 && outside >= 0.4, `wholly outside the ring: quieter but still legible (${outside})`);
+    assert.equal(app.groupOpacity(groupOf([inside, out1])), 1, "a group straddling the ring is a group you can reach: not dimmed");
+    assert.equal(app.groupOpacity(groupOf([inside, markerItem("tree", "in2", 5, 0).item])), 1, "a group inside the ring is not dimmed");
+    assert.equal(app.lonePinOpacity("tree", out1), 1, "a lone pin outside the ring is not dimmed");
+    app.state.showAllOutsideRadius = true;
+    assert.equal(app.groupOpacity(groupOf([out1, out2])), 1, "with the ring off (All) there is no outside to dim");
+  } finally {
+    app.state.showAllOutsideRadius = previousAll;
+    app.swapGlobalFunction("activeIconLookup", original);
+  }
 });
 
 test("the final merge sweep still leaves no painted pointer covered and nothing dropped", () => {
