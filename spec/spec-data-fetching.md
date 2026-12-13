@@ -66,7 +66,7 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 
 ### Towns (build-time)
 
-`data/towns.json` lists the towns the public town pages are built for (`{"version": 1, "towns": [...]}`). It is hand-curated and read at build time by `scripts/lib/towns.js`; the app does not fetch it at runtime. The order of `towns` is precedence: a point inside more than one border belongs to the first town listed, so the real polygons come before the approximate shapes that overlap them, and the High Beach circle comes last. Each town has:
+`data/towns.json` lists the towns the public town pages are built for (`{"version": 1, "towns": [...]}`). It is hand-curated and read at build time by `scripts/lib/towns.js`; the app also fetches it at boot (`TOWNS_URL`, js/loader.js `townsPromise`, a small optional file like `named-trees.json`: a 4 s bound, a failed or offline fetch is a no-op) and keeps it in `townsRegistry` (js/towns.js `setLoadedTowns`) so a town category path (`/towns/<town>/<category>/`) can scope its list to the town. `data/towns.json` is in the service worker's `DATA_SHELL`, so it works offline; `js/towns.js` is in `APP_SHELL`. The point-in-border rules, the category definitions and the wording are `js/towns.js`, one file used by the browser and, through `require`, by `scripts/lib/towns.js`, `scripts/lib/town-categories.js` and the generators, so the app and the static pages cannot place a point in different towns. The order of `towns` is precedence: a point inside more than one border belongs to the first town listed, so the real polygons come before the approximate shapes that overlap them, and the High Beach circle comes last. Each town has:
 
 | Field | Meaning |
 |-------|---------|

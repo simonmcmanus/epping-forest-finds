@@ -1538,6 +1538,41 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 ---
 
+## Town category pages (live app)
+
+`/towns/<town>/<category>/` boots the app into a **town category** (the generated page, `spec/spec-marketing.md` 6.8, is
+this same app page with a real list). The town context is read from the path in one place, `townCategoryContext()`
+(js/app.js: `{ town, def, filterKeys }`, from js/towns.js `townCategoryRoute` and the towns file js/loader.js
+fetches); `filterKeysFromFindPath` resolves the same path to the category's chips, so the landing rules of
+`/nearby/<slug>/` (ephemeral filters, the kept server-rendered list, the landing radius) apply unchanged. While the rail
+shows exactly the category's chips (`townCategoryScope()`):
+
+- **Which places.** Every place of the category inside the town's border and nowhere else (`townCategoryPlaces`: the
+  town is the first in `data/towns.json` whose border holds the point, the chip is `placeLabelFilterKey`), so the live
+  list holds the static list's places. It is not capped at the usual handful and has no walking radius
+  (`walkingRadiusOff()`: the ring fades and the radius pill is hidden). Until `data/towns.json` has arrived the list is
+  empty rather than unscoped (the generated page's own list stays on screen); if it never arrives the whole category shows.
+- **Where from.** The town centre while the reader has not shared a real location (or is far from the forest), as a
+  stand-in origin like High Beach (`townStandIn`, js/nav.js, `nearbyOrigin()`); the reader's own position once they
+  have. Rows show name, address when known, distance and walk time, nearest first.
+- **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish"; the document title
+  follows. Above the rail, the "‹ <Town>" breadcrumb with the caption "Town page and story" links to `/towns/<town>/`
+  and is a full navigation (`data-full-nav` is skipped by the inspector's in-app link handler). No rail card opens (the
+  sub-filter chips sit under the rail). Under it, the sub-filter chips (Pubs, Restaurants, Cafés, Shops with places,
+  each with its count in this town) navigate in the app (`navigateInApp`, no reload) to the sibling category's path.
+- **Camera.** Frames the town's bounds (`townFitPoints`).
+- **Handoff.** The generated page already draws the same crumb, rail, chips and list; boot keeps that list until a real
+  location arrives (`landingListIsServerRendered`) and only swaps the static rail for the live one, so nothing flashes.
+- **Empty.** A category the town has no place in has no generated page; its URL (hand-typed, or reached in the
+  session) shows "No <category> found in <Town>." under the same heading with the breadcrumb, and draws the live list at once.
+- Leaving the category by changing the rail's chips drops the town scope, breadcrumb and chips and shows the ordinary
+  Nearby list. `?town=<slug>` is not handled yet; it will resolve to the same `{ town, def }` context.
+
+Tests: `test/e2e/64-town-category-pages.spec.js`, with `snapshot: town category page ...` and `snapshot: town category
+empty ...` there and the no-JavaScript snapshot in `32-public-nojs-snapshots.spec.js`.
+
+---
+
 ## Nearby loading hold
 
 A plain Nearby boot used to repaint its list several times (High Beach stand-in, real fix, dataset and tree arrivals).
