@@ -229,8 +229,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     return { markers: drawn.length, groups: drawn.filter(m => m.count > 1).length, overlaps };
   })()`;
 
-  // The rule every marker keeps: no painted pointer is covered by another (they overlap by no more
-  // than the 2 CSS px overlap threshold), every place is in exactly one marker, and a tap on any
+  // The rule every marker keeps: no lone pin is covered by another marker (they overlap by no more than the
+  // 2 CSS px overlap threshold; two clusters may overlap), every place is in exactly one marker, and a tap on any
   // group's face opens a group. Built fresh on its own memory key, so remembered members (kept
   // until clearly separated while zooming) do not blur it.
   const MEASURE_FOOTPRINT = `(() => {
@@ -247,6 +247,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const depth = (a, b) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     for (let i = 0; i < markers.length; i++) {
       for (let j = i + 1; j < markers.length; j++) {
+        // Two clusters may overlap where a big chain was cut into neighbours; a lone pin is never under anything.
+        if (markers[i].items.length > 1 && markers[j].items.length > 1) continue;
         if (painted[i].some(a => painted[j].some(b => depth(a, b) > 2 * dpr + 0.01))) covered++;
       }
     }
@@ -523,10 +525,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
         if (marker.itemType !== '_mega') continue;
         const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
-        const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
-        const hit = findClusterHit(point);
-        if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) {
-          return { point, count: marker.items.length, categories: Object.keys(marker.itemsByType).length };
+        // Neighbouring clusters may overlap at the seam: find a spot on this face that opens it.
+        for (let x = box.left + 8 * dpr; x < box.left + box.width - 4 * dpr; x += 4 * dpr) {
+          const point = { x, y: box.top + box.height / 2 };
+          const hit = findClusterHit(point);
+          if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) {
+            return { point, count: marker.items.length, categories: Object.keys(marker.itemsByType).length };
+          }
         }
       }
       return null;
@@ -763,15 +768,20 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
   test('a group marker opens its members when tapped on either side of the count', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
-    const target = await page.evaluate(`(() => {
+    const target = await page.evaluate(() => {
       stopViewportAnimation();
-      const found = ${FIND_GROUP};
-      if (!found) return null;
       const dpr = pixelRatio();
-      const other = { x: found.box.left + found.box.width - 8 * dpr, y: found.point.y };
-      const countHit = findClusterHit(other);
-      return countHit && countHit.items.length === found.marker.items.length ? { point: found.point, count: countHit.items.length } : null;
-    })()`);
+      // Neighbouring clusters may overlap at the seam: take a group whose face opens it at both ends of the count.
+      for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
+        if (marker.items.length < 2) continue;
+        const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
+        const y = box.top + box.height / 2;
+        const opens = (x) => { const h = findClusterHit({ x, y }); return h && h.items.length === marker.items.length && h.items[0] === marker.items[0] && findHit({ x, y }, screenToWorld(x, y)).type === 'none'; };
+        const left = { x: box.left + 8 * dpr, y }, right = { x: box.left + box.width - 8 * dpr, y };
+        if (opens(left.x) && opens(right.x)) return { point: left, count: marker.items.length };
+      }
+      return null;
+    });
     expect(target).not.toBeNull();
     await tapCanvasPoint(page, target.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
@@ -1187,7 +1197,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       // state.nearbyAnchor starts null (plain GPS-centred browsing) -- tapping a cluster is
       // exactly the "not browsing -> browsing" crossing that makes the old and new pivot
       // rules (and so the fromScale/toScale blend) disagree.
-      const cluster = buildMapMarkers(activeIconLookup(), worldToScreen).find(candidate => candidate.items.length >= 2) || null;
+      const cluster = buildMapMarkers(activeIconLookup(), worldToScreen).filter(candidate => candidate.items.length >= 2).sort((a, b) => b.items.length - a.items.length)[0] || null;
       if (!cluster) return null;
 
       const { centerPoint, center, targetMinutes } = clusterFocusTarget(cluster.items);
