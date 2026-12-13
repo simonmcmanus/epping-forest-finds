@@ -4080,9 +4080,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
 /* "How to identify": a real card, not a flat row like the Check button above it. The summary is a title row across the top (the label
    and species name on the left, the filled green "Explore" pill pinned to the right) over a lead strip: closed, a small stack of the
-   bark and leaf photos with the one-line hook to its right; tapping a photo opens the photo viewer without opening the card. Open, the
+   buds & fruit, bark and leaf photos (buds & fruit in front) with the one-line hook to its right; tapping a photo toggles the card. Open, the
    strip becomes the first row: the stack unstacks into the bark thumbnail with the bark description where the hook was, and the leaf and
-   Buds & fruit rows follow below, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
+   Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
 :root {
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
   --tree-guide-frame: #fff; /* the photo frame of the stack photos, which the thumbnails wear in flight */
@@ -4158,7 +4158,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-stack[data-count="3"] .tree-guide-stack-photo[data-slot="2"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
 .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { --tilt: -5deg; left: 0; top: auto; bottom: 0; z-index: 2; }
 .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="1"] { --tilt: 5deg; left: auto; right: 0; top: 0; z-index: 1; }
-.tree-guide-stack-single .tree-guide-stack-photo, .tree-guide-stack[data-count="1"] .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
+.tree-guide-stack[data-count="1"] .tree-guide-stack-photo { left: 0; right: auto; top: 0; bottom: auto; }
 .tree-guide-summary-hook {
   flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--tree-guide-hook-size); line-height: var(--tree-guide-hook-leading);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
