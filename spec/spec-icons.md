@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
+A Magna Carta parchment scroll with rolled ends and a small wax seal (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin
@@ -50,7 +50,7 @@ filter-historic-places
 A classical building with columns
 
 filter-royal
-A crown
+A British royal crown with a cross finial, gold arches and a few muted jewels
 
 filter-ww2
 A British Brodie helmet, without a star or crossed weapons
