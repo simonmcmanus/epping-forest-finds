@@ -26605,9 +26605,36 @@ test("the real forest at a phone's zoomed-out view shows several kind clusters, 
     const kinds = new Set(clusters.filter((m) => m.kind !== "_mixed").map((m) => m.kind));
     assert.ok(kinds.size >= 5, `x${zoom}: several kinds have a cluster (${[...kinds].join(", ")})`);
     assert.ok(clusters.filter((m) => m.kind !== "_mixed").length >= clusters.length * 0.7, `x${zoom}: most clusters hold one kind`);
-    assertNoPaintedMarkerCovered(markers, `x${zoom}`);
+    // Measured with this app's own scales (the shared `app` carries other tests' zoom, which would change a lone pin's painted size).
+    const painted = (m) => a.markerPaintedRects(m.screenPt.x, m.screenPt.y, m.items.length, a.pixelRatio(), m.items.length > 1 ? 1 : a.mapEmojiScale());
+    const depth = (m, n) => {
+      let d = -Infinity;
+      for (const r of painted(m)) for (const q of painted(n)) d = Math.max(d, Math.min(Math.min(r.right, q.right) - Math.max(r.left, q.left), Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)));
+      return d;
+    };
+    const limit = a.MARKER_OVERLAP_THRESHOLD_CSS_PX * a.pixelRatio() + 0.001;
+    for (let i = 0; i < markers.length; i++) for (let j = i + 1; j < markers.length; j++) assert.ok(depth(markers[i], markers[j]) <= limit, `x${zoom}: markers ${i} and ${j} overlap by ${depth(markers[i], markers[j]).toFixed(1)}px`);
     assert.ok(ms < 2000, `x${zoom}: grouping the whole register takes ${ms.toFixed(0)} ms`);
     if (process.env.KIND_TIMING) console.log("KIND real", zoom, total, "places", markers.length, "markers", clusters.length, "clusters", ms.toFixed(0), "ms");
+  }
+});
+
+test("the same camera and data give the identical layout from a cold start, build after build", () => {
+  const a = loadAppForTests();
+  const data = loadRealScanData(a);
+  const lookup = { tree: new Set(data.trees), landmark: new Set(data.landmarks), cow: new Set(data.cows), path: new Set(), water: new Set(), outOfRadius: new Set() };
+  const xs = data.trees.map((tree) => tree.point.x).sort((p, q) => p - q), ys = data.trees.map((tree) => tree.point.y).sort((p, q) => p - q);
+  const at = (list, f) => list[Math.floor(list.length * f)];
+  const [minX, minY] = [at(xs, 0.02), at(ys, 0.02)];
+  const fit = Math.min(390 / (at(xs, 0.98) - minX), 700 / (at(ys, 0.98) - minY));
+  for (const zoom of [1, 2]) {
+    const toScreen = (p) => ({ x: (p.x - minX) * fit * zoom, y: (p.y - minY) * fit * zoom });
+    const layout = () => {
+      a.resetMarkerGroupMemory();
+      return a.buildMapMarkers(lookup, toScreen).map((m) => `${m.kind}|${m.items.length}|${m.screenPt.x.toFixed(2)},${m.screenPt.y.toFixed(2)}|${m.items.map((i) => i.id).join(",")}`).join("\n");
+    };
+    const first = layout();
+    for (let k = 0; k < 4; k += 1) assert.equal(layout(), first, `x${zoom}: build ${k + 2} from a reset state lays out exactly like the first`);
   }
 });
 
