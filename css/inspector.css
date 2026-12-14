@@ -5176,22 +5176,10 @@ body.nearby-missing-open { overflow: hidden; }
 .place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
 .place-part-of-chev, .place-walk-chev { font-size: 1.4rem; color: var(--muted); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
-.town-picker-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--surface, #fff); }
-.town-picker-head h2 { margin: 0; font-size: 1.4rem; }
 .town-picker-close { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 1.8rem; cursor: pointer; color: inherit; }
-.town-picker-body { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
-.town-picker-map { position: relative; border-radius: 20px; overflow: hidden; background: #e9e6de; border: 1px solid var(--tile-border); aspect-ratio: 3 / 4; max-height: 60vh; margin: 0 auto; }
-.town-picker-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.town-picker-shape { cursor: pointer; }
-.town-picker-label { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.8rem; color: #1b2a22; text-shadow: 0 0 3px #fff, 0 0 3px #fff; cursor: pointer; }
-.town-picker-label.is-current span { text-decoration: underline; }
-.town-picker-icon { width: 30px; height: 30px; }
-.town-picker-hint { color: var(--muted); margin: 12px 0 8px; }
-.town-picker-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .town-picker-chip, .town-picker-clear { min-height: 44px; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
 .town-picker-chip.is-current { background: var(--accent, #24382f); color: var(--surface, #fff); border-color: var(--accent, #24382f); }
 .walks-caption { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
-.town-picker-legend { color: var(--muted); margin: 0 0 8px; font-size: 0.85rem; }
 .town-picker-clear { margin-top: 12px; }
 
 /* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
@@ -5321,3 +5309,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-choose-hint { flex: 1 1 auto; margin: 0; font-weight: 800; }
 .town-picker.town-choose-bar .town-picker-close { font-size: 1rem; font-weight: 800; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; min-height: 44px; }
 .town-picker.town-choose-bar .town-picker-clear { margin: 0; }
+.town-choose-list { flex: 0 1 auto; }
+.town-choose-list[open] { flex: 1 1 100%; }
+.town-choose-list summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.town-choose-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }

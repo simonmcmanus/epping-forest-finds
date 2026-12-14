@@ -19,9 +19,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { listReportFiles } = require("./generate-reports-index.js");
-const { listFindSlugs } = require("./generate-find-pages.js");
+const { listFindSlugs, listTownPagePaths } = require("./generate-find-pages.js");
 const { listBusinessSlugs } = require("./generate-business-pages.js");
-const { listTownPagePaths } = require("./generate-find-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITEMAP_FILE_NAME = "sitemap.xml";

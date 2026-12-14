@@ -3549,7 +3549,7 @@ function townCategoryContext() {
   return context;
 }
 
-// The town sheet's context ({ town, def: null }): a town named by /towns/<slug>/walks/ or the picker, no category on screen.
+// The town sheet's context ({ town, def: null }): a town named by /towns/<slug>/ or /walks/, or chosen on the map, no category on screen.
 function townSheetContext() {
   const context = townCategoryContext();
   if (!context) return null;
@@ -3566,7 +3566,7 @@ function townFrameScope() {
   return townCategoryContext();
 }
 
-// A reader's town choice: /towns/<slug>/walks/ on a fresh arrival, or the picker. Validated against the towns when they have
+// A reader's town choice: /towns/<slug>/ or /walks/ on a fresh arrival, or the map choice. Validated against the towns when they have
 // arrived; the Walks chip is the default view of a town (an ephemeral view, like a category landing), and an unknown
 // slug is dropped, leaving the ordinary Nearby.
 function settleTownArrival() {
@@ -3766,13 +3766,13 @@ function walksSectionHtml() {
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
 }
 
-// The town sheet's header: the town's icon and name open the picker; the line under it is the tagline and "Read the story"
+// The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
 // (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
-  return `<button class="town-sheet-name" type="button" data-town-picker-open aria-haspopup="dialog">${escapeHtml(context.town.name)}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 }
 function townSheetLineHtml(context) {
   return townSheetLineMarkup(context.town, escapeHtml);
@@ -3998,7 +3998,7 @@ function closeWalkShare() {
   overlay.remove();
   walkShareState.overlay = null;
   walkShareState.opener = null;
-  restorePageBehindTownPicker();
+  restorePageBehind();
   // The opener may have been replaced by a re-render meanwhile: fall back to the screen's main action or its heading.
   const target = opener && opener.isConnected ? opener : (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary")) || els.inspectorTitle;
   if (target && typeof target.focus === "function") {
@@ -4033,7 +4033,7 @@ function openWalkShare(opener) {
   document.body.appendChild(overlay);
   walkShareState.overlay = overlay;
   walkShareState.opener = opener || document.activeElement;
-  inertPageBehindTownPicker(overlay);
+  inertPageBehind(overlay);
   overlay.addEventListener("click", async (event) => {
     if (event.target.closest("[data-walk-share-close]")) { closeWalkShare(); return; }
     const copy = event.target.closest("[data-walk-share-copy]");
@@ -4075,27 +4075,24 @@ function handleWalkScreenClick(event) {
   return false;
 }
 
-// --- Town picker (a full-screen sheet over the app) --------------------------------------------------------------------
-// The area map and a chip list of every town. A dialog built on demand: focus goes to its close button, Tab stays inside,
-// Escape, the close button and the device Back close it, and focus returns to what opened it. Choosing a town sets the
-// town context (state.townSlug, the Walks chip, /towns/<slug>/walks/) and closes; "Show the whole forest" clears it.
+// --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
+// While state.townChoosing is on the camera frames every town, each town's area is drawn and named, and a tap inside one
+// chooses it. The bar offers Cancel, "Show the whole forest" and the towns as buttons (the keyboard route). Escape, Cancel
+// and the device Back leave it, and focus returns to what opened it. Choosing sets the town (state.townSlug, Everything,
+// /towns/<slug>/) and frames it.
 const townPickerState = { overlay: null, opener: null, token: null };
 
-function townPickerIconHtml(town) {
-  return town.icon ? appIconHtml(town.icon, "app-icon town-picker-icon") : "";
-}
-
-// While the picker is open the page behind it is inert (no focus, no taps, hidden from assistive tech), restored on close.
-const townPickerInerted = [];
-function inertPageBehindTownPicker(overlay) {
+// While a modal sheet (the walk share sheet) is open the page behind it is inert (no focus, no taps, hidden from assistive tech), restored on close.
+const pageBehindInerted = [];
+function inertPageBehind(overlay) {
   Array.from(document.body.children).forEach((child) => {
     if (child === overlay || child.inert || child.tagName === "SCRIPT") return;
     child.inert = true;
-    townPickerInerted.push(child);
+    pageBehindInerted.push(child);
   });
 }
-function restorePageBehindTownPicker() {
-  while (townPickerInerted.length) townPickerInerted.pop().inert = false;
+function restorePageBehind() {
+  while (pageBehindInerted.length) pageBehindInerted.pop().inert = false;
 }
 
 // `restoreToken` reopens the picker for a history entry that already carries it (Forward onto it), without pushing another.
@@ -4108,6 +4105,7 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.setAttribute("aria-label", "Choose a town");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
   overlay.innerHTML = `<p class="town-choose-hint" id="townPickerTitle">Tap a town on the map</p>` +
+    `<details class="town-choose-list"><summary>Pick by name</summary><ul>${towns.map((town) => `<li><button class="town-picker-chip${town.slug === current ? " is-current" : ""}" type="button" data-town-pick="${escapeHtml(town.slug)}"${town.slug === current ? ' aria-current="true"' : ""}>${escapeHtml(town.name)}</button></li>`).join("")}</ul></details>` +
     (current ? `<button class="town-picker-clear" type="button" data-town-pick="">Show the whole forest</button>` : "") +
     `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
   document.body.appendChild(overlay);
@@ -4144,7 +4142,7 @@ function dismissTownPicker() {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
-  restorePageBehindTownPicker();
+  restorePageBehind();
   if (state.townChoosing) {
     state.townChoosing = false;
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });

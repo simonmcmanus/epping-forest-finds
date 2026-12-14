@@ -166,7 +166,7 @@ test.describe("town sheet and walks", () => {
     await expect(bar).toBeVisible();
     await expect(bar).toContainText("Tap a town on the map");
     await expect(page.getByRole("dialog", dialogName)).toHaveCount(0);
-    await expect(bar.locator("li, .town-picker-chip")).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Epping", exact: true }), "the by-name list starts closed").toBeHidden();
     await page.keyboard.press("Escape");
     await expect(bar).toHaveCount(0);
     await opener.click();
@@ -340,6 +340,18 @@ test.describe("town sheet and walks", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-offline.png");
+  });
+
+  test("the towns can be chosen from the keyboard: the bar lists them as buttons beside the map", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    const bar = page.getByRole("region", dialogName);
+    await bar.getByText("Pick by name").click();
+    await expect(bar.getByRole("button", { name: "Epping", exact: true })).toBeVisible();
+    await bar.getByRole("button", { name: "Epping", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await expect(page).toHaveURL(/\/towns\/epping\/$/);
   });
 
   test("Back and Forward move between the towns chosen on the map", async ({ page }) => {

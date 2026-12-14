@@ -124,18 +124,6 @@ test("the town sheet line has no link out: nothing without a story, the tagline 
   assert.doesNotMatch(storied, /Read the story|<a /);
 });
 
-test("the town picker has a named button for every town, approximate borders dashed and real ones solid", () => {
-  const markup = townsLib.townPickerMarkup(TOWNS, "loughton", () => "", esc);
-  for (const town of TOWNS) {
-    assert.match(markup, new RegExp(`class="town-picker-label[^"]*" type="button" data-town-pick="${town.slug}"`), town.slug);
-    assert.match(markup, new RegExp(`class="town-picker-chip[^"]*" type="button" data-town-pick="${town.slug}"`), town.slug);
-  }
-  assert.match(markup, /Tap a town on the map, or pick from the list\./);
-  const dashed = (markup.match(/stroke-dasharray/g) || []).length;
-  assert.equal(dashed, TOWNS.filter((town) => town.borderQuality !== "osm_polygon").length);
-  assert.match(markup, /aria-current="true"/);
-});
-
 test("townPlaceIndex tests the border before classifying, so a place in no town is never classified", () => {
   const loughton = TOWNS.find((town) => town.slug === "loughton");
   const places = [
@@ -205,7 +193,7 @@ test("an approximate boundary says 'in the area', never 'in the parish', whateve
   assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
 });
 
-test("one category order everywhere, no 'Town page' caption, and the picker explains dashed outlines", () => {
+test("one category order everywhere, no 'Town page' caption, ", () => {
   assert.deepEqual(townsLib.TOWN_SUBFILTER_CHIP_KEYS, ["pubs", "cafes", "restaurants", "shops"]);
   assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
   const plain = { slug: "x", name: "X" };
@@ -214,7 +202,4 @@ test("one category order everywhere, no 'Town page' caption, and the picker expl
     assert.doesNotMatch(crumb, /Town page|town-crumb-note|data-full-nav/);
     assert.match(crumb, /href="\/towns\/x\/"/);
   }
-  const markup = townsLib.townPickerMarkup(TOWNS, null, () => "", esc);
-  assert.match(markup, /Dashed outline = approximate boundary/);
-  assert.doesNotMatch(townsLib.townPickerMarkup(TOWNS.filter((t) => t.borderQuality === "osm_polygon"), null, () => "", esc), /Dashed outline/);
 });

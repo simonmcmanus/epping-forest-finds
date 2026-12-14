@@ -211,72 +211,6 @@ function townSheetLineMarkup(town, escape) {
   return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
 }
 
-const TOWN_PICKER_VIEW = { width: 300, height: 400 };
-const TOWN_PICKER_PALETTE = ["#b8860b", "#2f6f9f", "#a04a2a", "#3d7a4a", "#8a4f9e", "#c0617a", "#3a8f8f", "#7d7d2a", "#556b2f"];
-
-/**
- * The area map as inline SVG: every town's border projected into one box (equirectangular, longitude scaled by latitude),
- * a real polygon drawn solid and an approximate one dashed and lighter. Pure geometry, no map tiles, so it works offline.
- * Returns { svg, positions: { slug: { x, y } } } with the positions as percentages of the box, for the labels the caller overlays.
- */
-function townPickerGeometry(towns) {
-  const view = TOWN_PICKER_VIEW;
-  const rings = towns.map((town) => town.border);
-  const all = rings.flat();
-  const lons = all.map((p) => p[0]);
-  const lats = all.map((p) => p[1]);
-  const west = Math.min(...lons);
-  const east = Math.max(...lons);
-  const south = Math.min(...lats);
-  const north = Math.max(...lats);
-  const pad = 14;
-  const lonScale = Math.cos(((south + north) / 2) * Math.PI / 180);
-  const spanX = Math.max((east - west) * lonScale, 1e-9);
-  const spanY = Math.max(north - south, 1e-9);
-  const scale = Math.min((view.width - pad * 2) / spanX, (view.height - pad * 2) / spanY);
-  const offsetX = (view.width - spanX * scale) / 2;
-  const offsetY = (view.height - spanY * scale) / 2;
-  const project = (lon, lat) => [offsetX + (lon - west) * lonScale * scale, offsetY + (north - lat) * scale];
-  const positions = {};
-  towns.forEach((town) => {
-    const [x, y] = project(town.centre.lon, town.centre.lat);
-    positions[town.slug] = { x: (x / view.width) * 100, y: (y / view.height) * 100 };
-  });
-  // Larger towns underneath, so a small town inside a big one's border is still reachable.
-  const order = towns.map((town, index) => ({ town, index, area: (town.bounds[2] - town.bounds[0]) * (town.bounds[3] - town.bounds[1]) }))
-    .sort((a, b) => b.area - a.area);
-  const paths = order.map(({ town, index }) => {
-    const colour = TOWN_PICKER_PALETTE[index % TOWN_PICKER_PALETTE.length];
-    const solid = town.borderQuality === "osm_polygon";
-    const stride = Math.max(1, Math.ceil(town.border.length / 140));
-    const d = town.border.filter((_, i) => i % stride === 0).map(([lon, lat], i) => { const [x, y] = project(lon, lat); return `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`; }).join("") + "Z";
-    return `<path class="town-picker-shape${solid ? "" : " is-approximate"}" data-town-pick="${town.slug}" d="${d}" fill="${colour}" fill-opacity="${solid ? 0.32 : 0.2}" stroke="${colour}" stroke-width="${solid ? 2.2 : 1.6}"${solid ? "" : ' stroke-dasharray="5 4"'} stroke-linejoin="round"/>`;
-  }).join("");
-  const svg = `<svg class="town-picker-svg" viewBox="0 0 ${view.width} ${view.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">${paths}</svg>`;
-  return { svg, positions };
-}
-
-/**
- * The town picker's body: the area map with one real button per town over it (its icon and name), then "Tap a town on the
- * map, or pick from the list." and a chip per town. `current` is the town in force (marked), `iconFor(town)` the icon markup.
- */
-function townPickerMarkup(towns, current, iconFor, escape) {
-  const { svg, positions } = townPickerGeometry(towns);
-  const labels = towns.map((town) => {
-    const at = positions[town.slug];
-    const on = current === town.slug;
-    return `<button class="town-picker-label${on ? " is-current" : ""}" type="button" data-town-pick="${escape(town.slug)}" style="left:${at.x.toFixed(2)}%;top:${at.y.toFixed(2)}%"${on ? ' aria-current="true"' : ""}>${iconFor(town) || ""}<span>${escape(town.name)}</span></button>`;
-  }).join("");
-  const chips = towns.map((town) => {
-    const on = current === town.slug;
-    return `<li><button class="town-picker-chip${on ? " is-current" : ""}" type="button" data-town-pick="${escape(town.slug)}"${on ? ' aria-current="true"' : ""}>${escape(town.name)}</button></li>`;
-  }).join("");
-  const clear = current
-    ? `<button class="town-picker-clear" type="button" data-town-pick="">Show the whole forest</button>`
-    : "";
-  return `<div class="town-picker-map">${svg}${labels}</div><p class="town-picker-hint">Tap a town on the map, or pick from the list.</p>${towns.some((town) => town.borderQuality !== "osm_polygon") ? `<p class="town-picker-legend">Dashed outline = approximate boundary</p>` : ""}<ul class="town-picker-chips">${chips}</ul>${clear}`;
-}
-
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
 // `towns` is null until the file arrives; `failed` once the first attempt could not be read in time (offline and
 // never cached, or slower than the loader's bound), after which a town path shows the ordinary Nearby list for its
@@ -326,8 +260,6 @@ if (typeof module !== "undefined" && module.exports) {
     townPartOfMarkup,
     townTagline,
     townSheetLineMarkup,
-    townPickerGeometry,
-    townPickerMarkup,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,
