@@ -4038,6 +4038,7 @@ function filterPinAnimationFor(item, now = performance.now()) {
 
 function filterPinClusterScale(cluster, now = performance.now()) {
   let scale = 1;
+  if (!_filterPinAnimations.size) return scale;
   for (const item of cluster.items || []) {
     const animation = filterPinAnimationFor(item, now);
     if (animation) scale = Math.min(scale, animation.scale);
@@ -4144,6 +4145,7 @@ function settleClusterJoinAnimations() {
   // Also forget which size each item was last drawn in: a lone-to-group jump is what starts a
   // join, so without this the very next draw after a camera change would start one again.
   _prevClusterSizeByItem.clear();
+  _joinTrackedReset();
 }
 
 // Returns null when a cluster's items should draw exactly as they always have (a lone pin, or
@@ -4154,8 +4156,14 @@ function settleClusterJoinAnimations() {
 // member is newly joining (a brand-new cluster forming from scratch), in which case the badge
 // grows in with the same motion so it doesn't just pop in at full size the instant the last pin
 // arrives.
+let _joinTracked = new WeakSet();
+function _joinTrackedReset() { _joinTracked = new WeakSet(); }
 function clusterJoinAnimationState(cluster, now = performance.now()) {
   const items = cluster.items;
+  // A group already tracked this build, with no join animation in flight, has nothing to do: its members' sizes were
+  // recorded when it was first seen and a merge only ever starts from a group not seen before.
+  if (items.length > 1 && !_clusterJoinAnimations.size && _joinTracked.has(items)) return null;
+  if (items.length > 1) _joinTracked.add(items);
   if (items.length <= 1) {
     const only = items[0];
     if (only) {
@@ -4277,7 +4285,20 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
   return byCategory.slice(0, 2).map(category => category.kinds[0]);
 }
 
+// Bumped nowhere today: icon artwork for an item does not change within a page. Kept as the one place a memo-busting
+// signal would hang if it ever does.
+function _mapIconEpoch() { return 0; }
+const _clusterKindsMemo = new WeakMap();
 function clusterKindsByCategory(marker) {
+  // Pure in the members, which a build's markers (and their pan clones, which share itemsByType) never change.
+  const memo = marker.itemsByType && _clusterKindsMemo.get(marker.itemsByType);
+  if (memo && memo.icons === _mapIconEpoch()) return memo.byCategory;
+  const byCategory = clusterKindsByCategoryUncached(marker);
+  if (marker.itemsByType) _clusterKindsMemo.set(marker.itemsByType, { icons: _mapIconEpoch(), byCategory });
+  return byCategory;
+}
+
+function clusterKindsByCategoryUncached(marker) {
   const byCategory = [];
   for (const type of MARKER_LOOKUP_TYPES) {
     const items = marker.itemsByType[type];
@@ -4768,10 +4789,21 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 // is intentionally never returned by activeIconLookup(): these pins are not tappable while they
 // leave. A short ordered fade preserves orientation during the camera move without resurrecting
 // the old 50%-opacity filter state.
+let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
   if (!lookup || !selectionOutgoingRevealInProgress()) return;
-  const markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
+  // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused until the lookup, the
+  // tilt or where two reference points project to changes.
+  const a = toScreen({ x: 0, y: 0 }), b = toScreen({ x: 1e-3, y: 1e-3 });
+  const stamp = `${a.x.toFixed(2)},${a.y.toFixed(2)},${b.x.toFixed(2)},${b.y.toFixed(2)},${tilted}`;
+  let markers;
+  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.stamp === stamp) {
+    markers = _selectionExitCache.markers;
+  } else {
+    markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
+    _selectionExitCache = { lookup, stamp, markers };
+  }
   const now = performance.now();
   drawMapMarkers(ctx, markers, toScreen, tilted, {
     allowSelectionExit: true,
