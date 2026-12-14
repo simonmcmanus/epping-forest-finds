@@ -305,7 +305,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml }, escape) {
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
     `<div class="walk-stop-heading"><h3 class="walk-stop-title">${escape(stop.name)}</h3>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
-    `<button class="walk-end" type="button" data-walk-end>End</button></div>` +
+    `<button class="walk-end" type="button" data-walk-end>All stops</button></div>` +
     `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 12v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${action}</div>` +
     `${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;

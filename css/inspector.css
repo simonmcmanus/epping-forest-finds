@@ -5315,3 +5315,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-choose-list[open] { flex: 1 1 100%; }
 .town-choose-list summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .town-choose-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }
+
+.walk-confirm { flex: 1 1 100%; display: grid; gap: 8px; }
+.walk-confirm-text { margin: 0; color: var(--muted); }
+.walk-share-url { width: 100%; box-sizing: border-box; min-height: 44px; padding: 4px 12px; border: 1px solid var(--tile-border); border-radius: 12px; font: inherit; }

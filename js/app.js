@@ -3985,6 +3985,23 @@ function walkStartOrContinue() {
   walkNextStop();
 }
 
+// "Start again" clears the walk's stops and the coins it earned, so it asks first: the button becomes the question, with the
+// safe answer named and focused.
+function walkAskRestart(button) {
+  const actions = button.closest(".walk-actions");
+  if (!actions || actions.querySelector("[data-walk-restart-confirm]")) return;
+  button.hidden = true;
+  const ask = document.createElement("div");
+  ask.className = "walk-confirm";
+  ask.setAttribute("role", "group");
+  ask.setAttribute("aria-label", "Start this walk again?");
+  ask.innerHTML = `<p class="walk-confirm-text">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
+    `<button class="walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
+    `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
+  actions.appendChild(ask);
+  ask.querySelector("[data-walk-restart-cancel]").focus({ preventScroll: false });
+}
+
 function walkRestart() {
   const screen = walkScreen();
   if (!screen) return;
@@ -4049,7 +4066,20 @@ function openWalkShare(opener) {
     if (copy) {
       let copied = false;
       try { await navigator.clipboard.writeText(url); copied = true; } catch { copied = false; }
-      copy.textContent = copied ? "Copied" : "Couldn't copy";
+      copy.textContent = copied ? "Copied" : "Copy link";
+      const shown = overlay.querySelector("[data-walk-share-url]");
+      if (!copied && !shown) {
+        // Nothing could be copied (clipboard refused): show the address, selected, to copy by hand.
+        const field = document.createElement("input");
+        field.className = "walk-share-url";
+        field.setAttribute("data-walk-share-url", "");
+        field.setAttribute("readonly", "");
+        field.setAttribute("aria-label", "Link to copy");
+        field.value = url;
+        copy.insertAdjacentElement("afterend", field);
+        field.focus();
+        field.select();
+      }
       return;
     }
     if (event.target.closest("[data-walk-share-more]")) await Native.share({ title: walk.title, text, url });
@@ -4076,7 +4106,9 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-end]")) { setWalkView({}); return true; }
   if (open("[data-walk-finish]")) { setWalkView({ complete: true }); return true; }
-  if (open("[data-walk-restart]")) { walkRestart(); return true; }
+  if (open("[data-walk-restart]")) { walkAskRestart(open("[data-walk-restart]")); return true; }
+  if (open("[data-walk-restart-confirm]")) { walkRestart(); return true; }
+  if (open("[data-walk-restart-cancel]")) { setWalkView({}); return true; }
   if (open("[data-walk-share]")) { openWalkShare(open("[data-walk-share]")); return true; }
   const next = open("[data-walk-open-next]");
   if (next) { openWalk(next.dataset.walkOpenNext); return true; }

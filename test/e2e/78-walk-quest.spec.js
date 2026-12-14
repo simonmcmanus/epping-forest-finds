@@ -140,7 +140,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
     await expect(page.locator(".walk-stop-title")).toHaveText("Loughton Camp");
-    await page.getByRole("button", { name: "End" }).click();
+    await page.getByRole("button", { name: "All stops" }).click();
     await expect(page.locator(".walk-detail")).toBeVisible();
     await expect(page.locator("#inspector")).not.toHaveClass(/is-walk-stop/);
   });
@@ -168,6 +168,14 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
     await expect(page.locator(".walk-coins-badge")).toContainText("80 coins earned");
     await page.getByRole("button", { name: "Start again" }).click();
+    // Asked first: nothing is erased until it is confirmed, and "Keep my progress" leaves everything as it was.
+    await expect(page.getByRole("button", { name: "Keep my progress" })).toBeFocused();
+    expect((await storedProgress(page))[FOREST]).toBeDefined();
+    await page.getByRole("button", { name: "Keep my progress" }).click();
+    await expect(page.locator(".walk-coins-badge")).toContainText("80 coins earned");
+    expect((await storedProgress(page))[FOREST]).toBeDefined();
+    await page.getByRole("button", { name: "Start again" }).click();
+    await page.getByRole("button", { name: "Yes, start again" }).click();
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
     await expect(page.locator(".walk-coins-badge")).toContainText("80 coins to earn");
     expect((await storedProgress(page))[FOREST]).toBeUndefined();
@@ -186,6 +194,19 @@ test.describe("walks as quests", () => {
     await expect(other.locator(".walk-score")).toContainText("Walk progress");
     await expect(other.locator(".walk-score")).toContainText("100 coins");
     await expect(other.locator(".walk-score")).toContainText("1 of");
+  });
+
+  test("when the clipboard refuses, Copy link shows the address to copy by hand instead of a dead label", async ({ page }) => {
+    await openForestWalk(page);
+    await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } }); });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    await page.locator(".walk-stop-panel").getByRole("button", { name: "Share" }).click();
+    const sheet = page.getByRole("dialog", { name: "Share this fact" });
+    await sheet.getByRole("button", { name: "Copy link" }).click();
+    const field = sheet.getByRole("textbox", { name: "Link to copy" });
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue(new RegExp(`#walk=${FOREST}`));
+    await expect(sheet).not.toContainText("Couldn't copy");
   });
 
   test("Share opens the share sheet with the stop's card, and Copy link puts the walk's link on the clipboard", async ({ page, context }) => {
@@ -236,9 +257,9 @@ test.describe("walks as quests", () => {
     await page.getByRole("button", { name: /I'm here/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("I'm here on the second stop");
-    await page.getByRole("button", { name: "End" }).focus();
+    await page.getByRole("button", { name: "All stops" }).focus();
     await page.keyboard.press("Enter");
-    await focusInside("End");
+    await focusInside("All stops");
     await page.locator('.walk-stop-row[data-walk-stop="2"]').focus();
     await page.keyboard.press("Enter");
     await focusInside("a stop row");
@@ -254,6 +275,8 @@ test.describe("walks as quests", () => {
   test("keyboard: Start again and Back from a walk keep focus in the sheet", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
     await page.getByRole("button", { name: "Start again" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Yes, start again" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
     expect(await page.evaluate(() => Boolean(document.activeElement.closest("#inspector")) && document.activeElement !== document.body)).toBe(true);
@@ -298,7 +321,7 @@ test.describe("walks as quests", () => {
       expect(contrastOver(here.backgroundColor, here.under), "the segment for this stop").toBeGreaterThanOrEqual(3);
       const reached = await look(".walk-segment.is-reached", ["backgroundColor"]);
       expect(contrastOver(reached.backgroundColor, reached.under), "a reached segment").toBeGreaterThanOrEqual(3);
-      await page.getByRole("button", { name: "End" }).click();
+      await page.getByRole("button", { name: "All stops" }).click();
       await page.goBack();
       await expect(page.locator("#inspectorBody .walk-progress-ring").first()).toBeVisible();
       const ring = await page.locator(".walk-ring-fill").first().evaluate((el) => {

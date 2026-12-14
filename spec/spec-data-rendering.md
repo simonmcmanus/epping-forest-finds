@@ -1646,7 +1646,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   line, numbered gold stops, a tick once reached, the open stop larger; `drawWalkRoute`, `js/renderer.js`) and framed above the sheet.
   - **Walk screen**: icon and title, "Walk · <Tag> · <Town>", "N stops · X.X km · about N min", **one** gold badge ("80 coins to earn", "N earned so far",
     "80 coins earned" once done; no coin pill per stop), the walk's note, "Getting to the start" (only with a real location), the stops (each a
-    button; its fact, or address, and its tradition label), and Start the walk / Continue the walk (the first stop not yet reached) or Start again, plus Share.
+    button; its fact, or address, and its tradition label), and Start the walk / Continue the walk (the first stop not yet reached) or Start again (which asks first: "Start again? This clears the stops you have reached and the coins this walk earned." with "Keep my progress" focused and "Yes, start again"), plus Share.
   - **At a stop**: a compact panel, about 190px on a phone (`.is-walk-stop`; the title block is hidden, a normal sidebar card on desktop): stop
     name, "Stop N of M · <walk>", End (back to the walk screen), progress segments, "Did you know" with the fact, the label, Share and **I'm here**.
     Reaching a stop is the reader's own tap (no location needed, nothing leaves the device): it stores progress, plays the reward tick and
