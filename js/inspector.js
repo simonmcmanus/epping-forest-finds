@@ -1089,7 +1089,12 @@ function selectOverview(animate = false) {
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
     // The kept list has no pill of its own: a town's Walks button still belongs in the header.
-    if (typeof townCategoryContext === "function" && townCategoryContext()) syncHeaderRadiusPill(overviewRadiusChipHtml());
+    if (typeof townCategoryContext === "function" && townCategoryContext()) {
+      syncHeaderRadiusPill(overviewRadiusChipHtml());
+      els.inspectorBack.disabled = false;
+      els.inspectorBack.setAttribute("aria-label", "Back to Epping Forest");
+      els.inspectorBack.dataset.leaveTown = "true";
+    }
     railPatchPending = false;
     return;
   }

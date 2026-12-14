@@ -223,7 +223,7 @@ test.describe("town category pages", () => {
     expect(await listed(page)).toEqual([]);
   });
 
-  test("the town's border is drawn on the map while the town category is showing, and not after leaving it", async ({ page }) => {
+  test("the town's border is drawn on the map while the town is showing, through any rail choice, and not after leaving the town", async ({ page }) => {
     await openLive(page, PUBS);
     await settleMapIconsAndDraw(page);
     // Where the border's vertices land on the canvas right now, and whether the border colour is there.
@@ -251,8 +251,13 @@ test.describe("town category pages", () => {
     const withBorder = await borderShare();
     expect(withBorder.inView).toBeGreaterThan(10);
     expect(withBorder.painted / withBorder.inView).toBeGreaterThan(0.6);
-    // Leave the town category (a different rail choice): the border goes.
-    await page.evaluate(() => { setOverviewFilters(["cafes"]); draw(); });
+    // A different rail choice stays in the town: the border stays.
+    await page.evaluate(() => { saveFilterSet(["cafes"]); draw(); });
+    await settleMapIconsAndDraw(page);
+    const stays = await borderShare();
+    expect(stays.painted / Math.max(1, stays.inView)).toBeGreaterThan(0.6);
+    // Leaving the town (Back to Epping Forest): the border goes.
+    await page.evaluate(() => { navigateInApp("/nearby"); draw(); });
     await settleMapIconsAndDraw(page);
     const without = await borderShare();
     expect(without.painted / Math.max(1, without.inView)).toBeLessThan(0.1);
