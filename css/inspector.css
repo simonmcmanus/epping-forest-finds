@@ -5382,7 +5382,14 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p:last-child { margin: 0; }
 
 /* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
-.town-tabs { display: flex; gap: 4px; margin: 10px 0 14px; min-height: 46px; border-bottom: 1px solid var(--border-soft); }
+/* The strip pins under the drag handle's grab area while the list scrolls (the filter rail sticks right under it) and paints
+   its own background over the rail's upward shadow, so the labels are never half hidden. */
+.town-tabs {
+  display: flex; gap: 4px; margin: 10px 0 0; height: 46px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
+}
+.town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + 46px); }
+.town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 14px; }
 .town-tab {
   flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
   font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;

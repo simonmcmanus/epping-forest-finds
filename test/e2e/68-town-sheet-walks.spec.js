@@ -74,8 +74,9 @@ test.describe("town sheet and walks", () => {
       await within(page.locator(SHEET_TITLE));
       await within(page.locator("#inspectorBody .filter-rail"));
       // The header now holds the tagline, Explore the forest and the distance chip (wrapping, never clipped), so on the short phone the
-      // first card begins below the half-height sheet and is reached by scrolling; the taller phone still shows its top.
-      if (size.height >= 800) await within(page.locator("#inspectorBody .walk-card").first());
+      // first card begins below the half-height sheet and is reached by scrolling.
+      // The tab strip (About | Nearby | Walks) is part of the first view at both phone sizes.
+      await within(page.locator("#inspectorBody .town-tab").first());
       const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
       await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
       await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter grows the sheet").toBeGreaterThan(before + 20);

@@ -103,6 +103,76 @@ test.describe("town sheet header", () => {
   });
 });
 
+// Ink below the label's middle: a tab whose lower half is painted over by the block below it has none.
+async function labelHasInkBelowMiddle(page, tab) {
+  const { PNG } = require("playwright-core/lib/utilsBundle");
+  const box = await tab.boundingBox();
+  const png = PNG.sync.read(await page.screenshot({ clip: { x: box.x + 4, y: box.y + box.height / 2, width: box.width - 8, height: box.height / 2 - 4 } }));
+  const first = [png.data[0], png.data[1], png.data[2]];
+  let different = 0;
+  for (let i = 0; i < png.data.length; i += 4) {
+    if (Math.abs(png.data[i] - first[0]) + Math.abs(png.data[i + 1] - first[1]) + Math.abs(png.data[i + 2] - first[2]) > 90) different += 1;
+  }
+  return different;
+}
+
+test.describe("town tabs on a phone, with the category rail open", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    for (const scheme of ["light", "dark"]) {
+      test(`About, Nearby and Walks are whole, un-overlapped and tappable at ${size.width}x${size.height}, ${scheme}, Nearby with a category chip row open, and stay pinned while the list scrolls`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await page.emulateMedia({ colorScheme: scheme });
+        await open(page, "/towns/loughton/nearby/");
+        // The first-run location card floats over the map's top; this is the sheet once it is out of the way.
+        await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+        await page.locator("#inspectorBody .rail-ico").nth(1).click();
+        await expect(page.locator("#inspectorBody .rail-peek-chips .rail-chip").first()).toBeVisible();
+        await waitForUiToSettle(page);
+        await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+        const links = tabs(page).getByRole("link");
+        await expect(links).toHaveText(["About", "Nearby", "Walks"]);
+        const check = async (label) => {
+          const report = await page.evaluate(() => {
+            const sheet = document.getElementById("inspector").getBoundingClientRect();
+            const rail = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect();
+            return [...document.querySelectorAll("#inspectorBody .town-tab")].map((el) => {
+              const box = el.getBoundingClientRect();
+              const range = document.createRange(); range.selectNodeContents(el);
+              const text = range.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              return { hitDesc: hit ? hit.className + "/" + hit.tagName : null, name: el.textContent, height: box.height, insideSheet: box.top >= sheet.top - 0.5 && box.bottom <= sheet.bottom + 0.5 && box.left >= sheet.left && box.right <= sheet.right, labelInside: text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5 && text.left >= box.left - 0.5 && text.right <= box.right + 0.5, aboveRail: box.bottom <= rail.top + 1, hit: Boolean(hit && hit.closest(".town-tab") === el) };
+            });
+          });
+          for (const tab of report) {
+            expect(tab, `${label}: ${tab.name} ${tab.hitDesc}`).toMatchObject({ insideSheet: true, labelInside: true, aboveRail: true, hit: true });
+            expect(tab.height, `${label}: ${tab.name} is a 44px target`).toBeGreaterThanOrEqual(44);
+          }
+          for (let i = 0; i < 3; i += 1) expect(await labelHasInkBelowMiddle(page, links.nth(i)), `${label}: the lower half of the tab's label is not painted over`).toBeGreaterThan(3);
+        };
+        await check("at rest");
+        await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 160; });
+        await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top), "the tab strip is pinned").toBeLessThan(70);
+        await check("scrolled");
+        await links.nth(2).click();
+        await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+        await expect(tabs(page).locator("[aria-current='page']")).toHaveText("Walks");
+      });
+    }
+  }
+
+  test("snapshot: town sheet Nearby tab with the category rail open, location on", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/nearby/");
+    await page.locator("#inspectorBody .rail-ico").nth(1).click();
+    await expect(page.locator("#inspectorBody .rail-peek-chips .rail-chip").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-sheet-tabs-rail-open-dark.png");
+  });
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
