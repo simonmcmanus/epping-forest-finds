@@ -7309,9 +7309,12 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
+  // A town frame (the town sheet, a town category) is framed by the town's bounds, never by the walking ring pinned to the
+  // bottom edge, so it falls through to the points fit (nearbyCameraFitPoints) like any other fit of points.
   const plainNearby = !selectedNavigationHeadingUpActive()
     && !state.clusterExpanded
-    && !secondaryScreenActive();
+    && !secondaryScreenActive()
+    && !townFrameScope();
   // How much of that frame is still held as the phone rises past the tilt threshold: 1 level, easing to 0
   // over TILT_FLAT_FRAME_BLEND_DEG of pitch, so neither the zoom nor the "You" marker steps where tilt engages.
   const flatFrameWeight = plainNearby ? flatNearbyFrameWeight() : 0;
