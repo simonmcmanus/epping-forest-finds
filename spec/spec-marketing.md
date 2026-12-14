@@ -1060,18 +1060,19 @@ reorders focusable content). Each block is left out when it has nothing to show:
    its short visible text and has an accessible name that contains it and names the town ("Open the map of <Town> in the
    app", "Open this area in the app: <Town>", "Open in the app: <Town>"); the arrow on the map link is decoration.
 8. **"Other towns around the forest"**, the last block before the footer: a plain list of links to the other eight town
-   pages ("Places in <Town>"), the pages' only inbound links between each other. A link to `/nearby?town=<slug>` is
-   `rel="nofollow"` (it is a gated app entry, not a page to index).
+   pages ("Places in <Town>"), the pages' only inbound links between each other. A link to `/towns/<slug>/walks/` is
+   `rel="nofollow"` (the app's own page for the town, not a second page to index from here).
 
 Layout and accessibility. The page does not scroll sideways at 320px wide or at a root font size of 150% or 200%: the
 header wraps, grid columns are `minmax(0, 1fr)`, long names and distances wrap and the count buttons drop to one
 column when text is large. The brand link, the footer links, the other-town links, the Stops and Read more controls
 and the skip link are at least 44px tall. The focus ring never changes a control's own corner radius.
 
-**App link contract.** Every "open" button links to `/nearby?town=<slug>`: the homepage's open-the-map entry (`/nearby`)
-with the town's slug as the `town` query parameter. The app frames the town from it (the town sheet, spec-data-rendering.md
-"Town sheet and Walks"); an unknown slug is ignored and `/nearby` opens as usual. `/nearby` is gated during the closed alpha, so
-an uninvited visitor is sent to the homepage waitlist form.
+**App link contract.** Every "open" button links to `/towns/<slug>/walks/`: the app page itself, opened on the town sheet with the
+Walks chip (spec-data-rendering.md "Town sheet and Walks"). `scripts/generate-find-pages.js` `generateTownWalksPages` writes one for every
+town: the app shell with the town's walks as cards (no coins), or, for a town with no walk, the empty state, `noindex` and no sitemap entry.
+The town is named by the path, never a query parameter; an unknown town's address opens ordinary Nearby. It is public like the other
+`/towns/` paths (spec-alpha-access.md).
 
 **Category URL contract.** `/towns/<town>/<category-slug>/` is the app page itself (the same DOM and scripts as
 `/nearby/<slug>/`) pre-filtered to that town and category. `generateTownCategoryPages()`

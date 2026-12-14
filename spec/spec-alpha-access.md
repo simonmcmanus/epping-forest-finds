@@ -51,7 +51,7 @@ restriction has to be real even though the secret is shared.
 | `/app` | Bare redirect (301) to `/nearby` — the app's old entry point, kept working for old links and bookmarks | No (nothing to gate; it carries no content) |
 | `/app.html` | The underlying file every screen path rewrites to | Yes |
 | `/nearby/<slug>` | Category pages (spec-marketing.md § "Category pages"), **not** gated — the gate's `path` list names the bare `/nearby`, `/nearby/search` and `/nearby/filter` paths exactly, so a category page nested one segment deeper is never caught by it | No |
-| `/towns/<town>/`, `/towns/<town>/<category>/` | Town pages (spec-marketing.md § "Town pages"); public and indexable, never on the gate's path list (so the empty-category rewrite to `/app.html` for a category with no generated page is public too, as the generated `/nearby/<slug>/` pages are; pinned by `test/town-category-pages.test.js`). Their "Open in the app" buttons go to `/nearby?town=<slug>`, which is gated like `/nearby` | No |
+| `/towns/<town>/`, `/towns/<town>/<category>/`, `/towns/<town>/walks/` | Town pages (spec-marketing.md § "Town pages"); public and indexable, never on the gate's path list (so the empty-category rewrite to `/app.html` for a category with no generated page is public too, as the generated `/nearby/<slug>/` pages are; pinned by `test/town-category-pages.test.js`). Their "Open in the app" buttons go to `/towns/<slug>/walks/`, the app's own town page, public like the other town paths | No |
 | `/reports/`, `/terms.html`, `/admin` | Unchanged | No |
 | `/js/*`, `/css/*`, `/data/*`, `/sw.js`, `/manifest.webmanifest` | Unchanged | No |
 

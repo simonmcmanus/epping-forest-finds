@@ -1588,23 +1588,30 @@ shows exactly the category's chips (`townCategoryScope()`):
 - **Unknown town.** `/towns/<junk>/pubs/` (a slug not in `towns.json`) has no town to scope to: the app boots the
   ordinary Nearby list for the category, with no breadcrumb or town heading.
 - Leaving the category by changing the rail's chips drops the town scope, breadcrumb, chips and border and shows the ordinary
-  Nearby list. `?town=<slug>` (next section) resolves to the same `{ town, def, filterKeys }` context with `def` null.
+  Nearby list. `/towns/<slug>/walks/` (next section) resolves to the same `{ town, def, filterKeys }` context with `def` null.
 
 Tests: `test/e2e/64-town-category-pages.spec.js` (live-only rows, order from the fix, crumb above the heading, border pixels, towns.json pending / unreadable / hanging / late), `test/e2e/37-offline-restart.spec.js` (cold offline restart at a town category), unit tests in `test/forest-finds.test.js`, with `snapshot: town category page ...`, `snapshot: town category
 empty ...` and `snapshot: town category loading ...` there and the no-JavaScript snapshot in `32-public-nojs-snapshots.spec.js`.
 
 ## Town sheet and Walks (in-app town context)
 
-A **town** is the context `/nearby?town=<slug>` boots into (the contract of spec-marketing.md 6.8); a **walk** is a hand-edited route
+A **town** is the context `/towns/<slug>/walks/` boots into (the contract of spec-marketing.md 6.8); a **walk** is a hand-edited route
 of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is no separate Quests feature.
 
-- **Context.** `state.townSlug` is read from `?town=` on plain Nearby and `/nearby/filter` only (`townSheetPath`); on a category landing, a place, Search or Settings it is ignored (`/nearby/pubs/?town=x` stays Pubs). The town frame is in force on Nearby and while a place inside that town is open (`townSheetFrameTown`); Search, Settings, map setup and a place elsewhere leave it, and arriving back at an address without `?town=` clears it. It is written back by `searchStringForPath` on those two paths. Category headings read "<Category>, nearest the centre first" while the town centre stands in (`townCentreStandInInForce`) and "nearest you first" with a real location; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first", "Nearest High Beach first" with no town and no location). Earlier wording: `state.townSlug` is read from `?town=` (`townSlugFromSearch`, `js/towns.js`: a plain slug of at
-  most 40 characters, else none) and written back by `searchStringForPath`. `townCategoryContext()` resolves it, once `towns.json`
-  has arrived, to the same `{ town, def, filterKeys }` shape a town category path gives, with `def` null; `townSheetContext()` is
-  that case. An unknown slug is dropped (`settleTownArrival`) and the ordinary Nearby shows. `townFrameScope()` (a town category's
-  scope, or the town sheet's context) drives what frames the map: distances measured from the town centre until a real location is
-  shared (`nearbyOrigin`), the town border (`drawTownBorder`), and the camera on the town's bounds. A fresh arrival applies the Walks
-  chip alone as an ephemeral view (the address stays `/nearby?town=<slug>`, no `?show=`); a link with its own `?show=` keeps it.
+- **Context.** The town sheet's address is `/towns/<slug>/walks/` (`townWalksRoute`, `js/towns.js`): the app page itself, generated for
+  every town. There is no `?town=` query. `applyShowFilterFromQuery` reads the slug from that path; plain Nearby and `/nearby/filter` name
+  no town, so arriving at them clears it, and every other path (a place, Search, Settings, a category landing) leaves `state.townSlug`
+  alone and never reads a town from its address (`/nearby/pubs/?town=x` stays Pubs). While a town is on the sheet the Nearby overview's address is
+  `/towns/<slug>/walks/` (`nearbyOverviewPath`, with `?show=` only when the chips are not Walks alone); a selected place stays on its own
+  address. `townCategoryContext()` resolves the slug, once `towns.json` has arrived, to the same `{ town, def, filterKeys }` shape a town category
+  path gives, with `def` null; `townSheetContext()` is that case. An unknown slug is dropped (`settleTownArrival`). The town frame is in force on
+  the town sheet and while a place inside that town is open (`townSheetFrameTown`); Search, Settings, map setup and a place elsewhere leave it.
+  `townFrameScope()` drives what frames the map: distances measured from the town centre until a real location is shared (`nearbyOrigin`), the town
+  border (`drawTownBorder`), the camera on the town's bounds above the sheet (the points fit, never the walking ring pinned to the bottom edge), and
+  no walking ring. Category headings read "<Category>, nearest the centre first" while the centre stands in (`townCentreStandInInForce`) and
+  "nearest you first" with a real location; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first",
+  "Nearest High Beach first" with no town and no location). A fresh arrival applies the Walks chip alone as an ephemeral view; a link with its own
+  `?show=` keeps it.
 - **Town sheet** (design board 02). The header shows the town's icon and name as buttons that open the picker, and, under them, a
   "Town page" link to `/towns/<slug>/` (a full navigation). A town with a sourced `story` shows its first sentence and a "Read the
   story" link instead; none has one today. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
@@ -1632,10 +1639,10 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
   town over it (icon and name), "Tap a town on the map, or pick from the list.", the legend "Dashed outline = approximate boundary" (when any town is approximate) and a chip per town (colours from theme tokens); the current town is marked and
   "Show the whole forest" clears it. Opened from the town sheet's icon or name, or from "Choose a town" at the foot of Nearby when no
-  town is set. Choosing sets the town, the Walks chip, `?town=<slug>` (replacing the picker's own history entry) and frames the
+  town is set. Choosing sets the town, the Walks chip, `/towns/<slug>/walks/` (replacing the picker's own history entry) and frames the
   town. Escape, ×, or Back closes it, the page behind is inert while it is open, Tab stays inside, Forward onto its history entry opens it again, and focus returns to the opener. Map setup (onboarding) and the static no-JS rail leave the Walks chip out.
 
-Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin, `?town=`, Part of, sheet line, picker), `test/e2e/68-town-sheet-walks.spec.js`
+Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin, the town path, Part of, sheet line, picker), `test/e2e/68-town-sheet-walks.spec.js`
 (`snapshot: app on load with a town`, `walks list with progress`, `walks list empty`, `town picker`, `place screen, part of town`, and the behaviour specs).
 
 ---
