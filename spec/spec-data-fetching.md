@@ -85,7 +85,7 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 
 ### Walks (data)
 
-`data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages and the app read it, and nothing fetches it at runtime yet. A walk is also a quest in the app, so it carries its rewards. Each walk has:
+`data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages read it at build time, and the app fetches it at every boot (`WALKS_URL`, js/loader.js) into `walksRegistry` (js/walks.js `setLoadedWalks`): one bounded 4 s attempt, not part of `placesPromise`, a retry when the browser comes back `online`, and in the service worker's `DATA_SHELL`. Without it the Walks chip says walks are unavailable. A walk is also a quest in the app, so it carries its rewards. Each walk has:
 
 | Field | Meaning |
 |-------|---------|

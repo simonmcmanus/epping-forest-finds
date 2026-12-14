@@ -1588,10 +1588,52 @@ shows exactly the category's chips (`townCategoryScope()`):
 - **Unknown town.** `/towns/<junk>/pubs/` (a slug not in `towns.json`) has no town to scope to: the app boots the
   ordinary Nearby list for the category, with no breadcrumb or town heading.
 - Leaving the category by changing the rail's chips drops the town scope, breadcrumb, chips and border and shows the ordinary
-  Nearby list. `?town=<slug>` is not handled yet; it will resolve to the same `{ town, def }` context.
+  Nearby list. `?town=<slug>` (next section) resolves to the same `{ town, def, filterKeys }` context with `def` null.
 
 Tests: `test/e2e/64-town-category-pages.spec.js` (live-only rows, order from the fix, crumb above the heading, border pixels, towns.json pending / unreadable / hanging / late), `test/e2e/37-offline-restart.spec.js` (cold offline restart at a town category), unit tests in `test/forest-finds.test.js`, with `snapshot: town category page ...`, `snapshot: town category
 empty ...` and `snapshot: town category loading ...` there and the no-JavaScript snapshot in `32-public-nojs-snapshots.spec.js`.
+
+## Town sheet and Walks (in-app town context)
+
+A **town** is the context `/nearby?town=<slug>` boots into (the contract of spec-marketing.md 6.8); a **walk** is a hand-edited route
+of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is no separate Quests feature.
+
+- **Context.** `state.townSlug` is read from `?town=` on every Nearby path (`townSlugFromSearch`, `js/towns.js`: a plain slug of at
+  most 40 characters, else none) and written back by `searchStringForPath`. `townCategoryContext()` resolves it, once `towns.json`
+  has arrived, to the same `{ town, def, filterKeys }` shape a town category path gives, with `def` null; `townSheetContext()` is
+  that case. An unknown slug is dropped (`settleTownArrival`) and the ordinary Nearby shows. `townFrameScope()` (a town category's
+  scope, or the town sheet's context) drives what frames the map: distances measured from the town centre until a real location is
+  shared (`nearbyOrigin`), the town border (`drawTownBorder`), and the camera on the town's bounds. A fresh arrival applies the Walks
+  chip alone as an ephemeral view (the address stays `/nearby?town=<slug>`, no `?show=`); a link with its own `?show=` keeps it.
+- **Town sheet** (design board 02). The header shows the town's icon and name as buttons that open the picker, and, under them, a
+  "Town page" link to `/towns/<slug>/` (a full navigation). A town with a sourced `story` shows its first sentence and a "Read the
+  story" link instead; none has one today. Under the filter rail: **Walks starting here**, a card per walk starting in the town.
+- **Walks chip.** A group `walks` with one chip (`walks`, icon `walks-waymarked`) in the ordinary filter rail and Filters screen. It
+  is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
+  chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
+  first from the Nearby origin; with no town, every walk nearest start first ("Walks, nearest first"). Origin is the reader's real
+  position only while location is on, otherwise the town centre, otherwise the forest default. While `walks.json` is on its way the
+  list shows "Finding walks…"; if it cannot be read, "Walks aren't available right now. They come back when you're online."
+  A town with no walk shows "No walks start in <Town> yet." with the town page link and a "Choose another town" button.
+- **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
+  title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
+  "Done". No coins (the walk's own screen shows those). A card tap frames the walk's route on the map; the walk's screen opens here in
+  the next stage. Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
+- **Progress** (`ff-walk-progress-v1` in localStorage, device only): per walk id the reached stop indexes, `startedAt`, `completedAt`.
+  `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; unreadable or refused storage reads as nothing reached.
+- **Place screen** (board 05): a place inside a town (`townForPoint`, first town in file order) shows a "Part of <Town>" row above the
+  other rows, linking to `/towns/<slug>/` (full navigation). A place that is a stop of a walk (`walksForPlace`: within 30 m and the
+  stop's name, or the same spot) shows "On the <walk>" with "Stop N of M · X.X km · about N min" and the stop's tradition label; it
+  opens that walk's card in the Walks list. Directions stay as the Open in Maps action; the place screen has no Save button.
+- **Town picker** (board 06). A full-screen dialog (`role="dialog"`, labelled "Choose a town") over the app: an inline-SVG area map of
+  every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
+  town over it (icon and name), "Tap a town on the map, or pick from the list." and a chip per town; the current town is marked and
+  "Show the whole forest" clears it. Opened from the town sheet's icon or name, or from "Choose a town" at the foot of Nearby when no
+  town is set. Choosing sets the town, the Walks chip, `?town=<slug>` (replacing the picker's own history entry) and frames the
+  town. Escape, ×, or Back closes it, Tab stays inside, and focus returns to the opener.
+
+Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin, `?town=`, Part of, sheet line, picker), `test/e2e/68-town-sheet-walks.spec.js`
+(`snapshot: app on load with a town`, `walks list with progress`, `walks list empty`, `town picker`, `place screen, part of town`, and the behaviour specs).
 
 ---
 

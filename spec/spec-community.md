@@ -53,6 +53,9 @@ All community UI uses the inspector's existing vocabulary (white cards, 1px hair
 - Motion is a 260 ms fade/rise on the success card and a width transition on the progress bar; both are disabled under `prefers-reduced-motion`.
 - The score read back from storage is always coerced to numbers; a malformed response can never print "undefined".
 
+## Walks and quests
+Walks and quests are one concept: every walk (`data/walks.json`) is a quest that earns coins per stop and a completion bonus, and a badge. This stage lists walks and keeps device-only progress (spec-data-rendering.md "Town sheet and Walks"); coins, badges and the beta gate are unchanged and nothing about them is shown on a walk card yet. Public town pages never show coins.
+
 ## Feature gate
 - An empty tester list now names nobody: until testers are listed or beta codes redeemed, only beta members see Community. The device keeps the server's answer as `{ community, at, v: 2 }` in `ff-features-v1`; a cached answer from before this change (it has `at` but no `v`) is ignored, so Community stays off and the app asks again until the server answers.
 A tree detail that is already open when the gate answers on gets its check block in place (`communityAddCheckToOpenTreeDetail`), not on the next visit.

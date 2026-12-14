@@ -1069,8 +1069,8 @@ column when text is large. The brand link, the footer links, the other-town link
 and the skip link are at least 44px tall. The focus ring never changes a control's own corner radius.
 
 **App link contract.** Every "open" button links to `/nearby?town=<slug>`: the homepage's open-the-map entry (`/nearby`)
-with the town's slug as the `town` query parameter. The app frames the town from it once the in-app town context
-exists; until then it ignores the parameter and `/nearby` opens as usual. `/nearby` is gated during the closed alpha, so
+with the town's slug as the `town` query parameter. The app frames the town from it (the town sheet, spec-data-rendering.md
+"Town sheet and Walks"); an unknown slug is ignored and `/nearby` opens as usual. `/nearby` is gated during the closed alpha, so
 an uninvited visitor is sent to the homepage waitlist form.
 
 **Category URL contract.** `/towns/<town>/<category-slug>/` is the app page itself (the same DOM and scripts as
