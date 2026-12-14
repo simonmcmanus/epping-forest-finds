@@ -204,3 +204,13 @@ test("one category order everywhere, no 'Town page' caption, ", () => {
     assert.match(crumb, /href="\/towns\/x\/"/);
   }
 });
+
+test("how far away you are: 'N km SW of you' to a town centre, nothing when you are there or have no fix", () => {
+  const epping = TOWNS.find((town) => town.slug === "epping");
+  const fmt = (metres) => (metres < 1000 ? `${Math.round(metres)}m` : `${(metres / 1000).toFixed(1)}km`);
+  const southWest = { latitude: epping.centre.lat - 0.02, longitude: epping.centre.lon - 0.03 };
+  assert.match(townsLib.townAwayLabel(southWest, epping, fmt), /^\d+\.\d km NE of you$/, "the town lies north-east of the reader");
+  assert.match(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon + 0.05 }, epping, fmt), /W of you$/);
+  assert.equal(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon }, epping, fmt), "");
+  assert.equal(townsLib.townAwayLabel(null, epping, fmt), "");
+});

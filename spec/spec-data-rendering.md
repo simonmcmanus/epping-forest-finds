@@ -1624,7 +1624,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   is being chosen on the map (`body.town-choosing`) and return after. The choosing bar also lists the towns as buttons under "Pick by name": the keyboard route,
   the map tap staying the main one.
 - **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
-  tagline when a sourced `story` exists, and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
+  tagline when a sourced `story` exists, a chip "3.2 km SW of you" (`[data-town-away]`, `townAwayLabel` in `js/towns.js`: the straight-line distance and compass point from the reader's real fix to the town centre; absent with no real location or within 300 m of the centre), and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
   app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by a **Walks** button
   (`data-action="town-walks"`) that goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
   34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.

@@ -222,6 +222,19 @@ function compassPointBetween(from, to) {
   return { bearing, name: names[Math.round(bearing / 45) % 8] };
 }
 
+/** "3.2 km SW of you" from the reader to a town's centre; "" when the reader is within 300 m of it (they are there). */
+function townAwayLabel(from, town, formatDistance) {
+  if (!from || !town || !town.centre || !Number.isFinite(from.latitude) || !Number.isFinite(from.longitude)) return "";
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(town.centre.lat - from.latitude);
+  const dLon = toRad(town.centre.lon - from.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(from.latitude)) * Math.cos(toRad(town.centre.lat)) * Math.sin(dLon / 2) ** 2;
+  const metres = 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+  if (!(metres >= 300)) return "";
+  const point = compassPointBetween({ lat: from.latitude, lon: from.longitude }, town.centre);
+  return `${formatDistance(metres).replace(/(\d)(km|m)$/, "$1 $2")} ${point.name} of you`;
+}
+
 /** "Part of <Town>": the place screen's card to the town page (the sign-post icon beside it). A full navigation, never an in-app one. */
 function townPartOfMarkup(town, iconHtml, escape) {
   return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml ? `<span class="place-part-of-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
@@ -293,6 +306,7 @@ if (typeof module !== "undefined" && module.exports) {
     townTabPathFor,
     townTabsMarkup,
     compassPointBetween,
+    townAwayLabel,
     townPartOfMarkup,
     townTagline,
     townSheetLineMarkup,

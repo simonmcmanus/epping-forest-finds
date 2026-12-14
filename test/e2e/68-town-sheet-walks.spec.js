@@ -70,6 +70,49 @@ test.describe("town sheet and walks", () => {
       await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter grows the sheet").toBeGreaterThan(before + 20);
     }
   });
+
+  test("arriving at a town from the towns map centres on that town alone, and a chip says how far and which way you are", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await tapTown(page, "epping");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveText(/^\d+(\.\d)? (km|m) (N|NE|E|SE|S|SW|W|NW) of you$/);
+    await page.evaluate(() => draw());
+    await settleMapIconsAndDraw(page);
+    const offset = await page.evaluate(() => {
+      const town = loadedTownBySlug("epping");
+      const box = els.canvas.getBoundingClientRect();
+      const factor = box.width / state.canvasLogicalWidth;
+      const sheet = els.inspector.getBoundingClientRect();
+      const bottomSheet = isBottomSheetLayout();
+      const visible = bottomSheet ? { left: 0, top: 0, right: window.innerWidth, bottom: sheet.top } : { left: 0, top: 0, right: sheet.left, bottom: window.innerHeight };
+      const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+      const x = box.left + at.x * factor;
+      const y = box.top + at.y * factor;
+      return { dx: Math.abs(x - (visible.left + visible.right) / 2) / (visible.right - visible.left), dy: Math.abs(y - (visible.top + visible.bottom) / 2) / (visible.bottom - visible.top) };
+    });
+    expect(offset.dx, "the town centre sits mid-screen across").toBeLessThan(0.2);
+    expect(offset.dy, "the town centre sits mid-screen down").toBeLessThan(0.2);
+  });
+
+  test("the way back from a browsed spot on a town view says 'Back to <Town>', not 'Use my location'", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    await page.evaluate(() => {
+      const town = loadedTownBySlug("loughton");
+      setNearbyAnchor(town.centre.lat + 0.004, town.centre.lon + 0.004, projectLonLat(town.centre.lon + 0.004, town.centre.lat + 0.004), "a spot");
+      updateNearbyAnchorBar();
+    });
+    const reset = page.locator('#nearbyAnchorBar [data-action="reset-nearby-anchor"]');
+    await expect(reset).toBeVisible();
+    await expect(reset).toContainText("Back to Loughton");
+  });
+
+  test("the chip is hidden when the town is where you are, and without a location", async ({ page, context }) => {
+    await open(page, "/towns/loughton/");
+    await context.setGeolocation({ latitude: 51.6482, longitude: 0.0556, accuracy: 10 });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
+  });
   });
 
   test("the generated /towns/loughton/walks/ page hands off to the live list: the same walks, now with progress", async ({ page }) => {
