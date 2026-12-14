@@ -5,6 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const { contrastOver } = require("./contrast-audit");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
@@ -214,6 +215,96 @@ test.describe("walks as quests", () => {
     expect(result.keys).not.toContain("walks");
     expect(result.matches).toBe(0);
   });
+
+  test("keyboard: every walk-screen action leaves focus inside the sheet, never on the page body", async ({ page }) => {
+    await openForestWalk(page);
+    const focusInside = async (label) => {
+      await expect.poll(() => page.evaluate(() => {
+        const active = document.activeElement;
+        return Boolean(active) && active !== document.body && Boolean(active.closest("#inspector"));
+      }), `${label}: focus is inside the sheet`).toBe(true);
+    };
+    await page.getByRole("button", { name: "Start the walk" }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("Start");
+    await page.getByRole("button", { name: /I'm here/ }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("I'm here");
+    await page.getByRole("button", { name: /^Next:/ }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("Next");
+    await page.getByRole("button", { name: "End" }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("End");
+    await page.locator('.walk-stop-row[data-walk-stop="2"]').focus();
+    await page.keyboard.press("Enter");
+    await focusInside("a stop row");
+    await page.getByRole("button", { name: /I'm here/ }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("the last stop");
+    await expect(page.locator(".walk-complete")).toBeVisible();
+    await page.getByRole("button", { name: "Next walk" }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("Next walk");
+  });
+
+  test("keyboard: Start again and Back from a walk keep focus in the sheet", async ({ page }) => {
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
+    await page.getByRole("button", { name: "Start again" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest("#inspector")) && document.activeElement !== document.body)).toBe(true);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("#inspector, .inspector-actions")))).toBe(true);
+  });
+
+  test("'Stop reached' is announced through one live region that is on the page, empty, before anything happens", async ({ page }) => {
+    await openForestWalk(page);
+    const live = page.locator("#walkLive");
+    await expect(live).toHaveAttribute("role", "status");
+    await expect(live).toBeEmpty();
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await page.getByRole("button", { name: /I'm here/ }).click();
+    await expect(live).toContainText("Stop reached +10 coins");
+  });
+
+  for (const theme of ["light", "dark"]) {
+    test(`${theme} theme: the walk buttons, reached marks, ring and progress segments meet contrast`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("ff-theme", value), theme);
+      await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null }, "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
+      const look = (selector, props) => page.locator(selector).first().evaluate((el, wanted) => {
+        const opaque = (node) => {
+          for (let n = node; n; n = n.parentElement) {
+            const c = getComputedStyle(n).backgroundColor;
+            if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c;
+          }
+          return "rgb(255, 255, 255)";
+        };
+        const style = getComputedStyle(el);
+        return Object.fromEntries(wanted.map((prop) => [prop, style[prop]])).constructor === Object ? { ...Object.fromEntries(wanted.map((prop) => [prop, style[prop]])), under: opaque(el.parentElement) } : null;
+      }, props);
+      const primary = await look(".walk-btn-primary", ["color", "backgroundColor"]);
+      expect(contrastOver(primary.color, primary.backgroundColor), "primary button text").toBeGreaterThanOrEqual(4.5);
+      const done = await look(".walk-stop-row.is-reached .walk-stop-done", ["color"]);
+      const rowBg = await look(".walk-stop-row.is-reached", ["backgroundColor"]);
+      expect(contrastOver(done.color, rowBg.backgroundColor), "'Reached' text").toBeGreaterThanOrEqual(4.5);
+      await page.getByRole("button", { name: "Continue the walk" }).click();
+      await page.locator('.walk-stop-row, [data-walk-end]').first().waitFor();
+      const here = await look(".walk-segment.is-here", ["backgroundColor"]);
+      expect(contrastOver(here.backgroundColor, here.under), "the segment for this stop").toBeGreaterThanOrEqual(3);
+      const reached = await look(".walk-segment.is-reached", ["backgroundColor"]);
+      expect(contrastOver(reached.backgroundColor, reached.under), "a reached segment").toBeGreaterThanOrEqual(3);
+      await page.getByRole("button", { name: "End" }).click();
+      await page.goBack();
+      await expect(page.locator("#inspectorBody .walk-progress-ring").first()).toBeVisible();
+      const ring = await page.locator(".walk-ring-fill").first().evaluate((el) => {
+        const card = el.closest(".walk-card");
+        return { stroke: getComputedStyle(el).stroke, under: getComputedStyle(card).backgroundColor };
+      });
+      expect(contrastOver(ring.stroke, ring.under), "progress ring").toBeGreaterThanOrEqual(3);
+    });
+  }
 
   test("snapshot: walk screen, Save the forest", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
