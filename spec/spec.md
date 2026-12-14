@@ -348,7 +348,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   there is a location fix; with none, that button keeps the saved set and asks for a location.
 - **Nearby filter rail.** Every Nearby view carries a strip of seven round group icons (`filterRailHtml()`,
   js/app.js; detail in `spec-data-rendering.md` "Nearby filter rail"). Tapping an icon opens that group's peek
-  card, which shows "N of M shown" inline in its compact head, the close button and one icon chip per subcategory;
+  card, which is one scrolling row with one icon chip per subcategory (the count "N of M shown" is a visually hidden live region);
   tapping never changes what is shown, the card's chips do (there is no whole-group switch, meta row, Everything link
   or rail Map setup link: owner feedback, the expanded area felt too busy). There is one saved filter set, so those are a
   quick way to configure it: from Everything a chip narrows to that subcategory, otherwise it toggles within

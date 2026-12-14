@@ -174,13 +174,16 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
       const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
       return {
-        tick: getComputedStyle(chip.querySelector(".rail-chip-tick")).stroke,
-        disc: getComputedStyle(chip.querySelector(".rail-chip-ring")).fill,
+        text: getComputedStyle(chip).color,
+        fill: getComputedStyle(chip).backgroundColor,
+        edge: getComputedStyle(chip).borderTopColor,
+        page: getComputedStyle(document.querySelector("#inspectorBody .filter-rail")).backgroundColor,
         badgeInk: badge && getComputedStyle(badge).color,
         badgeFill: badge && getComputedStyle(badge).backgroundColor,
       };
     });
-    expect(contrastOver(look.tick, look.disc), `chip tick ${look.tick} on disc ${look.disc}`).toBeGreaterThanOrEqual(3);
+    expect(contrastOver(look.text, look.fill), `selected chip text ${look.text} on fill ${look.fill}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.edge, look.page), `selected chip outline ${look.edge} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
     expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
     expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
   });
