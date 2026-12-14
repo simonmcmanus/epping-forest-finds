@@ -25833,6 +25833,15 @@ test("roads and paths are cut at the reach: only their runs inside it stay, and 
     assert.ok(cut.bbox.maxX < app.projectLonLat(0.1 + 4 / 69.3, 51.65).x, "and the road's own bounds follow");
     const far = item([line([0.5, 51.65], [0.6, 51.65])]);
     assert.equal(app.clipLineItemToMapReach(far), null, "a road wholly beyond it goes");
+    const named = { name: "Long Lane", roadType: "primary", segments: running.segments, bbox: { minX: 0.05, maxX: 0.5, minY: -60.5, maxY: -60.4 } };
+    const hashBefore = app.roadHashKey(named);
+    const cutRoad = app.clipLineItemToMapReach(named);
+    assert.notDeepEqual(cutRoad.bbox, named.bbox, "the cut road has its own bounds");
+    const savedRoads = app.state.roads;
+    app.state.roads = [cutRoad];
+    assert.equal(app.findRoadByHashKey(hashBefore), cutRoad, "an address made before the cut still finds the road");
+    assert.equal(app.roadHashKey(cutRoad), hashBefore, "and the cut road is still keyed the same");
+    app.state.roads = savedRoads;
     const list = [inside, far, running];
     const clipped = app.clipLineItemsToMapReach(list);
     assert.equal(clipped.length, 2);

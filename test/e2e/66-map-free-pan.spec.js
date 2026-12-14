@@ -2857,7 +2857,7 @@ test.describe("Free pan, limits", () => {
     expect(metres.nearest, "the corner of the screen is no farther from the forest than the reach plus the margin of the view").toBeLessThan(metres.reach + 0.1 * metres.view + 400);
   });
 
-  test("roads, paths, water and the rest of the ground stop at the reach, so nothing is drawn where the map cannot go", async ({ page }) => {
+  test("roads and paths stop at the reach, and no environment feature, building or water lies wholly beyond it (one with a vertex inside stays whole)", async ({ page }) => {
     await openNearby(page, {});
     await expect.poll(() => page.evaluate(() => state.roads.length > 0 && state.paths.length > 0 && state.environmentFeatures.length > 0), { timeout: 60000 }).toBe(true);
     const beyond = await page.evaluate(() => {
@@ -3078,6 +3078,29 @@ test.describe("Map reach", () => {
 
   test.describe("without a location fix", () => {
     test.use({ permissions: [] });
+    test("a forest outline that lands after the roads cuts them at once, and the next painted frame has no road beyond the reach", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await expect.poll(() => page.evaluate(() => state.roads.length > 27000), { timeout: 60000 }).toBe(true);
+      // Records what each draw is handed as the roads: whether it is the live array, and how many roads reach beyond.
+      await page.evaluate(() => {
+        window.__roadDraws = [];
+        const original = itemsOverlappingView;
+        itemsOverlappingView = (items, view) => {
+          if (items === state.roads) {
+            const shape = mapReachShape();
+            window.__roadDraws.push({ shape: Boolean(shape), beyond: shape ? items.filter((road) => road.segments.some((segment) => segment.some((point) => !withinMapReach(point)))).length : -1 });
+          }
+          return original(items, view);
+        };
+      });
+      const before = await page.evaluate(() => state.roads.length);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.roads.every((road) => road.segments.every((segment) => segment.every((point) => withinMapReach(point)))))).toBe(true);
+      expect(await page.evaluate(() => state.roads.length), "the far roads were dropped").toBeLessThan(before);
+      await expect.poll(() => page.evaluate(() => window.__roadDraws.some((draw) => draw.shape && draw.beyond === 0)), { message: "a frame was painted from the cut roads" }).toBe(true);
+    });
+
     test("after a slow forest outline lands the far places are out of the fit, and the prune does not move the camera", async ({ page }) => {
       const release = await openWithFarData(page, { delayOutline: true });
       await page.waitForFunction(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));

@@ -2629,9 +2629,9 @@ function mapReachBox() {
   return shape ? shape.box : null;
 }
 
-// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
-function withinMapReach(point) {
-  const shape = mapReachShape();
+// Whether a world point lies within the reach `shape` (true for no shape, or no point). The shape is resolved once by a
+// caller that judges many points (mapReachShape()), not looked up per point.
+function pointWithinReachShape(shape, point) {
   if (!shape || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
   const column = Math.floor((point.x - shape.originX) / shape.cell);
   const row = Math.floor((point.y - shape.originY) / shape.cell);
@@ -2639,33 +2639,44 @@ function withinMapReach(point) {
   return shape.mask[row * shape.width + column] === 1;
 }
 
-// A GeoJSON geometry (a grazing paddock, a building) is kept when any vertex of it lies within the reach: only one lying
-// wholly beyond it is dropped.
-function geometryWithinMapReach(geometry) {
-  if (!mapReachShape() || !geometry || !geometry.coordinates) return true;
-  let found = false;
+// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
+function withinMapReach(point) {
+  return pointWithinReachShape(mapReachShape(), point);
+}
+
+// Whether any vertex of a GeoJSON geometry (a grazing paddock, a building, a river) lies within the reach: only one
+// lying wholly beyond it is dropped, so a long one that runs out of the reach is kept whole. Stops at the first vertex
+// in reach, and does not project vertices outside the shape's outer box.
+function geometryWithinMapReach(geometry, shape = mapReachShape()) {
+  if (!shape || !geometry || !geometry.coordinates) return true;
   let seen = false;
-  forEachGeojsonCoordinate({ features: [{ geometry }] }, ([longitude, latitude]) => {
-    if (found) return;
-    const point = projectLonLat(longitude, latitude);
-    if (!Number.isFinite(point.x)) return;
-    seen = true;
-    if (withinMapReach(point)) found = true;
-  });
-  return found || !seen;
+  const found = (value) => {
+    if (!Array.isArray(value)) return false;
+    if (typeof value[0] === "number" && typeof value[1] === "number") {
+      seen = true;
+      const point = projectLonLat(value[0], value[1]);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      if (point.x < shape.box.minX || point.x > shape.box.maxX || point.y < shape.box.minY || point.y > shape.box.maxY) return false;
+      return pointWithinReachShape(shape, point);
+    }
+    for (const part of value) if (found(part)) return true;
+    return false;
+  };
+  return found(geometry.coordinates) || !seen;
 }
 
 // A road or path (js/normalize.js: .segments of projected points, .bbox, and for paths .totalLength and a label anchor)
 // cut at the reach: only the runs of its points within it stay. The item itself when none is cut, null when nothing is
-// left. Cheap enough to run on every road as it loads (one grid lookup per point).
-function clipLineItemToMapReach(item) {
-  if (!item || !Array.isArray(item.segments) || !mapReachShape()) return item;
+// left. A road's address key is made from its bounds, so the cut copy keeps the one it had before (an old #road link
+// and a selected road still find it). Cheap enough to run on every road as it loads (one grid lookup per point).
+function clipLineItemToMapReach(item, shape = mapReachShape()) {
+  if (!item || !Array.isArray(item.segments) || !shape) return item;
   const runs = [];
   let cut = false;
   for (const segment of item.segments) {
     let run = [];
     for (const point of segment) {
-      if (withinMapReach(point)) {
+      if (pointWithinReachShape(shape, point)) {
         run.push(point);
       } else {
         cut = true;
@@ -2690,6 +2701,7 @@ function clipLineItemToMapReach(item) {
     }
   }
   const next = { ...item, segments: runs, bbox };
+  if (!next.key && typeof roadHashKey === "function") next.key = roadHashKey(item);
   if ("totalLength" in item) {
     next.totalLength = totalLength;
     const anchor = typeof pathLabelAnchor === "function" ? pathLabelAnchor(next) : null;
@@ -2705,29 +2717,32 @@ function clipLineItemToMapReach(item) {
 
 // A list of roads or paths cut at the reach; the same array when nothing is cut.
 function clipLineItemsToMapReach(list) {
-  if (!Array.isArray(list) || !mapReachShape()) return list;
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
   let changed = false;
   const next = [];
   for (const item of list) {
-    const clipped = clipLineItemToMapReach(item);
+    const clipped = clipLineItemToMapReach(item, shape);
     if (clipped !== item) changed = true;
     if (clipped) next.push(clipped);
   }
   return changed ? next : list;
 }
 
-// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach; the same array
-// when none goes.
+// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach (one with any
+// vertex inside stays whole, so a long river can still draw past it); the same array when none goes.
 function clipFeaturesToMapReach(list) {
-  if (!Array.isArray(list) || !mapReachShape()) return list;
-  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry));
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry, shape));
   return next.length === list.length ? list : next;
 }
 
 // Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
 // keyed on it stay valid). Run as each source lands and once the forest outline arrives.
 function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
-  if (!mapReachBox()) return false;
+  const shape = mapReachShape();
+  if (!shape) return false;
   let changed = false;
   const keep = (list, keepOne) => {
     if (!Array.isArray(list)) return list;
@@ -2736,19 +2751,21 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
     changed = true;
     return next;
   };
-  if (trees) state.trees = keep(state.trees, (tree) => withinMapReach(tree.point));
-  if (landmarks) state.landmarks = keep(state.landmarks, (place) => withinMapReach(place.point));
+  if (trees) state.trees = keep(state.trees, (tree) => pointWithinReachShape(shape, tree.point));
+  if (landmarks) state.landmarks = keep(state.landmarks, (place) => pointWithinReachShape(shape, place.point));
   if (cows) {
-    state.cows = keep(state.cows, (cow) => withinMapReach(cow.point));
-    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry));
+    state.cows = keep(state.cows, (cow) => pointWithinReachShape(shape, cow.point));
+    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry, shape));
     if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
   }
   if (lines) {
-    // Roads, paths, water and the rest of the drawn ground are cut at the reach too, so nothing is drawn beyond what
-    // the pan limit lets the view reach. Not a data change a selection can notice, so they are not counted in `changed`.
+    // Roads, paths and the rest of the drawn ground are cut at the reach too, so little is drawn beyond what the pan
+    // limit lets the view reach (a river or building with any vertex in reach stays whole). They are not counted in
+    // `changed`: a road is only ever selected by a tap. Water features are, since one can be the open selection (it
+    // has a point, like a place) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
     state.roads = clipLineItemsToMapReach(state.roads);
     state.paths = clipLineItemsToMapReach(state.paths);
-    state.waterFeatures = keep(state.waterFeatures, (water) => withinMapReach(water.point));
+    state.waterFeatures = keep(state.waterFeatures, (water) => pointWithinReachShape(shape, water.point));
     state.environmentFeatures = clipFeaturesToMapReach(state.environmentFeatures);
     state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
   }
