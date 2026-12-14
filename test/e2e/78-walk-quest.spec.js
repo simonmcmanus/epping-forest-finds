@@ -84,6 +84,7 @@ test.describe("walks as quests", () => {
     await here.focus();
     // The fix is never refreshed: ten minutes on, the timer re-reads its age and the button gives way, focus on the heading.
     await page.clock.install({ time: Date.now() });
+    await page.evaluate(() => scheduleWalkTrustCheck()); // the page's own timer was set on the real clock: arm one on the fake one
     await page.clock.runFor(10 * 60 * 1000);
     await expect(panel).toContainText("Waiting for a clearer location fix");
     await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);

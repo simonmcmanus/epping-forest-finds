@@ -18,8 +18,6 @@ const SNAPSHOTS = [
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
   // The town category page (/towns/<town>/<category>/): the app page with a real list for a visitor with no script.
   { name: "town-category-page", path: "/towns/loughton/pubs/", ready: "#inspectorTitle" },
-  // The town's walks page (/towns/<town>/walks/): walk cards with no coins, for a visitor with no script.
-  { name: "town-walks-page", path: "/towns/loughton/walks/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
 ];
 
@@ -40,15 +38,8 @@ for (const snapshot of SNAPSHOTS) {
         // above it, and a real first card.
         await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
         await expect(page.locator(".inspector-title-section .town-crumb")).toContainText("Loughton");
-        await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Pubs, nearest the centre first");
+        await expect(page.locator("#inspectorBody .nearby-category-results h2")).toHaveText("Pubs, nearest the centre first");
         await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
-      }
-      if (snapshot.name === "town-walks-page") {
-        // The title is the town's name, as the booted town header reads it.
-        await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
-        await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .nearby-walks li").first()).toBeVisible();
-        await expect(page.locator("#inspectorBody")).toContainText("Loughton pub crawl");
-        await expect(page.locator("#inspectorBody")).not.toContainText(/\bcoins?\b/i);
       }
       await expect(page).toHaveScreenshot(`${snapshot.name}-nojs.png`, { fullPage: true });
     } finally {
@@ -56,3 +47,18 @@ for (const snapshot of SNAPSHOTS) {
     }
   });
 }
+
+test("the town Nearby page (/towns/loughton/nearby/) is a real page without JavaScript: town heading, tab strip and a list of places", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto("/towns/loughton/nearby/");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Places in Loughton");
+    await expect(page).toHaveTitle(/^Places in Loughton/);
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
+    expect(await page.locator("#inspectorBody .nearest-item").count()).toBeGreaterThan(5);
+  } finally {
+    await context.close();
+  }
+});

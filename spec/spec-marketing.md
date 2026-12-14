@@ -1027,6 +1027,8 @@ use for the homepage's counts.
 
 ## 6.8 Town pages (`/towns/<slug>/`)
 
+**Town Nearby page (`/towns/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the town centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks pages (`/walks`, `/towns/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`).
+
 Every v1 town in `data/towns.json` has three public address kinds, all of them the **app page itself** (the real
 `app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/towns/<slug>/`, a category page
 `/towns/<slug>/<category>/` and the walks page `/towns/<slug>/walks/`. There is no standalone town page, stylesheet or
