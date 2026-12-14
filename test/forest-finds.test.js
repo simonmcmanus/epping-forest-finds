@@ -4599,7 +4599,7 @@ test("a town category keeps its nearest-first order whichever way the reader fac
   }, { places });
 });
 
-test("a town category row shows the same address as the generated page: the place's own, else the business index's", () => {
+test("a town category row shows no street address", () => {
   withTownCategory(app, () => {
     const scope = app.townCategoryScope();
     const rows = (places) => app.renderNearestItemsHtml(places.map((item) => ({ kind: "pubs", type: "landmark", item, metres: 120 })));
@@ -4607,8 +4607,8 @@ test("a town category row shows the same address as the generated page: the plac
     const indexed = townFixturePlace("pub", "Indexed Pub", 51.51, 0.5, { businessAddress: "9 Index Street" });
     const none = townFixturePlace("pub", "No Address Pub", 51.51, 0.5);
     assert.ok(scope);
-    assert.match(rows([own]), /nearest-address">1 High Road</);
-    assert.match(rows([indexed]), /nearest-address">9 Index Street</, "the business index fills the gap, as on the generated page");
+    assert.doesNotMatch(rows([own]), /nearest-address/, "town lists show no street address");
+    assert.doesNotMatch(rows([indexed]), /nearest-address/);
     assert.doesNotMatch(rows([none]), /nearest-address/);
     app.windowStub.location.pathname = "/nearby/pubs/";
     assert.doesNotMatch(rows([own]), /nearest-address/, "an ordinary list shows no address line");
