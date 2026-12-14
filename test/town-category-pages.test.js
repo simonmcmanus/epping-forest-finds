@@ -263,8 +263,8 @@ test("every town has a walks page: the app page itself with its walks, or an emp
     assert.match(html, new RegExp(`<link rel="canonical" href="https://www\\.eppingforestfinds\\.uk/towns/${town.slug}/walks/">`));
     const own = walks.filter((walk) => walk.town === town.slug);
     assert.equal(count, own.length);
-    for (const walk of own) assert.ok(html.includes(walk.title), `${town.slug}: lists ${walk.title}`);
-    for (const walk of walks.filter((candidate) => candidate.town !== town.slug)) assert.ok(!html.includes(`>${walk.title}<`), `${town.slug}: not ${walk.title}`);
+    for (const walk of own) assert.ok(html.includes(walk.title.replace(/'/g, "&#39;")), `${town.slug}: lists ${walk.title}`);
+    for (const walk of walks.filter((candidate) => candidate.town !== town.slug)) assert.ok(!html.includes(`>${walk.title.replace(/'/g, "&#39;")}<`), `${town.slug}: not ${walk.title}`);
     const section = html.slice(html.indexOf('<section class="nearby-walks"'), html.indexOf("</section>", html.indexOf('<section class="nearby-walks"')));
     assert.ok(section.length > 50);
     assert.doesNotMatch(section, /\bcoins?\b/i);
