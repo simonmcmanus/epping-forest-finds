@@ -617,7 +617,7 @@ function showLandmarkDetails(place, distance) {
   // they are read before the community check card asks anything of the visitor.
   // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townWalkRows = isEvent ? "" : `${placePartOfHtml(place)}${placeWalkRowsHtml(place)}`;
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${townWalkRows}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
   transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);

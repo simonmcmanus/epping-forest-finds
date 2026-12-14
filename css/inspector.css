@@ -5169,7 +5169,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .walks-empty-pick, .walks-retry, .nearby-choose-town-btn { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .nearby-choose-town { margin: 12px 0 0; }
-.place-part-of, .place-walk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; margin: 8px 0; text-align: left; text-decoration: none;
+.place-part-of, .place-walk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; margin: 16px 0 0; text-align: left; text-decoration: none;
   border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
 .place-part-of .app-icon, .place-walk-row .app-icon { width: 40px; height: 40px; flex: none; }
 .place-part-of-text, .place-walk-text { flex: 1; display: grid; gap: 1px; min-width: 0; }
