@@ -103,11 +103,52 @@ test.describe("Settings screen", () => {
       }, beta);
     }
 
-    test("Settings has no 3D map switch, even once the phone reports a tilt", async ({ page }) => {
-      await pitchPhone(page, 20);
+    // Lift the phone and watch the painted tilt over about a second (60 frames); the largest value seen.
+    const maxTiltWhileLifted = (page, beta) => page.evaluate(async (b) => {
+      const event = new Event("deviceorientation");
+      event.alpha = null; event.beta = b; event.gamma = 0;
+      window.dispatchEvent(event);
+      let max = state.renderedTiltRotateXDeg;
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        max = Math.max(max, state.renderedTiltRotateXDeg);
+      }
+      return max;
+    }, beta);
+    const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
+    const switch3d = (page) => page.getByRole("checkbox", { name: /3D view/ });
+
+    test("the 3D view switch is on by default and tilts the map when the phone is lifted", async ({ page }) => {
+      await expect(switch3d(page)).toBeChecked();
+      await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page)).toBeGreaterThan(55);
+    });
+
+    test("turning 3D view off flattens the map, keeps it flat when the phone is lifted, and is remembered", async ({ page }) => {
+      await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page), { message: "tilted while the switch is on" }).toBeGreaterThan(55);
+      await switch3d(page).uncheck();
+      await expect.poll(() => tiltDeg(page), { message: "the map settles flat" }).toBe(0);
+      expect(await maxTiltWhileLifted(page, 70), "lifting the phone no longer tilts the map").toBe(0);
+      await page.reload();
+      await waitForUiToSettle(page);
       await page.click("#settingsToggle");
-      await expect(page.getByRole("heading", { name: "Reminders" }), "the Settings screen is open").toBeVisible();
-      await expect(page.getByRole("checkbox", { name: /3D map/ })).toHaveCount(0);
+      await expect(switch3d(page)).not.toBeChecked();
+      expect(await maxTiltWhileLifted(page, 70), "still flat after a reload").toBe(0);
+      await switch3d(page).check();
+      await expect.poll(() => tiltDeg(page), { message: "switching it back on tilts the map again" }).toBeGreaterThan(55);
+    });
+
+    test("snapshot: settings 3D view off", async ({ page }) => {
+      await switch3d(page).uncheck();
+      await page.waitForFunction(() => state.renderedTiltRotateXDeg === 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+      await expect(page).toHaveScreenshot("settings-3d-view-off.png", {
+        fullPage: false,
+        mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      });
     });
 
     test("with 3D off, the map still turns with the phone so the radar keeps pointing ahead", async ({ page }) => {
@@ -884,10 +925,11 @@ test.describe("?nuke=true URL parameter", () => {
           record(`message:${message.type}`);
           if (message.type === "SYNC_DATA") {
             setTimeout(() => serviceWorker.dispatchEvent(new MessageEvent("message", {
-              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: true, changed: 0, failed: 0 },
+              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: !window.__nukeSyncFails, changed: 0, failed: 0 },
             })), 0);
           }
         } };
+        serviceWorker.getRegistrations = async () => [{ unregister: async () => { record("unregistered"); return true; } }];
         Object.defineProperty(serviceWorker, "controller", { configurable: true, value: controller });
         Object.defineProperty(serviceWorker, "ready", {
           configurable: true,
@@ -898,7 +940,7 @@ test.describe("?nuke=true URL parameter", () => {
     });
   });
 
-  test("runs the safe update check and returns to the URL without the flag", async ({ page }) => {
+  test("refreshes the app after a complete data download and returns to the URL without the flag", async ({ page }) => {
     await page.goto("/nearby?nuke=true&show=trees");
     await page.waitForFunction(
       () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").length > 0,
@@ -908,8 +950,26 @@ test.describe("?nuke=true URL parameter", () => {
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
     expect(log).toContain("message:SYNC_DATA");
-    expect(log).not.toContain("deleted:");
-    expect(log).not.toContain("unregistered");
+    expect(log).toContain("deleted:forest-finds-app-v99");
+    expect(log).toContain("deleted:forest-finds-data-v9");
+    expect(log).toContain("unregistered");
+    expect(log).not.toContain("deleted:another-apps-cache-v1");
+    expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
+  });
+
+  test("keeps the cached app and worker when the data download fails", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    await page.goto("/nearby?nuke=true&show=trees");
+    await page.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"),
+      null,
+      { timeout: 20_000 }
+    );
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
+    expect(log.filter((entry) => entry.startsWith("deleted:") || entry === "unregistered")).toEqual([]);
+    expect(new URL(page.url()).pathname).toBe("/nearby");
     expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
   });
 

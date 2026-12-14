@@ -144,6 +144,7 @@ module.exports = defineConfig({
         "**/38-screen-snapshots.spec.js",
         "**/40-nearby-filter-rail.spec.js",
         "**/41-native-signin.spec.js",
+        "**/42-native-signin-card.spec.js",
         "**/63-boot-deep-link-nearby.spec.js",
         "**/64-town-category-pages.spec.js",
         "**/68-town-sheet-walks.spec.js",

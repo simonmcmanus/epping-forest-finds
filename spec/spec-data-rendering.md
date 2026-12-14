@@ -1341,6 +1341,8 @@ Behavior:
 
 ## Camera Behavior
 
+**3D view preference.** `tiltActive()` follows `state.tiltBetaSmoothed`, which eases toward `state.tiltBetaTarget`. The target is the phone pitch (`state.tiltBetaSensor`, written by `onDeviceOrientation`) while the Settings "3D view" switch is on (default) and 0 while it is off (`map3dPreferenceOn`/`setMap3dPreference` in `js/tilt.js`, key `ff-3d-off-v1`). Flipping the switch at runtime restarts the compass loop and redraws, so the camera eases flat or back to the phone's pitch rather than snapping.
+
 ### Fit to Bounds
 
 - On load: fit all data in view
@@ -1966,8 +1968,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
-    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale scrolls the row rather than overlapping discs). The count badge text is 0.6875rem. One 16px indicator bar (`.rail-ind`) sits under the open icon.
-  - **Chip width is state-independent.** An off chip reserves its tick's space (`visibility: hidden`, not `display: none`) and on chips keep the off weight, so a chip is the same width on or off and toggling never reflows the rows or changes the card height.
+    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale wraps the row rather than overlapping discs). The count badge text is 0.6875rem. One 16px indicator bar (`.rail-ind`) sits under the open icon.
+  - **Chip width is state-independent.** On chips keep the off weight, border width and padding (only colours change), so a chip is the same width on or off and toggling never shifts the row.
   - **Scroll anchoring.** `.inspector-scroll` opts out of scroll anchoring only while a rail move runs (`.is-rail-moving`,
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
     every other screen anchors as normal.
@@ -1978,37 +1980,10 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (there is no long-press shortcut to Map setup). `setupRailPressGuards()` in `js/nav.js` is the only press handling
     left: a press selects no text (`user-select: none`, `selectstart` and `contextmenu` cancelled on every rail control),
     so a long press shows neither a selection nor the phone's own menu.
-  - **The card.** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by its heading,
-    `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
-    a persistent node. Head: one compact row, the group's icon and name (taking the free space) and the close button
-    at its end. **The count is not shown (owner feedback O9):** `.rail-peek-count` (`aria-live="polite"`; the only live
-    region in the rail) stays in the markup as a persistent, visually hidden node (1px, clipped) that is a direct child of the
-    `nav` (after the card, not inside it: a live region inside the `hidden` card is out of the accessibility tree while no
-    card is open and can miss its first text, so it lives outside and `patchRail` edits it in place) whose text, "N of M
-    shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
-    hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
-    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and so no hint is read to a keyboard or screen-reader user). Holding an icon does nothing beyond a tap; there is no long-press shortcut, and a press on a rail control starts no text selection or phone menu. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
-    only, and the close button ("Close Nature categories"): a `--accent-soft` circle (`max(28px, 1.75rem)`, so it grows with the text) with a 44px hit area (an
-    `::after` anchored to the head's top-right, so it starts at the head's top edge and stays inside the card: it never reaches the strip above, so the fold and the seventh icon keep their full bottom edge), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges. **Overlap rule:** where a chip sits directly under the close button their hit areas overlap by a few pixels, and the close button wins (`z-index: 1`), so it keeps its full 44px; a chip directly beneath the close button gives up roughly its top 8px to the close button. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
-    `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
-    side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
-    `--forest`, `--tree`); chip outlines (`#8a8e94` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
-    its `appIconHtml(subfilter.icon)` and label, and a checkbox-like circle after them at the chip's end (`.rail-chip-check`, defined once as
-    `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`, `aria-pressed` carries the state), so on and off differ by more than colour. Chips
-    are about 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
-    In dark, the turned-on chip's tick is the dark ink `#0f1613` on the `--verified-green` disc (at least 3:1; white is ~2.4:1), the count badge digit is the same dark ink, and the chip's hover outline and the current Nearby link's hover keep the dark palette (`--verified-green` outline, `--tree-fill` fill), never the light `#245d3e`.
+  - **The chip rail (an open group's sub-categories).** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by `#railPeekTitle`, `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open. Open, the group's chips are **one horizontal row that scrolls sideways** (`.rail-peek-chips`: `nowrap`, `overflow-x: auto`, scrollbar hidden, a 32px fade into the band's colour at the right edge says there is more), so the open group adds one row (about 59px: a 1px rule, 11px above and below the 36px chips) under the strip instead of a header plus wrapped rows. There is no card surface, no header and no close button: tapping the open group's icon again (or the fold chevron) closes it. The group's name stays in the markup as the visually hidden `#railPeekTitle` that names the row, and `.rail-peek-count` (`aria-live="polite"`, a direct child of the `nav` after the shell, visually hidden) keeps announcing "N of M shown" or "Everything shown · tap one to narrow", edited in place by `patchRail`. Opening a different group resets the row to its first chip. A focused chip is scrolled clear of the fade (`js/nav.js`, the rail's focusin handler). Chips (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) are pills with the subcategory's `appIconHtml(subfilter.icon)` and label, about 36px tall with a 48px tap area. Their look (off and on, the tick circle, the band and its fade) is described under "Chips are pills with a tick circle" below. **Unfolding the strip from its slim bar also opens a group's chip row** (`toggleRailCollapsed`, `js/app.js`): the first group with something chosen, else the first group, so the reader lands on chips to pick; folding closes the row again. The static `/nearby/<slug>` pages render the same row with links (`a.rail-chip`) and no placeholder for a close button. Chips keep the group open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
     disc; a chip's icon is 22px (times `--icon-scale`), so a group disc is always visibly bigger than a chip icon
-    (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are tick-only (owner feedback).** Every
-    chip looks the same on or off: `--panel` fill, a 1px `#8a8e94` outline (3:1 against white as a UI boundary), `--ink` text at
-    0.9375rem (15px, never bold) and a full-colour icon. The state is a 16px checkbox-like circle at the chip's end (inline-end, so it follows RTL), always
-    drawn so a chip is exactly as wide on as off: unselected is a hollow circle with a 1.5px `--muted` stroke; selected is
-    a filled `--verified-green` (#2f7953) circle with a white tick (about 5.3:1), and the outline of a selected chip is
-    `--verified-green` too (no fill change). Hover darkens the outline (`#5d6167`; `#245d3e` when on). Chips are about
-    36px tall with `10px` inline-start and `9px` inline-end padding, a 6px gap and a 4px margin before the circle (order: icon, label, circle), and keep a 44px-tall hit area; the row gap is 12px (so
-    neighbouring rows' hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. Chips wrap
-    onto a second row when a group's chips do not fit one (Nature's three at 390); readable text wins over a single row.
-    All sizes go through `--icon-scale` and the text uses rem, so 200% zoom stays usable (the icon row scrolls).
+    (`71-nearby-category-strip.spec.js` compares their rendered boxes). **Chips are pills with a tick circle (owner request).** Off: `--panel` fill, a 1px `#8a8e94` outline (3:1 as a UI boundary), `--ink` text at 0.9375rem, a full-colour icon and, at the end, a hollow 1.5px `--muted` ring (`.rail-chip-check`, `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator; `aria-hidden`). The ring is always drawn, so a chip is exactly as wide on as off. On (`is-on`): a pale forest tint (`#e2efe6` in light, `#1f3a2b` in dark) with a `--verified-green` outline and `--ink` text, the icon with nothing behind it, and the ring becomes a filled `--verified-green` disc with a white tick (dark ink `#0f1613` in dark, where white is about 2.4:1); `aria-pressed` carries the state (in forced-colors, `Highlight` fill with a thicker border). Chips are about 36px tall with a 6px gap and a 52px tap area, never wrap, and the row scrolls sideways; sizes go through `--icon-scale` and rem, so 200% zoom stays usable. **The row has its own band:** `.rail-peek` is `--accent-soft` (a cool grey in light, slate in dark), set back from the white icon strip and the list: a 1px `--border-soft` rule on top (the rail's own bottom rule closes it) and soft inner shadows at both edges (`rgba(20,30,40,.16)` top, `.12` bottom; darker in dark), and a 32px gradient from transparent to that colour sits over its right edge (`.rail-peek::after`, pointer-events none) so the last chip fades out, which says the row scrolls.
   - **Group icon strip padding.** Each group cell pads its disc 8px above and below (the loading skeleton's and the
     static rail's cells match), so the strip at rest is airy; the padding does not change when a card opens, so opening
     never shifts the strip.
@@ -2079,12 +2054,12 @@ The full routing model — the URL for each screen, history entries, back/forwar
     then draws the slim bar and hides the icons under that class. So a first visit and a returning reader who unfolded the rail both see the same
     layout before and after boot, and the list does not jump (`30-find-pages.spec.js`, "bare /nearby static rail handoff"; the key is checked against `js/app.js` in `test/find-pages.test.js`).
   - **Static page placeholders.** The static rail reserves the space of the JavaScript-only controls with inert,
-    `aria-hidden`, invisible placeholders (`.rail-ph`: the fold chevron ending the strip row and the card head's
-    close), and uses the identical count string, so the strip row, the card's edges and its count do not move at boot
-    (`40-nearby-filter-rail.spec.js` compares the card, count, close, chevron and rail geometry, height and chip ticks at
+    `aria-hidden`, invisible placeholders (`.rail-ph`: the fold chevron ending the strip row
+    ), and uses the identical count string, so the strip row, the chip row and its count do not move at boot
+    (`40-nearby-filter-rail.spec.js` compares the chip row, count, chevron and rail geometry, height and chip fills at
     360px and 390px, and with JavaScript off asserts every placeholder is `aria-hidden`, `inert` and not tabbable). The
     no-JS page has no Everything link (accepted: on the static pages, and only there, plain `/nearby` is the Everything target, reached from the logo and the
-    Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). Its chips carry the circle glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
+    Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). An on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
   - **Focus after setup.** When Map setup closes (Escape, Done, close, backdrop), focus
     returns to what opened it if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
@@ -2103,11 +2078,11 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Reset.** Card state never outlives a fresh arrival: returning to Nearby from a place, the Nearby tab (whose handler passes `closeCard` explicitly, closing a landing's card outright; its retap), deep links, `/nearby/<slug>` and route applies reset it to `undefined`. A GPS, heading or location
     refresh does not (see In place).
   - **Keyboard.** Enter or Space on an icon opens its card and moves focus to the first chip (a pointer tap does
-    not move focus into the card). Escape from anywhere in the rail, or the close button, closes the card and
+    not move focus into the card). Escape from anywhere in the rail, or tapping the open group's icon, closes the card and
     returns focus to the group's icon. Closing for any reason while focus is inside the card moves it to the icon,
     never to the page.
-  - **Scroll closes the card.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
-    top) closes the open card. Only the reader's own scrolling counts: a scroll event is read as theirs when reader
+  - **Scroll folds the rail.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
+    top) folds the whole rail, the icon strip and any open chip row, to its slim bar in one move (`foldRailOnScroll`, `js/app.js`); the fold is not saved to the device, so the next visit starts as the reader left it, and focus inside the rail goes to the fold button. It applies whether or not a group is open. **Pulling down while the list is already at the top** (a downward wheel turn, or a finger drag of about 28px) unfolds a rail the scroll folded, opening a group's chip row as an unfold does (`unfoldRailOnScroll`); a rail the reader folded with its button stays folded. Only the reader's own scrolling counts: a scroll event is read as theirs when reader
     input happened within the last 600ms (js/nav.js `setupRailScrollClose`). Reader input is a wheel, a touch, a
     press on the scrollbar (a pointerdown on the scroller itself) or a scroll key (PageDown, PageUp, Space, ArrowDown,
     ArrowUp, End, Home). A touch or scrollbar press holds intent for the whole press, then the 600ms tail; a hold

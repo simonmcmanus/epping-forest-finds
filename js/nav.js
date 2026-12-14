@@ -1457,6 +1457,8 @@ function setupRailPressGuards() {
 const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_PULL_WHEEL_PX = 4;
+const RAIL_PULL_TOUCH_PX = 28;
 const RAIL_SCROLL_INTENT_MS = 600;
 // A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
 // event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
@@ -1508,7 +1510,31 @@ function setupRailScrollClose() {
     railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
     railScroll.intentUntil = 0;
     railScroll.holdUntil = 0;
+    // A focused chip is scrolled clear of the fade at the row's end (the browser stops at the edge itself).
+    const chip = event.target.closest?.(".rail-chip");
+    const row = chip && chip.closest(".rail-peek-chips");
+    if (row) {
+      const fade = 28;
+      const over = chip.getBoundingClientRect().right - (row.getBoundingClientRect().right - fade);
+      if (over > 0) row.scrollLeft += over;
+    }
   }, { passive: true });
+
+  // Pulling down while the list is already at the top (a downward wheel turn or a finger drag) unfolds a rail that scrolling folded. A rail
+  // the reader folded with its button stays as they left it.
+  const pullOpens = () => {
+    if (!state.railFoldedByScroll || !railIsCollapsed() || scroller.scrollTop > 0 || !railNavElement()) return;
+    unfoldRailOnScroll();
+  };
+  scroller.addEventListener("wheel", (event) => { if (event.deltaY < -RAIL_PULL_WHEEL_PX) pullOpens(); }, { passive: true });
+  let pullFrom = null;
+  scroller.addEventListener("touchstart", (event) => { pullFrom = event.touches.length === 1 && scroller.scrollTop <= 0 ? event.touches[0].clientY : null; }, { passive: true });
+  scroller.addEventListener("touchmove", (event) => {
+    if (pullFrom === null || event.touches.length !== 1) return;
+    if (scroller.scrollTop > 0) { pullFrom = null; return; }
+    if (event.touches[0].clientY - pullFrom > RAIL_PULL_TOUCH_PX) { pullFrom = null; pullOpens(); }
+  }, { passive: true });
+  for (const type of ["touchend", "touchcancel"]) scroller.addEventListener(type, () => { pullFrom = null; }, { passive: true });
 
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
@@ -1516,15 +1542,16 @@ function setupRailScrollClose() {
     railScroll.lastTop = top;
     const now = performance.now();
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
-    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;
     }
     if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
     railScroll.run += delta;
+    if (railIsCollapsed()) return;
     if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
       railScroll.run = 0;
-      closeRailPeek({ always: false });
+      foldRailOnScroll();
       railScroll.lastTop = scroller.scrollTop;
     }
   }, { passive: true });
@@ -1729,7 +1756,6 @@ function setupSearchAndNavHandlers() {
       const { railKey, railSub, railAct } = railControl.dataset;
       if (railKey || railSub) growTownSheetForFilter();
       if (railSub) toggleRailSubfilter(railSub);
-      else if (railAct === "peek-close") closeRailPeek();
       else if (railAct === "fold") toggleRailCollapsed();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
