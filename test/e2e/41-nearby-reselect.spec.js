@@ -4,7 +4,7 @@
 // browse anchor set from the list is kept across the tap, and the panel shows the Nearby list on
 // the first tap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, FIXTURE_TREE, openMapSetup } = require("./helpers");
+const { setup, waitForUiToSettle, waitForCameraStill, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -181,7 +181,9 @@ test.describe("Nearby re-tap", () => {
 async function readCamera(page) {
   await waitForUiToSettle(page);
   // A camera still easing to its framing (slower on a loaded runner) has not landed: read it once it has.
-  await page.waitForFunction(() => state.viewportAnimationTo == null && !markerGroupingPaused());
+  // A refit queued behind a camera move (deferAnimatedNearbyRefit) runs a frame after that move lands, so it is not landed yet either.
+  await page.waitForFunction(() => state.viewportAnimationTo == null && state.viewportAnimationFrame == null
+    && pendingNearbyRefitOptions == null && pendingNearbyRefitFrame == null && !markerGroupingPaused());
   return page.evaluate(() => ({
     scale: state.viewport.scale,
     tx: state.viewport.tx,
@@ -225,7 +227,19 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 // no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
   await nearbyButton(page).click();
-  return readCamera(page);
+  // The location watch's first fix follows the camera once, a moment after boot: take the reference after it has landed.
+  await page.waitForFunction(() => state.lastLocationUpdateAt != null);
+  // A late card (or its leaving) changes the sheet's height, and the rings are refitted to it as one eased move that can
+  // start after the camera first looked still. Take the reference only once the sheet has settled and two reads agree.
+  let previous = null;
+  await expect.poll(async () => {
+    const settled = await page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height);
+    const camera = await readCamera(page);
+    const same = previous !== null && ["scale", "tx", "ty"].every((key) => Math.abs(camera[key] - previous[key]) < 0.5);
+    previous = camera;
+    return settled && same;
+  }).toBe(true);
+  return previous;
 }
 
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
@@ -233,7 +247,9 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await setup(page, "/nearby");
     const ringFit = await readNearbyRingFit(page);
 
-    // The map has been left zoomed out (for example by a pinch that was never undone).
+    // The map has been left zoomed out (for example by a pinch that was never undone). Let the camera rest first: a
+    // refit still easing in would land on top of the zoom-out and undo it.
+    await waitForCameraStill(page);
     await page.evaluate(() => {
       state.viewport.scale *= 0.5;
       requestDraw();
@@ -254,8 +270,19 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    // Closing Map setup ends the first-run flow, and the 3D offer takes the card slot: while it is up the Nearby sheet is
+    // shorter (a third of the screen), so a Nearby tap would fit the rings to that layout rather than the one recorded above.
+    // Answer it, as a reader does, and let the sheet grow back before the camera is read again.
+    const offer = page.locator("#consentBanner");
+    await expect(offer).toContainText("Turn on the 3D view");
+    await page.locator("#consentBannerDecline").click();
+    await expect(offer).toBeHidden();
+    await expect.poll(() => page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height)).toBe(true);
+    // The rings are refitted for the grown sheet as one eased move: let it land before zooming out, or it would undo the zoom.
+    await expect.poll(async () => Math.abs((await readCamera(page)).scale - ringFit.scale)).toBeLessThan(0.5);
 
     // The map is zoomed out after the setup dialog has closed, so only the Nearby tap can fix it.
+    await waitForCameraStill(page);
     await page.evaluate(() => {
       state.viewport.scale *= 0.5;
       requestDraw();
