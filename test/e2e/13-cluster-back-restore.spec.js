@@ -14,6 +14,8 @@ const FIND_GROUP = (preferSmall) => `(() => {
   // about the centre, step by step as a user pinching would, until one is tappable.
   const scan = () => {
   const dpr = pixelRatio();
+  // Only the part of the map a finger reaches: a cluster wholly under the sheet cannot be tapped until the map is panned.
+  const rect = bestVisibleCanvasRect();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
   if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
   if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
@@ -21,6 +23,8 @@ const FIND_GROUP = (preferSmall) => `(() => {
     if (marker.items.length < 2) continue;
     // A group small enough to open and, once expanded, to tell apart in the Nearby list.
     if (marker.items.length > ${preferSmall === "largest" ? 200 : 60}) continue;
+    // A group with room to hold a smaller one (the nested levels), unless the smallest is wanted.
+    if (${preferSmall === "nested"} && marker.items.length < 4) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -28,6 +32,8 @@ const FIND_GROUP = (preferSmall) => `(() => {
     for (let y = box.top + box.height / 2; y < box.top + box.height && !point; y += 2 * dpr) {
       for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
         const spot = { x, y };
+        // (A touch within a finger's width of the sheet is the sheet's, not the map's.)
+        if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height - 30 * dpr) continue;
         const hit = findClusterHit(spot);
         if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
           && findHit(spot, screenToWorld(x, y)).type === "none") { point = spot; break; }
@@ -177,7 +183,7 @@ test.describe("Back returns to the expanded group", () => {
   test("two nested group levels retrace one at a time, ending on the reader's own radius", async ({ page }) => {
     await setup(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    await tapGroupOnMap(page, "nested");
     const outer = await page.evaluate(GROUP_SUMMARY);
     const innerCount = await drillIntoInnerGroup(page);
     await waitForUiToSettle(page);

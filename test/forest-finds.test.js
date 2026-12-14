@@ -1668,23 +1668,37 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
   assert.ok(regrouped <= total * 0.01, `${regrouped} of ${total} layouts regrouped on a pure pan (first: ${first})`);
 });
 
-test("a chain running from off the map into the visible corner is laid out the same wherever the map is: anchors never depend on the screen", () => {
-  // Cluster anchors are chosen from the layout alone (world cell, kind slot, member order), so panning the same chain across
-  // the visible rectangle neither moves an anchor off its member nor changes which cluster holds which place.
+test("panning a chain across the visible corner moves no anchor and regroups nothing", () => {
+  // A cluster keeps the anchor it was given (chosen on the visible map when it has a member there), so the same chain panned
+  // across the visible rectangle neither moves an anchor off its member nor changes which cluster holds which place.
   const items = Array.from({ length: 11 }, (_, i) => markerItem("tree", `c${i}`, -300 + 40 * i, 50));
-  const layoutAt = (dx) => {
-    const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
-    try {
-      app.resetMarkerGroupMemory();
-      return app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + dx, y: p.y }))
-        .map((m) => `${m.items.map((i) => i.id).join(",")}@${(m.screenPt.x - dx).toFixed(2)}`).sort().join("|");
-    } finally {
-      app.swapGlobalFunction("bestVisibleCanvasRect", original);
-      app.resetMarkerGroupMemory();
+  const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
+  try {
+    const layoutAt = (dx) => app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + dx, y: p.y }))
+      .map((m) => `${m.items.map((i) => i.id).join(",")}@${(m.screenPt.x - dx).toFixed(2)}`).sort().join("|");
+    app.resetMarkerGroupMemory();
+    const base = layoutAt(0);
+    for (const dx of [-250, -90, 35, 140, 300]) assert.equal(layoutAt(dx), base, `a pan of ${dx} moves no anchor and regroups nothing`);
+  } finally {
+    app.swapGlobalFunction("bestVisibleCanvasRect", original);
+    app.resetMarkerGroupMemory();
+  }
+});
+
+test("a cluster's badge is on the visible map when it has a member there", () => {
+  const items = Array.from({ length: 11 }, (_, i) => markerItem("tree", `c${i}`, -300 + 40 * i, 50));
+  const dpr = app.pixelRatio();
+  const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
+  try {
+    app.resetMarkerGroupMemory();
+    const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+    for (const m of markers.filter((marker) => marker.items.some((i) => i.point.x >= 0 && i.point.x <= 150))) {
+      assert.ok(m.screenPt.x >= -40 * dpr && m.screenPt.x <= 150 + 40 * dpr, `a cluster reaching the visible map has its badge on it (x=${m.screenPt.x})`);
     }
-  };
-  const base = layoutAt(0);
-  for (const dx of [-250, -90, 35, 140, 300]) assert.equal(layoutAt(dx), base, `a pan of ${dx} moves no anchor and regroups nothing`);
+  } finally {
+    app.swapGlobalFunction("bestVisibleCanvasRect", original);
+    app.resetMarkerGroupMemory();
+  }
 });
 
 test("a heading-up or tilted redraw with an unchanged camera reuses the markers, and a moving camera regroups at most every 150 ms", () => {

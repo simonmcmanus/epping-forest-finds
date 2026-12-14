@@ -2847,9 +2847,11 @@ function groupDepth(nodes, node, unit, count, other, floor) {
     other.members.length > 1 ? seedNode.faceUnit : seedNode.loneUnit, other.members.length, floor);
 }
 
-// The `limit` members nearest `aim` in the world, nearest first: [{ i, distance }]. Layout only (never the screen), so a pan
-// cannot change it. Few members are sorted whole; many go through a bounded max-heap.
+// The `limit` members nearest `aim` in the world, visible ones first, nearest first: [{ i, distance }]. Few members are
+// sorted whole; many go through a bounded max-heap. A cluster remembers the anchor it got (see placeClusterAnchors), so a pan
+// that changes what is visible does not move it.
 function nearestMembers(nodes, members, aim, limit, skip = -1) {
+  // Members on the visible map (not under the sheet) come first, so a cluster's badge is where a finger can reach it.
   const entries = [];
   const heap = [];
   const sift = (k) => {
@@ -2864,7 +2866,7 @@ function nearestMembers(nodes, members, aim, limit, skip = -1) {
   for (const i of members) {
     if (i === skip) continue;
     const point = nodes[i].item.point;
-    const entry = { i, distance: Math.hypot(point.x - aim.x, point.y - aim.y) };
+    const entry = { i, distance: Math.hypot(point.x - aim.x, point.y - aim.y) + (nodes[i].onScreen ? 0 : 1e12) };
     if (members.length <= limit) { entries.push(entry); continue; }
     if (heap.length < limit) {
       heap.push(entry);
@@ -2885,7 +2887,7 @@ const CLUSTER_ANCHOR_CANDIDATES = 24;
 const CLUSTER_REANCHOR_CANDIDATES = 400;
 // And a build re-anchors at most this many clusters in all (a huge, crowded view merges the rest), so its cost is bounded.
 const CLUSTER_REANCHOR_BUDGET = 512;
-function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
+function placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, remembered) {
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   const placed = new Map();
   const add = (index, count) => {
@@ -2911,18 +2913,24 @@ function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
     return true;
   };
   for (const group of groups) if (group.seed >= 0) add(group.seed, group.members.length);
+  const placedAnchors = new Map();
   const todo = groups.filter((group) => group.seed < 0 && group.members.length);
   todo.sort((a, b) => b.members.length - a.members.length || a.members[0] - b.members[0]);
   for (const group of todo) {
-    // Layout only (the members nearest the slot): a pan, which moves the screen and not the world, changes nothing here.
+    // The anchor this cluster had last time, while it is still a member and still clear: a pan never moves it.
     const best = nearestMembers(nodes, group.members, group.aim, CLUSTER_ANCHOR_CANDIDATES);
+    const before = remembered && group.key !== undefined ? remembered.get(group.key) : undefined;
+    const beforeNode = before ? nodeOfItem.get(before) : undefined;
+    if (beforeNode && group.members.includes(beforeNode.order)) best.unshift({ i: beforeNode.order, distance: 0 });
     let seed = best[0].i;
     for (const candidate of best) {
       if (clear(candidate.i, group.members.length)) { seed = candidate.i; break; }
     }
     group.seed = seed;
     add(seed, group.members.length);
+    if (group.key !== undefined) placedAnchors.set(group.key, nodes[seed].item);
   }
+  return placedAnchors;
 }
 
 // The kind a cluster reads as: its kind when it holds one, or when one kind is at least this share of it (a few places a face
@@ -3092,10 +3100,10 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     live.forEach((group, gi) => {
       const root = find(gi);
       const into = byRoot.get(root);
-      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0 }); return; }
+      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0, key: group.key }); return; }
       for (const m of group.members) into.members.push(m);
       into.moves = Math.max(into.moves || 0, group.moves || 0);
-      if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; }
+      if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; into.key = group.key; }
       into.size = Math.max(into.size, group.members.length);
       into.cut = true;
     });
@@ -3609,10 +3617,12 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
       const centreX = CLUSTER_GRID_ORIGIN + (Number(cx) + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (Number(cy) + (slot[1] + 0.5) / 3) * width;
       // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
-      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY } });
+      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${key}#${part[0]}` });
     }
   }
-  if (cutAny) placeClusterAnchors(nodes, groups, threshold, dpr, margin);
+  // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
+  // the same way build after build and a pan, which changes what is visible, moves none.
+  const placedAnchors = cutAny ? placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, memoryEntry && memoryEntry.anchors) : new Map();
   if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
@@ -3640,7 +3650,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       cellWidth: Number.isFinite(cellWidth) ? cellWidth : 0,
     });
   }
-  _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel });
+  const anchors = placedAnchors;
+  _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel, anchors });
   return markers;
 }
 
