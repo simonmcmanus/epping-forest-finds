@@ -888,58 +888,67 @@ function walkWorldPoints(walk) {
   return cached;
 }
 
-// The Walks filter on the map: one start pin per walk (the walks of the town on screen, else every walk), drawn only while
-// the Walks chip is on and no walk is open. A tap on one opens that walk (walkStartAtScreenPoint, js/inspector.js).
-const WALK_START_PIN_RADIUS = 13;
-function walkStartPins() {
+// The Walks filter on the map: each walk's walking line (its route polyline), thin and themed, drawn only while the Walks chip is
+// on and no walk is open (the walks of the town on screen, else every walk). A tap on a line opens that walk
+// (walkStartAtScreenPoint, js/inspector.js). Start-point-only walks have no route and stay off the map.
+const WALK_LINE_TAP_REACH = 14;
+function walkMapLines() {
   if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
   if (state.selected && state.selected.type === "walk") return [];
   const walks = loadedWalks();
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
   return walks
-    .filter((walk) => state.walksMoreOpen || !isStartOnlyWalk(walk))
+    .filter((walk) => !isStartOnlyWalk(walk) && walk.route && walk.route.length >= 2)
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
-    .map((walk) => ({ walk, world: projectLonLat(walk.start.lon, walk.start.lat) }));
+    .map((walk) => ({ walk, route: walkWorldPoints(walk).route }));
 }
 
 function drawWalkStarts(ctx, toScreen) {
-  const pins = walkStartPins();
-  if (!pins.length) return;
+  const lines = walkMapLines();
+  if (!lines.length) return;
   const dpr = pixelRatio();
   ctx.save();
-  for (const { world } of pins) {
-    const point = toScreen(world);
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-    const radius = WALK_START_PIN_RADIUS * dpr;
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius + 2.5 * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#1f5f8b";
-    ctx.fill();
-    // A play triangle: where the walk starts.
-    ctx.beginPath();
-    ctx.moveTo(point.x - 3.5 * dpr, point.y - 6 * dpr);
-    ctx.lineTo(point.x + 6.5 * dpr, point.y);
-    ctx.lineTo(point.x - 3.5 * dpr, point.y + 6 * dpr);
-    ctx.closePath();
-    ctx.fillStyle = "#fff";
-    ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (const { route } of lines) {
+    const trace = () => {
+      ctx.beginPath();
+      route.forEach((world, index) => {
+        const point = toScreen(world);
+        if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
+      });
+    };
+    trace();
+    ctx.strokeStyle = MP.walkLineCasing;
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 3.5 * dpr;
+    ctx.stroke();
+    trace();
+    ctx.strokeStyle = MP.walkLine;
+    ctx.globalAlpha = 0.95;
+    ctx.lineWidth = 2 * dpr;
+    ctx.stroke();
   }
   ctx.restore();
 }
 
-// The walk whose start pin is under a tap (canvas pixels), or null.
+// The walk whose line is under a tap (canvas pixels), or null.
 function walkStartAtScreenPoint(screen) {
-  const reach = (WALK_START_PIN_RADIUS + 8) * pixelRatio();
+  const reach = WALK_LINE_TAP_REACH * pixelRatio();
   let best = null;
-  for (const { walk, world } of walkStartPins()) {
-    const point = worldToScreen(world);
-    const distance = Math.hypot(point.x - screen.x, point.y - screen.y);
-    if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+  for (const { walk, route } of walkMapLines()) {
+    const points = route.map((world) => worldToScreen(world));
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const t = lengthSquared ? Math.max(0, Math.min(1, ((screen.x - a.x) * dx + (screen.y - a.y) * dy) / lengthSquared)) : 0;
+      const distance = Math.hypot(a.x + t * dx - screen.x, a.y + t * dy - screen.y);
+      if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+    }
   }
   return best ? best.walk : null;
 }

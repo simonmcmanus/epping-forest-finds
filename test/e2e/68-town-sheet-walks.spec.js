@@ -323,7 +323,7 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-dark-loughton.png");
   });
 
-  test("start-point-only walks sit in a folded 'More walks to explore' section as compact rows, with no map card, and their pins stay off the map until it is opened", async ({ page }) => {
+  test("start-point-only walks sit in a folded 'More walks to explore' section as compact rows, with no map card, and they never draw on the map", async ({ page }) => {
     await open(page, "/towns/epping/walks/");
     const more = page.locator("#inspectorBody details.walks-more");
     await expect(more).toHaveCount(1);
@@ -332,14 +332,13 @@ test.describe("town sheet and walks", () => {
     await expect(more.locator(".walk-row").first()).toBeHidden();
     // No start-only walk is a map card, and none is a pin yet.
     await expect(page.locator("#inspectorBody .walk-card", { hasText: "Nazeing Country Walk" })).toHaveCount(0);
-    const pins = () => page.evaluate(() => walkStartPins().map((pin) => pin.walk.routeKind || "route"));
-    expect(await pins()).not.toContain("start-only");
+    // Start-only walks have no route, so they are never a line on the map, open or not.
+    const lines = () => page.evaluate(() => walkMapLines().map((line) => line.walk.routeKind || "route"));
+    expect(await lines()).not.toContain("start-only");
     await more.locator("summary").click();
     await expect(more.locator(".walk-row").first()).toBeVisible();
     await expect(more.locator(".walk-row-source").first()).toContainText("Route approximate");
-    await expect.poll(async () => (await pins()).includes("start-only")).toBe(true);
-    await more.locator("summary").click();
-    await expect.poll(async () => (await pins()).includes("start-only")).toBe(false);
+    expect(await lines()).not.toContain("start-only");
   });
 
   test("snapshot: walks list, More walks to explore open", async ({ page }) => {
