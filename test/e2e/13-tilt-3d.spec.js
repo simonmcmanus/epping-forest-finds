@@ -639,6 +639,9 @@ test.describe("3D tilt view", () => {
       draw();
       // A map the camera has just been moved on is drawn at a reduced bitmap size until it settles: read the full-size one.
       for (let wait = 0; wait < 100 && state.canvasMotion && state.canvasMotion.scale !== 1; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
+      // The highlight is painted over a few frames on a starved runner, so a single draw and read can land on an
+      // overlay that has not shown the disc yet: read again, frame by frame, until it is painted or time runs out.
+      const sample = async () => {
       draw();
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
       const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
@@ -674,6 +677,14 @@ test.describe("3D tilt view", () => {
       const left = run(-1, 0, cx, row);
       const right = run(1, 0, cx, row);
       return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
+      };
+      const deadline = performance.now() + 5000;
+      let result = await sample();
+      while (result.half <= 3 && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        result = await sample();
+      }
+      return result;
     });
 
     await expect.poll(() => page.evaluate(() => Boolean(treeAdventureTarget())), { message: "a veteran tree to name" }).toBe(true);
