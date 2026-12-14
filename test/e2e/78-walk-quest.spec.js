@@ -96,6 +96,32 @@ test.describe("walks as quests", () => {
     }
   });
 
+  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays near 190px", async ({ page }, testInfo) => {
+    await page.setViewportSize(testInfo.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+    await openForestWalk(page);
+    await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+    const panel = page.locator("#inspector");
+    const button = page.getByRole("button", { name: /I'm here/ });
+    await expect(button).toBeVisible();
+    if (testInfo.project.name === "mobile") {
+      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(230);
+    }
+    const inside = async () => {
+      const box = await button.boundingBox();
+      const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+      const view = page.viewportSize();
+      return box.y >= frame.y - 0.5 && box.y + box.height <= frame.y + frame.height + 0.5 && box.y + box.height <= view.height && box.x >= 0 && box.x + box.width <= view.width;
+    };
+    await expect.poll(inside, "the I'm here button is inside the panel's visible area and the viewport").toBe(true);
+    await button.click();
+    await expect(page.getByRole("button", { name: /^Next:/ })).toBeVisible();
+    await expect.poll(async () => {
+      const box = await page.getByRole("button", { name: /^Next:/ }).boundingBox();
+      const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+      return box.y + box.height <= frame.y + frame.height + 0.5;
+    }).toBe(true);
+  });
+
   test("marking a stop reached shows 'Stop reached +10 coins', remembers it on this device, and Next moves to the next stop", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
