@@ -536,6 +536,7 @@ function drawFrame() {
   drawRoads(ctx);
   drawPaths(ctx);
   drawTownBorder(ctx);
+  drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
   drawSelectedRoute(ctx);
   if (!useOverlayForPins) {
@@ -1002,6 +1003,47 @@ function townBorderWorld(border) {
   cached = { flat, count: border.length, minX, maxX, minY, maxY };
   _townBorderWorld.set(border, cached);
   return cached;
+}
+
+// While a town is being chosen every town's area is drawn and named (an approximate boundary dashed), the current one bolder.
+function drawTownChoiceAreas(ctx) {
+  if (!state.townChoosing) return;
+  const towns = loadedTowns();
+  if (!towns) return;
+  const dpr = pixelRatio();
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `800 ${13 * dpr}px system-ui, sans-serif`;
+  for (const town of towns) {
+    if (!Array.isArray(town.border) || town.border.length < 2) continue;
+    const ring = townBorderWorld(town.border);
+    ctx.beginPath();
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(226, 188, 84, 0.18)";
+    ctx.fill();
+    ctx.setLineDash(town.borderQuality === "approximate" ? [8 * dpr, 6 * dpr] : []);
+    ctx.strokeStyle = MP.townBorderCasing;
+    ctx.lineWidth = 6 * dpr;
+    ctx.stroke();
+    ctx.strokeStyle = MP.townBorder;
+    ctx.lineWidth = (town.slug === state.townSlug ? 4 : 2.5) * dpr;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const centre = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+    ctx.lineWidth = 4 * dpr;
+    ctx.strokeStyle = MP.townBorderCasing;
+    ctx.strokeText(town.name, centre.x, centre.y);
+    ctx.fillStyle = "#1b2a22";
+    ctx.fillText(town.name, centre.x, centre.y);
+  }
+  ctx.restore();
 }
 
 function drawTownBorder(ctx) {

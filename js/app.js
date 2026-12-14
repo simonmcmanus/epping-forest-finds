@@ -394,6 +394,7 @@ const state = {
   // like the two-finger pinch does -- see startNearbyRadiusGesture, js/nav.js.
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
+  townChoosing: false,
   compassHeading: null,
   compassHeadingTarget: null,
   compassTargetMovedAt: 0,
@@ -4102,18 +4103,23 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
   const overlay = document.createElement("div");
-  overlay.className = "town-picker";
-  overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-modal", "true");
-  overlay.setAttribute("aria-labelledby", "townPickerTitle");
+  overlay.className = "town-picker town-choose-bar";
+  overlay.setAttribute("role", "region");
+  overlay.setAttribute("aria-label", "Choose a town");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
-  overlay.innerHTML = `<div class="town-picker-head"><h2 id="townPickerTitle">Choose a town</h2><button class="town-picker-close" type="button" data-town-picker-close aria-label="Close">×</button></div>` +
-    `<div class="town-picker-body">${townPickerMarkup(towns, current, townPickerIconHtml, escapeHtml)}</div>`;
+  overlay.innerHTML = `<p class="town-choose-hint" id="townPickerTitle">Tap a town on the map</p>` +
+    (current ? `<button class="town-picker-clear" type="button" data-town-pick="">Show the whole forest</button>` : "") +
+    `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
   townPickerState.opener = opener || document.activeElement;
   townPickerState.token = restoreToken || `tp${Date.now()}`;
-  inertPageBehindTownPicker(overlay);
+  state.townChoosing = true;
+  // On a phone the sheet would cover most of the towns: it steps down while the map is the thing being chosen from.
+  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
+  if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(true, { reframe: false });
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+  requestDraw();
   if (!restoreToken) writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
   overlay.addEventListener("click", (event) => {
     if (event.target.closest("[data-town-picker-close]")) { closeTownPicker({ viaHistory: true }); return; }
@@ -4139,6 +4145,12 @@ function dismissTownPicker() {
   if (!overlay) return;
   overlay.remove();
   restorePageBehindTownPicker();
+  if (state.townChoosing) {
+    state.townChoosing = false;
+    if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+    requestDraw();
+  }
   townPickerState.overlay = null;
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
@@ -4186,6 +4198,24 @@ function chooseTown(slug) {
   if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
   else writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+}
+
+// Choosing a town is a map view: every town's area is drawn (js/renderer.js drawTownChoiceAreas) and a tap inside one
+// chooses it. The camera shows all of them.
+function allTownsFitPoints() {
+  const points = [];
+  for (const town of loadedTowns() || []) {
+    const [west, south, east, north] = town.bounds;
+    for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) points.push(projectLonLat(lon, lat));
+  }
+  return points;
+}
+
+// The town under a tap while choosing one, or null.
+function townAtScreenPoint(screen) {
+  const world = screenToWorld(screen.x, screen.y);
+  const at = unprojectPoint(world);
+  return townForPoint(loadedTowns() || [], at.longitude, at.latitude);
 }
 
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
@@ -7270,6 +7300,7 @@ function expandedClusterMinScale() {
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const townScope = townFrameScope();
+  if (state.townChoosing) return allTownsFitPoints();
   if (townScope) return townFitPoints(townScope);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append

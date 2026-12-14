@@ -24,6 +24,12 @@ function isPanReachPin(hit) {
 
 function handleMapClick(event) {
   const screen = canvasPoint(event);
+  // Choosing a town: a tap inside a town's area chooses it; a tap elsewhere does nothing.
+  if (state.townChoosing) {
+    const picked = townAtScreenPoint(screen);
+    if (picked) chooseTown(picked.slug);
+    return;
+  }
 
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.

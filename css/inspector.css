@@ -5315,3 +5315,9 @@ body.nearby-missing-open { overflow: hidden; }
     display: none;
   }
 }
+
+/* Choosing a town is a map view: a slim bar over the map, never a page. */
+.town-picker.town-choose-bar { position: fixed; inset: 12px 12px auto 12px; z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 16px; background: var(--surface, #fff); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); overflow: visible; }
+.town-choose-hint { flex: 1 1 auto; margin: 0; font-weight: 800; }
+.town-picker.town-choose-bar .town-picker-close { font-size: 1rem; font-weight: 800; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; min-height: 44px; }
+.town-picker.town-choose-bar .town-picker-clear { margin: 0; }

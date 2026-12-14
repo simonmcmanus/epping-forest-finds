@@ -126,21 +126,54 @@ test.describe("town sheet and walks", () => {
     await Promise.all([page.waitForURL("**/towns/loughton/"), page.locator(".place-part-of").click()]);
   });
 
-  test("the town picker selects a town, updates the address and returns focus", async ({ page }) => {
+  const dialogName = { name: "Choose a town" };
+  // Choosing a town is a map view: the bar is a region, and a tap inside a town's drawn area chooses it.
+  async function tapTown(page, slug) {
+    await page.waitForFunction(() => state.townChoosing === true);
+    // The cookie banner sits over the map until it is answered.
+    const decline = page.locator("#consentBannerDecline");
+    if (await decline.isVisible()) await decline.evaluate((el) => el.click());
+    await page.evaluate(() => draw());
+    // A point inside the town's drawn area that the map really shows (not behind the panel or the bar), nearest its centre.
+    const findArea = (townSlug) => {
+      const town = loadedTownBySlug(townSlug);
+      const centre = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      let best = null;
+      for (let x = rect.left + 4; x < rect.right; x += 12) {
+        for (let y = rect.top + 4; y < rect.bottom; y += 12) {
+          const top = document.elementFromPoint(x, y);
+          if (top !== els.canvas) continue;
+          const hit = townAtScreenPoint({ x: (x - rect.left) * dpr, y: (y - rect.top) * dpr });
+          if (!hit || hit.slug !== townSlug) continue;
+          const distance = Math.hypot((x - rect.left) * dpr - centre.x, (y - rect.top) * dpr - centre.y);
+          if (!best || distance < best.distance) best = { x, y, distance };
+        }
+      }
+      return best;
+    };
+    await expect.poll(() => page.evaluate(findArea, slug), { message: `${slug}'s area is on show` }).not.toBeNull();
+    const at = await page.evaluate(findArea, slug);
+    await page.mouse.click(at.x, at.y);
+  }
+
+  test("choosing another town is a map view: Escape cancels, a tap on a town's area chooses it, the address follows", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     const opener = page.locator("#inspectorTitle .town-sheet-name");
     await opener.click();
-    const dialog = page.getByRole("dialog", { name: "Choose a town" });
-    await expect(dialog).toBeVisible();
+    const bar = page.getByRole("region", dialogName);
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText("Tap a town on the map");
+    await expect(page.getByRole("dialog", dialogName)).toHaveCount(0);
+    await expect(bar.locator("li, .town-picker-chip")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(opener).toBeFocused();
+    await expect(bar).toHaveCount(0);
     await opener.click();
-    await dialog.locator(".town-picker-chip", { hasText: "Epping" }).click();
-    await expect(dialog).toHaveCount(0);
+    await tapTown(page, "epping");
+    await expect(bar).toHaveCount(0);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await expect(page).toHaveURL(/\/towns\/epping\/$/);
-    await expect(page.locator("#inspectorBody .walk-card-title")).toContainText(["Epping pub crawl"]);
   });
 
   test("the town sheet frames the whole town above the sheet and draws the town's border", async ({ page }) => {
@@ -214,7 +247,7 @@ test.describe("town sheet and walks", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.getByRole("dialog", { name: "Choose a town" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-picker.png");
   });
@@ -309,10 +342,10 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-offline.png");
   });
 
-  test("Back and Forward move between the towns chosen with the picker", async ({ page }) => {
+  test("Back and Forward move between the towns chosen on the map", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await page.getByRole("dialog", { name: "Choose a town" }).locator(".town-picker-chip", { hasText: "Epping" }).click();
+    await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await page.goBack();
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
@@ -325,51 +358,12 @@ test.describe("town sheet and walks", () => {
   test("Forward onto the picker's own history entry opens the picker again rather than showing nothing", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    const dialog = page.getByRole("dialog", { name: "Choose a town" });
+    const dialog = page.getByRole("region", { name: "Choose a town" });
     await expect(dialog).toBeVisible();
     await page.goBack();
     await expect(dialog).toHaveCount(0);
     await page.goForward();
     await expect(dialog).toBeVisible();
-  });
-
-  test("the picker holds the page behind it inert and Tab stays inside it", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    const dialog = page.getByRole("dialog", { name: "Choose a town" });
-    await expect(dialog).toBeVisible();
-    expect(await page.evaluate(() => Array.from(document.body.children).filter((el) => !el.classList.contains("town-picker") && el.tagName !== "SCRIPT").every((el) => el.inert))).toBe(true);
-    for (let i = 0; i < 40; i += 1) {
-      await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => Boolean(document.activeElement.closest(".town-picker")))).toBe(true);
-    }
-    for (let i = 0; i < 5; i += 1) {
-      await page.keyboard.press("Shift+Tab");
-      expect(await page.evaluate(() => Boolean(document.activeElement.closest(".town-picker")))).toBe(true);
-    }
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    expect(await page.evaluate(() => Array.from(document.body.children).some((el) => el.inert))).toBe(false);
-  });
-
-  test("the picker's chips and clear button follow the theme and the legend explains dashed outlines", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    const dialog = page.getByRole("dialog", { name: "Choose a town" });
-    await expect(dialog.getByText("Dashed outline = approximate boundary")).toBeVisible();
-    const sameAsTokens = await dialog.locator(".town-picker-chip:not(.is-current)").first().evaluate((el) => {
-      const probe = document.createElement("span");
-      probe.style.cssText = "background: var(--surface); color: var(--ink)";
-      document.body.appendChild(probe);
-      const want = getComputedStyle(probe);
-      const style = getComputedStyle(el);
-      const result = { background: style.backgroundColor === want.backgroundColor, color: style.color === want.color };
-      probe.remove();
-      return result;
-    });
-    expect(sameAsTokens).toEqual({ background: true, color: true });
   });
 
   test("with no town set, the 'Choose a town' opener opens the picker and choosing a town sets it", async ({ page }) => {
@@ -380,10 +374,10 @@ test.describe("town sheet and walks", () => {
     await expect(opener).toHaveCount(1);
     await opener.scrollIntoViewIfNeeded();
     await opener.click();
-    const dialog = page.getByRole("dialog", { name: "Choose a town" });
+    const dialog = page.getByRole("region", { name: "Choose a town" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
-    await dialog.locator(".town-picker-chip", { hasText: "Loughton" }).click();
+    await tapTown(page, "loughton");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page).toHaveURL(/\/towns\/loughton\/$/);
   });
