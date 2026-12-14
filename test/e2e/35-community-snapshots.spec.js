@@ -150,6 +150,32 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
   });
 
+  const WALK_PROGRESS = { "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null }, "save-the-forest": { reached: [0], startedAt: 2, completedAt: 3 } };
+
+  test("the signed-in Community page shows the walks started: stops reached on one, Done on another, nothing before any is started", async ({ page }) => {
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-walks" }, reports: [] });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("[data-hero='walks']")).toBeHidden();
+    await page.evaluate((value) => { localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)); }, WALK_PROGRESS);
+    await page.reload();
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    const walks = page.locator("[data-hero='walks']");
+    await expect(walks).toContainText("Your walks");
+    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl']")).toContainText("2 of 5 stops reached");
+    await expect(walks.locator("[data-walk-progress='save-the-forest']")).toContainText("Done");
+  });
+
+  test("snapshot: community screen, signed in with walk progress", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript((value) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)), WALK_PROGRESS);
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-walks" }, reports: [] });
+    await setup(page, "/community");
+    await expect(page.locator("[data-hero='walks']")).toContainText("Your walks");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-walks.png", { fullPage: false });
+  });
+
   test("snapshot: community screen, signed in with a provider picture", async ({ page }) => {
     const PICTURE = "https://pictures.example.test/sam.png";
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");

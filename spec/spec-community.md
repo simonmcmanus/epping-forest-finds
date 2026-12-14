@@ -292,4 +292,6 @@ and are shown only inside the app: the walk screen's one gold badge, "Stop reach
 summary (spec-data-rendering.md "Walks as quests"). They are computed from the device-only progress (`ff-walk-progress-v1`) and are not sent to the
 server or added to the Community score; awarding them to the ledger is a separate step. The Community beta gate is unchanged and does not gate walks.
 
+**Walk progress on the Community page (R11).** The Community hero shows "Your walks" (`data-hero="walks"`, `communityWalksProgressHtml`): how many walks are started and done, then a line per started walk with the stops reached out of all of them, or Done. It reads the progress kept on this device, is hidden until a walk is started, and is absent without the walks beta.
+
 **Walk check-in (R11 E).** Checking in at a stop no longer shows a banner over the map: the page's one live region announces "Stop reached +N coins" and a simple confetti burst (`walkConfettiBurst`, a `canvas.walk-confetti` removed after 1.4 s) fires from the reader's last tap point. With reduced motion nothing is drawn, only the announcement. While a walk is open each checkpoint is a theme-aware pin on the map (renderer `drawWalkRoute`, palette keys `walkStop*`): gold with its number while to do, green with a tick once reached, the stop being looked at larger.

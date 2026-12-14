@@ -896,6 +896,7 @@ function walkStartPins() {
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
   return walks
+    .filter((walk) => state.walksMoreOpen || !isStartOnlyWalk(walk))
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
     .map((walk) => ({ walk, world: projectLonLat(walk.start.lon, walk.start.lat) }));
 }

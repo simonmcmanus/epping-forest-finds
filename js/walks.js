@@ -102,6 +102,23 @@ function walkRoutePoints(walk) {
   return walk.route && walk.route.length >= 2 ? walk.route : walk.stops.map((stop) => [stop.lon, stop.lat]);
 }
 
+/** A start marker with no route: the walk is only a point on the map (data/walks-trails.json routeKind "start-only"). */
+function isStartOnlyWalk(walk) {
+  return Boolean(walk) && walk.routeKind === "start-only";
+}
+
+/**
+ * The compact row for a start-point-only walk: its icon, name and distance/time text on a button that opens the walk, and the
+ * source link beside it ("Route approximate / see source"). No map preview, no progress.
+ */
+function walkStartOnlyRowMarkup(walk, summary, iconHtml, escape) {
+  const link = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.find((url) => /^https:\/\//.test(url)) : null;
+  return `<li class="walk-row-item"><button class="walk-row" type="button" data-walk-open data-walk-id="${escape(walk.id)}">` +
+    `${iconHtml ? `<span class="walk-row-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
+    `<span class="walk-row-body"><span class="walk-row-title">${escape(walk.title)}</span><span class="walk-row-meta">${escape(summary)}</span></span></button>` +
+    `${link ? `<a class="walk-row-source" href="${escape(link)}" target="_blank" rel="noopener">${escape(walk.geometryStatus || "Route approximate / see source")}</a>` : `<span class="walk-row-source">${escape(walk.geometryStatus || "Route approximate / see source")}</span>`}</li>`;
+}
+
 function walkLengthKm(walk, distanceMetres) {
   if (Number.isFinite(walk.km) && walk.km > 0) return walk.km;
   const points = walkRoutePoints(walk);
@@ -492,7 +509,8 @@ function walksScoreMarkup(walks, progressOf, escape) {
   let coins = 0;
   let started = 0;
   let done = 0;
-  for (const walk of walks || []) {
+  walks = (walks || []).filter((walk) => !isStartOnlyWalk(walk));
+  for (const walk of walks) {
     const progress = progressOf(walk);
     if (progress.status === "not-started") continue;
     started += 1;
@@ -550,6 +568,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    isStartOnlyWalk,
+    walkStartOnlyRowMarkup,
     walkMapPreviewSvg,
     walkStopRowMarkup,
     walkCoins,

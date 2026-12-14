@@ -5423,3 +5423,16 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walks-town-count { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
+/* "More walks to explore": start-point-only walks, folded away, as compact rows. */
+.walks-more { margin: 16px 0 6px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
+.walks-more > summary { cursor: pointer; padding: 12px 14px; min-height: 44px; font-weight: 800; list-style-position: inside; }
+.walks-more-note { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+.walk-row-list { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; gap: 4px; }
+.walk-row-item { display: grid; gap: 0 8px; padding: 6px 6px 8px; border-top: 1px solid var(--border-soft, rgba(0,0,0,.08)); }
+.walk-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.walk-row-icon .app-icon { width: 28px; height: 28px; }
+.walk-row-body { display: grid; min-width: 0; }
+.walk-row-title { font-weight: 700; }
+.walk-row-meta { color: var(--muted); font-size: 0.85rem; }
+.walk-row-source { margin-left: 38px; font-size: 0.82rem; color: var(--muted); }
+a.walk-row-source { text-decoration: underline; }

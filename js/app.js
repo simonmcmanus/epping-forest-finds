@@ -498,6 +498,8 @@ const state = {
     outgoingStartOpacity: 1,
   },
   selectionMapTransitionToken: null,
+  // The walks list's "More walks to explore" (start-point-only walks) is open: only then do their pins draw on the map.
+  walksMoreOpen: false,
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,
   viewportAnimationTo: null,
@@ -3829,10 +3831,10 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries) {
+function walkCardsHtml(entries, { startOnly = true } = {}) {
   const pace = walkingDistanceToMetres(1);
-  const project = (lon, lat) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; };
-  return `<ul class="walk-list">${entries.map(({ walk }) => walkCardMarkup(
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const cards = real.length ? `<ul class="walk-list">${real.map(({ walk }) => walkCardMarkup(
     walk,
     progressFor(walk.id, walk.stops.length),
     walkSummaryText(walk, distanceMetres, pace),
@@ -3841,9 +3843,19 @@ function walkCardsHtml(entries) {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       backdrop: walkBackdropFor(walk),
-      project: ([lon, lat]) => project(lon, lat),
+      project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
-  )).join("")}</ul>`;
+  )).join("")}</ul>` : "";
+  return cards + (startOnly ? walkStartOnlySectionHtml(entries.filter(({ walk }) => isStartOnlyWalk(walk)).map(({ walk }) => walk)) : "");
+}
+
+// "More walks to explore": the walks that are only a start point (no route), kept apart from the real walks, folded away until
+// opened. They are compact rows with no map preview and no quest; their pins draw on the map only while this is open.
+function walkStartOnlySectionHtml(walks) {
+  if (!walks.length) return "";
+  const pace = walkingDistanceToMetres(1);
+  const rows = walks.map((walk) => walkStartOnlyRowMarkup(walk, walkSummaryText(walk, distanceMetres, pace), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
+  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary>More walks to explore <span class="walks-more-note">start point only (${walks.length})</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
 }
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline.
@@ -3899,11 +3911,13 @@ function walksSectionHtml() {
 function walksPageGroupsHtml(walks) {
   const towns = loadedTowns();
   const groups = towns ? walksGroupedByTown(walks, towns) : [];
-  if (!groups.length) return walkCardsHtml(walks.map((walk) => ({ walk })));
-  return groups.map(({ town, walks: inTown }) =>
+  const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
+  const more = walkStartOnlySectionHtml(walks.filter(isStartOnlyWalk));
+  if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })), { startOnly: false }) + more;
+  return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks through ${town.name}`)}">` +
     `<h4 class="walks-town-heading">${escapeHtml(town.name)} <span class="walks-town-count">${inTown.length}</span></h4>` +
-    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
+    `${walkCardsHtml(inTown.map((walk) => ({ walk })), { startOnly: false })}</section>`).join("") + more;
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.

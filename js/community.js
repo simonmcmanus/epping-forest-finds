@@ -4248,6 +4248,7 @@ function communityContributionsHtml() {
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
         <div class="community-collections" data-hero="collections" hidden></div>
+        <div class="community-walks" data-hero="walks" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
         </div>
@@ -4302,6 +4303,23 @@ function communityActionsHtml() {
 
 // Everything the screen shows from the user's own history is cleared whenever the hero goes back to its
 // loading skeleton (or shows a note), so a previous person's rows never show beside "Loading".
+// "Your walks" on the Community page: each walk started on this device, with the stops reached out of all of them, or Done.
+// Nothing until a walk is started; none without the walks beta (loadedWalks is null then).
+function communityWalksProgressHtml() {
+  try {
+    const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+    if (!walks || typeof progressFor !== "function") return "";
+    const rows = walks.map((walk) => ({ walk, progress: progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
+    if (!rows.length) return "";
+    const done = rows.filter(({ progress }) => progress.status === "complete").length;
+    const items = rows.map(({ walk, progress }) => {
+      const text = progress.status === "complete" ? "Done" : `${progress.count} of ${progress.total} stops reached`;
+      return `<li data-walk-progress="${escapeHtml(walk.id)}"><strong>${escapeHtml(walk.title)}</strong> · ${escapeHtml(text)}</li>`;
+    }).join("");
+    return `<p class="community-walks-head"><strong>Your walks</strong> · ${rows.length} started, ${done} done</p><ul class="community-collections-list">${items}</ul>`;
+  } catch { return ""; }
+}
+
 function communityHeroEl(name) {
   return document.querySelector(`#communityContributions [data-hero="${name}"]`);
 }
@@ -4650,9 +4668,10 @@ function communityPaintContributions(waitingIds) {
   communityNoteVisitIfScopeChanged();
   const sinceText = communitySinceLastVisitLine(local);
   const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
+  const walksHtml = communityWalksProgressHtml();
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
   communityPatchSinceLine(); // the line is kept out of the signature: it follows the overlay on its own
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, volatileNote, entries.length, attention, host.id]);
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, walksHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4671,6 +4690,8 @@ function communityPaintContributions(waitingIds) {
   if (sinceEl) { sinceEl.textContent = sinceText; sinceEl.hidden = !sinceText; }
   const collectionsEl = communityHeroEl("collections");
   if (collectionsEl) { collectionsEl.innerHTML = collectionsHtml; collectionsEl.hidden = !collectionsHtml; }
+  const walksEl = communityHeroEl("walks");
+  if (walksEl) { walksEl.innerHTML = walksHtml; walksEl.hidden = !walksHtml; }
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
     chipsEl.innerHTML = chipsHtml;

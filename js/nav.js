@@ -1673,6 +1673,12 @@ function setupSearchAndNavHandlers() {
   }
 
   // The town breadcrumb sits in the panel header, outside #inspectorBody: its link to the town is an in-app move too.
+  // Opening or closing "More walks to explore" (the start-point-only walks) shows or hides their pins on the map.
+  document.addEventListener("toggle", (event) => {
+    if (!event.target.matches || !event.target.matches("details.walks-more")) return;
+    state.walksMoreOpen = event.target.open;
+    requestDraw();
+  }, true);
   document.addEventListener("click", (event) => {
     const crumb = event.target.closest && event.target.closest(".inspector-title-section .town-crumb-link");
     if (!crumb || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
