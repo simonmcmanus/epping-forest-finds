@@ -1646,8 +1646,12 @@ test.describe("Nearby category strip motion", () => {
     await openCardSettled(page, "food");
     const rowHeight = () => page.evaluate(() => document.querySelector("#inspectorBody .rail-peek-wrap").getBoundingClientRect().height);
     const before = await rowHeight();
-    // The list's place under the rail, not on the screen: the sheet itself may settle by a row as places arrive.
-    const listTop = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top - document.querySelector("#inspectorBody .rail-peek-wrap").getBoundingClientRect().bottom);
+    // The list's place in the scrolled content, not on the screen: a tap may scroll the sheet to bring an icon into view, which
+    // moves the list on screen without any layout change. Content above the list changing height is what this checks.
+    const listTop = () => page.evaluate(() => {
+      const scroller = document.querySelector("#inspectorBody .inspector-scroll") || document.querySelector(".inspector-scroll");
+      return document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top + scroller.scrollTop - scroller.getBoundingClientRect().top;
+    });
     const top = await listTop();
     for (const key of ["events", "nature", "food"]) {
       await icon(page, key).click();
