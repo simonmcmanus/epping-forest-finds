@@ -4063,6 +4063,9 @@ function walkStartLineText(walk) {
   return `${walk.start.name} · ${formatDistance(metres)} · ${formatWalkTime(metres).replace(/^~/, "")}`;
 }
 
+// The small "opens elsewhere" glyph on "Open in Maps" (a currentColor UI glyph, like the share glyph).
+const WALK_EXTERNAL_ICON_SVG = '<svg class="walk-external-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>';
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
@@ -4077,9 +4080,9 @@ function walkScreenHtml(walk, screen) {
     }, escapeHtml);
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").

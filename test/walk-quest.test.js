@@ -90,8 +90,8 @@ test("the stop panel offers I'm here until it is reached, then Next: <stop>; the
 test("away from a stop the panel says how far instead of offering I'm here; with no location it asks for it", () => {
   const forest = walk("save-the-forest");
   const panel = (distanceMetres) => walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), iconHtml: "", distanceMetres }, esc);
-  assert.match(panel(420), /You're 420 m away/);
-  assert.match(panel(1830), /You're 1\.8 km away/);
+  assert.match(panel(420), /420 m away · get within 75 m to check in/);
+  assert.match(panel(1830), /1\.8 km away/);
   assert.doesNotMatch(panel(420), /data-walk-reach/);
   assert.match(panel(null), /Use my location to check in/);
   assert.doesNotMatch(panel(null), /data-walk-reach/);
@@ -194,4 +194,15 @@ test("the check-in text is not a live region and out of range or no location off
   assert.equal(walksLib.walkReachZoneState(10, true), "here");
   assert.equal(walksLib.walkReachZoneState(90, true), "away");
   assert.equal(walksLib.walkFixIssue({ accuracy: 200 }), "inaccurate");
+});
+
+test("a walk's screen figures are Stops, Distance and Time, and a trail walk shows only what its source states", () => {
+  const forest = walk("save-the-forest");
+  const stats = walksLib.walkStatTiles(forest, distanceMetres, 5000 / 60);
+  assert.deepEqual(stats.map((tile) => tile.label), ["Stops", "Distance", "Time"]);
+  assert.equal(stats[0].value, String(forest.stops.length));
+  assert.match(stats[1].value, /^[\d.]+ km$/);
+  assert.match(stats[2].value, /^\d+ (min|hr)/);
+  const start = { ...forest, routeKind: "start-only", km: 0, distanceText: "", durationText: "" };
+  assert.ok(!walksLib.walkStatTiles(start, distanceMetres, 5000 / 60).some((tile) => /Stop/.test(tile.label)));
 });

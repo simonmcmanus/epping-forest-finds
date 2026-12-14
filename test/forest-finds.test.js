@@ -23732,9 +23732,9 @@ test("history line: the Commonwealth years name no monarch, with or without an e
   assert.equal(app.treeHistoryLine(1655), "Probably took root during the Commonwealth, when England had no monarch, and was already growing when London burned in the Great Fire of 1666.");
 });
 
-test("history line: before 1066 or without an estimate keeps the event alone, or no line", () => {
+test("history line: before the first reign (1042) or without an estimate keeps the event alone, or no line", () => {
   assert.equal(app.treeHistoryLine(800), "Probably already growing when Magna Carta was sealed in 1215.");
-  assert.equal(app.treeHistoryLine(1065), "Probably already growing when Magna Carta was sealed in 1215.");
+  assert.equal(app.treeHistoryLine(1041), "Probably already growing when Magna Carta was sealed in 1215.");
   assert.equal(app.treeHistoryLine(null), "");
   assert.equal(app.treeHistoryLine(undefined), "");
   assert.equal(app.treeHistoryLine(NaN), "");

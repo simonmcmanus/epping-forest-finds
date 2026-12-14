@@ -187,7 +187,7 @@ test.describe("trail walks in the app", () => {
     await page.waitForFunction(() => loadedWalks());
     const detail = page.locator("#inspectorBody .walk-detail");
     await expect(detail).toContainText("2.6 km");
-    await expect(detail).toContainText("about 30 minutes");
+    await expect(detail).toContainText("30 minutes");
     await expect(detail).toContainText("City of London Corporation");
   });
 

@@ -5278,27 +5278,43 @@ body.nearby-missing-open { overflow: hidden; }
    (spec-data-rendering.md "Walks as quests"). One gold coins badge per walk; coins show in the app only. */
 .walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: 10px; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
-.walk-coins-badge { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #d9a21b; border-radius: 14px; background: var(--gold-tint); color: var(--gold-ink); }
+.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.walk-stat { display: grid; gap: 1px; justify-items: center; padding: 8px 6px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); text-align: center; }
+.walk-stat strong { font-size: 1.1rem; line-height: 1.2; }
+.walk-stat span { color: var(--muted); font-size: 0.85rem; }
+.walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-coins-badge strong { font-size: 1.05rem; }
-.walk-coins-note { margin-left: auto; color: var(--muted); font-size: 0.9rem; text-align: right; }
+.walk-coins-note { margin-left: auto; min-width: 0; color: var(--muted); font-size: 0.9rem; text-align: right; }
 .walk-coin-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
 .walk-coin-img { width: 24px; height: 24px; display: block; }
 .walk-coin-dot { border-radius: 50%; background: #d9a21b; border: 2px solid var(--gold-ink); box-sizing: border-box; }
-.walk-detail-note { margin: 0; color: var(--muted); }
-.walk-start-line { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid #e3d28a; border-radius: 14px; background: #f5ecd0; color: #3d3410; }
-.walk-navigate { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 10px; }
-.walk-directions-external { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
-.walk-trail { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
+.walk-detail-note { margin: 0; color: var(--text, inherit); }
+/* "Getting to the start" is plain information, so a neutral card; gold stays with the coins. */
+.walk-start-line { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; }
+/* Navigate (fills the row, name ellipsised) beside Open in Maps (a real outline button with an external-link glyph). */
+.walk-nav-row { display: flex; gap: 8px; align-items: stretch; }
+.walk-navigate { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.walk-directions-external { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font-size: 0.9rem; background: transparent; color: var(--text, inherit); border: 1.5px solid var(--nav, var(--tile-border)); }
+.walk-external-icon { width: 16px; height: 16px; flex: none; }
+.walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
+/* "Starts at" and "Difficulty" read as a label over its value. */
+.walk-trail-start strong, .walk-trail-difficulty strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-trail-status { color: var(--gold-ink); font-weight: 700; }
 .walk-trail-source { display: grid; gap: 4px; color: var(--muted); font-size: 0.88rem; }
-.walk-trail-source a { color: inherit; text-decoration: underline; }
-.walk-trail-assets { margin: 0; padding-left: 18px; }
+.walk-trail-source p { display: grid; }
+.walk-trail-source a, .walk-trail-assets a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: inherit; text-decoration: underline; }
+.walk-trail-assets { list-style: none; padding-left: 0; }
+.walk-trail-assets { margin: 0; }
 .walk-trail-asset-note { font-size: 0.8rem; }
 .walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
-.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #806100; color: #fff; font-weight: 800; box-shadow: 0 0 0 2px #fff; }
-.walk-stop-row.is-reached .walk-stop-num { background: #1f6b43; }
+.walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
+.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #806100; color: #fff; font-weight: 800; box-shadow: 0 0 0 2px var(--surface, #fff); }
+.walk-stop-row.is-reached .walk-stop-num, .walk-stop-badge.is-reached { background: #1f6b43; }
+.walk-stop-chev { flex: none; align-self: center; font-size: 1.4rem; line-height: 1; color: var(--muted); }
+/* The numbered badges match the map pins in the dark theme: gold to do, green reached, dark ink. */
+:root[data-theme="dark"] .walk-stop-num { background: #e0b23a; color: #11161b; box-shadow: 0 0 0 2px var(--surface, #11161b); }
+:root[data-theme="dark"] .walk-stop-row.is-reached .walk-stop-num, :root[data-theme="dark"] .walk-stop-badge.is-reached { background: #4fbf84; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -5309,10 +5325,13 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-btn-primary { flex: 1; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; }
 .walk-stop-head { display: flex; align-items: center; gap: 10px; }
 .walk-stop-head .app-icon { width: 32px; height: 32px; flex: none; }
+.walk-stop-badge { width: 36px; height: 36px; }
+.walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.05rem; line-height: 1.2; }
 .walk-stop-sub { margin: 0; color: var(--muted); font-size: 0.9rem; }
-.walk-end { min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--gold-ink); font: inherit; font-weight: 800; cursor: pointer; }
+.walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--gold-ink); font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.walk-end-back { font-size: 1.4rem; line-height: 1; }
 .walk-segments { display: flex; gap: 6px; }
 .walk-segment { flex: 1; height: 5px; border-radius: 3px; background: #dedbd2; }
 .walk-segment.is-reached { background: #806100; }
@@ -5324,12 +5343,12 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-complete-title { margin: 0; font-size: 1.6rem; }
 .walk-complete-sub { margin: 0; color: var(--muted); }
 .walk-complete-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
+.walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-complete-tile strong { color: var(--gold-ink); font-size: 1.6rem; }
 .walk-complete-tile span { color: var(--muted); }
 .walk-complete .walk-actions, .walk-complete .walk-complete-next { width: 100%; }
 .walk-next-icon { width: 40px; height: 40px; flex: none; }
-.walk-score { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid #d9a21b; border-radius: 14px; background: var(--gold-tint); color: var(--gold-ink); }
+.walk-score { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-score h3 { margin: 0 0 2px; }
 .walk-score-line, .walk-score-note { margin: 0; }
 .walk-score-note { color: var(--muted); font-size: 0.85rem; }
@@ -5375,7 +5394,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-segment { background: #4a525b; }
 :root[data-theme="dark"] .walk-segment.is-reached { background: #f0c85a; }
 :root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) { background: #a8923f; }
-:root[data-theme="dark"] .walk-fact, :root[data-theme="dark"] .walk-start-line { background: #3a3114; border-color: #6b5a1c; color: #f3ecd2; }
+:root[data-theme="dark"] .walk-fact { background: #3a3114; border-color: #6b5a1c; color: #f3ecd2; }
 :root[data-theme="dark"] .walk-fact-label { color: #f0c85a; }
 
 /* Forced colours replace the tint that marks a turned-on chip: Highlight and a thicker border keep it set apart, the tick circle

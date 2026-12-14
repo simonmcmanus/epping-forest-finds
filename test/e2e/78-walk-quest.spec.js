@@ -113,6 +113,24 @@ test.describe("walks as quests", () => {
     await expect(page).toHaveScreenshot("walk-stop-no-location.png");
   });
 
+  test("the walk screen leads with Stops, Distance and Time tiles, and Start is in view on a 360 by 640 phone without scrolling", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openForestWalk(page);
+    const tiles = page.locator(".walk-stats .walk-stat");
+    await expect(tiles).toHaveCount(3);
+    await expect(tiles.nth(0)).toContainText("3");
+    await expect(tiles.nth(0)).toContainText("Stops");
+    await expect(tiles.nth(1)).toContainText(/\d+(\.\d)? km/);
+    await expect(tiles.nth(2)).toContainText(/\d+ (min|hr)/);
+    await expect(page.locator(".walk-detail-summary")).toHaveCount(0);
+    const start = page.getByRole("button", { name: "Start the walk" });
+    await expect(start).toBeVisible();
+    const box = await start.boundingBox();
+    const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+    expect(box.y + box.height, "Start is inside the sheet's visible area, not below the fold").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+    expect(box.y).toBeGreaterThanOrEqual(frame.y);
+  });
+
   test("a walk card opens the walk screen: its title, route stops, one coins badge and Start, and Back returns to the list", async ({ page }) => {
     await openForestWalk(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
@@ -210,9 +228,9 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
-    await expect(page.locator(".walk-away")).toContainText("Use my location");
+    await expect(page.locator('[data-walk-zone="nolocation"]')).toContainText("Use my location");
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-away")).toContainText(/You're (4\d\d|3\d\d) m away/);
+    await expect(page.locator(".walk-away")).toContainText(/(4\d\d|3\d\d) m away · get within 75 m to check in/);
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await standAtStop(page, { offsetMetres: 20 });
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
@@ -480,6 +498,14 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-screen-save-the-forest.png");
+  });
+
+  test("snapshot: walk screen, Save the forest, dark", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-save-the-forest-dark.png");
   });
 
   test("snapshot: walk screen, Loughton pub crawl", async ({ page }) => {
