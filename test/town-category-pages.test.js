@@ -107,23 +107,23 @@ test("a place's distance is measured from the town centre, in the app's own dist
   }
 });
 
-test("a place's address is shown when the data has one, and not made up when it does not", () => {
-  const { loadBusinessIndex } = require("../scripts/generate-business-pages.js");
-  const businessAddress = new Map(loadBusinessIndex().map((entry) => [entry.id, entry.address]));
-  let withAddress = 0;
-  let withoutAddress = 0;
+test("a place row shows no street address: name, distance and category only", () => {
+  let rows = 0;
   for (const { town, category } of WRITTEN) {
-    const candidates = expectedPlaces(town, category);
-    for (const card of cards(readPage(town, category))) {
-      const sameSpot = candidates.filter((place) => Math.abs(Number(place.latitude) - card.lat) < 1e-9 && Math.abs(Number(place.longitude) - card.lon) < 1e-9
-        && (place.name || place.categoryLabel || "Local place") === decode(card.name));
-      assert.ok(sameSpot.length > 0, `${card.name} is a place of ${town.slug}/${category.slug}`);
-      const known = sameSpot.flatMap((place) => [place.address, businessAddress.get(place.id)]).filter(Boolean);
-      if (card.address) { withAddress += 1; assert.ok(known.includes(decode(card.address)), `${card.name}: the address is the data's`); }
-      else { withoutAddress += 1; assert.deepEqual(known, [], `${card.name}: no address shown only when the data has none`); }
-    }
+    const html = readPage(town, category);
+    assert.doesNotMatch(html, /class="nearest-address"/, `${town.slug}/${category.slug}`);
+    rows += cards(html).length;
   }
-  assert.ok(withAddress > 0 && withoutAddress > 0, "both kinds of place are on real pages");
+  assert.ok(rows > 0);
+});
+
+test("a category page has the town tabs with Nearby on, the normal rail, and no second category strip", () => {
+  for (const { town, category } of WRITTEN) {
+    const html = readPage(town, category);
+    assert.match(html, /<nav class="town-tabs"[\s\S]*?<a class="town-tab is-on" href="\/towns\/[a-z-]+\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/, `${town.slug}/${category.slug}`);
+    assert.doesNotMatch(html, /class="town-subchips?"/, `${town.slug}/${category.slug}: no second strip`);
+    assert.ok(html.indexOf("town-tabs") < html.indexOf('class="filter-rail'), "tabs above the rail");
+  }
 });
 
 test("the page's count equals the town page's button and the heading says it", () => {
@@ -250,7 +250,7 @@ test("empty town category paths are outside the alpha gate, like the generated /
   assert.equal(gated("/nearby"), true);
   const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
   const rewritten = [...toml.matchAll(/from = "(\/towns\/:town\/[a-z]+\/)"\s+to = "\/app\.html"/g)].map((m) => m[1]);
-  assert.equal(rewritten.length, 6, "one app rewrite per town category, and one for the town walks page");
+  assert.equal(rewritten.length, 7, "one app rewrite per town category, one for the town Nearby tab and one for the town walks page");
 });
 
 test("every town has a walks page: the app page itself with its walks, or an empty state that is noindex and not in the sitemap", () => {

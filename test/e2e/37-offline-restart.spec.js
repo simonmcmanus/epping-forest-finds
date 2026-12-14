@@ -146,5 +146,5 @@ test("a warmed app cold-restarts offline at a town category page and lists the t
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   const offlineNames = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
   expect([...offlineNames].sort()).toEqual([...onlineNames].sort());
-  await expect(page.locator("#inspectorBody .town-subchip.is-on")).toContainText("Pubs");
+  await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
 });

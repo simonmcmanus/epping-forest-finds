@@ -119,7 +119,8 @@ test.describe("town category pages", () => {
     // No location asked or given: the static list is still the one on screen, same heading, same places.
     await expect(page.locator("#inspectorTitle")).toHaveText(staticTitle);
     expect(await listed(page)).toEqual(staticNames);
-    await expect(page.locator("#inspectorBody .town-subchip.is-on")).toContainText("Pubs");
+    await expect(page.locator("#inspectorBody .town-subchips")).toHaveCount(0);
+    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="food"]')).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
     // The static rail has become the live one: a chip is a button now.
     await expect(page.locator("#inspectorBody .rail-ico").first()).toHaveJSProperty("tagName", "BUTTON");
   });
@@ -159,7 +160,7 @@ test.describe("town category pages", () => {
     const pubs = await listed(page);
     await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
     await page.locator('#inspectorBody .rail-chip[data-rail-sub="cafes"]').click();
-    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/towns/loughton/");
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/towns/loughton/nearby/");
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
     await expect.poll(async () => (await listed(page)).length).toBeGreaterThan(pubs.length);
     const everyTownPlace = await page.evaluate(() => {
@@ -172,11 +173,11 @@ test.describe("town category pages", () => {
     await expect(page.locator('#inspectorBody .rail-chip[data-rail-sub="cafes"]')).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("on a town the walking-radius pill is a Walks button that goes to the town's walks", async ({ page }) => {
+  test("on a town the Walks tab goes to the town's walks without reloading the app", async ({ page }) => {
     await openLive(page, PUBS);
     await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
     await page.evaluate(() => { window.__noReload = true; });
-    await page.locator("[data-action='town-walks']").click();
+    await page.locator("#inspectorBody .town-tab[data-town-tab='walks']").click();
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
@@ -190,29 +191,28 @@ test.describe("town category pages", () => {
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
   });
 
-  test("the town's walks are a panel under its places list, never above it", async ({ page }) => {
+  test("the Walks tab shows the town's walks panel and not the places list", async ({ page }) => {
     await setup(page);
-    await gotoAndWaitForMap(page, "/towns/loughton/");
+    await gotoAndWaitForMap(page, "/towns/loughton/walks/");
     await page.waitForFunction(() => document.querySelector("#inspectorBody .nearby-walks"));
-    const order = await page.evaluate(() => {
-      const list = document.querySelector("#inspectorBody .overview-list");
-      const walks = document.querySelector("#inspectorBody .nearby-walks");
-      return list && walks ? list.compareDocumentPosition(walks) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
-    });
-    expect(order).toBeTruthy();
+    await expect(page.locator("#inspectorBody .overview-list")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Places, nearest you first");
+    await expect(page.locator("#inspectorBody")).not.toContainText("No places found");
   });
 
-  test("a sub-filter chip moves to a sibling category of the same town without reloading the app", async ({ page }) => {
+  test("a category page has the town tabs and the normal rail with its category chosen, and no second category strip", async ({ page }) => {
     await openLive(page, PUBS);
-    await page.evaluate(() => { window.__noReload = true; });
-    await page.locator("#inspectorBody .town-subchip", { hasText: "Restaurants" }).click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/restaurants\/$/);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Restaurants in Loughton");
-    await expect(page.locator("#inspectorBody .town-subchip.is-on")).toContainText("Restaurants");
+    await expect(page.locator("#inspectorBody .town-subchips")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
+    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="food"]')).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+    await expect(page.locator('#inspectorBody .rail-chip[data-rail-sub="pubs"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(CRUMB)).toBeVisible();
+    // The Nearby tab is a tab link: it keeps the app (no reload).
+    await page.evaluate(() => { window.__noReload = true; });
+    await page.locator("#inspectorBody .town-tab[data-town-tab='about']").click();
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
-    const count = Number((await page.locator("#inspectorType").textContent()).split(" ")[0]);
-    expect(await listed(page)).toHaveLength(count);
   });
 
   test("a town with nothing in the category says so and links back to the town page", async ({ page }) => {
@@ -309,7 +309,7 @@ test.describe("town category pages", () => {
       await openEarly(page, PUBS, { located: true });
       await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton", { timeout: 20_000 });
       await expect(page.locator(CRUMB)).toBeVisible();
-      await expect(page.locator("#inspectorBody .town-subchip.is-on")).toContainText("Pubs");
+      await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
       await expect(page.locator("#inspectorType")).toHaveText(/^\d+ pubs in the parish$/);
       expect(requests).toBeGreaterThan(1);
     });

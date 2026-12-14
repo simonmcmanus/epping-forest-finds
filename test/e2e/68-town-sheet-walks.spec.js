@@ -397,8 +397,8 @@ test.describe("town sheet and walks", () => {
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
-    await expect(page.locator("[data-action='town-walks']")).toBeVisible();
-    await expect(body.locator(".nearby-walks")).toBeVisible();
+    await expect(body.locator(".town-tab.is-on")).toHaveText("About");
+    await expect(body.locator(".town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(body.locator(".town-hub-walks")).toHaveCount(0);
     expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);
   });
@@ -555,27 +555,19 @@ test.describe("town sheet and walks", () => {
     await expect(dialog).toBeVisible();
   });
 
-  test("with no town set, the 'Choose a town' opener opens the picker and choosing a town sets it", async ({ page }) => {
-    await open(page, "/nearby");
-    // The generated /nearby page keeps its own list until the reader moves; the live list (with the opener) takes over then.
-    await page.evaluate(() => goToInitialView());
-    const opener = page.locator(".nearby-choose-town-btn");
-    await expect(opener).toHaveCount(1);
-    await opener.scrollIntoViewIfNeeded();
-    await opener.click();
+  test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    await page.locator(".town-sheet-name").click();
     const dialog = page.getByRole("region", { name: "Choose a town" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
-    await tapTown(page, "loughton");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await tapTown(page, "epping");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await expect(page).toHaveURL(/\/towns\/epping\/$/);
   });
 
   test("the town address with ?show= keeps the link's own categories instead of the Walks default", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/?show=pubs");
+    await open(page, "/towns/loughton/nearby/?show=pubs");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    // The town's walks are their own panel under its places, whatever the chips say.
-    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(1);
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 

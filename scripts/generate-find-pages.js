@@ -42,8 +42,8 @@ const { gettingThere } = require("./lib/town-transport.js");
 const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
 const walksLib = require("../js/walks.js");
 const {
-  townCategoryPlaces, townPlaceAddress, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townSubfilterMarkup, TOWN_SUBFILTER_CHIP_KEYS,
+  townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -777,10 +777,9 @@ function renderNearbyIndexPage(appHtml, enrichment) {
 // same rule (js/towns.js townCategoryPlaces) and keeps this list on screen until it has a real location.
 const TOWN_CATEGORY_DIR_NAME = "towns";
 
-/** The sub-filter chips for one town: links to the sibling category pages that exist (count above zero). */
-function townSubfilterChips(town, links, current, rules) {
-  const entries = links.map(({ category, count }) => ({ def: category, count, iconHtml: rules.appIconHtml(category.icon) }));
-  return townSubfilterMarkup(town, entries, current.key, escapeHtml);
+/** The town page's tab strip on a category page: the category list is the Nearby tab with one category chosen. */
+function townTabsHtml(town) {
+  return townTabsMarkup(town, "nearby", escapeHtml);
 }
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
@@ -816,7 +815,7 @@ function renderTownCategoryPage(appHtml, context) {
   const countLine = townCategoryCountLine(category, count, town);
   // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
   const titleTag = `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
-  const description = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with addresses and distances from the centre.`;
+  const description = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with distances from the centre.`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -839,13 +838,12 @@ function renderTownCategoryPage(appHtml, context) {
       {
         rules, typeLabel: subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label,
         latitude: Number(place.latitude), longitude: Number(place.longitude), origin,
-        address: townPlaceAddress(place, business && business.address),
       }
     );
   });
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
-  const seoContent = rail + townSubfilterChips(town, links, category, rules) +
+  const seoContent = townTabsHtml(town) + rail +
     `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h3>${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
@@ -932,7 +930,7 @@ function renderTownWalksPage(appHtml, context) {
   const body = count
     ? `<ul class="walk-list">${cards}</ul><p class="walks-empty-links">${townLink}</p>`
     : `<p class="empty">No walks start in ${escapeHtml(town.name)} yet.</p><p class="walks-empty-links">${townLink}</p>`;
-  const seoContent = staticFilterRailHtml(rules, { activeKeys: [] }) +
+  const seoContent = townTabsMarkup(town, "walks", escapeHtml) + staticFilterRailHtml(rules, { activeKeys: [] }) +
     `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">Walks starting here</h3>${body}</section>`;
 
   let html = appHtml;
@@ -1041,7 +1039,7 @@ function renderTownHubPage(appHtml, context) {
     : "";
   const others = `<nav aria-labelledby="otherTownsHeading"><h3 id="otherTownsHeading">Other towns around the forest</h3><ul>${otherTowns.map((other) =>
     `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
-  const seoContent = staticFilterRailHtml(rules, { activeKeys: [] }) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
+  const seoContent = townTabsMarkup(town, "about", escapeHtml) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1162,9 +1160,8 @@ module.exports = {
   renderTownWalksPage,
   renderTownCategoryPage,
   townCategoryEntries,
-  townSubfilterChips,
+  townTabsHtml,
   townCrumbHtml,
-  TOWN_SUBFILTER_CHIP_KEYS,
   listFindSlugs,
   slugFor,
   buildTitleIndex,

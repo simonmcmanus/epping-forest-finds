@@ -4585,7 +4585,7 @@ function filterRailHtml() {
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
     `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+    `<div class="rail-peek-chips">${open ? railPeekSubfilters(open.subfilters, chosen, everything).map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
   const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
@@ -4602,6 +4602,13 @@ function filterRailHtml() {
   return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${count}</nav>`;
 }
 
+// On a town category page the chosen category leads its group's chips (a stable sort: the rest keep the rail's order).
+function railPeekSubfilters(subfilters, chosen, everything) {
+  const context = everything ? null : townCategoryContext();
+  if (!context || !context.def) return subfilters;
+  return subfilters.slice().sort((a, b) => Number(chosen.has(b.key)) - Number(chosen.has(a.key)));
+}
+
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
 // no ?show= to write (searchStringForPath only writes one for a view, such as an old ?show= link), and a
 // rail pick never writes a category landing path (/nearby/<slug>), which stays a real arrival. Replaces
@@ -4614,7 +4621,7 @@ function syncRailUrl() {
     state.townSlug = categoryRoute.townSlug;
     state.townTab = "nearby";
     state.townArrivalPending = false;
-    writeHistoryEntry("replaceState", history.state, `${townPagePathFor(categoryRoute.townSlug)}${window.location.hash}`);
+    writeHistoryEntry("replaceState", history.state, `${townTabPathFor(categoryRoute.townSlug, "nearby")}${window.location.hash}`);
     // The header was drawn for the category path (the page's own kept list): draw it again as the town's.
     _serverRenderedNearbyList = false;
     selectOverview();
