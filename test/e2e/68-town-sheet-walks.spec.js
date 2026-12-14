@@ -227,6 +227,54 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-sheet-loughton-walks.png");
   });
 
+  test("the walks page's server markup and the booted list agree: the same walks, in the same order, and the same title", async ({ page }) => {
+    const html = await (await page.request.get("/towns/loughton/walks/")).text();
+    const staticTitles = [...html.matchAll(/class="walk-card-title"[^>]*>([^<]+)</g)].map((match) => match[1].trim());
+    expect(staticTitles.length).toBeGreaterThan(0);
+    expect(html).toMatch(/<h1 id="inspectorTitle">Loughton<\/h1>/);
+    await open(page, "/towns/loughton/walks/");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    expect((await page.locator("#inspectorBody .walk-card-title").allTextContents()).map((text) => text.trim())).toEqual(staticTitles);
+  });
+
+  test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    await expect(page.locator("[data-action='town-walks']")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toBeEnabled();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-hub-walks-button.png");
+  });
+
+  test("snapshot: town walks panel under the places list, Loughton hub", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    const panel = page.locator("#inspectorBody .nearby-walks");
+    await panel.scrollIntoViewIfNeeded();
+    await expect(panel.locator(".walk-card").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-hub-walks-panel.png");
+  });
+
+  test("snapshot: town back button, Back to Epping Forest", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    const back = page.getByRole("button", { name: "Back to Epping Forest" });
+    await expect(back).toBeEnabled();
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator(".inspector-actions")).toHaveScreenshot("town-back-button.png");
+  });
+
+  test("snapshot: choose a town on the map with the by-name list open", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await page.getByRole("region", dialogName).getByText("Pick by name").click();
+    await expect(page.getByRole("region", dialogName).getByRole("button", { name: "Epping", exact: true })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-choose-by-name.png");
+  });
+
   test("snapshot: walks list with progress, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });

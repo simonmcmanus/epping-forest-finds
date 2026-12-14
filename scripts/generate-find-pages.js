@@ -923,7 +923,9 @@ function renderTownWalksPage(appHtml, context) {
     mainEntity: { "@type": "ItemList", numberOfItems: count },
   };
   const pace = rules.walkingDistanceToMetres(1);
-  const cards = walks.map((walk) => walksLib.walkCardMarkup(walk, null, walksLib.walkSummaryText(walk, SHARED_RULES.distanceMetres, pace), escapeHtml)).join("");
+  // Nearest start to the town centre first, the order the booted list shows (walksByStartDistance with the centre as origin).
+  const startDistance = (walk) => { const start = walk.stops[0]; return SHARED_RULES.distanceMetres(town.centre.lat, town.centre.lon, start.lat, start.lon); };
+  const cards = walks.slice().sort((a, b) => startDistance(a) - startDistance(b)).map((walk) => walksLib.walkCardMarkup(walk, null, walksLib.walkSummaryText(walk, SHARED_RULES.distanceMetres, pace), escapeHtml)).join("");
   const townLink = `<a href="${escapeHtml(townPagePathFor(town.slug))}" data-full-nav>${escapeHtml(town.name)} town page</a>`;
   const body = count
     ? `<ul class="walk-list">${cards}</ul><p class="walks-empty-links">${townLink}</p>`
