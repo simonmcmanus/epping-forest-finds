@@ -104,7 +104,7 @@ A dashed line from the user's position to a navigation target. Orange in selecte
 The dashed circle drawn on the map centred on the user, showing the walking radius boundary.
 
 **Radar cone**
-The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
+The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.
 
 **Kind (cluster kind)**
 One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
@@ -130,8 +130,8 @@ The walking-radius ring on the Nearby screen, and everything inside it — the n
 **Open ground**
 Any map tap that resolves to neither a highlighted location nor a street. Background polygons (forest, nature designations, water bodies) are not hit-tested, so a tap inside the forest counts as open ground. An open-ground tap moves the browse anchor rather than selecting anything.
 
-**Off-ring user pointer**
-The off-black ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge, on the bearing from the browse anchor to the real GPS position, while browsing has taken the "You" dot off screen (`drawUserDirectionFromAnchor`). Drawn only while the dot itself is not visible — outside the ring *and* outside `bestVisibleCanvasRect()`, so a dot hidden behind the inspector still counts as off screen. Tapping it clears the browse anchor and returns to the real location.
+**Off-ring user pointer (retired)**
+A former ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge while browsing had taken the "You" dot off screen. It was removed along with `drawUserDirectionFromAnchor` and `hitUserDirectionPointer`; the current design uses the real location puck, the user cone and the persistent "Use my location" control instead.
 
 **User cone**
 The wedge drawn from the "You" dot out to the walking-radius ring while browsing a spot the user is standing outside of (`nearbyUserCone`). Its edges are the tangents from the user to the ring, so it lands exactly on the circle. Shaded as a third tier of the walking-radius wash — the circle clear, the cone lightly dimmed, everything else fully dimmed — so where you are and what the circle is around read as one shape. Not the same thing as the **Radar cone** above, which is the small facing-direction indicator on the dot itself.

@@ -259,6 +259,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-
@@ -767,7 +768,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;

@@ -22,6 +22,22 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -31,6 +47,9 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  const userLabelWasVisible = state.userLabelVisible;
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -63,11 +82,19 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
