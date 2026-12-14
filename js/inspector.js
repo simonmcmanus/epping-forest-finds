@@ -609,7 +609,9 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  const townWalkRows = isEvent ? "" : `${placePartOfHtml(place)}${placeWalkRowsHtml(place)}`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${townWalkRows}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
   transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
@@ -1100,7 +1102,8 @@ function selectOverview(animate = false) {
   // The arrow is live whenever the browser back button has an app screen to return to, not only
   // when a browse anchor was moved: a /nearby/<slug>/ link tapped from another landing is a
   // Nearby-to-Nearby step with no anchor of its own, and it still has to be undoable here.
-  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  const townSheet = townSheetContext();
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("nearby", "app-icon title-icon"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1111,7 +1114,8 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   const townScope = townCategoryScope();
   const townPending = townCategoryPending();
-  els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  if (townSheet && !townScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
+  else els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
   syncTownCrumb(townScope ? townCrumbHtml(townScope) : townPending ? null : "");
@@ -1126,8 +1130,9 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
-  const nearestSummary = `${listHtml}${sunsetHtml}${nearbyMissingToggleHtml()}`;
-  els.inspectorType.textContent = overviewHeadingText();
+  const nearestSummary = `${listHtml}${sunsetHtml}${nearbyChooseTownHtml()}${nearbyMissingToggleHtml()}`;
+  if (townSheet && !townScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
+  else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
@@ -1156,6 +1161,12 @@ function selectOverview(animate = false) {
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
+}
+
+// A quiet "Choose a town" control at the foot of Nearby when no town is set (the picker, js/app.js); with a town the header opens it.
+function nearbyChooseTownHtml() {
+  if (!loadedTowns() || townCategoryContext()) return "";
+  return `<p class="nearby-choose-town"><button class="nearby-choose-town-btn" type="button" data-town-picker-open aria-haspopup="dialog">Choose a town</button></p>`;
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".

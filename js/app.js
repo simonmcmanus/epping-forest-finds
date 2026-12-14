@@ -3682,6 +3682,187 @@ function townLoadingKeep(current, pattern, fallback) {
   return pattern.test(String(current || "").trim()) ? String(current).trim() : fallback;
 }
 
+// --- Walks list (the Walks chip) -------------------------------------------------------------------------------------
+// Walk cards for the walks starting in the town on the sheet, or, with no town, every walk nearest start first. Distances
+// are measured from the same origin as the rest of Nearby (nearbyOrigin): the reader's real position only when location is
+// on, otherwise the town centre (or the forest default). Progress comes from js/walk-progress.js.
+
+// Whether the Walks chip is one of the reader's chosen chips ("Everything" is not a choice of it).
+function walksListActive() {
+  return railSelection().includes(WALKS_FILTER_KEY);
+}
+
+function walksOrigin() {
+  return nearbyOrigin() || highBeachStandIn();
+}
+
+function walkCardsHtml(entries) {
+  const pace = walkingDistanceToMetres(1);
+  return `<ul class="walk-list">${entries.map(({ walk }) => walkCardMarkup(
+    walk,
+    progressFor(walk.id, walk.stops.length),
+    walkSummaryText(walk, distanceMetres, pace),
+    escapeHtml,
+  )).join("")}</ul>`;
+}
+
+function walksSectionHtml() {
+  const sheet = townSheetContext();
+  const heading = sheet ? "Walks starting here" : "Walks, nearest first";
+  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">${heading}</h3>${inner}</section>`;
+  const walks = loadedWalks();
+  if (!walks) {
+    return wrap(walksRegistry.settled
+      ? `<p class="empty">Walks aren't available right now. They come back when you're online.</p>`
+      : nearbyLoadingHtml("Finding walks…"));
+  }
+  const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
+  if (!entries.length) {
+    const name = escapeHtml(sheet.town.name);
+    return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><a href="${escapeHtml(townPagePathFor(sheet.town.slug))}" data-full-nav>${name} town page</a> <button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
+  }
+  return wrap(walkCardsHtml(entries));
+}
+
+// The town sheet's header: the town's icon and name open the picker; the line under it is the tagline and "Read the story"
+// (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
+function townSheetIconHtml(context) {
+  return `<button class="town-sheet-icon" type="button" data-town-picker-open tabindex="-1" aria-label="Choose a town (now ${escapeHtml(context.town.name)})">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</button>`;
+}
+function townSheetTitleHtml(context) {
+  return `<button class="town-sheet-name" type="button" data-town-picker-open aria-haspopup="dialog">${escapeHtml(context.town.name)}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+}
+function townSheetLineHtml(context) {
+  return townSheetLineMarkup(context.town, escapeHtml);
+}
+
+// "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
+function placePartOfHtml(place) {
+  const towns = loadedTowns();
+  if (!towns || !place) return "";
+  const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
+  return town ? townPartOfMarkup(town, town.icon ? appIconHtml(town.icon) : "", escapeHtml) : "";
+}
+
+// "On the <walk>" rows for a place that is a stop of one or more walks.
+function placeWalkRowsHtml(place) {
+  const walks = loadedWalks();
+  if (!walks || !place) return "";
+  const pace = walkingDistanceToMetres(1);
+  return walksForPlace(walks, place, placeTitle(place), distanceMetres)
+    .map(({ walk, stopIndex }) => {
+      const km = walkLengthKm(walk, distanceMetres);
+      return walkStopRowMarkup(walk, stopIndex, `${km.toFixed(1)} km · ${walkTimeText(km, pace)}`, appIconHtml(walk.icon), escapeHtml);
+    }).join("");
+}
+
+// A walk card tapped in the list: frame the walk's route on the map (the next stage opens the walk's own screen here).
+function openWalkCard(walkId) {
+  const walk = loadedWalkById(walkId);
+  if (!walk) return;
+  fitToPoints(walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)), false, { animate: true });
+}
+
+// "On the <walk>" on a place: shows the walk's card in the Walks list (the next stage links it to the walk's screen).
+function showWalkInList(walkId) {
+  const walk = loadedWalkById(walkId);
+  if (!walk) return;
+  if (state.townSlug && state.townSlug !== walk.town) state.townSlug = walk.town;
+  goToInitialView();
+  setOverviewFilters([WALKS_FILTER_KEY], { persist: false });
+  const card = els.inspectorBody && els.inspectorBody.querySelector(`.walk-card[data-walk-id="${CSS.escape(walkId)}"]`);
+  if (card) {
+    card.scrollIntoView({ block: "nearest" });
+    card.classList.add("is-highlighted");
+    card.focus({ preventScroll: true });
+  }
+}
+
+// --- Town picker (a full-screen sheet over the app) --------------------------------------------------------------------
+// The area map and a chip list of every town. A dialog built on demand: focus goes to its close button, Tab stays inside,
+// Escape, the close button and the device Back close it, and focus returns to what opened it. Choosing a town sets the
+// town context (state.townSlug, the Walks chip, ?town=<slug>) and closes; "Show the whole forest" clears it.
+const townPickerState = { overlay: null, opener: null, token: null };
+
+function townPickerIconHtml(town) {
+  return town.icon ? appIconHtml(town.icon, "app-icon town-picker-icon") : "";
+}
+
+function openTownPicker(opener) {
+  const towns = loadedTowns();
+  if (!towns || townPickerState.overlay) return;
+  const overlay = document.createElement("div");
+  overlay.className = "town-picker";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "townPickerTitle");
+  const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
+  overlay.innerHTML = `<div class="town-picker-head"><h2 id="townPickerTitle">Choose a town</h2><button class="town-picker-close" type="button" data-town-picker-close aria-label="Close">×</button></div>` +
+    `<div class="town-picker-body">${townPickerMarkup(towns, current, townPickerIconHtml, escapeHtml)}</div>`;
+  document.body.appendChild(overlay);
+  townPickerState.overlay = overlay;
+  townPickerState.opener = opener || document.activeElement;
+  townPickerState.token = `tp${Date.now()}`;
+  writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
+  overlay.addEventListener("click", (event) => {
+    if (event.target.closest("[data-town-picker-close]")) { closeTownPicker({ viaHistory: true }); return; }
+    const pick = event.target.closest("[data-town-pick]");
+    if (pick) chooseTown(pick.dataset.townPick);
+  });
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); return; }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled])"));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  overlay.querySelector("[data-town-picker-close]").focus({ preventScroll: true });
+}
+
+// Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
+function dismissTownPicker() {
+  const { overlay, opener } = townPickerState;
+  if (!overlay) return;
+  overlay.remove();
+  townPickerState.overlay = null;
+  townPickerState.token = null;
+  const target = opener && opener.isConnected ? opener : document.querySelector("[data-town-picker-open]");
+  townPickerState.opener = null;
+  if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+}
+
+// Close by the sheet's own controls goes back one history entry (the one open pushed), so the popstate handler dismisses it.
+function closeTownPicker({ viaHistory = false } = {}) {
+  if (!townPickerState.overlay) return;
+  if (viaHistory && history.state && history.state.townPicker === townPickerState.token) history.back();
+  else dismissTownPicker();
+}
+
+window.addEventListener("popstate", () => {
+  if (townPickerState.overlay && !(history.state && history.state.townPicker === townPickerState.token)) dismissTownPicker();
+});
+
+// A town chosen: the town sheet with the Walks chip, the camera on the town, and ?town=<slug> in the address (replacing
+// the picker's own history entry). "" is the whole forest: no town.
+function chooseTown(slug) {
+  const next = slug && loadedTownBySlug(slug) ? slug : null;
+  const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
+  dismissTownPicker();
+  state.townSlug = next;
+  state.townArrivalPending = false;
+  if (next) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
+  if (!isOverviewScreenActive()) goToInitialView();
+  selectOverview();
+  const url = `${NEARBY_PATH}${searchStringForPath(NEARBY_PATH)}`;
+  if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
+  else writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+}
+
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
 function townFitPoints(context) {
   const [west, south, east, north] = context.town.bounds;
@@ -4130,9 +4311,12 @@ function overviewNearestListHtml() {
   lastOverviewRadiusChipHtml = "";
   const townScope = townCategoryScope();
   // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
-  const navigationHtml = townScope
+  const walksHtml = walksListActive() ? walksSectionHtml() : "";
+  const navigationHtml = (townScope
     ? `${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(townScope)}`
-    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
+    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`) + walksHtml;
+  // The Walks chip on its own lists walks and nothing else: no places, no location prompt.
+  if (walksHtml && !getActivePointFilterKeys().length) return navigationHtml;
   // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the
   // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
   const loadingText = townCategoryLoadingText();

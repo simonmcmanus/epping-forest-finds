@@ -5162,3 +5162,56 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .town-subchip .app-icon { width: 24px; height: 24px; }
 .town-subchip.is-on { background: #24382f; border-color: #24382f; color: #fff; }
+
+/* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
+.town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.town-sheet-icon .app-icon { width: 44px; height: 44px; }
+.town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
+.town-sheet-name svg { width: 12px; height: 12px; }
+.town-sheet-link { color: var(--tile-name-ink); font-weight: 700; }
+.nearby-walks h3 { margin: 12px 0 8px; }
+.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.walk-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 12px 8px 8px; text-align: left;
+  border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
+.walk-card.is-highlighted { outline: 2px solid #24382f; outline-offset: 2px; }
+.walk-thumb { flex: none; width: 56px; height: 56px; }
+.walk-thumb-svg { width: 100%; height: 100%; display: block; }
+.walk-thumb-bg { fill: #e6efe0; }
+.walk-thumb-route { stroke: #1f5f8b; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.walk-thumb-start { fill: #fff; stroke: #1f5f8b; stroke-width: 2.5; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.walk-card-title { font-weight: 800; }
+.walk-card-meta { color: var(--muted); font-size: 0.9rem; }
+.walk-progress { flex: none; }
+.walk-progress-none { padding: 4px 10px; border-radius: 999px; background: #f7edc4; border: 1px solid #e3d28a; color: #6b5200; font-weight: 700; font-size: 0.85rem; }
+.walk-progress-ring { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; }
+.walk-progress-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.walk-ring-track { stroke: #dedbd2; stroke-width: 5; }
+.walk-ring-fill { stroke: #1f6b43; stroke-width: 5; stroke-linecap: round; }
+.walk-progress-text { position: relative; font-weight: 800; font-size: 0.8rem; }
+.walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.walks-empty-pick, .nearby-choose-town-btn { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.nearby-choose-town { margin: 12px 0 0; }
+.place-part-of, .place-walk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; margin: 8px 0; text-align: left; text-decoration: none;
+  border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
+.place-part-of .app-icon, .place-walk-row .app-icon { width: 40px; height: 40px; flex: none; }
+.place-part-of-text, .place-walk-text { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.place-part-of-label, .place-walk-meta, .place-walk-label { color: var(--muted); font-size: 0.9rem; }
+.place-part-of-name, .place-walk-title { font-weight: 800; }
+.place-part-of-chev, .place-walk-chev { font-size: 1.4rem; color: var(--muted); }
+.town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
+.town-picker-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--surface, #fff); }
+.town-picker-head h2 { margin: 0; font-size: 1.4rem; }
+.town-picker-close { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 1.8rem; cursor: pointer; color: inherit; }
+.town-picker-body { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.town-picker-map { position: relative; border-radius: 20px; overflow: hidden; background: #e9e6de; border: 1px solid var(--tile-border); aspect-ratio: 3 / 4; max-height: 60vh; margin: 0 auto; }
+.town-picker-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.town-picker-shape { cursor: pointer; }
+.town-picker-label { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.8rem; color: #1b2a22; text-shadow: 0 0 3px #fff, 0 0 3px #fff; cursor: pointer; }
+.town-picker-label.is-current span { text-decoration: underline; }
+.town-picker-icon { width: 30px; height: 30px; }
+.town-picker-hint { color: var(--muted); margin: 12px 0 8px; }
+.town-picker-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.town-picker-chip, .town-picker-clear { min-height: 44px; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; background: #fff; color: #1f5a3a; font: inherit; font-weight: 800; cursor: pointer; }
+.town-picker-chip.is-current { background: #24382f; color: #fff; border-color: #24382f; }
+.town-picker-clear { margin-top: 12px; }
