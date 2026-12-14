@@ -598,7 +598,8 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() ? null : walkingRadiusScreenGeometry(true);
+  // The walking ring (and the dim it casts) is not drawn while a town frame is in force: the town is the map's subject.
+  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() || townFrameScope() ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -1906,7 +1907,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = walkingRadiusOff() ? 0 : 1;
+  const target = walkingRadiusOff() || townFrameScope() ? 0 : 1;
   const fade = _ringAllFade;
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;

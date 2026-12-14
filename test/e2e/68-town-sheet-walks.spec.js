@@ -131,6 +131,7 @@ test.describe("town sheet and walks", () => {
 
   test("the town sheet frames the whole town above the sheet and draws the town's border", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
+    await page.evaluate(() => draw());
     await settleMapIconsAndDraw(page);
     const result = await page.evaluate(() => {
       const town = loadedTownBySlug("loughton");
@@ -138,20 +139,25 @@ test.describe("town sheet and walks", () => {
       const scale = state.canvasMotion.scale;
       const ctx = canvas.getContext("2d");
       const sheet = els.inspector.getBoundingClientRect();
+      // The canvas can be larger than the screen and offset from it: measure in viewport coordinates.
+      const box = canvas.getBoundingClientRect();
+      const factor = box.width / state.canvasLogicalWidth;
+      const toView = (point) => ({ x: box.left + point.x * factor, y: box.top + point.y * factor });
       const view = { width: window.innerWidth, height: window.innerHeight };
       // The part of the viewport the sheet does not cover: above it on a phone, beside it on a wide screen.
-      const bottomSheet = sheet.width >= view.width - 2;
+      const bottomSheet = isBottomSheetLayout();
       const visible = bottomSheet ? { left: 0, top: 0, right: view.width, bottom: sheet.top } : { left: 0, top: 0, right: sheet.left, bottom: view.height };
       const [west, south, east, north] = town.bounds;
-      const corners = [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)));
+      const corners = [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => toView(worldToScreen(projectLonLat(lon, lat))));
       const cornersInside = corners.filter((p) => p.x >= visible.left && p.x <= visible.right && p.y >= visible.top && p.y <= visible.bottom).length;
       let inView = 0;
       let painted = 0;
       for (const [lon, lat] of town.border) {
-        const p = worldToScreen(projectLonLat(lon, lat));
+        const canvasPoint = worldToScreen(projectLonLat(lon, lat));
+        const p = toView(canvasPoint);
         if (p.x < visible.left + 3 || p.x > visible.right - 3 || p.y < visible.top + 3 || p.y > visible.bottom - 3) continue;
         inView += 1;
-        const [r, g, b] = ctx.getImageData(Math.round(p.x * scale), Math.round(p.y * scale), 1, 1).data;
+        const [r, g, b] = ctx.getImageData(Math.round(canvasPoint.x * scale), Math.round(canvasPoint.y * scale), 1, 1).data;
         if (Math.abs(r - 134) < 30 && Math.abs(g - 102) < 30 && Math.abs(b - 12) < 45) painted += 1;
       }
       // The town should fill the free area, not sit as a speck in it.
@@ -423,3 +429,4 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("place-screen-part-of-loughton.png");
   });
 });
+
