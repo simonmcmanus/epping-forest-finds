@@ -149,7 +149,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
           });
           for (const tab of report) {
             expect(tab, `${label}: ${tab.name} ${tab.hitDesc}`).toMatchObject({ insideSheet: true, labelInside: true, aboveRail: true, hit: true });
-            expect(tab.height, `${label}: ${tab.name} is a 44px target`).toBeGreaterThanOrEqual(44);
+            expect(tab.height, `${label}: ${tab.name} meets the touch target`).toBeGreaterThanOrEqual(TOUCH_TARGET);
           }
           for (let i = 0; i < 3; i += 1) expect(await labelHasInkBelowMiddle(page, links.nth(i)), `${label}: the lower half of the tab's label is not painted over`).toBeGreaterThan(3);
         };
