@@ -354,7 +354,48 @@ test.describe("walks as quests", () => {
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await page.locator(".walk-stop-panel").getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("dialog", { name: "Share this fact" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-share-sheet.png");
+  });
+
+  test("snapshot: walk screen, in progress", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await expect(page.getByRole("button", { name: "Continue the walk" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-in-progress.png");
+  });
+
+  test("snapshot: walk screen, tradition stops labelled (Turpin's trail)", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/high-beach/walks/");
+    await page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]').click();
+    await expect(page.locator(".walk-stop-row").first()).toContainText("tradition, location approximate");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-turpins-trail.png");
+  });
+
+  test("snapshot: at a tradition stop, compact panel (Turpin's trail)", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/high-beach/walks/");
+    await page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]').click();
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    await expect(page.locator(".walk-stop-panel")).toContainText("tradition, location approximate");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-at-a-tradition-stop.png");
+  });
+
+  test("snapshot: walk complete, no walk left to offer (All walks)", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    const everyOther = await (await page.request.get("/data/walks.json")).json();
+    const progress = Object.fromEntries(everyOther.walks.filter((walk) => walk.id !== FOREST).map((walk) => [walk.id, { reached: walk.stops.map((_, i) => i), startedAt: 1, completedAt: 2 }]));
+    progress[FOREST] = { reached: [0, 1], startedAt: 1, completedAt: null };
+    await openForestWalk(page, { progress });
+    await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
+    await page.getByRole("button", { name: /I'm here/ }).click();
+    await expect(page.getByRole("button", { name: "All walks" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-complete-all-walks.png");
   });
 
   test("snapshot: walk complete", async ({ page }) => {

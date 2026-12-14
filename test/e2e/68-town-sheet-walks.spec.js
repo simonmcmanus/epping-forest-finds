@@ -215,6 +215,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await expect(page.getByRole("dialog", { name: "Choose a town" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-picker.png");
   });
 
@@ -285,6 +286,8 @@ test.describe("town sheet and walks", () => {
     await openWalks(page, { walks: hang });
     await showWalksLoading(page);
     await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Finding walks…");
+    await page.clock.setFixedTime(FIXED_NOW);
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-loading.png");
   });
 
@@ -292,7 +295,18 @@ test.describe("town sheet and walks", () => {
     await openWalks(page, { walks: abort });
     await page.clock.runFor(5000);
     await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Walks couldn't be loaded.");
+    await page.clock.setFixedTime(FIXED_NOW);
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-unavailable.png");
+  });
+
+  test("snapshot: walks list offline", async ({ page }) => {
+    await openWalks(page, { walks: abort, offline: true });
+    await page.clock.runFor(5000);
+    await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Walks aren't available offline.");
+    await page.clock.setFixedTime(FIXED_NOW);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-offline.png");
   });
 
   test("Back and Forward move between the towns chosen with the picker", async ({ page }) => {
