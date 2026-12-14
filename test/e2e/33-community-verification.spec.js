@@ -652,7 +652,10 @@ test.describe("Community tree verification with location shared", () => {
       const at = await clientOf(page, face);
       await page.mouse.move(at.x, at.y);
       await page.mouse.down();
-      await page.mouse.move(at.x + 40, at.y + 24, { steps: 6 });
+      // Towards the middle of the data: the Community camera opens centred on the marks, which on a wide screen leaves
+      // the view already past the pan limit on its west side, so a drag further west (revealing more blank map) is
+      // held by design, while one towards the data moves the map.
+      await page.mouse.move(at.x - 40, at.y + 24, { steps: 6 });
       await page.mouse.up();
       await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
       const result = await page.evaluate((b) => {
