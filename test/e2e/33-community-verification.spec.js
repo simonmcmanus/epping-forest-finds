@@ -685,7 +685,9 @@ test.describe("Community tree verification with location shared", () => {
       await waitForUiToSettle(page);
       await expect.poll(() => page.evaluate(() => {
         const markers = buildActiveMapMarkers(worldToScreen, false);
-        return markers.length > 3 && markers.every((m) => m.items.length < 6);
+        // Every mark ends on screen (the tap frames them all) as well as split.
+        const onScreen = markers.every((m) => m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+        return markers.length > 3 && markers.every((m) => m.items.length < 6) && onScreen;
       })).toBe(true);
       const after = await page.evaluate(() => ({
         scale: state.viewport.scale, radius: state.walkingDistanceMinutes, path: location.pathname,

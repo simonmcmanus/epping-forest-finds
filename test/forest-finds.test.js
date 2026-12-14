@@ -855,8 +855,6 @@ globalThis.__forestFindsTest = {
   markerFootprints,
   footprintCutEdges,
   footprintFillShare,
-  pointsFitScale,
-  communityTapMinScale,
   resetFootprintLayer,
   drawGroupFootprints,
   FOOTPRINT_FILL_ALPHA,
@@ -26824,18 +26822,6 @@ test("where two kinds' footprints overlap, the layer cuts the lower one out befo
   const upperAlone = fills[3].alpha;
   assert.ok(Math.abs(layerAlpha - upperAlone) < 1e-9, `the overlap carries the upper footprint's alpha alone (${layerAlpha} vs ${upperAlone})`);
   assert.ok(layerAlpha <= Math.max(fills[1].alpha, fills[3].alpha) + 1e-9, "and is no darker than the stronger single footprint");
-});
-
-test("a Community group tap splits the group only as far as all its marks stay inside the map, and never zooms out", () => {
-  const rect = { x: 0, y: 0, width: 400, height: 700 };
-  const points = [{ x: 0, y: 0 }, { x: 0.001, y: 0 }, { x: 0, y: 0.002 }];
-  const fit = app.pointsFitScale(points, rect, 20);
-  // At the fit scale the far mark sits exactly at the padded edge: 0.002 * fit == height - 2 * padding.
-  assert.ok(Math.abs(0.002 * fit - (700 - 40)) < 1e-6 || Math.abs(0.001 * fit - (400 - 40)) < 1e-6, "the fit scale puts the farthest mark at the padded edge");
-  assert.equal(app.communityTapMinScale(fit * 3, fit, 1), fit, "a split that needs more zoom than keeps the marks on the map is held to the fit");
-  assert.equal(app.communityTapMinScale(fit / 2, fit, 1), fit / 2, "a split that fits is taken as it is");
-  assert.equal(app.communityTapMinScale(null, fit, fit / 4), fit / 4, "a group that never splits leaves the camera where it is");
-  assert.equal(app.communityTapMinScale(fit / 2, fit, fit * 2), fit * 2, "a tap never zooms out, even where the marks no longer fit");
 });
 
 test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
