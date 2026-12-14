@@ -4642,7 +4642,7 @@ test("a category landing opens that group's card with the enabled subcategories 
   assertLacksElement(html, ".rail-switch", "the card has no whole-group switch");
   assertLacksElement(html, ".rail-ico[aria-pressed]");
   assertHasElement(html, '.filter-rail > .rail-peek-count[aria-live="polite"]');
-  assertLacksElement(html, '.rail-peek-head .rail-peek-count');
+  assertLacksElement(html, '.rail-peek-head');
   assert.equal(queryHtmlAll(html, ".rail-chip img.app-icon").length, 4, "every subcategory chip carries its icon");
 
   // A subcategory landing opens its group's card, with that subcategory pressed.

@@ -3692,8 +3692,7 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
-// only when it is on (the static page's links carry it too).
+// A chip is a pill: icon, label and the tick circle (RAIL_CHIP_CHECK, js/categories.js), hollow off and ticked on, so its width never changes.
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
@@ -3725,8 +3724,7 @@ function filterRailHtml() {
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
-    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
@@ -3841,14 +3839,53 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 // keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
+  state.railFoldedByScroll = false;
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
+  // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
+  // chosen, else the first group.
+  else openDefaultRailGroup();
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();
   const button = nav && nav.querySelector(".rail-fold");
   if (button) button.focus({ preventScroll: true });
+}
+
+// The group an unfold opens: the first with something chosen, else the first.
+function openDefaultRailGroup() {
+  if (nearbyRailGroup()) return;
+  const chosen = new Set(railSelection());
+  const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+  if (first) state.nearbyRailGroupKey = first.key;
+}
+
+// Pulling down at the top of the list after a scroll fold unfolds the rail again with a group's chip row, in one move. Like the
+// fold it is not saved to the device.
+function unfoldRailOnScroll() {
+  if (!railIsCollapsed()) return;
+  state.railCollapsed = false;
+  state.railFoldedByScroll = false;
+  state.railVisitUnfold = false;
+  openDefaultRailGroup();
+  repaintRail({ animate: true });
+}
+
+// Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
+// the room. Unlike the fold button this is not remembered on the device: the next visit starts as the reader left it. Focus that was
+// inside the rail goes to the fold button, which is the same node folded or not.
+function foldRailOnScroll() {
+  if (railIsCollapsed()) return;
+  const nav = railNavElement();
+  const hadFocus = Boolean(nav && nav.contains(document.activeElement));
+  state.railCollapsed = true;
+  state.railFoldedByScroll = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
+  const button = railNavElement()?.querySelector(".rail-fold");
+  if (hadFocus && button) button.focus({ preventScroll: true });
 }
 
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
