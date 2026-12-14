@@ -1390,7 +1390,10 @@ function railIndicatorSpot(nav) {
 }
 
 // The edge fade says "the row scrolls this way": it shows only while the chip row overflows and is not at its end.
-// Reads first, one class write (no layout change); the scroll listener is bound once per rail node.
+// The row's extent comes from the chips' layout offsets, not scrollWidth: a chip's entrance transform (translateX,
+// up to ~400ms) would otherwise make a row that overflows by a few pixels read as fitting. One class write, no layout
+// change. Trade-off: this is the first line of placeRailIndicator, so its reads can follow the caller's writes (one
+// extra layout per patch); threading the result through the callers' read phases would couple every call site to it.
 function syncRailFade(nav) {
   const card = nav.querySelector(".rail-peek");
   const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
@@ -1401,7 +1404,20 @@ function syncRailFade(nav) {
       if (event.target.classList && event.target.classList.contains("rail-peek-chips")) syncRailFade(nav);
     }, { capture: true, passive: true });
   }
-  const more = !card.hidden && chips.scrollWidth - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < chips.scrollWidth - 1;
+  // A rebuilt row is observed again (one observer, so observing the same row twice is a no-op).
+  if (_railResizeObserver && nav._railFadeRow !== chips) {
+    if (nav._railFadeRow) _railResizeObserver.unobserve(nav._railFadeRow);
+    _railResizeObserver.observe(chips);
+    nav._railFadeRow = chips;
+  }
+  let more = false;
+  const first = chips.firstElementChild;
+  const last = chips.lastElementChild;
+  if (!card.hidden && first && last) {
+    const style = getComputedStyle(chips);
+    const extent = last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 1;
+  }
   card.classList.toggle("has-more-chips", more);
 }
 
@@ -1438,21 +1454,21 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
-  placeRailIndicator(nav);
-  if (typeof ResizeObserver !== "function") return;
-  if (!_railResizeObserver) {
-    _railResizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const owner = entry.target.closest(".filter-rail");
-        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
-      }
-    });
+  if (typeof ResizeObserver === "function") {
+    if (!_railResizeObserver) {
+      _railResizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const owner = entry.target.closest(".filter-rail");
+          if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+        }
+      });
+    }
+    _railResizeObserver.disconnect();
+    const strip = nav.querySelector(".rail-strip");
+    if (strip) _railResizeObserver.observe(strip);
+    nav._railFadeRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
   }
-  _railResizeObserver.disconnect();
-  const strip = nav.querySelector(".rail-strip");
-  if (strip) _railResizeObserver.observe(strip);
-  const chipRow = nav.querySelector(".rail-peek-chips");
-  if (chipRow) _railResizeObserver.observe(chipRow);
+  placeRailIndicator(nav);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.
