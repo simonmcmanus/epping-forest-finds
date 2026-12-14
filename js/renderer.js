@@ -7,6 +7,8 @@ const MAP_PNG_ICON_SIZE = 30;
 const MAX_MAP_TREES = 60;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
 const USER_RADAR_RADIUS_METRES = 80;
+const USER_RADAR_SPREAD_DEG = 24;
+const USER_RADAR_ARC_RATIOS = [0.42, 0.7, 1];
 
 const mapImageCache = new Map();
 
@@ -38,11 +40,13 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
+  userBlue: "#1f5eff", userBlueRgb: "31, 94, 255", userLabelFill: "rgba(255, 255, 255, 0.94)",
+  userLabelStroke: "rgba(20, 33, 29, 0.18)", userLabelInk: "#14211d",
   pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
   footprint: "#233d30",
-  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null, userLabelInk: "#14211d",
+  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
@@ -77,7 +81,9 @@ const MAP_PALETTE_DARK = Object.freeze({
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
   footprint: "#98bba9",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
-  ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)", userLabelInk: "#eef3f8",
+  ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)",
+  userBlue: "#70a3ff", userBlueRgb: "112, 163, 255", userLabelFill: "rgba(24, 31, 40, 0.96)",
+  userLabelStroke: "rgba(192, 214, 244, 0.32)", userLabelInk: "#f1f6ff",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
@@ -4074,8 +4080,8 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
   const outerRadius = Math.max(0.5, radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen));
-  const innerRadius = Math.max(0.2, outerRadius * 0.28);
-  const spread = toRadians(26);
+  const innerRadius = Math.max(0.2, outerRadius * 0.25);
+  const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
   const isHeadingUp = typeof headingUpActive === "function" && headingUpActive();
   const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
@@ -4093,8 +4099,9 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   ctx.save();
   if (ease) ctx.globalAlpha = ease.alpha;
   const fill = ctx.createRadialGradient(point.x, point.y, innerRadius * 0.2, point.x, point.y, outerRadius);
-  fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
-  fill.addColorStop(1, "rgba(31, 94, 255, 0.03)");
+  fill.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
+  fill.addColorStop(0.55, `rgba(${MP.userBlueRgb}, 0.09)`);
+  fill.addColorStop(1, `rgba(${MP.userBlueRgb}, 0.015)`);
   ctx.beginPath();
   ctx.moveTo(point.x, point.y);
   ctx.arc(point.x, point.y, outerRadius, headingRad - spread, headingRad + spread);
@@ -4102,13 +4109,22 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   ctx.fillStyle = fill;
   ctx.fill();
 
-  ctx.lineWidth = 2 * dpr;
-  ctx.strokeStyle = "rgba(31, 94, 255, 0.64)";
-  for (const ratio of [0.4, 0.7, 1]) {
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.4 * dpr;
+  for (const [index, ratio] of USER_RADAR_ARC_RATIOS.entries()) {
     ctx.beginPath();
     ctx.arc(point.x, point.y, outerRadius * ratio, headingRad - spread, headingRad + spread);
+    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${[0.25, 0.38, 0.58][index]})`;
     ctx.stroke();
   }
+
+  // A quiet centreline makes the beacon's direction legible without adding another arrow to the map.
+  ctx.beginPath();
+  ctx.moveTo(point.x + Math.cos(headingRad) * innerRadius, point.y + Math.sin(headingRad) * innerRadius);
+  ctx.lineTo(point.x + Math.cos(headingRad) * outerRadius * 0.92, point.y + Math.sin(headingRad) * outerRadius * 0.92);
+  ctx.lineWidth = 1 * dpr;
+  ctx.strokeStyle = `rgba(${MP.userBlueRgb}, 0.32)`;
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -4141,8 +4157,8 @@ function drawUserRadarOverlayTilted(ctx) {
     : worldToScreenFlat(state.userLocation.point);
 
   const outerRadius = Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay));
-  const innerRadius = Math.max(0.2, outerRadius * 0.28);
-  const spread = toRadians(26);
+  const innerRadius = Math.max(0.2, outerRadius * 0.25);
+  const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
   // Heading direction in overlay canvas space: the heading rotation puts ahead at the top of
   // the screen everywhere (it is a rigid rotation, whatever it pivots about), and this mode is
@@ -4158,7 +4174,7 @@ function drawUserRadarOverlayTilted(ctx) {
 
   const startAngle = headingRad - spread;
   const endAngle = headingRad + spread;
-  const STEPS = 24;
+  const STEPS = 28;
 
   // Project a canvas-pixel point through the tilt perspective into the flat overlay plane.
   function proj(px, py) {
@@ -4175,8 +4191,9 @@ function drawUserRadarOverlayTilted(ctx) {
   if (ease) ctx.globalAlpha = ease.alpha;
 
   const fill = ctx.createRadialGradient(apex.x, apex.y, innerRadius * 0.2, apex.x, apex.y, outerRadius);
-  fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
-  fill.addColorStop(1, "rgba(31, 94, 255, 0.03)");
+  fill.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
+  fill.addColorStop(0.55, `rgba(${MP.userBlueRgb}, 0.09)`);
+  fill.addColorStop(1, `rgba(${MP.userBlueRgb}, 0.015)`);
 
   // Filled cone
   ctx.beginPath();
@@ -4193,9 +4210,9 @@ function drawUserRadarOverlayTilted(ctx) {
   ctx.fill();
 
   // Concentric rings at 40 %, 70 %, 100 %
-  ctx.lineWidth = 2 * dpr;
-  ctx.strokeStyle = "rgba(31, 94, 255, 0.64)";
-  for (const ratio of [0.4, 0.7, 1]) {
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.4 * dpr;
+  for (const [index, ratio] of USER_RADAR_ARC_RATIOS.entries()) {
     ctx.beginPath();
     let first = true;
     for (let i = 0; i <= STEPS; i++) {
@@ -4206,6 +4223,19 @@ function drawUserRadarOverlayTilted(ctx) {
       if (first) { ctx.moveTo(p.x, p.y); first = false; }
       else ctx.lineTo(p.x, p.y);
     }
+    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${[0.25, 0.38, 0.58][index]})`;
+    ctx.stroke();
+  }
+
+  const centrelineStart = proj(U.x + innerRadius * Math.cos(headingRad), U.y + innerRadius * Math.sin(headingRad));
+  const centrelineEnd = proj(U.x + outerRadius * 0.92 * Math.cos(headingRad), U.y + outerRadius * 0.92 * Math.sin(headingRad));
+  if (Number.isFinite(centrelineStart.x) && Number.isFinite(centrelineStart.y)
+      && Number.isFinite(centrelineEnd.x) && Number.isFinite(centrelineEnd.y)) {
+    ctx.beginPath();
+    ctx.moveTo(centrelineStart.x, centrelineStart.y);
+    ctx.lineTo(centrelineEnd.x, centrelineEnd.y);
+    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, 0.32)`;
     ctx.stroke();
   }
 
@@ -4213,22 +4243,30 @@ function drawUserRadarOverlayTilted(ctx) {
 }
 
 // Where the "You" label goes, adjacent to the dot only: right, else left, below, above -- the first
-// whose text box meets no marker rectangle. The side used last frame is kept while it is still
-// free, so the label does not flip while the map pans or zooms. Returns null when all four are
-// covered: the label is then not drawn and the dot alone marks the user. Otherwise
+// whose text box meets no marker rectangle and stays inside the visible canvas region. The side
+// used last frame is kept while it is still free, so the label does not flip while the map pans or
+// zooms. Returns null when all four are covered or clipped: the label is then not drawn and the
+// dot alone marks the user. Otherwise
 // { side, x, baseline, box }, x/baseline being the fillText origin.
 const USER_LABEL_SIDES = ["right", "left", "below", "above"];
 let _userLabelSide = "right";
-function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop, rects, lastSide, ascent = fontSize * 0.8, descent = fontSize * 0.2) {
+function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop, rects, lastSide, ascent = fontSize * 0.8, descent = fontSize * 0.2, paddingX = 0, paddingY = 0, bounds = null) {
   const at = (side) => {
     let x, baseline;
-    if (side === "right") { x = dot.x + radius + gap; baseline = dot.y + rightBaselineDrop; }
-    else if (side === "left") { x = dot.x - radius - gap - textWidth; baseline = dot.y + rightBaselineDrop; }
+    if (side === "right") { x = dot.x + radius + gap + paddingX; baseline = dot.y + rightBaselineDrop; }
+    else if (side === "left") { x = dot.x - radius - gap - textWidth - paddingX; baseline = dot.y + rightBaselineDrop; }
     else if (side === "below") { x = dot.x - textWidth / 2; baseline = dot.y + radius + gap + ascent; }
     else { x = dot.x - textWidth / 2; baseline = dot.y - radius - gap - descent; }
-    return { side, x, baseline, box: { left: x, right: x + textWidth, top: baseline - ascent, bottom: baseline + descent } };
+    return {
+      side,
+      x,
+      baseline,
+      box: { left: x - paddingX, right: x + textWidth + paddingX, top: baseline - ascent - paddingY, bottom: baseline + descent + paddingY },
+    };
   };
-  const free = (c) => !rects.some(r => c.box.left < r.right && r.left < c.box.right && c.box.top < r.bottom && r.top < c.box.bottom);
+  const fitsBounds = (c) => !bounds || (c.box.left >= bounds.left && c.box.right <= bounds.right
+    && c.box.top >= bounds.top && c.box.bottom <= bounds.bottom);
+  const free = (c) => fitsBounds(c) && !rects.some(r => c.box.left < r.right && r.left < c.box.right && c.box.top < r.bottom && r.top < c.box.bottom);
   if (USER_LABEL_SIDES.includes(lastSide)) {
     const kept = at(lastSide);
     if (free(kept)) return kept;
@@ -4238,6 +4276,44 @@ function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop
     if (free(candidate)) return candidate;
   }
   return null;
+}
+
+function traceRoundedRect(ctx, left, top, right, bottom, radius) {
+  const r = Math.max(0, Math.min(radius, (right - left) / 2, (bottom - top) / 2));
+  ctx.beginPath();
+  ctx.moveTo(left + r, top);
+  ctx.lineTo(right - r, top);
+  ctx.arc(right - r, top + r, r, -Math.PI / 2, 0);
+  ctx.lineTo(right, bottom - r);
+  ctx.arc(right - r, bottom - r, r, 0, Math.PI / 2);
+  ctx.lineTo(left + r, bottom);
+  ctx.arc(left + r, bottom - r, r, Math.PI / 2, Math.PI);
+  ctx.lineTo(left, top + r);
+  ctx.arc(left + r, top + r, r, Math.PI, Math.PI * 1.5);
+  ctx.closePath();
+}
+
+// The location puck is a ground mark, not an upright map pin. In tilt mode trace the same small
+// circle in flat map space through the shared perspective projection, so it becomes a shallow
+// ellipse (and follows the local ground scale) instead of staying as a screen-facing disc.
+function traceUserGroundCircle(ctx, flatPoint, radius, isTilted) {
+  if (!isTilted || typeof projectCanvasPoint !== "function") {
+    ctx.beginPath();
+    ctx.arc(flatPoint.x, flatPoint.y, radius, 0, Math.PI * 2);
+    return;
+  }
+  const steps = 32;
+  let drawn = 0;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (Math.PI * 2 * i) / steps;
+    const projected = projectCanvasPoint(flatPoint.x + Math.cos(angle) * radius, flatPoint.y + Math.sin(angle) * radius);
+    if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y)) continue;
+    if (drawn === 0) ctx.moveTo(projected.x, projected.y);
+    else ctx.lineTo(projected.x, projected.y);
+    drawn += 1;
+  }
+  if (drawn > 2) ctx.closePath();
 }
 
 function drawUser(ctx, toScreen, isTilted, phase = "all") {
@@ -4253,6 +4329,10 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
 
   // Validate projection produced valid coordinates
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+
+  const flatPoint = isTilted && typeof worldToScreenFlat === "function"
+    ? worldToScreenFlat(state.userLocation.point)
+    : point;
 
   ctx.globalAlpha = 1;
   
@@ -4271,20 +4351,37 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // Use baseFitScale if set, otherwise fitScale, with a minimum of 1
   const baseScale = state.baseFitScale > 0 ? state.baseFitScale : (state.fitScale > 0 ? state.fitScale : 1);
   const dotScale = clamp(state.viewport.scale / baseScale, 0.1, 1.5) * pinScale;
-  const radius = Math.max(2 * dpr, 4 * dpr * dotScale);
+  const radius = Math.max(3 * dpr, 5 * dpr * dotScale);
   
   const labelOnly = phase === "label";
   ctx.save();
   if (!labelOnly) {
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#1f5eff";
+    const halo = ctx.createRadialGradient(point.x, point.y, radius * 0.5, point.x, point.y, radius * 2.8);
+    halo.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
+    halo.addColorStop(1, `rgba(${MP.userBlueRgb}, 0)`);
+    traceUserGroundCircle(ctx, flatPoint, radius * 2.8, isTilted);
+    ctx.fillStyle = halo;
     ctx.fill();
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 2 * dpr * dotScale;
+
+    traceUserGroundCircle(ctx, flatPoint, radius * 1.55, isTilted);
+    ctx.fillStyle = `rgba(${MP.userBlueRgb}, 0.14)`;
+    ctx.fill();
+    ctx.strokeStyle = MP.userLabelFill;
+    ctx.lineWidth = 1.2 * dpr;
     ctx.stroke();
+
+    traceUserGroundCircle(ctx, flatPoint, radius * 0.88, isTilted);
+    ctx.fillStyle = MP.userBlue;
+    ctx.fill();
+    ctx.strokeStyle = MP.userLabelFill;
+    ctx.lineWidth = 1.8 * dpr * dotScale;
+    ctx.stroke();
+
+    traceUserGroundCircle(ctx, flatPoint, Math.max(1.2 * dpr, radius * 0.28), isTilted);
+    ctx.fillStyle = MP.userLabelFill;
+    ctx.fill();
   }
-  if (phase === "dot") {
+  if (phase === "dot" || !state.userLabelVisible) {
     ctx.globalAlpha = 1;
     ctx.restore();
     return;
@@ -4307,9 +4404,24 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
       rects.push({ left: r.left - dpr, right: r.right + dpr, top: r.top - dpr, bottom: r.bottom + dpr });
     }
   }
-  const label = placeUserLabel(point, radius, textWidth, fontSize, 3 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent);
+  const paddingX = 5 * dpr;
+  const paddingY = 3 * dpr;
+  const visible = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  const labelBounds = visible && Number.isFinite(visible.x) && Number.isFinite(visible.y)
+    && Number.isFinite(visible.width) && Number.isFinite(visible.height)
+    ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height }
+    : null;
+  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
   if (label) {
     _userLabelSide = label.side;
+    traceRoundedRect(ctx, label.box.left, label.box.top, label.box.right, label.box.bottom, 7 * dpr);
+    ctx.fillStyle = MP.userLabelFill;
+    ctx.fill();
+    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = MP.userLabelStroke;
+    ctx.stroke();
+    // The small pill is intentionally filled before the text so it stays legible over busy map detail.
+    ctx.fillStyle = MP.userLabelInk;
     ctx.fillText("You", label.x, label.baseline);
   }
   ctx.globalAlpha = 1;  // Reset opacity for subsequent drawing

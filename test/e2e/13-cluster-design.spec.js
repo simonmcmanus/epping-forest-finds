@@ -305,6 +305,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   // Paints one flat frame, recording every marker rectangle and the real extent of the "You" text.
   const MEASURE_YOU_LABEL = `(() => {
+    // The label is opt-in now: the interaction suite covers the dot tap itself, while these tests
+    // exercise the label's placement once it has been enabled.
+    state.userLabelVisible = true;
     settleClusterJoinAnimations();
     const dpr = pixelRatio();
     const drawnGroup = drawClusterMarker, drawnPin = drawItemPin;
@@ -336,7 +339,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     return { markers: rects.length, labelDrawn: Boolean(label), covered, side: _userLabelSide, gap, dpr };
   })()`;
 
-  test('the You label, when drawn, never touches a marker and stays beside the dot, at the default view and after zooming', async ({ page }) => {
+  test('the enabled You label never touches a marker and stays beside the dot, at the default view and after zooming', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -380,7 +383,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       if (!view.labelDrawn) continue;
       shown += 1;
       expect(view.covered, `zoom x${factor}: markers over the You label`).toBe(0);
-      expect(view.gap, `zoom x${factor}: the label sits beside the dot`).toBeLessThanOrEqual(12 * view.dpr);
+      // The pill's horizontal inset is part of the gap between the puck and the visible glyph.
+      expect(view.gap, `zoom x${factor}: the label sits beside the dot`).toBeLessThanOrEqual(20 * view.dpr);
     }
     expect(shown, 'the label is drawn in at least one of the views').toBeGreaterThan(0);
   });
@@ -402,7 +406,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     })()`);
     expect(view.labelDrawn).toBe(true);
     expect(view.covered, 'markers over the You label').toBe(0);
-    expect(view.gap).toBeLessThanOrEqual(12 * view.dpr);
+    expect(view.gap).toBeLessThanOrEqual(20 * view.dpr);
     expect(view.side, 'the label moved off the covered right side').not.toBe('right');
   });
 
