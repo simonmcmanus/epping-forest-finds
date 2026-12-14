@@ -2449,8 +2449,8 @@ function freePanScaleCeiling(current) {
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
-// farthest canvas corner of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so the pan-reach scan of a
-// settled flat view covers the whole screen. The floor does not depend on the tilt: a tilted map zooms out as
+// farthest corner of the visible map (bestVisibleCanvasRect) of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so
+// the pan-reach scan of a settled flat view covers the whole visible map. The floor does not depend on the tilt: a tilted map zooms out as
 // far as a flat one (the tilt follows how the phone is held, so a tilt-dependent floor made the pinch out work
 // only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
 // there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
@@ -2462,17 +2462,20 @@ function freePanScaleFloor(current, latitude) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
+  // The visible map (the canvas less the sheet and nav bar, or the panel), not the whole canvas: the scan covers what is
+  // visible, and what the sheet hides need not be within reach.
+  const rect = panVisibleRect();
   let lat = state.userLocation ? state.userLocation.latitude : 51.66;
   if (Number.isFinite(latitude)) {
     lat = latitude;
   } else {
-    const centre = screenToWorld(width / 2, height / 2);
+    const centre = screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
       const at = unprojectPoint(centre);
       if (Number.isFinite(at.latitude)) lat = at.latitude;
     }
   }
-  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
+  const covered = (Math.hypot(rect.width, rect.height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
 }
 

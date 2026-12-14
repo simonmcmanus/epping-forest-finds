@@ -3037,6 +3037,32 @@ test.describe("Free pan, limits", () => {
     expect(after, "the map did not jump when the visible map changed under the gesture").toBeCloseTo(before, 3);
   });
 
+  test("zooming out to the floor shows the same ground on a phone as on a desktop: the visible map's corner is the pan reach (12 km) from its middle, not the whole canvas's", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    const grip = await page.evaluate(() => { const rect = bestVisibleCanvasRect(); const canvas = els.canvas.getBoundingClientRect(); const ratio = canvas.width / state.canvasLogicalWidth; return { x: canvas.left + (rect.x + rect.width * 0.4) * ratio, y: canvas.top + (rect.y + rect.height * 0.4) * ratio }; });
+    await page.mouse.move(grip.x, grip.y);
+    for (let i = 0; i < 40; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const ground = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const lat = unprojectPoint(rawScreenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2)).latitude;
+      const metres = (pixels) => (pixels / state.viewport.scale) * metresPerWorldUnit(lat);
+      return {
+        scale: state.viewport.scale,
+        halfDiagonal: Math.hypot(metres(rect.width), metres(rect.height)) / 2,
+        canvasHalfDiagonal: Math.hypot(metres(state.canvasLogicalWidth), metres(state.canvasLogicalHeight)) / 2,
+        extentFloor: panExtentFitScale(),
+        fitFloor: state.fitScale * 0.65,
+      };
+    });
+    expect(ground.scale, "the floor is the pan-reach rule here, not the data's fit").toBeGreaterThan(Math.max(ground.extentFloor, ground.fitFloor));
+    expect(ground.halfDiagonal, "the visible map reaches out to the cap and no further").toBeLessThan(12000 * 1.02);
+    expect(ground.halfDiagonal, "and the floor is no higher than it needs to be: the visible map's corner is at the cap").toBeGreaterThan(12000 * 0.97);
+  });
+
   test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
     const box = await openNearby(page);
     for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);

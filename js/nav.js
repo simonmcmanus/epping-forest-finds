@@ -3349,7 +3349,7 @@ function panReachTopRow() {
   return Number.isFinite(far.y) ? clamp(far.y, 0, state.canvasLogicalHeight) : 0;
 }
 
-// How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
+// How far the scan must reach, in metres, from the middle of the visible map to cover all the ground drawn on
 // it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
 // ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
 // (or the canvas has no size). What the scan of a tilted view covers
@@ -3358,11 +3358,15 @@ function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return null;
-  const centre = unprojectPoint(toWorld(width / 2, height / 2));
+  // From the middle of the visible map (above the sheet and nav bar, or beside the panel) out to its corners: ground the
+  // sheet hides is not scanned, and the zoom-out floor keeps the visible corners inside the cap.
+  const rect = panVisibleRect();
+  const centre = unprojectPoint(toWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
   if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
-  const top = panReachTopRow();
+  const top = Math.max(rect.y, panReachTopRow());
+  const bottom = rect.y + rect.height;
   let metres = 0;
-  for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
+  for (const [x, y] of [[rect.x, top], [rect.x + rect.width, top], [rect.x + rect.width, bottom], [rect.x, bottom]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
     if (Number.isFinite(away)) metres = Math.max(metres, away);
