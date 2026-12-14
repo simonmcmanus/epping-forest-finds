@@ -679,7 +679,7 @@ test.describe("How to identify card", () => {
     expect((forest?.x ?? 0) + (forest?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0));
   });
 
-  test("the Heritage Trust is credited in plain text in the image credits, not as a link row or beside the row", async ({ page }) => {
+  test("the Heritage Trust is credited in plain text in the Credits disclosure, not as a link row or beside the row", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -1702,7 +1702,7 @@ test.describe("How to identify card", () => {
     await expect(guide.locator("> summary .tree-guide-stack-photo")).toHaveCount(3);
   });
 
-  test("the Buds & fruit thumbnail opens the viewer on its photo, and the viewer cycles through bark, leaf and buds & fruit, each with its description and credit", async ({ page }) => {
+  test("the Buds & fruit thumbnail opens the viewer on its photo, and the viewer cycles through bark, leaf and buds & fruit, each with its description", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
@@ -1724,16 +1724,9 @@ test.describe("How to identify card", () => {
       seen.push(await viewer.locator(".tree-guide-viewer-detail").textContent());
     }
     expect(new Set(seen).size, "each photo has its own longer description").toBe(3);
-    // The credits disclosure lists all three photos for the species.
-    await viewer.getByRole("button", { name: "Close" }).click();
-    const credits = guide.locator("details.tree-guide-credits");
-    await credits.scrollIntoViewIfNeeded();
-    await credits.locator("> summary").click();
-    await expect(credits.locator("li")).toHaveCount(3);
-    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toContainText("Generated for Epping Forest Finds");
   });
 
-  test("a row thumbnail opens the viewer on that photo with its description and credit, and See leaf/See bark swaps in place", async ({ page }) => {
+  test("a row thumbnail opens the viewer on that photo with its description, and See leaf/See bark swaps in place", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
@@ -1744,7 +1737,6 @@ test.describe("How to identify card", () => {
     await thumb.click();
     const viewer = viewerOf(page);
     await viewerShows(page, "Common Beech leaf", LEAF_TEXT);
-    await expect(viewer).toContainText("Generated for Epping Forest Finds");
     await expect(viewer).not.toContainText(BARK_TEXT);
     await expect(viewer.getByRole("link")).toHaveCount(0);
     await expect(viewer.getByRole("img", { name: "Common Beech leaf" })).toBeVisible();
@@ -1754,7 +1746,6 @@ test.describe("How to identify card", () => {
     const swap = viewer.getByRole("button", { name: "See bark" });
     await swap.click();
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    await expect(viewer).toContainText("Generated for Epping Forest Finds");
     await expect(viewer).not.toContainText(LEAF_TEXT);
     await expect(viewer.getByRole("button", { name: "See leaf" })).toBeFocused();
     await viewer.getByRole("button", { name: "See leaf" }).click();
@@ -2129,7 +2120,7 @@ test.describe("How to identify card", () => {
     });
   }
 
-  test("the image credits disclosure sits closed under the rows and lists each generated image", async ({ page }) => {
+  test("the Credits disclosure sits closed under the rows and holds only the Forest notes attribution, with no image credit", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
@@ -2137,11 +2128,10 @@ test.describe("How to identify card", () => {
     const credits = guide.locator("details.tree-guide-credits");
     await credits.scrollIntoViewIfNeeded();
     await expect(credits).toHaveJSProperty("open", false);
-    await expect(credits.locator("> summary")).toHaveText("Image credits");
+    await expect(credits.locator("> summary")).toHaveText("Credits");
     await expect(credits.getByRole("link")).toHaveCount(0);
     await credits.locator("> summary").click();
-    await expect(credits).toContainText("Generated for Epping Forest Finds");
-    await expect(credits).toContainText("All three images use this attribution: Generated for Epping Forest Finds. No external photo licence applies");
+    await expect(credits).not.toContainText(/Generated for Epping Forest Finds|image credit|photo licence/i);
     await expect(credits).toContainText("Forest notes adapted from the Epping Forest Heritage Trust");
     await expect(credits.getByRole("link")).toHaveCount(1);
   });
@@ -2268,9 +2258,6 @@ test.describe("How to identify card", () => {
     await expect(viewerOf(page).getByRole("button", { name: "See leaf" })).toBeHidden();
     await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await guide.locator("details.tree-guide-credits > summary").click();
-    await expect(guide.locator("details.tree-guide-credits li[data-photo='bark']")).toBeVisible();
-    await expect(guide.locator("details.tree-guide-credits li", { hasText: "Leaf" })).toBeHidden();
   });
 
   test("when only the bark photo fails the viewer offers no See bark and the leaf still opens", async ({ page }) => {
@@ -2285,7 +2272,7 @@ test.describe("How to identify card", () => {
     await expect(viewerOf(page).getByRole("button", { name: "See buds & fruit" })).toBeVisible();
   });
 
-  test("when only the Buds & fruit photo fails, its row button, its credit entry and the viewer's See button go, and the stack closes up to bark in front of leaf", async ({ page }) => {
+  test("when only the Buds & fruit photo fails, its row button and the viewer's See button go, and the stack closes up to bark in front of leaf", async ({ page }) => {
     await page.route("**/beech-fruit.webp", (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -2299,12 +2286,6 @@ test.describe("How to identify card", () => {
     await expect(rowButton(guide, "leaf")).toBeVisible();
     await expect(rowOf(guide, "fruit")).toContainText(FRUIT_TEXT);
     await expect(rowOf(guide, "fruit")).toBeVisible();
-    const credits = guide.locator("details.tree-guide-credits");
-    await expect(credits.locator("> summary")).toHaveText("Image credits");
-    await credits.scrollIntoViewIfNeeded();
-    await credits.locator("> summary").click();
-    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeHidden();
-    await expect(credits.locator("li:visible")).toHaveCount(2);
     await rowButton(guide, "bark").scrollIntoViewIfNeeded();
     await rowButton(guide, "bark").click();
     const viewer = viewerOf(page);
@@ -2335,7 +2316,7 @@ test.describe("How to identify card", () => {
     await expect(viewer.getByRole("button", { name: "See bark" })).toBeVisible();
   });
 
-  test("when bark and leaf both fail but Buds & fruit loads, the stack is the one buds & fruit photo drawn flat, the image credits stay, and the fruit row keeps its button and viewer", async ({ page }) => {
+  test("when bark and leaf both fail but Buds & fruit loads, the stack is the one buds & fruit photo drawn flat, and the fruit row keeps its button and viewer", async ({ page }) => {
     await page.route(/beech-(bark|leaf)\.webp$/, (route) => route.abort("failed"));
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -2349,13 +2330,7 @@ test.describe("How to identify card", () => {
     await expect(rowButton(guide, "leaf")).toBeHidden();
     await expect(rowButton(guide, "fruit")).toBeVisible();
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    const credits = guide.locator("details.tree-guide-credits");
-    await expect(credits.locator("> summary"), "a photo is left, so it is still the image credits").toHaveText("Image credits");
-    await credits.scrollIntoViewIfNeeded();
-    await credits.locator("> summary").click();
-    await expect(credits.locator("li:visible")).toHaveCount(1);
-    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeVisible();
-    await expect(credits).toContainText("All three images use this attribution: Generated for Epping Forest Finds");
+    await expect(guide.locator("details.tree-guide-credits > summary")).toHaveText("Credits");
     await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
     await rowButton(guide, "fruit").click();
     const viewer = viewerOf(page);
@@ -2364,36 +2339,24 @@ test.describe("How to identify card", () => {
     await expect(viewer.getByRole("button", { name: /^See/ })).toHaveCount(0);
   });
 
-  test("the viewer prints the generated-image credit for every loaded photo", async ({ page }) => {
+  test("regression: the viewer shows no Image credit line and the card shows no Generated for Epping Forest Finds, for any photo", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await guide.locator("details.tree-guide-credits > summary").scrollIntoViewIfNeeded();
+    await guide.locator("details.tree-guide-credits > summary").click();
+    await expect(guide).not.toContainText(/Generated for Epping Forest Finds|Image credit/i);
+    await expect(guide.locator("details.tree-guide-credits")).toContainText("Forest notes adapted from the Epping Forest Heritage Trust");
     await rowButton(guide, "fruit").scrollIntoViewIfNeeded();
     await rowButton(guide, "fruit").click();
     const viewer = viewerOf(page);
     await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
     await expect(viewer.getByRole("img", { name: "Common Beech buds & fruit" })).toBeVisible();
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toBeVisible();
-    await expect(viewer).toContainText("Image credit");
-    await expect(viewer).toContainText("Generated for Epping Forest Finds");
+    await expect(viewer).not.toContainText(/Image credit|Generated for Epping Forest Finds/i);
     await viewer.getByRole("button", { name: "See bark" }).click();
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toBeVisible();
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("Image credit");
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("Generated for Epping Forest Finds");
-  });
-
-  test("a hornbeam's bark and leaf photos show the generated-image credit in the viewer", async ({ page }) => {
-    await openTree(page, MISLABELLED_HORNBEAM);
-    const guide = page.locator(".tree-detail .tree-guide");
-    await waitForGuidePhotos(guide.locator("> summary"));
-    await openViewerOnPhoto(guide, "bark");
-    const viewer = viewerOf(page);
-    await viewerShows(page, "Hornbeam bark", "ridges");
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("Generated for Epping Forest Finds");
-    await viewer.getByRole("button", { name: "See leaf" }).click();
-    await expect(viewer.locator(".tree-guide-viewer-credit")).toContainText("Generated for Epping Forest Finds");
+    await expect(viewer).not.toContainText(/Image credit|Generated for Epping Forest Finds/i);
   });
 
   test("when every photo fails there is no stack, the rows are text only, and the card still opens", async ({ page }) => {
@@ -2411,11 +2374,10 @@ test.describe("How to identify card", () => {
     await expect(guide.locator("img:visible")).toHaveCount(0);
     await expect(guide.getByText(BARK_TEXT)).toBeVisible();
     await expect(guide.getByText(LEAF_TEXT)).toBeVisible();
-    // the image credits go, the disclosure stays for the Forest notes attribution and says so
+    // the disclosure stays for the Forest notes attribution
     const credits = guide.locator("details.tree-guide-credits");
     await expect(credits.locator("> summary")).toHaveText("Credits");
     await credits.locator("> summary").click();
-    await expect(credits.locator(".tree-guide-photo-credits")).toBeHidden();
     await expect(credits).toContainText("Forest notes adapted from the Epping Forest Heritage Trust");
     await expect(guide.getByRole("link", { name: /Woodland Trust: Beech/ })).toBeVisible();
   });
@@ -2524,7 +2486,7 @@ test.describe("How to identify card", () => {
     }
   }
 
-  test("the image credits summary stays 44px tall and the first link row follows it closely", async ({ page }) => {
+  test("the Credits summary stays 44px tall and the first link row follows it closely", async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -2623,8 +2585,8 @@ test.describe("How to identify card", () => {
   });
 
   for (const width of [320, 375]) {
-    // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 the link's tap area reached the Image credits summary.
-    test(`a tap just inside the top of the Image credits summary hits the summary, not the pollards link above it, at ${width}px`, async ({ page }) => {
+    // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from d1f0ae7): on d1f0ae7 the link's tap area reached the Credits summary.
+    test(`a tap just inside the top of the Credits summary hits the summary, not the pollards link above it, at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
@@ -2834,7 +2796,7 @@ test.describe("How to identify card", () => {
     await viewerShows(page, "Common Beech buds & fruit", FRUIT_TEXT);
     await waitForGuidePhotos(viewerOf(page));
     await expect(viewerOf(page).locator(".tree-guide-viewer-detail")).toBeVisible();
-    await expect(viewerOf(page).locator(".tree-guide-viewer-credit"), "a generated photo has an image credit line").toContainText("Generated for Epping Forest Finds");
+    await expect(viewerOf(page)).not.toContainText(/Image credit|Generated for Epping Forest Finds/);
     await expect(viewerOf(page).getByRole("button", { name: "See bark" })).toBeVisible();
     await expect(viewerOf(page).getByRole("button", { name: "See leaf" })).toBeVisible();
     await waitForUiToSettle(page);
@@ -2886,12 +2848,12 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-dark-open.png", { fullPage: false });
   });
 
-  test("snapshot: tree detail, how to identify card, dark (open, pollard note, links and Image credits)", async ({ page }) => {
+  test("snapshot: tree detail, how to identify card, dark (open, pollard note, links and Credits)", async ({ page }) => {
     const guide = await openBeechInDark(page);
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
     await guide.locator("details.tree-guide-credits > summary").click();
-    await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from the/)).toBeVisible();
     await guide.locator("details.tree-guide-credits").evaluate((el) => el.scrollIntoView({ block: "end" }));
     await expect(guide.getByRole("link", { name: /pollards and coppards/ })).toBeInViewport();
     await waitForUiToSettle(page);
@@ -3056,7 +3018,7 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-leaf-only-expanded.png", { fullPage: false });
   });
 
-  test("snapshot: tree detail, how to identify card, image credits open", async ({ page }) => {
+  test("snapshot: tree detail, how to identify card, Credits open", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
@@ -3066,8 +3028,7 @@ test.describe("How to identify card", () => {
     await credits.locator("> summary").click();
     await expect(credits).toHaveJSProperty("open", true);
     await credits.scrollIntoViewIfNeeded();
-    await expect(credits.getByText("All three images use this attribution: Generated for Epping Forest Finds. No external photo licence applies.")).toBeInViewport();
-    await expect(credits.locator("li", { hasText: "Buds & fruit" })).toBeInViewport();
+    await expect(credits.getByText(/Forest notes adapted from the/)).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits.png", { fullPage: false });
@@ -3205,7 +3166,7 @@ test.describe("How to identify card", () => {
       const anims = card.getAnimations({ subtree: true });
       for (const a of anims) a.pause();
       card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]').dispatchEvent(new Event("error"));
-      for (const a of anims) a.currentTime = a.effect.getComputedTiming().endTime;
+      for (const a of anims) a.finish();
       const centre = (el) => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       const [tx, ty] = centre(card.querySelector('.tree-guide-row-btn[data-photo="bark"]'));
       const [sx, sy] = centre(card.querySelector('.tree-guide-stack-photo[data-photo="bark"]'));
@@ -3277,8 +3238,6 @@ test.describe("How to identify card", () => {
     await expect(credits.locator("> summary")).toHaveText("Credits");
     await credits.locator("> summary").click();
     await expect(credits).toHaveJSProperty("open", true);
-    await expect(credits.locator(".tree-guide-photo-credits")).toBeHidden();
-    await expect(credits.locator("li:visible")).toHaveCount(0);
     await credits.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(credits.locator("> summary")).toBeInViewport();
     await expect(credits.getByText(/Forest notes adapted from the/)).toBeInViewport();

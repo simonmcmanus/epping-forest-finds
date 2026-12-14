@@ -2286,7 +2286,7 @@ test.describe("Add a missing place", () => {
 });
 
 test.describe("Badges and streaks", () => {
-  test("streaks are off and earned badges are small icons beside the rank name", async ({ page }) => {
+  test("streaks are off and earned badges are small pictures that open a close look", async ({ page }) => {
     const now = Date.now();
     const day = 86400000;
     const local = {
@@ -2310,8 +2310,13 @@ test.describe("Badges and streaks", () => {
     // The badges sit on a line of their own under the rank row, and tapping one names it.
     const rankBox = await page.locator(".community-rank-card").boundingBox();
     expect((await page.locator(".community-badge-chip").first().boundingBox()).y).toBeGreaterThan(rankBox.y + rankBox.height - 2);
+    // Tapping one opens a close look at it, with how it is earned (covered in 75-badge-moment.spec.js).
     await page.locator(".community-badge-chip").first().click();
-    await expect(page.locator(".community-hero-badges .community-badge-detail")).toContainText("First check");
+    const look = page.getByRole("dialog", { name: /First check/ });
+    await expect(look).toBeVisible();
+    await expect(look).toContainText("Verify a tree from within 10m.");
+    await look.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(look).toHaveCount(0);
   });
 
   test("the pinned needs-attention reports and the filter", async ({ page }) => {

@@ -1124,7 +1124,9 @@ async function boot() {
     ]).then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
+    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
+    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -8130,6 +8132,7 @@ function arrivalFixAccuracy() {
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
   if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
@@ -9152,9 +9155,11 @@ function updateSelectedDetailFields() {
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
-  if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
+  // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
+  const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
@@ -9186,8 +9191,11 @@ function formatEventWhen(event) {
   const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" });
 
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/London" });
+
   if (!validEnds) return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}`;
-  if (starts.toDateString() === validEnds.toDateString()) {
+  // Same day means the same UK calendar day, not the device's.
+  if (dayFmt.format(starts) === dayFmt.format(validEnds)) {
     return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}–${timeFmt.format(validEnds)}`;
   }
   return `${dateFmt.format(starts)} – ${dateFmt.format(validEnds)}`;
