@@ -119,12 +119,16 @@ test.describe("town sheet and walks", () => {
     await expect(reset).toContainText("Back to Loughton");
   });
 
-  test("the chip is hidden when the town is where you are, and without a location", async ({ page, context }) => {
+  test("the chip is hidden anywhere inside the town's area (a kilometre from its centre), and shown when you are outside it", async ({ page, context }) => {
+    // About 1 km north of Loughton's centre, still inside its border.
+    await context.setGeolocation({ latitude: 51.6572, longitude: 0.0556, accuracy: 10 });
     await open(page, "/towns/loughton/");
-    await context.setGeolocation({ latitude: 51.6482, longitude: 0.0556, accuracy: 10 });
-    await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
-    await waitForUiToSettle(page);
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
+    await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
+    // Outside the area the chip says how far and which way.
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await open(page, "/towns/epping/");
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveText(/^\d+(\.\d)? (km|m) (N|NE|E|SE|S|SW|W|NW) of you$/);
   });
   });
 

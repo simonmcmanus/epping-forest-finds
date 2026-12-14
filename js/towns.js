@@ -245,7 +245,7 @@ function compassPointBetween(from, to) {
   return { bearing, name: names[Math.round(bearing / 45) % 8] };
 }
 
-/** "3.2 km SW of you" from the reader to a town's centre; "" when the reader is within 300 m of it (they are there). */
+/** "3.2 km SW of you" from the reader to a town's centre; "" when the reader is inside the town's area (or within 300 m of its centre): they are there. */
 function townAwayLabel(from, town, formatDistance) {
   if (!from || !town || !town.centre || !Number.isFinite(from.latitude) || !Number.isFinite(from.longitude)) return "";
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -253,6 +253,7 @@ function townAwayLabel(from, town, formatDistance) {
   const dLon = toRad(town.centre.lon - from.longitude);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(from.latitude)) * Math.cos(toRad(town.centre.lat)) * Math.sin(dLon / 2) ** 2;
   const metres = 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+  if (pointInTown(town, from.longitude, from.latitude)) return "";
   if (!(metres >= 300)) return "";
   const point = compassPointBetween({ lat: from.latitude, lon: from.longitude }, town.centre);
   return `${formatDistance(metres).replace(/(\d)(km|m)$/, "$1 $2")} ${point.name} of you`;
