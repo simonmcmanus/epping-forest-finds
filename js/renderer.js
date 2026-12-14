@@ -4792,7 +4792,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   ctx.lineJoin = "round";
   // Kinds share ground, so each is tinted in its own hue at a low alpha (overlaps blend and every kind stays readable);
   // the biggest cluster paints first, so the smaller kinds sit on top of it and are never hidden.
-  footprints.sort((a, b) => b.marker.items.length - a.marker.items.length);
+  footprints.sort((a, b) => b.marker.items.length - a.marker.items.length || CLUSTER_KINDS.indexOf(a.marker.kind) - CLUSTER_KINDS.indexOf(b.marker.kind) || a.marker.worldPt.x - b.marker.worldPt.x || a.marker.worldPt.y - b.marker.worldPt.y);
   for (const { marker, polygons } of footprints) {
     const alpha = alphaOf.get(marker);
     ctx.fillStyle = ctx.strokeStyle = CLUSTER_KIND_COLOURS[marker.kind] || MP.footprint;
