@@ -136,16 +136,18 @@ test.describe("town page tabs", () => {
   test("the Walks filter puts a start pin on the map for each walk, and tapping a pin opens that walk", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await settleMapIconsAndDraw(page);
-    const at = await page.evaluate(() => {
+    const readPin = () => page.evaluate(() => {
       const walk = loadedWalks().find((candidate) => candidate.id === "loughton-pub-crawl");
       const point = worldToScreen(projectLonLat(walk.start.lon, walk.start.lat));
       const box = els.canvas.getBoundingClientRect();
       const factor = box.width / state.canvasLogicalWidth;
-      const [r, g, b] = els.overlayCanvas.getContext("2d").getImageData(Math.round(point.x * state.canvasMotion.scale), Math.round(point.y * state.canvasMotion.scale) - 9 * state.canvasMotion.scale, 1, 1).data;
+      const [r, g, b] = els.overlayCanvas.getContext("2d").getImageData(Math.round(point.x * state.canvasMotion.scale), Math.round(point.y * state.canvasMotion.scale) - 9 * pixelRatio(), 1, 1).data;
       return { x: box.left + point.x * factor, y: box.top + point.y * factor, rgb: [r, g, b] };
     });
-    // The pin's blue disc, above its white triangle.
-    expect(Math.abs(at.rgb[0] - 31) + Math.abs(at.rgb[1] - 95) + Math.abs(at.rgb[2] - 139), "a walk start pin is drawn at the walk's start").toBeLessThan(60);
+    // The pin's blue disc, above its white triangle (drawn once the map has redrawn after the list's data arrived).
+    const blue = (pin) => Math.abs(pin.rgb[0] - 31) + Math.abs(pin.rgb[1] - 95) + Math.abs(pin.rgb[2] - 139);
+    await expect.poll(async () => blue(await readPin()), "a walk start pin is drawn at the walk's start").toBeLessThan(60);
+    const at = await readPin();
     await page.mouse.click(at.x, at.y);
     await expect(page).toHaveURL(/walk=loughton-pub-crawl/);
   });
