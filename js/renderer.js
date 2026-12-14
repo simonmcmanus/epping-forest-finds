@@ -2294,10 +2294,33 @@ const CLUSTER_CELL_FACES = 4;
 // cluster rather than paint over each other. [column, row] of the slot, trees in the middle.
 const CLUSTER_KINDS = ["tree", "food", "shop", "transport", "history", "nature", "other", "community"];
 const CLUSTER_KIND_SLOTS = { tree: [1, 1], food: [0, 0], shop: [2, 0], transport: [0, 2], history: [2, 2], nature: [1, 0], other: [1, 2], community: [0, 1] };
-// The footprint tint of each kind (drawn at a low alpha, so overlapping kinds blend and each stays readable).
+// The hue of each kind: the same colours the app already gives these categories (filterKindColor, js/categories.js: trees,
+// pubs, shops, bus, plaques, cows, events and landmarks). A cluster's footprint and its badge's count chip share it, so the
+// area belongs to its badge by colour.
 const CLUSTER_KIND_COLOURS = {
-  tree: "#2f8f4e", food: "#d9822b", shop: "#c2477f", transport: "#3b6fd4", history: "#8a5a2b", nature: "#1f9aa6", other: "#7b6fb0", community: "#d4a017",
+  tree: "#2f6f4e", food: "#7f4f9f", shop: "#2e7d32", transport: "#ff8c00", history: "#4e5d87", nature: "#9a6a2f", other: "#76702f", community: "#0d9488",
 };
+const _clusterChipColours = {};
+// The kind's hue darkened until white count text on it reads at 4.5:1 (an orange or teal at full strength would not).
+function clusterKindChipColour(kind) {
+  if (_clusterChipColours[kind]) return _clusterChipColours[kind];
+  const hex = CLUSTER_KIND_COLOURS[kind];
+  if (!hex) return MARKER_COUNT_CHIP_COLOR;
+  const channel = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const contrast = () => 1.05 / (0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]) + 0.05);
+  while (contrast() < 4.5) rgb = rgb.map((c) => Math.round(c * 0.92));
+  return (_clusterChipColours[kind] = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
+}
+// The footprint tint on the current map: the hue as is on the light map, lifted toward white on the dark one so a low-alpha
+// area still separates from the slate ground.
+function clusterKindTint(kind) {
+  const hex = CLUSTER_KIND_COLOURS[kind];
+  if (!hex) return MP.footprint;
+  if (MP !== MAP_PALETTE_DARK) return hex;
+  const lift = (i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.6 + 255 * 0.4);
+  return `rgb(${lift(1)}, ${lift(3)}, ${lift(5)})`;
+}
 const _clusterKindMemo = new WeakMap();
 // The kind of a place: trees (every species, veteran and added trees included), food and drink (pubs, bars, cafes,
 // restaurants), shops, transport, history (plaques and historic places), nature (cows, paths and ponds), community
@@ -4558,7 +4581,7 @@ function drawClusterMorePlus(ctx, geometry) {
 }
 
 // One artwork fills the head; two (the two most common kinds) sit side by side in it.
-function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false) {
+function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false, kind = null) {
   const sources = iconSources.slice(0, 2);
   const b = clusterBadgeGeometry(x, y, count, dpr, scale);
   const u = b.unit;
@@ -4581,7 +4604,7 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
   }
   ctx.beginPath();
   ctx.roundRect(b.countX - b.countWidth / 2, b.countY - b.countHeight / 2, b.countWidth, b.countHeight, 9 * u);
-  ctx.fillStyle = MARKER_COUNT_CHIP_COLOR;
+  ctx.fillStyle = kind ? clusterKindChipColour(kind) : MARKER_COUNT_CHIP_COLOR;
   ctx.fill();
   ctx.strokeStyle = "white";
   ctx.lineWidth = 1.5 * u;
@@ -4795,7 +4818,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   footprints.sort((a, b) => b.marker.items.length - a.marker.items.length || CLUSTER_KINDS.indexOf(a.marker.kind) - CLUSTER_KINDS.indexOf(b.marker.kind) || a.marker.worldPt.x - b.marker.worldPt.x || a.marker.worldPt.y - b.marker.worldPt.y);
   for (const { marker, polygons } of footprints) {
     const alpha = alphaOf.get(marker);
-    ctx.fillStyle = ctx.strokeStyle = CLUSTER_KIND_COLOURS[marker.kind] || MP.footprint;
+    ctx.fillStyle = ctx.strokeStyle = clusterKindTint(marker.kind);
     for (const points of polygons) {
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
@@ -4848,7 +4871,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
       drawClusterMarker(ctx, screenPt.x, screenPt.y, items.length,
-        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker));
+        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker), marker.kind);
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);

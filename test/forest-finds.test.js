@@ -879,6 +879,9 @@ globalThis.__forestFindsTest = {
   TREE_GUIDES,
   drawSelectionExitMarkers,
   CLUSTER_KIND_COLOURS,
+  clusterKindChipColour,
+  clusterKindTint,
+  filterKindColor,
   MARKER_OVERLAP_THRESHOLD_CSS_PX,
   nearestSelectedFilterEntries,
   nearestSelectedFilterPoints,
@@ -26636,6 +26639,22 @@ test("the same camera and data give the identical layout from a cold start, buil
     const first = layout();
     for (let k = 0; k < 4; k += 1) assert.equal(layout(), first, `x${zoom}: build ${k + 2} from a reset state lays out exactly like the first`);
   }
+});
+
+test("each kind's hue is the app's own colour for that category, and its count chip keeps white text at 4.5:1", () => {
+  const own = { tree: "tree", food: "pubs", shop: "shops", transport: "bus", history: "plaques", nature: "cow", other: "landmark", community: "events" };
+  const lum = (rgb) => { const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
+  const seen = new Set();
+  for (const [kind, key] of Object.entries(own)) {
+    const [r, g, b] = app.filterKindColor(key).match(/\d+/g).slice(0, 3).map(Number);
+    const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+    assert.equal(app.CLUSTER_KIND_COLOURS[kind], hex, `${kind} uses the ${key} colour`);
+    assert.ok(!seen.has(hex), `${kind} has a hue of its own`);
+    seen.add(hex);
+    const chip = app.clusterKindChipColour(kind).match(/\d+/g).map(Number);
+    assert.ok(1.05 / (lum(chip) + 0.05) >= 4.5, `${kind}: white count text on its chip is at least 4.5:1`);
+  }
+  assert.ok(app.clusterKindTint("tree") && app.clusterKindTint("_mixed"), "mixed and kind footprints both have a tint");
 });
 
 test("grouping 25000 places by kind stays fast", () => {
