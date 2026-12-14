@@ -233,6 +233,9 @@ test.describe("walks as quests", () => {
     await page.getByRole("button", { name: /^Next:/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("Next");
+    await page.getByRole("button", { name: /I'm here/ }).focus();
+    await page.keyboard.press("Enter");
+    await focusInside("I'm here on the second stop");
     await page.getByRole("button", { name: "End" }).focus();
     await page.keyboard.press("Enter");
     await focusInside("End");

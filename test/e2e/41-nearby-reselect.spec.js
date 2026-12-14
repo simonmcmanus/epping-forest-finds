@@ -466,7 +466,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     await page.locator("#inspectorBody [data-action='walk-radius']").click();
 
-    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
     expect(await savedRaw(page)).toBe(savedBefore);
 
     await page.reload();
