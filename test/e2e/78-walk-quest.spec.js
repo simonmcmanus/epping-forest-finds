@@ -166,6 +166,7 @@ test.describe("walks as quests", () => {
     await expect(page.locator("canvas.walk-confetti")).toHaveCount(1);
     expect((await storedProgress(page))[FOREST].reached).toEqual([0]);
     await page.getByRole("button", { name: "Next: St John's churchyard: Willingale plaque" }).click();
+    await expect(page.locator(".walk-stop-title")).toHaveCount(1);
     await expect(page.locator(".walk-stop-title")).toHaveText("St John's churchyard: Willingale plaque");
     await expect(page.locator(".walk-stop-panel")).toContainText("Stop 2 of 3");
     await expect(page.locator(".walk-banner")).toHaveCount(0);
@@ -470,7 +471,8 @@ test.describe("walks as quests", () => {
 
   test("snapshot: walk complete, no walk left to offer (All walks)", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    const everyOther = await (await page.request.get("/data/walks.json")).json();
+    const everyOther = { walks: [] };
+    for (const file of ["/data/walks.json", "/data/walks-trails.json"]) everyOther.walks.push(...(await (await page.request.get(file)).json()).walks);
     const progress = Object.fromEntries(everyOther.walks.filter((walk) => walk.id !== FOREST).map((walk) => [walk.id, { reached: walk.stops.map((_, i) => i), startedAt: 1, completedAt: 2 }]));
     progress[FOREST] = { reached: [0, 1], startedAt: 1, completedAt: null };
     await openForestWalk(page, { progress });
