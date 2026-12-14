@@ -6379,10 +6379,11 @@ function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
 }
 
 function nearestSelectedFilterPoints() {
-  const origin = nearbyOrigin();
+  // The same origin the map's highlighted reach set uses, so the camera frames what the map drew.
+  const origin = nearbyScanOrigin();
   if (!origin || !origin.point) return [];
   const points = [];
-  for (const entry of nearestSelectedFilterEntries()) {
+  for (const entry of nearestSelectedFilterEntries(origin)) {
     const point = nearestFitPointForEntry(entry, origin.point);
     if (point) points.push(point);
   }

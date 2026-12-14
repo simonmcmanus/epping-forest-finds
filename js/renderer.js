@@ -4916,12 +4916,18 @@ function panReachActive() {
     && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
 }
 
+// The origin the nearby scan and the nearest-match reach are measured from: the stable one (a few metres of GPS wobble
+// changes nothing in it), or the live one while a free-panned map measures its ring from the fix.
+function nearbyScanOrigin() {
+  return typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin();
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   // The scan itself runs from the stable origin (a few metres of GPS wobble or glide changes nothing in it), so that is
   // what keys it: a glide frame then reuses the lookup, and the grouping built on it, instead of rebuilding both. A
   // free-panned map also measures its ring from the live origin, so it keys on that.
   const origin = typeof nearbyOrigin !== "function" ? state.userLocation
-    : (typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin());
+    : nearbyScanOrigin();
   if (!origin) {
     // No origin to scan from -- but on a /nearby/<slug> arrival (subfilter or group page alike)
     // buildFullNearbyIconLookup's fallback below still shows every match for the active
@@ -5125,7 +5131,7 @@ function addNearestSelectedFilterReach(lookup) {
   if (state.showAllOutsideRadius) return;
   const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   // Measured from the same origin the cached lookup is keyed on, so a glide of a few metres cannot leave it out of step.
-  const reachOrigin = typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin();
+  const reachOrigin = nearbyScanOrigin();
   for (const entry of nearestSelectedFilterEntries(reachOrigin)) {
     if (!(entry.metres > radiusMetres)) continue;
     const set = lookup[entry.type];

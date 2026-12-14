@@ -879,6 +879,7 @@ globalThis.__forestFindsTest = {
   TREE_GUIDES,
   drawSelectionExitMarkers,
   nearestSelectedFilterEntries,
+  nearestSelectedFilterPoints,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -26646,9 +26647,24 @@ test("the selection-exit grouping is reused while the camera rests and rebuilt a
     app.state.canvasLogicalWidth += 40; frame();
     assert.ok(builds > afterZoom, "a resize regroups");
     const afterResize = builds;
+    const savedTilt = app.state.tiltBetaSmoothed, savedHeading = app.state.renderedNavigationHeading;
+    try {
+      app.state.tiltBetaSmoothed = (savedTilt || 0) + 0.2; frame();
+      assert.ok(builds > afterResize, "a tilt change regroups");
+      const afterTilt = builds;
+      app.state.renderedNavigationHeading = (savedHeading || 0) + 40; frame();
+      assert.ok(builds > afterTilt, "a heading change regroups");
+      const afterHeading = builds;
+      const realRatio = app.swapGlobalFunction("pixelRatio", () => 3);
+      try { frame(); assert.ok(builds > afterHeading, "a pixel-ratio change regroups"); } finally { app.swapGlobalFunction("pixelRatio", realRatio); }
+    } finally {
+      app.state.tiltBetaSmoothed = savedTilt;
+      app.state.renderedNavigationHeading = savedHeading;
+    }
+    const afterDpr = builds;
     app.state.selectionTransition.outgoingIconLookup = markerLookup(items);
     frame();
-    assert.ok(builds > afterResize, "a different outgoing lookup regroups");
+    assert.ok(builds > afterDpr, "a different outgoing lookup regroups");
   } finally {
     app.swapGlobalFunction("buildMapMarkers", realBuild);
     app.swapGlobalFunction("isNearCanvas", near);
@@ -26689,4 +26705,39 @@ test("the nearest-match reach is measured from the origin it is given, so a cach
   assert.ok(fromStable.length > 0 && fromLive.length > 0, "fixture: a nearest tree exists");
   const expected = reachApp.distanceMetres(stable.latitude, stable.longitude, ...(() => { const at = reachApp.unprojectPoint(fromStable[0].item.point); return [at.latitude, at.longitude]; })());
   assert.ok(Math.abs(fromStable[0].metres - expected) < 1, "metres are from the origin passed in");
+});
+
+test("on a secondary screen the highlighted nearest match and the camera fit stay put while the fix moves inside the stability margin", () => {
+  const reachApp = loadAppForTests();
+  loadRealScanData(reachApp);
+  reachApp.state.overviewFilters = ["trees"];
+  reachApp.state.walkingDistanceMinutes = 1;
+  reachApp.state.searchScreenOpen = true;
+  const at = (metresNorth) => {
+    const latitude = 51.66 + metresNorth / 111320;
+    return { latitude, longitude: 0.05, point: reachApp.projectLonLat(0.05, latitude) };
+  };
+  const treeAt = (metresNorth) => { const place = at(metresNorth); return { point: place.point, latitude: place.latitude, longitude: place.longitude }; };
+  // Two trees well beyond the 1 minute ring either side of the fix: from the first fix the south one is nearer, 4 m north the north one is.
+  const south = treeAt(-300), north = treeAt(300 + 9);
+  const nearestTo = (lat, lon) => {
+    const ds = reachApp.distanceMetres(lat, lon, south.latitude, south.longitude);
+    const dn = reachApp.distanceMetres(lat, lon, north.latitude, north.longitude);
+    return { type: "tree", item: ds <= dn ? south : north, metres: Math.min(ds, dn) };
+  };
+  const real = reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", (key, lat, lon) => nearestTo(lat, lon));
+  try {
+    reachApp.state.userLocation = at(0);
+    const first = reachApp.buildFullNearbyIconLookup();
+    assert.ok(first.tree.has(south) && !first.tree.has(north), "fixture: the south tree is the highlighted nearest match");
+    const firstFit = reachApp.nearestSelectedFilterPoints().map((p) => `${p.x},${p.y}`);
+    reachApp.state.userLocation = at(8);
+    reachApp.state.walkingDistanceMinutes = 2; // a changed ring forces a rebuild, so the reach is measured afresh
+    assert.equal(nearestTo(51.66 + 8 / 111320, 0.05).item, north, "fixture: the live fix alone would pick the other tree");
+    const second = reachApp.buildFullNearbyIconLookup();
+    assert.ok(second.tree.has(south) && !second.tree.has(north), "the highlighted match did not flip within the margin");
+    assert.deepEqual(reachApp.nearestSelectedFilterPoints().map((p) => `${p.x},${p.y}`), firstFit, "the camera frames the match the map highlighted");
+  } finally {
+    reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", real);
+  }
 });
