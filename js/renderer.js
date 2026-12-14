@@ -2864,6 +2864,10 @@ function markerCellKey(cx, cy) {
 // non-finite index falls back to the string the packing replaces, which never equals a number.
 const CLUSTER_KIND_INDEX = { tree: 0, food: 1, shop: 2, transport: 3, history: 4, nature: 5, other: 6, community: 7, _mixed: 8 };
 const CLUSTER_CELL_HALF_RANGE = 1048576;
+function clusterCellKey(cx, cy) {
+  if (!(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${cx},${cy}`;
+  return (cx + CLUSTER_CELL_HALF_RANGE) * 2097152 + cy + CLUSTER_CELL_HALF_RANGE;
+}
 function clusterWorldCellKey(kind, cx, cy) {
   const k = CLUSTER_KIND_INDEX[kind];
   if (k === undefined || !(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${kind}|${cx},${cy}`;
@@ -4161,7 +4165,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     owners = new Map();
     for (const marker of markers) {
       if (marker.items.length < 2 || !(marker.cellWidth > 0)) continue;
-      for (const piece of footprintPieces(marker)) owners.set(`${marker.kind}|${piece.cx},${piece.cy}`, marker);
+      for (const piece of footprintPieces(marker)) owners.set(clusterWorldCellKey(marker.kind, piece.cx, piece.cy), marker);
     }
     _footprintOwners.set(markers, owners);
   }
@@ -4182,7 +4186,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const entry = { marker, rect };
       for (let cx = Math.floor(rect.left / cell); cx <= Math.floor(rect.right / cell); cx++) {
         for (let cy = Math.floor(rect.top / cell); cy <= Math.floor(rect.bottom / cell); cy++) {
-          const key = `${cx},${cy}`;
+          const key = clusterCellKey(cx, cy);
           const list = faces.get(key);
           if (list) list.push(entry); else faces.set(key, [entry]);
         }
@@ -4225,7 +4229,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
         // Cut only along the edges of this cell that another cluster's cell touches (a diagonal neighbour counts as
         // its vertical edge); where nothing is next door the piece keeps its full padding and heads.
         const width = marker.cellWidth;
-        const taken = (dx, dy) => { const other = owners.get(`${marker.kind}|${piece.cx + dx},${piece.cy + dy}`); return other !== undefined && other !== marker; };
+        const taken = (dx, dy) => { const other = owners.get(clusterWorldCellKey(marker.kind, piece.cx + dx, piece.cy + dy)); return other !== undefined && other !== marker; };
         const left = taken(-1, 0) || taken(-1, -1) || taken(-1, 1), right = taken(1, 0) || taken(1, -1) || taken(1, 1);
         const above = taken(0, -1), below = taken(0, 1);
         if (left || right || above || below) {
@@ -4246,7 +4250,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const near = new Set();
       for (let cx = Math.floor(minX / grid.cell); cx <= Math.floor(maxX / grid.cell); cx++) {
         for (let cy = Math.floor(minY / grid.cell); cy <= Math.floor(maxY / grid.cell); cy++) {
-          for (const entry of grid.get(`${cx},${cy}`) || []) if (entry.marker !== marker && entry.marker.kind === marker.kind) near.add(entry);
+          for (const entry of grid.get(clusterCellKey(cx, cy)) || []) if (entry.marker !== marker && entry.marker.kind === marker.kind) near.add(entry);
         }
       }
       let parts = [points];
@@ -4348,7 +4352,8 @@ const CLUSTER_JOIN_COOLDOWN_MS = 400;
 // pointless to attempt anyway (nothing would be visible); this floor keeps it a real, if tiny,
 // draw for the first frame of a shrink or grow.
 const CLUSTER_JOIN_MIN_SCALE = 0.05;
-const _prevClusterSizeByItem = new Map();
+// Weakly held: it only remembers how big each place's marker was last frame, so it never keeps a place the map dropped alive.
+let _prevClusterSizeByItem = new WeakMap();
 const _clusterJoinAnimations = new Map();
 const _clusterJoinCooldownUntil = new Map();
 
@@ -4504,7 +4509,7 @@ function settleClusterJoinAnimations() {
   _clusterJoinAnimations.clear();
   // Also forget which size each item was last drawn in: a lone-to-group jump is what starts a
   // join, so without this the very next draw after a camera change would start one again.
-  _prevClusterSizeByItem.clear();
+  _prevClusterSizeByItem = new WeakMap();
   _joinTrackedReset();
 }
 
@@ -4527,8 +4532,9 @@ function clusterJoinAnimationState(cluster, now = performance.now()) {
   if (items.length <= 1) {
     const only = items[0];
     if (only) {
-      _clusterJoinAnimations.delete(only);
-      _prevClusterSizeByItem.set(only, 1);
+      if (_clusterJoinAnimations.size) _clusterJoinAnimations.delete(only);
+      // A pin that stayed lone is not written again each frame.
+      if (_prevClusterSizeByItem.get(only) !== 1) _prevClusterSizeByItem.set(only, 1);
     }
     return null;
   }
@@ -4571,7 +4577,7 @@ function clusterJoinAnimationState(cluster, now = performance.now()) {
     } else {
       allStillJoiningFromScratch = false;
     }
-    _prevClusterSizeByItem.set(item, items.length);
+    if (_prevClusterSizeByItem.get(item) !== items.length) _prevClusterSizeByItem.set(item, items.length);
   }
 
   if (!shrinking.length) return null;
@@ -4863,12 +4869,32 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
 }
 
 // A group carries the cue when any tree inside it is high value (other kinds never do). Memo hits only.
+// Remembered per marker (by its list of trees, which a build never changes) for as long as nothing the answer reads has
+// changed: the high-value memo itself (communityHighValueChanged replaces it), its per-tree answers (replaced when the walker
+// moves or the radius changes) and the overlay. A tree with a moved-spot entry is judged from the walker's fix every time, so a
+// group holding one is never remembered.
+const _clusterHighValueMemo = new WeakMap();
 function clusterHasHighValueTree(marker) {
   if (typeof communityTreeHighValue !== "function") return false;
   const trees = marker.itemsByType && marker.itemsByType.tree;
   if (!trees) return false;
-  for (const tree of trees) if (communityTreeHighValue(tree)) return true;
-  return false;
+  const known = typeof communityHighValueMemo === "object" && typeof communityHighValueSyncReach === "function" && typeof communityIsMovedEntry === "function"
+    && typeof communityTreeTarget === "function" && typeof communityOverlay === "object" && communityOverlay !== null;
+  if (known) {
+    communityHighValueSyncReach(communityHighValueMemo);
+    const hit = _clusterHighValueMemo.get(trees);
+    if (hit && hit.memo === communityHighValueMemo && hit.kinds === communityHighValueMemo.kinds && hit.overlay === communityOverlay) return hit.value;
+  }
+  let value = false, volatile = false;
+  for (const tree of trees) {
+    if (known && !volatile) {
+      const entries = communityOverlay.entries;
+      if (entries && communityIsMovedEntry(entries[communityTreeTarget(tree)])) volatile = true;
+    }
+    if (communityTreeHighValue(tree)) { value = true; break; }
+  }
+  if (known && !volatile) _clusterHighValueMemo.set(trees, { memo: communityHighValueMemo, kinds: communityHighValueMemo.kinds, overlay: communityOverlay, value });
+  return value;
 }
 
 // What a lone pin draws for one item, at `size`.

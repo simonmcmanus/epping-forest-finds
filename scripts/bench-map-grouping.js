@@ -60,8 +60,15 @@ fresh(); ctx.groupMapMarkers(big, screenAt(1), "bench-warm");
 results["group 25k places @1x (warm memory, pan)"] = time(() => { ctx.groupMapMarkers(big, screenAt(1, 3), "bench-warm"); });
 
 // 3,000 on-screen pointers, all separate (#1175).
-const sparse = places(3000, 30000, 3, ["tree"]);
-results["group 3000 all-separate pointers"] = time(() => { fresh(); ctx.groupMapMarkers(sparse, screenAt(1), "bench-sep"); }, 9);
+// A jittered lattice 64 px apart over a 3800 x 3200 px area: every pointer stands clear of its neighbours.
+const sparse = { tree: new Set() };
+{
+  const next = rng(3);
+  for (let i = 0; i < 3000; i++) sparse.tree.add({ id: `s${i}`, commonName: "Oak", point: { x: (i % 60) * 64 + next() * 6, y: Math.floor(i / 60) * 64 + next() * 6 } });
+}
+fresh();
+if (ctx.groupMapMarkers(sparse, screenAt(1), "bench-sep").length !== 3000) throw new Error("fixture: the 3000 pointers must all be separate");
+results["group 3000 all-separate pointers"] = time(() => { fresh(); ctx.groupMapMarkers(sparse, screenAt(1), "bench-sep"); }, 15);
 
 // clusterSplitScale on a 300-member group (#1175) and the tap solve on a 2000-member group.
 const group = { items: [...places(300, 400, 11, ["tree"]).tree], itemType: "tree" };
