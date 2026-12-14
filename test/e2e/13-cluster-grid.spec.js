@@ -136,12 +136,11 @@ test.describe("The cluster grid on the real forest", () => {
     expectStrict(await page.evaluate(MEASURE, "tilted"), "tilted and zoomed out");
   });
 
-  test("heading-up: a turned map regroups nothing and faces still do not overlap", async ({ page }) => {
+  test("heading-up: a turned map still has no overlapping faces or footprints", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
     const probeBefore = await page.evaluate(() => { const m = buildActiveMapMarkers(worldToScreen, false)[0]; return worldToScreen(m.worldPt); });
-    const north = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => a - b).join());
     await page.evaluate(async () => {
       state.navigationHeadingUp = true;
       state.compassHeadingTarget = 40;
@@ -157,7 +156,5 @@ test.describe("The cluster grid on the real forest", () => {
     expect(Math.hypot(probeAfter.x - probeBefore.x, probeAfter.y - probeBefore.y), `the map really turned (heading ${turnedBy}): the projection moved a place`).toBeGreaterThan(5);
     expectStrict(await page.evaluate(MEASURE, "flat"), "heading-up");
     expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), "heading-up");
-    const turned = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => a - b).join());
-    console.log("GRID heading-up", turned === north ? "same sizes as north-up" : `north ${north} vs turned ${turned}`);
   });
 });

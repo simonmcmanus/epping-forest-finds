@@ -883,6 +883,9 @@ globalThis.__forestFindsTest = {
   CLUSTER_KIND_COLOURS,
   clusterKindChipColour,
   clusterKindTint,
+  clusterKindStroke,
+  footprintVisibleArea,
+  CLUSTER_KINDS,
   filterKindColor,
   MARKER_OVERLAP_THRESHOLD_CSS_PX,
   nearestSelectedFilterEntries,
@@ -2053,16 +2056,17 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     const footprint = alphas(dimmed, ["fill"]);
     const chip = alphas(dimmed, ["fillText"]);
     assert.ok(footprint.length && chip.length, "fixture: the footprint and the count chip are painted");
-    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * 0.12), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
-    assert.ok(footprint.filter((a) => a >= 0.12).every((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
-    assert.ok(chip.every((a) => a > 0.5 && a < 0.7), `the count chip is painted at the dimmed alpha (${chip})`);
+    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * 0.06), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
+    assert.ok(footprint.filter((a) => a >= 0.12).some((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
+    assert.ok(chip.every((a) => a === 1), `the count's white text stays at full strength so it keeps its contrast on the chip (${chip})`);
     assert.ok(alphas(dimmed, ["drawImage", "stroke"]).some((a) => a > 0.5 && a < 0.7), "and so are the face's own strokes and images");
     lookup.outOfRadius = new Set([out1, out2]);
-    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "a new ring that takes one member back in puts the cluster back to full strength");
+    const faint = (calls) => Math.max(...alphas(calls, ["fill"]).filter((a) => a > 0 && a < 0.1));
+    assert.ok(faint(paint()) > 0.05, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
     lookup.outOfRadius = new Set([out1, out2, out3]);
-    assert.ok(alphas(paint(), ["fillText"]).every((a) => a < 1), "and out again dims it again");
+    assert.ok(faint(paint()) < 0.05, "and out again dims it again");
     app.state.showAllOutsideRadius = true;
-    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "with All distances nothing is dimmed");
+    assert.ok(faint(paint()) > 0.05, "with All distances nothing is dimmed");
   } finally {
     app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
@@ -2139,7 +2143,7 @@ test("the chip counts exactly to 999, then thousands: 1k+, 12k+, never wider tha
   assert.deepEqual(widths, [22, 22, 28, 28, 28, 28, 32, 32].map((w) => w * dpr), "the chip widens only as the label does");
 });
 
-test("the cut of a big cluster ignores the viewport: panning and turning the map regroup nothing", () => {
+test("panning or turning a map from scratch leaves the grid essentially as it was: every place kept, the marker count within a tenth", () => {
   const items = markerScatter(800, 500, ["tree", "landmark"]);
   const partition = (markers) => markers.map((m) => m.items.map((i) => i.id).sort().join(",")).sort().join("|");
   app.resetMarkerGroupMemory();
@@ -26655,12 +26659,19 @@ test("each kind's hue is the app's own colour for that category, and its count c
   const own = { tree: "tree", food: "pubs", shop: "shops", transport: "bus", history: "plaques", nature: "cow", other: "landmark", community: "events" };
   const lum = (rgb) => { const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
   const seen = new Set();
+  const chips = [];
   for (const [kind, key] of Object.entries(own)) {
     const [r, g, b] = app.filterKindColor(key).match(/\d+/g).slice(0, 3).map(Number);
     const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
-    assert.equal(app.CLUSTER_KIND_COLOURS[kind], hex, `${kind} uses the ${key} colour`);
-    assert.ok(!seen.has(hex), `${kind} has a hue of its own`);
-    seen.add(hex);
+    // The shop green is shifted toward lime so it parts from the tree green; every other kind is the category's own colour.
+    if (kind === "shop") assert.notEqual(app.CLUSTER_KIND_COLOURS[kind], hex, "the shop hue is shifted off the near-identical tree green");
+    else assert.equal(app.CLUSTER_KIND_COLOURS[kind], hex, `${kind} uses the ${key} colour`);
+    assert.ok(!seen.has(app.CLUSTER_KIND_COLOURS[kind]), `${kind} has a hue of its own`);
+    seen.add(app.CLUSTER_KIND_COLOURS[kind]);
+    // Chips too: no two kinds' count chips are near-twins (every channel within 12 of another kind's).
+    const chipOf = app.clusterKindChipColour(kind).match(/\d+/g).map(Number);
+    for (const other of chips) assert.ok(chipOf.some((c, i) => Math.abs(c - other[i]) > 12), `${kind}'s chip is told apart from another kind's`);
+    chips.push(chipOf);
     const chip = app.clusterKindChipColour(kind).match(/\d+/g).map(Number);
     assert.ok(1.05 / (lum(chip) + 0.05) >= 4.5, `${kind}: white count text on its chip is at least 4.5:1`);
   }
@@ -26678,6 +26689,19 @@ test("grouping 25000 places by kind stays fast", () => {
   if (process.env.KIND_TIMING) console.log("KIND 25k", markers.length, "markers", ms.toFixed(0), "ms");
 });
 
+
+test("the fill thinning counts only the footprint area that is on the screen, so one drifting off the edge does not thin the rest", () => {
+  const square = (x, y, size) => ({ polygons: [[{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }]] });
+  assert.equal(app.footprintVisibleArea([square(0, 0, 50)], 100, 100), 2500, "a footprint wholly on screen counts whole");
+  assert.equal(app.footprintVisibleArea([square(80, 80, 50)], 100, 100), 400, "one half off the corner counts only what shows");
+  assert.equal(app.footprintVisibleArea([square(500, 500, 50)], 100, 100), 0, "one wholly off screen counts nothing");
+  assert.equal(app.footprintFillShare(app.footprintVisibleArea([square(-1000, -1000, 1500)], 100, 100) / 10000), 0, "one that blankets the screen thins the fill away");
+});
+
+test("the outline on the light map is a darker shade of the kind's hue than its tint, and the dark map keeps the lifted tint", () => {
+  const lum = (css) => { const [r, g, b] = css.startsWith("#") ? [1, 3, 5].map((i) => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (const kind of app.CLUSTER_KINDS) assert.ok(lum(app.clusterKindStroke(kind)) < lum(app.CLUSTER_KIND_COLOURS[kind]), `${kind}: the light outline is darker than its hue`);
+});
 
 test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
   assert.equal(app.footprintFillShare(0.1), 1, "a sparse map keeps the full faint fill");
