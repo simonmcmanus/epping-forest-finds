@@ -53,10 +53,11 @@ test.describe("Tapping a huge cluster", () => {
     await page.evaluate(() => { resetMarkerGroupMemory(); });
     const first = await page.evaluate(LAYOUT);
     console.log("SIZES", first.clusters, "clusters, largest", first.largest, "p95", first.sizes.slice().sort((a, b) => a - b)[Math.floor(first.sizes.length * 0.95)]);
-    // At the resting default view the Nearby ring spans about two cells of the grid, and the ring's trees are one kind, so
-    // the patch is one big tree cluster beside the other kinds' (an earlier, wider view of the same ring shows three). The
-    // count the owner wants there (a handful) is a product decision about the cell width (CLUSTER_CELL_FACES), not
-    // something this test can assert honestly: it asserts the patch is more than one cluster, from a fixed view.
+    // At the resting default view (the product's overview fit, scale 47570 on the phone) the Nearby ring spans about two cells
+    // of the grid and its trees are one kind, so the patch is one cluster of about 1154 trees beside a pair of others; an
+    // earlier, wider view of the same ring (scale 73013, before a late refit) shows three (979, 175, 2). The count the owner
+    // wants there (a handful) is a product decision about the cell width (CLUSTER_CELL_FACES), not something this test can
+    // assert honestly: it asserts the patch is more than one cluster, from a fixed view.
     expect(first.clusters, "the real forest's dense patch is more than one cluster at the default phone view").toBeGreaterThanOrEqual(2);
     let previous = first;
     const trail = [first.largest];

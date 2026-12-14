@@ -2835,6 +2835,22 @@ function fitCommunityOwnMarks(options = {}) {
 // its members separate (clusterSplitScale, js/renderer.js), and stays on the screen: no selection, Nearby
 // anchor, walking radius, expanded group or URL change, unlike a Nearby group tap (focusNearbyOnClusterGroup).
 // `deliberate` snaps under reduced motion like every user-triggered move.
+// The scale at which `points` just fill `rect` with `padding` (device px) to spare: the most zoom that keeps every one of them inside.
+function pointsFitScale(points, rect, padding) {
+  const bounds = points.reduce((next, point) => expandBounds(next, point), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+  const rangeX = Math.max(0.0001, bounds.maxX - bounds.minX);
+  const rangeY = Math.max(0.0001, bounds.maxY - bounds.minY);
+  return Math.min((Math.max(1, rect.width) - padding * 2) / rangeX, (Math.max(1, rect.height) - padding * 2) / rangeY);
+}
+
+// The least scale a Community group tap settles at: the scale that splits the group (`split`, may be null), held to the
+// scale at which its marks still fit the map (`fitScale`) so none lands off the edge (when that leaves the group less split
+// it is the best the visible map allows), and never below the current scale, so a tap cannot zoom out.
+function communityTapMinScale(split, fitScale, current) {
+  const cap = fitScale > 0 ? fitScale : Infinity;
+  return Math.max(current, Math.min(split || 0, cap));
+}
+
 function zoomToCommunityCluster(cluster) {
   const points = expandedClusterFitPoints(cluster);
   if (!points.length) return;
@@ -2847,14 +2863,16 @@ function zoomToCommunityCluster(cluster) {
     return;
   }
   // The same progress rule as a tap on a Nearby group (expandedClusterMinScale): zoom until the group falls into pieces,
-  // none holding most of it, so a small group splits fully rather than leaving a cluster of most of its marks.
+  // none holding most of it, so a small group splits fully rather than leaving a cluster of most of its marks. But never
+  // past the scale at which all its marks still fit the visible map (communityTapMinScale), so a mark is not pushed off the edge.
   const split = clusterTapScale(cluster, base, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  const fitScale = pointsFitScale(points, bestVisibleCanvasRect({ assumeInspectorOpen: false }), OVERVIEW_FIT_PADDING_PX * pixelRatio());
   fitToPoints(points, false, {
     focusVisibleArea: true,
     animate: true,
     deliberate: true,
     durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-    minScale: Math.max(state.viewport.scale, split || 0),
+    minScale: communityTapMinScale(split, fitScale, state.viewport.scale),
     maxScale: ceiling,
     padding: OVERVIEW_FIT_PADDING_PX,
   });
