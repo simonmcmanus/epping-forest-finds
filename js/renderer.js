@@ -4310,7 +4310,8 @@ const CLUSTER_JOIN_COOLDOWN_MS = 400;
 // pointless to attempt anyway (nothing would be visible); this floor keeps it a real, if tiny,
 // draw for the first frame of a shrink or grow.
 const CLUSTER_JOIN_MIN_SCALE = 0.05;
-const _prevClusterSizeByItem = new Map();
+// Keyed by the item object, so an item that leaves the data takes its entry with it.
+let _prevClusterSizeByItem = new WeakMap();
 const _clusterJoinAnimations = new Map();
 const _clusterJoinCooldownUntil = new Map();
 
@@ -4466,7 +4467,7 @@ function settleClusterJoinAnimations() {
   _clusterJoinAnimations.clear();
   // Also forget which size each item was last drawn in: a lone-to-group jump is what starts a
   // join, so without this the very next draw after a camera change would start one again.
-  _prevClusterSizeByItem.clear();
+  _prevClusterSizeByItem = new WeakMap();
   _joinTrackedReset();
 }
 
