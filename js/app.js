@@ -4157,6 +4157,7 @@ function renderWalkScreen() {
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
+  els.inspector.classList.toggle("is-walk-stop--checkin", Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex));
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
   walkAnnouncedZone = null;
   refreshWalkReachZone();

@@ -5378,6 +5378,8 @@ body.nearby-missing-open { overflow: hidden; }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   /* Specific enough to beat the first-run consent card's shorter-sheet rule (css/map-ui.css). */
   html body #inspector.is-walk-stop.is-walk-stop:not(.minimized) { height: min(190px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
+  /* Still to check in: a second row (Navigate beside Open in Maps) makes the panel about 230px with its grip strip. */
+  html body #inspector.is-walk-stop.is-walk-stop--checkin:not(.minimized) { height: min(232px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
 }
 .walk-btn-icon { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
