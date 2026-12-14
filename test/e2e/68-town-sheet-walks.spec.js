@@ -289,6 +289,34 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-sheet-loughton-walks.png");
   });
 
+  test("each walk card is full width with a map preview drawn from the forest's own data, the walk icon on it, and its towns", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    const card = page.locator("#inspectorBody .walk-card", { hasText: "Loughton pub crawl" });
+    await expect(card).toBeVisible();
+    const sizes = await card.evaluate((el) => {
+      const list = el.closest(".walk-list").getBoundingClientRect();
+      const map = el.querySelector(".walk-card-map").getBoundingClientRect();
+      return { cardWidth: el.getBoundingClientRect().width, listWidth: list.width, mapWidth: map.width, mapHeight: map.height };
+    });
+    expect(sizes.cardWidth).toBeGreaterThanOrEqual(sizes.listWidth - 1);
+    expect(sizes.mapWidth).toBeGreaterThanOrEqual(sizes.cardWidth - 3);
+    expect(sizes.mapHeight).toBeGreaterThan(100);
+    await expect(card.locator(".walk-card-icon .app-icon")).toBeVisible();
+    await expect(card.locator(".walk-card-towns")).toContainText("Loughton");
+    await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
+    // Real background detail: shapes from the forest, water, road and path data sit behind the route.
+    await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
+  });
+
+  test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/walks/");
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-dark-loughton.png");
+  });
+
   test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/");

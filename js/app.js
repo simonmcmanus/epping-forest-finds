@@ -3786,13 +3786,63 @@ function walksOrigin() {
   return nearbyOrigin() || highBeachStandIn();
 }
 
+// The map data behind a walk card's preview: the forest, water, roads and paths around the route, as [x, y] world points
+// (the same projection the map draws with), picked from what is loaded. Rebuilt when more of the map data has arrived.
+const _walkBackdropCache = new Map();
+function walkBackdropFor(walk) {
+  const forestLayer = state.layers.find((layer) => layer.key === "forest");
+  const key = `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? 1 : 0}`;
+  const cached = _walkBackdropCache.get(walk.id);
+  if (cached && cached.key === key) return cached.backdrop;
+  const pts = walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat));
+  const margin = 0.0 + Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+  const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+  const pad = Math.max(margin, spanY, 200) * 0.9;
+  const box = { minX: Math.min(...pts.map((p) => p.x)) - pad, maxX: Math.max(...pts.map((p) => p.x)) + pad, minY: Math.min(...pts.map((p) => p.y)) - pad, maxY: Math.max(...pts.map((p) => p.y)) + pad };
+  const near = (list) => list.some((p) => p[0] >= box.minX && p[0] <= box.maxX && p[1] >= box.minY && p[1] <= box.maxY);
+  const world = (coords) => coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
+  const ringsOf = (geometry) => {
+    if (!geometry) return [];
+    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
+    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
+    return [];
+  };
+  const backdrop = { forest: [], water: [], waterLines: [], roads: [], paths: [] };
+  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
+    for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.forest.push(w); }
+  }
+  for (const feature of state.environmentFeatures || []) {
+    const type = feature.properties.featureType;
+    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.water.push(w); }
+    else if (type === "hydrology_line" && feature.geometry.type === "LineString") { const w = world(feature.geometry.coordinates); if (near(w)) backdrop.waterLines.push(w); }
+  }
+  const inBox = (item) => item.bbox ? item.bbox.maxX >= box.minX && item.bbox.minX <= box.maxX && item.bbox.maxY >= box.minY && item.bbox.minY <= box.maxY : true;
+  for (const road of state.roads || []) {
+    if (!inBox(road)) continue;
+    for (const segment of road.segments) backdrop.roads.push({ type: road.roadType, line: segment.map((p) => [p.x, p.y]) });
+  }
+  for (const path of state.paths || []) {
+    if (!inBox(path)) continue;
+    for (const segment of path.segments || []) backdrop.paths.push(segment.map((p) => [p.x, p.y]));
+  }
+  _walkBackdropCache.set(walk.id, { key, backdrop });
+  return backdrop;
+}
+
 function walkCardsHtml(entries) {
   const pace = walkingDistanceToMetres(1);
+  const project = (lon, lat) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; };
   return `<ul class="walk-list">${entries.map(({ walk }) => walkCardMarkup(
     walk,
     progressFor(walk.id, walk.stops.length),
     walkSummaryText(walk, distanceMetres, pace),
     escapeHtml,
+    {
+      iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
+      townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
+      backdrop: walkBackdropFor(walk),
+      project: ([lon, lat]) => project(lon, lat),
+    },
   )).join("")}</ul>`;
 }
 

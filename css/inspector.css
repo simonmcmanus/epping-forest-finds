@@ -5160,17 +5160,52 @@ body.nearby-missing-open { overflow: hidden; }
 .town-away-chip { display: inline-block; margin: 4px 0 0 8px; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
 .nearby-walks h3 { margin: 12px 0 8px; }
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.walk-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 12px 8px 8px; text-align: left;
-  border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
+.walk-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
+  border: 1px solid var(--tile-border); border-radius: 16px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
 .walk-card.is-highlighted { outline: 2px solid #24382f; outline-offset: 2px; }
+.walk-list { gap: 14px; }
+.walk-card-map { position: relative; display: block; width: 100%; aspect-ratio: 320 / 150; background: #e6efe0; }
+.walk-map-svg { display: block; width: 100%; height: 100%; }
+.walk-map-ground { fill: #eef1e4; }
+.walk-map-forest { fill: rgba(110, 160, 115, 0.35); stroke: rgba(80, 130, 90, 0.4); stroke-width: 0.8; }
+.walk-map-water { fill: rgba(130, 175, 210, 0.7); stroke: rgba(90, 140, 185, 0.8); stroke-width: 0.6; }
+.walk-map-stream { stroke: rgba(90, 140, 185, 0.85); stroke-width: 1.6; stroke-linecap: round; }
+.walk-map-path { stroke: rgba(120, 95, 60, 0.6); stroke-width: 1; stroke-dasharray: 3 2.5; stroke-linecap: round; }
+.walk-map-road { stroke: #fff; stroke-linecap: round; stroke-linejoin: round; paint-order: stroke; }
+.walk-map-route-casing { stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.walk-map-route { stroke: #1f5f8b; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.walk-map-start { fill: #fff; stroke: #1f5f8b; stroke-width: 3; }
+.walk-map-end { fill: #1f5f8b; stroke: #fff; stroke-width: 2; }
+:root[data-theme="dark"] .walk-card-map { background: #222830; }
+:root[data-theme="dark"] .walk-map-ground { fill: #272d34; }
+:root[data-theme="dark"] .walk-map-forest { fill: rgba(80, 150, 120, 0.3); stroke: rgba(96, 184, 129, 0.35); }
+:root[data-theme="dark"] .walk-map-water { fill: rgba(70, 120, 170, 0.6); stroke: rgba(100, 150, 200, 0.7); }
+:root[data-theme="dark"] .walk-map-road { stroke: #4a525c; }
+:root[data-theme="dark"] .walk-map-path { stroke: rgba(180, 150, 110, 0.6); }
+:root[data-theme="dark"] .walk-map-route-casing { stroke: #10161c; }
+:root[data-theme="dark"] .walk-map-route { stroke: #6fb4e6; }
+:root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: #6fb4e6; }
+:root[data-theme="dark"] .walk-map-end { fill: #6fb4e6; stroke: #10161c; }
+.walk-card-icon { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--surface, #fff); border: 1px solid var(--tile-border); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+.walk-card-icon .app-icon { width: 30px; height: 30px; }
+.walk-card-foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px 14px; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
+.walk-card-meta { color: var(--muted); font-size: 0.9rem; }
+.walk-card-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.walk-card-towns, .walk-card-difficulty { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
+@keyframes walk-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.walk-list > li { animation: walk-card-in 320ms ease-out both; }
+.walk-list > li:nth-child(2) { animation-delay: 60ms; }
+.walk-list > li:nth-child(3) { animation-delay: 120ms; }
+.walk-list > li:nth-child(n+4) { animation-delay: 180ms; }
+@media (prefers-reduced-motion: reduce) { .walk-list > li { animation: none; } }
 .walk-thumb { flex: none; width: 56px; height: 56px; }
 .walk-thumb-svg { width: 100%; height: 100%; display: block; }
 .walk-thumb-bg { fill: #e6efe0; }
 .walk-thumb-route { stroke: #1f5f8b; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .walk-thumb-start { fill: #fff; stroke: #1f5f8b; stroke-width: 2.5; }
-.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.walk-card-title { font-weight: 800; }
-.walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-progress { flex: none; }
 .walk-progress-none { padding: 4px 10px; border-radius: 999px; background: #f7edc4; border: 1px solid #e3d28a; color: #6b5200; font-weight: 700; font-size: 0.85rem; }
 .walk-progress-ring { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; }
@@ -5386,3 +5421,5 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walks-all-link { font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
 .walks-town-heading { margin: 14px 0 6px; font-size: 1rem; }
 .walks-town-count { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+/* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
+.walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }

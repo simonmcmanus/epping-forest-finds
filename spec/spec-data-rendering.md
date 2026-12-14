@@ -1637,9 +1637,9 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   position only while location is on, otherwise the town centre, otherwise the forest default. While `walks.json` is on its way the
   list shows "Finding walks…"; if it cannot be read, "Walks couldn't be loaded." with a Retry button (online), or "Walks aren't available offline. They come back when you're online." (device offline).
   A town with no walk shows "No walks pass through <Town> yet." and a "Choose another town" button.
-- **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
-  title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
-  "Done". No coins on the card (the walk's own screen shows them). A card tap opens the walk screen (below). Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
+- **Walk card** (`walkCardMarkup`, `js/walks.js`): a full-width button: a large map preview (`walkMapPreviewSvg`: the route over the forest, water, road and path shapes from our own data via `walkBackdropFor`, no tiles, so it works offline) with the walk's icon sitting on it, then the
+  title, the towns it passes and its difficulty when the data has one, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
+  "Done". Cards ease in (no motion under reduced motion). No coins on the card (the walk's own screen shows them). A card tap opens the walk screen (below). Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
 - **Progress** (`ff-walk-progress-v1` in localStorage, device only): per walk id the reached stop indexes, `startedAt`, `completedAt`.
   `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; unreadable or refused storage reads as nothing reached.
 - **Place screen** (board 05): a place inside a town (`townForPoint`, first town in file order) shows a "Part of <Town>" row above the

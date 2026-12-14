@@ -230,16 +230,71 @@ function walkProgressMarkup(progress, escape) {
     `<span class="walk-progress-text">${escape(label)}</span></span>`;
 }
 
+const WALK_PREVIEW_W = 320;
+const WALK_PREVIEW_H = 150;
+const WALK_ROAD_WIDTH = { motorway: 4, trunk: 4, primary: 3.4, secondary: 3, tertiary: 2.6, residential: 2, service: 1.4, alley: 1.1, unclassified: 1.8 };
+
 /**
- * One walk card: route thumbnail, title, "N stops · X.X km · about N min" and the progress. A button, so the whole card is
- * the target. `summary` is walkSummaryText, `progress` is progressFor. No coins (the next stage's detail screen shows those).
+ * The large map preview on a walk card: the route over the forest, water, road and path shapes from our own data (no tiles,
+ * so it works offline). `backdrop` is { forest: [ring], water: [ring], waterLines: [line], roads: [{ type, line }], paths: [line] }
+ * with every point a [x, y] in the same planar world `project` ([lon, lat] -> [x, y]) gives the route; without it the card
+ * shows the route alone. The frame is the route's box with a margin, widened to the preview's shape.
  */
-function walkCardMarkup(walk, progress, summary, escape) {
+function walkMapPreviewSvg(walk, backdrop, project) {
+  const lonLat = walkRoutePoints(walk);
+  const toWorld = typeof project === "function" ? project : ([lon, lat]) => [lon * Math.cos((lat * Math.PI) / 180), lat];
+  const pts = lonLat.map(toWorld);
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  let minX = Math.min(...xs); let maxX = Math.max(...xs); let minY = Math.min(...ys); let maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 1e-9);
+  const spanY = Math.max(maxY - minY, 1e-9);
+  const aspect = WALK_PREVIEW_W / WALK_PREVIEW_H;
+  let width = spanX * 1.3;
+  let height = spanY * 1.3;
+  if (width / height < aspect) width = height * aspect; else height = width / aspect;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  minX = cx - width / 2; maxX = cx + width / 2; minY = cy - height / 2; maxY = cy + height / 2;
+  const scale = WALK_PREVIEW_W / width;
+  const at = (p) => `${((p[0] - minX) * scale).toFixed(1)} ${((maxY - p[1]) * scale).toFixed(1)}`;
+  const overlaps = (list) => {
+    let lo = Infinity; let hi = -Infinity; let left = Infinity; let right = -Infinity;
+    for (const p of list) { if (p[0] < left) left = p[0]; if (p[0] > right) right = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+    return right >= minX && left <= maxX && hi >= minY && lo <= maxY;
+  };
+  const pathOf = (list, close) => `${list.map((p, i) => `${i ? "L" : "M"}${at(p)}`).join("")}${close ? "Z" : ""}`;
+  const limit = (list, max) => (list.length > max ? list.slice(0, max) : list);
+  const b = backdrop || {};
+  let back = "";
+  for (const ring of limit((b.forest || []).filter(overlaps), 40)) back += `<path class="walk-map-forest" d="${pathOf(ring, true)}"/>`;
+  for (const ring of limit((b.water || []).filter(overlaps), 40)) back += `<path class="walk-map-water" d="${pathOf(ring, true)}"/>`;
+  for (const line of limit((b.waterLines || []).filter(overlaps), 40)) back += `<path class="walk-map-stream" d="${pathOf(line)}" fill="none"/>`;
+  for (const line of limit((b.paths || []).filter(overlaps), 120)) back += `<path class="walk-map-path" d="${pathOf(line)}" fill="none"/>`;
+  for (const road of limit((b.roads || []).filter((r) => overlaps(r.line)), 160)) back += `<path class="walk-map-road" stroke-width="${WALK_ROAD_WIDTH[road.type] || 1.8}" d="${pathOf(road.line)}" fill="none"/>`;
+  const [startX, startY] = at(pts[0]).split(" ");
+  const [endX, endY] = at(pts[pts.length - 1]).split(" ");
+  return `<svg class="walk-map-svg" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">` +
+    `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
+    `<path d="${pathOf(pts)}" class="walk-map-route-casing" fill="none"/><path d="${pathOf(pts)}" class="walk-map-route" fill="none"/>` +
+    `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="5" class="walk-map-start"/></svg>`;
+}
+
+/**
+ * One walk card, full width: a large map preview with the walk's icon sitting on it, then the title, "N stops · X.X km · about
+ * N min", the towns it passes and its difficulty, and the progress. A button, so the whole card is the target. `summary` is
+ * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project }. No coins here.
+ */
+function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
+  const towns = (extra.townNames || []).filter(Boolean);
+  const chips = (towns.length ? `<span class="walk-card-towns">${escape(towns.join(" · "))}</span>` : "") +
+    (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}">` +
-    `<span class="walk-thumb">${walkThumbnailSvg(walk)}</span>` +
-    `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${escape(summary)}</span></span>` +
-    `${walkProgressMarkup(progress, escape)}</button></li>`;
+    `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
+    `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
+    `<span class="walk-card-foot"><span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
+    `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span>` +
+    `${walkProgressMarkup(progress, escape)}</span></button></li>`;
 }
 
 // --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
@@ -495,6 +550,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    walkMapPreviewSvg,
     walkStopRowMarkup,
     walkCoins,
     walkCoinsEarned,
