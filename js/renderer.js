@@ -39,6 +39,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
+  walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
   pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
   routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
@@ -74,6 +75,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
+  walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
   pinFill: "#cfd4da",
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
@@ -957,31 +959,37 @@ function drawWalkRoute(ctx, toScreen) {
     });
   };
   line();
-  ctx.strokeStyle = "#fff";
+  ctx.strokeStyle = MP.walkLineCasing;
   ctx.lineWidth = 8 * dpr;
   ctx.stroke();
   line();
-  ctx.strokeStyle = "#1f5f8b";
+  ctx.strokeStyle = MP.walkLine;
   ctx.lineWidth = 5 * dpr;
   ctx.stroke();
-  ctx.font = `800 ${13 * dpr}px system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+  // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
+  // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
   stops.forEach((world, index) => {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    const here = index === screen.stopIndex;
-    const radius = (here ? 17 : 13) * dpr;
+    const done = reached.includes(index);
+    const radius = (index === screen.stopIndex ? 14 : 11) * dpr;
+    const cy = point.y - radius * 1.55;
     ctx.beginPath();
-    ctx.arc(point.x, point.y, radius + 2.5 * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff";
+    ctx.moveTo(point.x, point.y);
+    ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
+    ctx.arc(point.x, cy, radius, Math.PI, 0);
+    ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
+    ctx.closePath();
+    ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = reached.includes(index) ? "#1f6b43" : "#806100";
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.fillText(reached.includes(index) ? "✓" : String(index + 1), point.x, point.y + 0.5 * dpr);
+    ctx.lineWidth = 2 * dpr;
+    ctx.strokeStyle = MP.walkStopRim;
+    ctx.stroke();
+    ctx.font = `800 ${(index === screen.stopIndex ? 14 : 12) * dpr}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = MP.walkStopInk;
+    ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
   });
   ctx.restore();
 }

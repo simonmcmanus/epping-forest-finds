@@ -334,6 +334,29 @@ test.describe("walks as quests", () => {
     expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("#inspector, .inspector-actions")))).toBe(true);
   });
 
+  // The pixel under the first checkpoint's pin (inside the head, off the number), straight from the map canvas.
+  const checkpointPixel = (page, index) => page.evaluate((i) => {
+    draw();
+    const walk = loadedWalkById(walkScreen().walkId);
+    const stop = walk.stops[i];
+    const at = worldToScreen(projectLonLat(stop.lon, stop.lat));
+    const dpr = pixelRatio();
+    const data = els.overlayCanvas.getContext("2d").getImageData(Math.round(at.x + 6 * dpr), Math.round(at.y - 17 * dpr), 1, 1).data;
+    return [data[0], data[1], data[2]];
+  }, index);
+  const near = (rgb, want) => rgb.every((value, i) => Math.abs(value - want[i]) <= 12);
+
+  test("while a walk is open every checkpoint is a pin on the map: gold to do, green once reached", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await settleMapIconsAndDraw(page);
+    const gold = await checkpointPixel(page, 0);
+    expect(near(gold, [128, 97, 0]), `stop 1 is a gold pin, got ${gold}`).toBe(true);
+    await reachStop(page);
+    await settleMapIconsAndDraw(page);
+    expect(near(await checkpointPixel(page, 0), [31, 107, 67]), "stop 1 turns green once reached").toBe(true);
+  });
+
   test("with reduced motion a check-in announces itself and draws no confetti", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openForestWalk(page);
