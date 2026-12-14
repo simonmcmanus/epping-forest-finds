@@ -276,12 +276,17 @@ test.describe("town sheet and walks", () => {
     await page.locator("#inspectorTitle .town-sheet-name").click();
     const dialog = page.getByRole("dialog", { name: "Choose a town" });
     await expect(dialog.getByText("Dashed outline = approximate boundary")).toBeVisible();
-    const colours = await dialog.locator(".town-picker-chip:not(.is-current)").first().evaluate((el) => {
+    const sameAsTokens = await dialog.locator(".town-picker-chip:not(.is-current)").first().evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "background: var(--surface); color: var(--ink)";
+      document.body.appendChild(probe);
+      const want = getComputedStyle(probe);
       const style = getComputedStyle(el);
-      return { background: style.backgroundColor, color: style.color };
+      const result = { background: style.backgroundColor === want.backgroundColor, color: style.color === want.color };
+      probe.remove();
+      return result;
     });
-    expect(colours.background).not.toBe("rgb(255, 255, 255)");
-    expect(colours.color).not.toBe("rgb(31, 90, 58)");
+    expect(sameAsTokens).toEqual({ background: true, color: true });
   });
 
   test("with no town set, the 'Choose a town' opener opens the picker and choosing a town sets it", async ({ page }) => {
