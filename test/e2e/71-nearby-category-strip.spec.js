@@ -3190,8 +3190,9 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
     return { overflowing, fitting };
   }
 
-  test("the right-edge fade shows only while the chip row overflows and is not at its end", async ({ page }) => {
+  for (const scale of [100, 115, 130]) test(`the right-edge fade shows only while the chip row overflows and is not at its end, at ${scale}% text`, async ({ page }) => {
     await setup(page, "/nearby");
+    if (scale !== 100) await page.addStyleTag({ content: `html { font-size: ${scale}% !important; }` });
     await waitForUiToSettle(page);
     const { overflowing, fitting } = await groupsByOverflow(page);
     expect(overflowing.length, "some group's chips do not fit this sheet").toBeGreaterThan(0);

@@ -1300,6 +1300,8 @@ let railScrollFreezeUntil = 0;
 // One in-flight card move per rail: { anims, hold, meta, finish }.
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
+// The chip row the shared observer watches besides the strip (it is disconnected wherever the strip is re-observed).
+let _railObservedRow = null;
 
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
@@ -1405,10 +1407,10 @@ function syncRailFade(nav) {
     }, { capture: true, passive: true });
   }
   // A rebuilt row is observed again (one observer, so observing the same row twice is a no-op).
-  if (_railResizeObserver && nav._railFadeRow !== chips) {
-    if (nav._railFadeRow) _railResizeObserver.unobserve(nav._railFadeRow);
+  if (_railResizeObserver && _railObservedRow !== chips) {
+    if (_railObservedRow) _railResizeObserver.unobserve(_railObservedRow);
     _railResizeObserver.observe(chips);
-    nav._railFadeRow = chips;
+    _railObservedRow = chips;
   }
   let more = false;
   const first = chips.firstElementChild;
@@ -1416,7 +1418,7 @@ function syncRailFade(nav) {
   if (!card.hidden && first && last) {
     const style = getComputedStyle(chips);
     const extent = last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 1;
+    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 2; // offsets are rounded: a row scrolled to its end can read up to ~1.5px short
   }
   card.classList.toggle("has-more-chips", more);
 }
@@ -1466,7 +1468,7 @@ function railAfterInsert() {
     _railResizeObserver.disconnect();
     const strip = nav.querySelector(".rail-strip");
     if (strip) _railResizeObserver.observe(strip);
-    nav._railFadeRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
+    _railObservedRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
   }
   placeRailIndicator(nav);
 }
