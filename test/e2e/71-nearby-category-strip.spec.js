@@ -1289,6 +1289,66 @@ const MOVE_ANIMATIONS_IN_PAGE = `(() => document.querySelector("#inspectorBody .
   .filter((anim) => { const target = anim.effect && anim.effect.target; return !(target && target.closest && target.closest(".rail-chip, .rail-ico-disc")); }))()`;
 const waitForRailMoveEnd = (page) => page.waitForFunction(`${MOVE_ANIMATIONS_IN_PAGE}.length === 0`);
 
+// TEMPORARY CI diagnostic (revert in its own commit): records what the page does around a rail move so a failing CI run
+// shows whether the card opened and then closed again, and what fired in between. Logs only when the move looks wrong.
+async function railDiagStart(page) {
+  await page.evaluate(() => {
+    const t0 = performance.now();
+    const log = [];
+    const stats = { first: null, min: Infinity, max: -Infinity, last: null };
+    const push = (entry) => { if (log.length < 200) log.push({ t: Math.round(performance.now() - t0), ...entry }); };
+    const describe = (el) => (el && el.tagName ? el.tagName + (el.className && typeof el.className === "string" ? "." + el.className.trim().replace(/\s+/g, ".") : "") : String(el && el.nodeName));
+    const on = (type) => document.addEventListener(type, (e) => push({ ev: type, target: describe(e.target), scrollTop: e.target && e.target.scrollTop }), true);
+    ["scroll", "click", "pointerdown", "pointerup", "focusout", "keydown"].forEach(on);
+    const body = document.querySelector("#inspectorBody");
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === "childList") {
+          r.addedNodes.forEach((n) => { if (n.matches && n.matches(".rail-peek")) push({ mut: "peek added" }); });
+          r.removedNodes.forEach((n) => { if (n.matches && n.matches(".rail-peek")) push({ mut: "peek removed" }); });
+        } else if (r.target.matches && r.target.matches(".filter-rail")) {
+          push({ mut: "rail " + r.attributeName, value: r.target.getAttribute(r.attributeName) });
+        } else {
+          push({ mut: r.attributeName + " on " + describe(r.target), value: r.target.getAttribute(r.attributeName) });
+        }
+      }
+    });
+    observer.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rail-peek", "hidden"] });
+    let previous = "";
+    const frame = () => {
+      const list = document.querySelector("#inspectorBody .nearest-list");
+      const rail = document.querySelector("#inspectorBody .filter-rail");
+      const top = list ? list.getBoundingClientRect().top : null;
+      if (top !== null) {
+        if (stats.first === null) stats.first = top;
+        stats.min = Math.min(stats.min, top);
+        stats.max = Math.max(stats.max, top);
+        stats.last = top;
+      }
+      const group = typeof state !== "undefined" ? state.nearbyRailGroupKey : "n/a";
+      const entry = { frame: true, top, peek: Boolean(document.querySelector("#inspectorBody .rail-peek")), rail: rail ? rail.className : null, group };
+      const key = JSON.stringify(entry);
+      if (key !== previous) { previous = key; push(entry); }
+      if (window.__railDiag && window.__railDiag.on) requestAnimationFrame(frame);
+    };
+    window.__railDiag = { on: true, log, stats, observer };
+    requestAnimationFrame(frame);
+  });
+}
+
+async function railDiagFlush(page) {
+  const diag = await page.evaluate(() => {
+    const d = window.__railDiag;
+    d.on = false;
+    d.observer.disconnect();
+    return { log: d.log, stats: d.stats };
+  });
+  const { first, min, max, last } = diag.stats;
+  const net = last - first;
+  const wrong = Math.abs(net) < 30 || (net > 0 ? max - last > 0.5 : last - min > 0.5);
+  if (wrong) console.log("RAILDIAG " + JSON.stringify({ stats: diag.stats, log: diag.log }));
+}
+
 test.describe("Nearby category strip motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -1301,6 +1361,7 @@ test.describe("Nearby category strip motion", () => {
 
   /** Samples, inside the page, where the first thing below the rail (the list) sits on every frame until the rail has stopped moving, and whether it is riding the rail's move. */
   async function sampleListTop(page, trigger) {
+    await railDiagStart(page);
     await page.evaluate((source) => {
       const carried = () => (0, eval)(source);
       const sample = () => ({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, ...carried() });
@@ -1315,6 +1376,7 @@ test.describe("Nearby category strip motion", () => {
     await trigger();
     await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
+    await railDiagFlush(page);
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
@@ -1387,6 +1449,7 @@ test.describe("Nearby category strip motion", () => {
    * share of the move's own clock that has run.
    */
   async function sampleMove(page, trigger) {
+    await railDiagStart(page);
     await page.evaluate(() => {
       // Looked up per frame: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
@@ -1422,6 +1485,7 @@ test.describe("Nearby category strip motion", () => {
     await trigger();
     await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
+    await railDiagFlush(page);
     return page.evaluate(() => { window.__moveOn = false; return window.__move; });
   }
 
@@ -1586,6 +1650,7 @@ test.describe("Nearby category strip motion", () => {
     const STEP_MS = 10;
     const client = await page.context().newCDPSession(page);
     await client.send("Animation.enable");
+    await railDiagStart(page);
     await page.evaluate(() => {
       // Looked up per step: a redraw can replace the rail or the list node, and a held node would read as detached (top 0).
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
@@ -1644,6 +1709,7 @@ test.describe("Nearby category strip motion", () => {
     await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
     await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
+    await railDiagFlush(page);
     return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
 
