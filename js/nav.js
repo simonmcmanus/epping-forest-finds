@@ -1334,10 +1334,29 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
+function leaveTownForNearby() {
+  if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
+  state.townSlug = null;
+  state.townTab = "about";
+  state.townArrivalPending = false;
+  state.townNotFound = false;
+  _townContext = null;
+  _serverRenderedTownPage = null;
+  // The address first (a new entry, so Back returns to the town): the town context is read from the path.
+  if (window.location.pathname !== NEARBY_PATH) {
+    writeHistoryEntry("pushState", { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() }, NEARBY_PATH);
+  }
+  goToInitialView(true, { closeCard: true });
+  return true;
+}
+
 function setupFilterPanelHandlers() {
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
+      // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
+      if (leaveTownForNearby()) return;
       // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
       // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
       // take the full return, which restores the saved filters and clears the view state.

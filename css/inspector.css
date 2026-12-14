@@ -5325,3 +5325,16 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface-soft, #f1efe9); }
 .town-notice p { margin: 0 0 6px; font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
+
+/* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
+.town-tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--border-soft); }
+.town-tab {
+  flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
+  font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.town-tab.is-on { color: var(--text, inherit); border-bottom-color: var(--nav, #24382f); }
+.town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
+.town-about h3 { margin: 4px 0 8px; }
+.town-about p { margin: 0 0 10px; line-height: 1.45; }
+.town-about-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; }
+.town-about-sources { font-size: 0.9rem; color: var(--muted); }

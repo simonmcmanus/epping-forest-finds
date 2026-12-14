@@ -221,9 +221,8 @@ function urlPartsForRouteValue(value) {
 // have arrived or while its arrival is pending), else /nearby.
 function nearbyOverviewPath() {
   if (!state.townSlug) return NEARBY_PATH;
-  // The walks view (the Walks chip alone) has its own address; every other view of a town is the town's.
-  const walksOnly = state.overviewFilters.length === 1 && state.overviewFilters[0] === "walks";
-  return walksOnly ? townWalksPathFor(state.townSlug) : townPagePathFor(state.townSlug);
+  // The town page's three tabs each have their own address (About is the town's own).
+  return townTabPathFor(state.townSlug, state.townTab);
 }
 
 // The live, shareable description of exactly what's showing, as the query string for
@@ -905,9 +904,16 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   const pathname = window.location.pathname;
   const walksRoute = townWalksRoute(pathname);
   if (walksRoute) {
+    const tabChanged = walksRoute.tab !== state.townTab;
+    state.townTab = walksRoute.tab;
     if (walksRoute.townSlug !== state.townSlug) {
       state.townSlug = walksRoute.townSlug;
       state.townArrivalPending = filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
+    } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
+      // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
+      setOverviewFilters(walksRoute.tab === "walks" ? [WALKS_FILTER_KEY] : everythingFilterKeys(), { persist: false, render: false });
+      if (render) selectOverview();
+      return;
     }
     if (state.townArrivalPending && loadedTowns()) {
       settleTownArrival();
@@ -918,7 +924,11 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     }
   } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS]) && state.townSlug) {
     state.townSlug = null;
+    state.townTab = "about";
     state.townArrivalPending = false;
+  } else if (townCategoryRoute(pathname)) {
+    // A category page is the Nearby tab with one category chosen: no tab of its own is open, so a tab link always moves.
+    state.townTab = null;
   }
   if (showsEverythingFromQuery(window.location.search)) {
     setOverviewFilters(everythingFilterKeys(), { persist: false, render });

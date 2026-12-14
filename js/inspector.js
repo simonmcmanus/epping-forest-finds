@@ -1198,8 +1198,8 @@ function selectOverview(animate = false) {
 
 // A quiet "Choose a town" control at the foot of Nearby when no town is set (the picker, js/app.js); with a town the header opens it.
 function nearbyChooseTownHtml() {
-  if (!loadedTowns() || townCategoryContext()) return "";
-  return `<p class="nearby-choose-town"><button class="nearby-choose-town-btn" type="button" data-town-picker-open>Choose a town</button></p>`;
+  // Towns are reached from the map (a town's name opens the towns page), not from a button at the foot of the list.
+  return "";
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".

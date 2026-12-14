@@ -141,6 +141,12 @@
   to = "/app.html"
   status = 200
 
+# /towns/<town>/nearby/ is the town page's Nearby tab: always the app page itself (no generated file).
+[[redirects]]
+  from = "/towns/:town/nearby/"
+  to = "/app.html"
+  status = 200
+
 [[redirects]]
   from = "/nearby/search"
   to = "/app.html"

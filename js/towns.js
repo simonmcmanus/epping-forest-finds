@@ -177,22 +177,54 @@ function townSubfilterMarkup(town, entries, currentKey, escape) {
 // --- The in-app town context (/towns/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/walks)?\/?$/;
+const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/(nearby|walks))?\/?$/;
 
-/** { townSlug } for /towns/<town>/ and /towns/<town>/walks/ (the town sheet with the Walks chip: the app page itself), else null. */
+/**
+ * { townSlug, tab } for /towns/<town>/ (About), /towns/<town>/nearby/ and /towns/<town>/walks/ (the town page's three tabs: the
+ * app page itself), else null.
+ */
 function townWalksRoute(pathname) {
   const match = TOWN_WALKS_PATH_PATTERN.exec(String(pathname || ""));
-  return match && match[1].length <= 40 ? { townSlug: match[1] } : null;
+  return match && match[1].length <= 40 ? { townSlug: match[1], tab: match[2] || "about" } : null;
 }
 
-/** "/towns/<town>/walks/": the town sheet's own address. */
+/** "/towns/<town>/walks/": the town page's Walks tab. */
 function townWalksPathFor(townSlug) {
   return `/towns/${townSlug}/walks/`;
 }
 
-/** "Part of <Town>": the place screen's row to the town page. A full navigation, never an in-app one. */
+/** The town page's tabs in order, and the address of each: About is the town's own address, the others sit under it. */
+const TOWN_TABS = [
+  { key: "about", label: "About" },
+  { key: "nearby", label: "Nearby" },
+  { key: "walks", label: "Walks" },
+];
+function townTabPathFor(townSlug, tab) {
+  return tab === "nearby" ? `/towns/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
+}
+
+/** The town page's tab strip: links (a tab is an address), the current one marked. `walks` false leaves the Walks tab out. */
+function townTabsMarkup(town, current, escape, { walks = true } = {}) {
+  const tabs = TOWN_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
+    const on = tab.key === current;
+    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(townTabPathFor(town.slug, tab.key))}" data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
+  });
+  return `<nav class="town-tabs" aria-label="${escape(`${town.name} sections`)}">${tabs.join("")}</nav>`;
+}
+
+/** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
+function compassPointBetween(from, to) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const y = Math.sin(toRad(to.lon - from.lon)) * Math.cos(toRad(to.lat));
+  const x = Math.cos(toRad(from.lat)) * Math.sin(toRad(to.lat)) - Math.sin(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.cos(toRad(to.lon - from.lon));
+  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return { bearing, name: names[Math.round(bearing / 45) % 8] };
+}
+
+/** "Part of <Town>": the place screen's card to the town page (the sign-post icon beside it). A full navigation, never an in-app one. */
 function townPartOfMarkup(town, iconHtml, escape) {
-  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml || ""}` +
+  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml ? `<span class="place-part-of-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
     `<span class="place-part-of-text"><span class="place-part-of-label">Part of</span><span class="place-part-of-name">${escape(town.name)}</span></span>` +
     `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
 }
@@ -257,6 +289,10 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
+    TOWN_TABS,
+    townTabPathFor,
+    townTabsMarkup,
+    compassPointBetween,
     townPartOfMarkup,
     townTagline,
     townSheetLineMarkup,
