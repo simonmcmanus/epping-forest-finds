@@ -1,6 +1,6 @@
 {
   "packageName": "Epping Forest walks",
-  "packageVersion": "1.0.0",
+  "packageVersion": "1.2.0",
   "retrievedDate": "2026-12-14",
   "coordinateConventions": {
     "geojson": "[longitude, latitude]",
@@ -10,7 +10,9 @@
     "officialRouteFeatures": 10,
     "additionalWalkRecords": 28,
     "discoveryLeads": 8,
-    "perWalkIcons": 38
+    "perWalkIcons": 38,
+    "openRouteGeometryFeatures": 4,
+    "sourceAssetLinks": 18
   },
   "sources": [
     {
@@ -33,6 +35,7 @@
   "notes": [
     "Official route lines are fetched from the public GIS service and stored as WGS84 GeoJSON.",
     "Additional records preserve source links and marker accuracy rather than inventing route geometry.",
+    "Open route geometry is stored separately in osm-routes.geojson and is derived from OpenStreetMap relations under ODbL 1.0 with attribution.",
     "Beech Trail is kept as a legacy/unverified record because it is present in older material but absent from the current GIS layer query."
   ]
 }

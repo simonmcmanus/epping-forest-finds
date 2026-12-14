@@ -22,6 +22,19 @@
         "Epping Green",
         "rural lanes"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Epping Long Green can be muddy; includes two road crossings",
+        "landmarks": [
+          "Epping Long Green",
+          "Hunting Dragons",
+          "Copy Wood Field",
+          "Copy Wood",
+          "Nazeing Triangle",
+          "Lodge Farm"
+        ],
+        "leafletEdition": "2015"
+      },
       "iconSource": "data/icons/nature.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/nazeing-country-walk-p1727151"
@@ -48,6 +61,13 @@
         "River Stort valley",
         "rural lanes"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "duration": "Approximately 2 hours",
+        "access": "Roadside parking on High Road or free car park off Harlow Road",
+        "conditions": "Footpaths are generally good but can be muddy; includes some road walking",
+        "leafletEdition": "2017"
+      },
       "iconSource": "data/icons/nature.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/roydon-country-walk-p1727171"
@@ -74,6 +94,21 @@
         "Essex countryside",
         "rural lanes"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "duration": "Approximately 5 hours",
+        "shorterOptions": [
+          "Northern circuit: approximately 3.75 miles",
+          "Southern circuit: approximately 5 miles"
+        ],
+        "conditions": "Footpaths are generally good but can be muddy; includes road walking and a pedestrian railway crossing",
+        "landmarks": [
+          "St Mary’s Church",
+          "Sheering Copse",
+          "Sheering Mill Lane",
+          "Stort Navigation"
+        ]
+      },
       "iconSource": "data/icons/nature.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/sheering-country-walk-p1729141"
@@ -101,6 +136,19 @@
         "Bobbingworth Nature Reserve",
         "Cripsey Brook"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "duration": "Approximately 3 hours",
+        "conditions": "Paths are generally good but can be muddy after rain; includes some road walking",
+        "landmarks": [
+          "Bobbingworth Nature Reserve",
+          "Moreton village",
+          "Bushes Farm House",
+          "Pole Lane local wildlife site",
+          "St Mary Magdalen Church",
+          "Weald Bridge"
+        ]
+      },
       "iconSource": "data/icons/nature.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/moreton-magdalen-laver-country-walk-p1718621"
@@ -128,6 +176,18 @@
         "Cripsey Brook",
         "Epping Ongar Railway"
       ],
+      "sourceMetadata": {
+        "routeType": "one-way, with return option",
+        "returnDistance": "Approximately 8 miles return",
+        "returnDuration": "Approximately 4 hours",
+        "conditions": "Footpaths are generally good but can be muddy; includes road walking",
+        "access": "Parking at Ongar High Street/library pay-and-display and at Bobbingworth",
+        "landmarks": [
+          "Cripsey Brook",
+          "Bobbingworth picnic area",
+          "Moreton pubs"
+        ]
+      },
       "iconSource": "data/icons/waymarked.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/information/product-catch-all/ongar-to-moreton-country-walk-p1903281"
@@ -219,7 +279,12 @@
       "name": "Epping Forest Big Walk",
       "group": "Epping Forest Heritage Trust",
       "status": "published",
-      "geometryStatus": "source-map-only",
+      "geometryStatus": "osm-route-relation",
+      "geometryFile": "osm-routes.geojson",
+      "geometryFeatureId": "epping-forest-big-walk",
+      "geometryLicense": "Open Database License (ODbL) 1.0; © OpenStreetMap contributors",
+      "geometrySourceUrl": "https://www.openstreetmap.org/relation/3518713",
+      "geometryNotes": "OSM relation geometry is stored as a MultiLineString because the mapped relation contains disconnected components; validate before publishing as a turn-by-turn route.",
       "distance": "14.1 miles / approximately 22.7 km",
       "time": "One day",
       "startMarker": {
@@ -417,7 +482,11 @@
       "name": "London LOOP Section 19: Chingford to Chigwell",
       "group": "London LOOP / Ramblers",
       "status": "published",
-      "geometryStatus": "source-map-only",
+      "geometryStatus": "osm-route-relation",
+      "geometryFile": "osm-routes.geojson",
+      "geometryFeatureId": "london-loop-section-19",
+      "geometryLicense": "Open Database License (ODbL) 1.0; © OpenStreetMap contributors",
+      "geometrySourceUrl": "https://www.openstreetmap.org/relation/4035118",
       "distance": "4 miles / 6.5 km",
       "time": null,
       "startMarker": {
@@ -439,6 +508,14 @@
         "Roding Valley",
         "Buckhurst Hill"
       ],
+      "sourceMetadata": {
+        "routeType": "linear section",
+        "guideDistance": "4.1 miles plus 0.4 miles of station links (4.5 miles / 7.2 km total)",
+        "duration": "Approximately 2 hours 30 minutes",
+        "conditions": "Easy walking with muddy parts; gentle climb; pavements and tarmac; no stiles, one stepped footbridge",
+        "facilities": "Pubs, cafés and toilets at Chingford and Chigwell stations and the Visitor Centre; buses at intermediate points",
+        "guideRevision": "December 2024"
+      },
       "iconSource": "data/icons/waymarked.png",
       "sourceUrls": [
         "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk",
@@ -451,7 +528,11 @@
       "name": "London LOOP Section 20: Chigwell to Havering-atte-Bower",
       "group": "London LOOP / Ramblers",
       "status": "published",
-      "geometryStatus": "source-map-only",
+      "geometryStatus": "osm-route-relation",
+      "geometryFile": "osm-routes.geojson",
+      "geometryFeatureId": "london-loop-section-20",
+      "geometryLicense": "Open Database License (ODbL) 1.0; © OpenStreetMap contributors",
+      "geometrySourceUrl": "https://www.openstreetmap.org/relation/4035125",
       "distance": "6.6 miles / 10.6 km including station links",
       "time": null,
       "startMarker": {
@@ -499,6 +580,12 @@
         "Theydon Garnon",
         "Epping"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Undulating with small hills; paths can be muddy; includes road walking",
+        "access": "Starts at Stonards Hill car park",
+        "dogGuidance": "Dogs on lead"
+      },
       "iconSource": "data/icons/waymarked.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/epping-and-theydon-country-walk-p1718611"
@@ -525,6 +612,13 @@
         "Theydon Bois",
         "Forest edge"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Good footpaths but muddy after rain; some small-road walking",
+        "access": "Pay-and-display parking next to Theydon Bois station",
+        "dogGuidance": "Dogs on lead",
+        "leafletEdition": "2015"
+      },
       "iconSource": "data/icons/tree.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/theydon-bois-country-walk-p1729181"
@@ -550,6 +644,12 @@
         "ancient woodlands of Lambourne",
         "Chigwell"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Good footpaths but muddy after rain; includes some main-road walking",
+        "access": "Starts at Courtland Drive, IG7 6PN",
+        "dogGuidance": "Dogs on lead"
+      },
       "iconSource": "data/icons/nature.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/chigwell-country-walk-p1729211"
@@ -575,6 +675,13 @@
         "ancient woodlands of Lambourne",
         "St Mary and All Saints Church"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Good footpaths but muddy after rain; includes some main-road walking",
+        "access": "Parking at New Farm Drive, RM4 1BS",
+        "dogGuidance": "Dogs on lead",
+        "leafletEdition": "2015"
+      },
       "iconSource": "data/icons/trees/oak.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/abridge-country-walk-p1729191Abridge"
@@ -601,6 +708,13 @@
         "Lambourne",
         "Squire’s Oak"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Good footpaths but muddy after rain; includes some road walking",
+        "access": "Hainault Forest car park opposite Miller & Carter, Manor Road, RM4 1NH",
+        "dogGuidance": "Dogs on lead",
+        "leafletEdition": "2015"
+      },
       "iconSource": "data/icons/trees/oak.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/lambourne-country-walk-p1727181"
@@ -628,6 +742,17 @@
         "Cornmill Meadows",
         "SSSI wetland"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "conditions": "Flat but grass paths can be very muddy and uneven; sturdy shoes or wellies recommended",
+        "facilities": "Several bridges; starts at Epping Forest District Museum",
+        "landmarks": [
+          "Cornmill Stream",
+          "Calico Ditches",
+          "Royal Gunpowder Mills",
+          "Waltham Abbey print works history"
+        ]
+      },
       "iconSource": "data/icons/ponds.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/waltham-abbey-gardens-dragonfly-sanctuary-and-cornmill-meadows-walk-p1860281"
@@ -656,6 +781,19 @@
         "lakes",
         "winter waterfowl"
       ],
+      "sourceMetadata": {
+        "routeType": "circular",
+        "duration": "A little over 3 hours including the walk back to the museum",
+        "created": "January 2021 for the Festival of Culture",
+        "wildlife": "The guide describes 45 bird species, including winter waterfowl",
+        "landmarks": [
+          "Lee Navigation",
+          "Bowyers Water",
+          "Seventy Acre Lake",
+          "Hall Marsh Scrape",
+          "Small River Lee"
+        ]
+      },
       "iconSource": "data/icons/ponds.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/lee-valley-wild-fowl-walk-p1854731"
@@ -707,6 +845,15 @@
         "Penson’s Lane",
         "woodland and countryside"
       ],
+      "sourceMetadata": {
+        "routeType": "circular, with two shorter circuits",
+        "shorterOptions": [
+          "Two approximately 2.5-mile circuits"
+        ],
+        "conditions": "Penson’s Lane can be very muddy; shorter route is recommended in very wet weather",
+        "access": "Ongar High Street or pay-and-display parking beside the library",
+        "leafletEdition": "2015"
+      },
       "iconSource": "data/icons/trees/oak.png",
       "sourceUrls": [
         "https://www.visiteppingforest.org/things-to-do/greensted-country-walk-p1727161"
@@ -718,7 +865,12 @@
       "name": "Essex Way from Epping",
       "group": "Essex County Council / Visit Epping Forest",
       "status": "published",
-      "geometryStatus": "long-distance-route-source-only",
+      "geometryStatus": "osm-route-relation",
+      "geometryFile": "osm-routes.geojson",
+      "geometryFeatureId": "essex-way-epping-start",
+      "geometryLicense": "Open Database License (ODbL) 1.0; © OpenStreetMap contributors",
+      "geometrySourceUrl": "https://www.openstreetmap.org/relation/68615",
+      "geometryNotes": "The OSM relation covers the mapped Essex Way beyond Epping; use the Epping-start record as the local entry point and clip the geometry to the product area if needed.",
       "distance": "81 miles / approximately 130 km for the full Essex Way",
       "time": null,
       "startMarker": {

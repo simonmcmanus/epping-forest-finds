@@ -1,0 +1,115 @@
+{
+  "retrievedDate": "2026-12-14",
+  "policy": "Publisher PDFs, guides and GPX downloads are recorded as source links only. They are not copied into this package unless an explicit reusable licence is identified.",
+  "assets": [
+    {
+      "walkIds": ["nazeing-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Nazeing_1797155247.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["roydon-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Roydon_760127774.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["sheering-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Sheering_1128471790.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["moreton-magdalen-laver-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Moreton-Magdalen_Laver_638919743.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["ongar-to-moreton-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Ongar_to_Moreton_Country_Walk_323504149.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["epping-theydon-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Epping-Theydon_459232589.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["theydon-bois-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Theydon_Bois_1656129998.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["chigwell-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Chigwell_273456027.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["abridge-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Abridge_1896083826.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["lambourne-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Lambourne_1290945645.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["greensted-country-walk"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Countrycare_Walk_Greensted_111725673.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows"],
+      "assetType": "leaflet-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Waltham_Abbey_Circular_Walk_2108569771.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["lee-valley-wild-fowl-walk"],
+      "assetType": "guide-pdf",
+      "url": "https://www.visiteppingforest.org/downloads/dmsimgs/Wild_Fowl_LV_Walk_and_Guide_1933130851.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["discovering-britain-chingford-plain-walk"],
+      "assetType": "written-guide-pdf",
+      "url": "https://www.discoveringbritain.org/content/discoveringbritain/walk%20booklets/Epping%20Forest%20-%20written%20guide.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["green-link-walk-section-1"],
+      "assetType": "route-guide-pdf",
+      "url": "https://cdn.gojauntly.com/walks/pdfguide/e98797ce-dddb-4965-ab30-96f45e5bf48b.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["london-loop-section-19"],
+      "assetType": "route-guide-pdf",
+      "url": "https://m.innerlondonramblers.org.uk/images/RingandLoop/guides/LL19-chingford-to-chigwell-Feb25.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["london-loop-section-20"],
+      "assetType": "route-guide-pdf",
+      "url": "https://m.innerlondonramblers.org.uk/images/RingandLoop/guides/LL20-chigwell-to-havering-atte-bower-Feb25.pdf",
+      "reuse": "link-only; permission required"
+    },
+    {
+      "walkIds": ["trxo-epping-forest-from-chingford"],
+      "assetType": "gpx-download-page",
+      "url": "https://trxo.co.uk/walks/epping-forest-chingford",
+      "reuse": "link-only; permission required",
+      "notes": "The page advertises a GPX download; the GPX itself is not redistributed here."
+    }
+  ]
+}
