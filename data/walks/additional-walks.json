@@ -3,6 +3,218 @@
   "description": "Published walks and route sections found around Epping Forest and its bufferland. These records carry start markers and source metadata; they do not claim surveyed route geometry unless geometryStatus says so.",
   "walks": [
     {
+      "id": "nazeing-country-walk",
+      "name": "Nazeing Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 4 miles / 6.4 km",
+      "time": null,
+      "startMarker": {
+        "label": "Epping Green, Nazeing",
+        "latitude": 51.729628,
+        "longitude": 0.076907,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "highlights": [
+        "Nazeing countryside",
+        "Epping Green",
+        "rural lanes"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/nazeing-country-walk-p1727151"
+      ],
+      "icon": "icons/nazeing-country-walk.png"
+    },
+    {
+      "id": "roydon-country-walk",
+      "name": "Roydon Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 5 miles / 8 km",
+      "time": null,
+      "startMarker": {
+        "label": "High Road, Roydon",
+        "latitude": 51.77277,
+        "longitude": 0.038782,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "highlights": [
+        "Roydon countryside",
+        "River Stort valley",
+        "rural lanes"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/roydon-country-walk-p1727171"
+      ],
+      "icon": "icons/roydon-country-walk.png"
+    },
+    {
+      "id": "sheering-country-walk",
+      "name": "Sheering Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 7.5 miles / 12 km; shorter circuits are also described",
+      "time": null,
+      "startMarker": {
+        "label": "The Street, Sheering",
+        "latitude": 51.803688,
+        "longitude": 0.183311,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "highlights": [
+        "Sheering village",
+        "Essex countryside",
+        "rural lanes"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/sheering-country-walk-p1729141"
+      ],
+      "icon": "icons/sheering-country-walk.png"
+    },
+    {
+      "id": "moreton-magdalen-laver-country-walk",
+      "name": "Moreton–Magdalen Laver Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 6 miles / 9.7 km",
+      "time": null,
+      "startMarker": {
+        "label": "Moreton Bridge / Bobbingworth Nature Reserve",
+        "latitude": 51.738077,
+        "longitude": 0.219311,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "highlights": [
+        "Moreton",
+        "Magdalen Laver",
+        "Bobbingworth Nature Reserve",
+        "Cripsey Brook"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/moreton-magdalen-laver-country-walk-p1718621"
+      ],
+      "icon": "icons/moreton-magdalen-laver-country-walk.png"
+    },
+    {
+      "id": "ongar-to-moreton-country-walk",
+      "name": "Ongar to Moreton Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 4 miles / 6.4 km",
+      "time": null,
+      "startMarker": {
+        "label": "Ongar car park, CM5 9AB",
+        "latitude": 51.706467,
+        "longitude": 0.245337,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "highlights": [
+        "Ongar",
+        "Moreton",
+        "Cripsey Brook",
+        "Epping Ongar Railway"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/information/product-catch-all/ongar-to-moreton-country-walk-p1903281"
+      ],
+      "icon": "icons/ongar-to-moreton-country-walk.png"
+    },
+    {
+      "id": "discovering-britain-chingford-plain-walk",
+      "name": "Discovering Britain Chingford Plain Walk",
+      "group": "Discovering Britain",
+      "status": "published",
+      "geometryStatus": "source-guide-only",
+      "distance": "Circular route; distance not stated in the guide",
+      "time": null,
+      "startMarker": {
+        "label": "Bury Road car park, Chingford Plain, E4 7AZ",
+        "latitude": 51.6351,
+        "longitude": 0.0172,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Forest paths and tracks; check the guide for route conditions",
+      "highlights": [
+        "Bury Wood",
+        "Connaught Water",
+        "Butler’s Retreat",
+        "Queen Elizabeth’s Hunting Lodge",
+        "Dannet’s Hill"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://www.discoveringbritain.org/content/discoveringbritain/walk%20booklets/Epping%20Forest%20-%20written%20guide.pdf"
+      ],
+      "icon": "icons/discovering-britain-chingford-plain-walk.png"
+    },
+    {
+      "id": "green-link-walk-section-1",
+      "name": "Green Link Walk Section 1: Epping Forest to Lea Bridge",
+      "group": "Green Link Walk / Go Jauntly",
+      "status": "published",
+      "geometryStatus": "source-guide-only",
+      "distance": "6.8 km / 4.2 miles",
+      "time": "Approximately 1 hour 45 minutes",
+      "startMarker": {
+        "label": "St Peter’s Church bus stop, A104 and New Road",
+        "latitude": 51.5877,
+        "longitude": 0.0071,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Urban edge and forest paths; follow the numbered guide markers",
+      "highlights": [
+        "Epping Forest edge",
+        "A104 / New Road",
+        "Lea Bridge"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://cdn.gojauntly.com/walks/pdfguide/e98797ce-dddb-4965-ab30-96f45e5bf48b.pdf"
+      ],
+      "icon": "icons/green-link-walk-section-1.png"
+    },
+    {
+      "id": "trxo-epping-forest-from-chingford",
+      "name": "Epping Forest from Chingford",
+      "group": "TRXO",
+      "status": "published",
+      "geometryStatus": "gpx-source-only",
+      "distance": "9.2 km / approximately 5.7 miles",
+      "time": "Approximately 2–3 hours",
+      "startMarker": {
+        "label": "Chingford station / Rangers Road",
+        "latitude": 51.633515,
+        "longitude": 0.010364,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Forest paths and tracks; route page provides a GPX download",
+      "highlights": [
+        "Chingford Plain",
+        "Epping Forest woodland",
+        "circular route"
+      ],
+      "iconSource": "data/icons/walking.png",
+      "sourceUrls": [
+        "https://trxo.co.uk/walks/epping-forest-chingford"
+      ],
+      "icon": "icons/trxo-epping-forest-from-chingford.png"
+    },
+    {
       "id": "epping-forest-big-walk",
       "name": "Epping Forest Big Walk",
       "group": "Epping Forest Heritage Trust",

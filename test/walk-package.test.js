@@ -15,8 +15,8 @@ test("walk package has official route geometry, markers and per-walk icons", () 
   const manifest = JSON.parse(fs.readFileSync(path.join(walksDir, "manifest.json"), "utf8"));
 
   assert.equal(official.features.length, 10);
-  assert.equal(additional.walks.length, 20);
-  assert.equal(manifest.contents.perWalkIcons, 30);
+  assert.equal(additional.walks.length, 28);
+  assert.equal(manifest.contents.perWalkIcons, 38);
 
   for (const feature of official.features) {
     assert.ok(["LineString", "MultiLineString"].includes(feature.geometry.type), feature.id);

@@ -49,6 +49,13 @@
       "status": "candidate",
       "details": "The district describes a 25-mile route linking Epping Forest and Hatfield Forest. The package includes a high-level record; full geometry needs a dedicated route source.",
       "sourceUrl": "https://www.eppingforestdc.gov.uk/leisure/walking/"
+    },
+    {
+      "id": "three-forests-way",
+      "name": "Three Forests Way",
+      "status": "candidate",
+      "details": "A long-distance route linking Epping, Hainault and Hatfield Forest areas. It passes through the wider Epping Forest district, but the route geometry and current official source still need verification before adding it as an importable walk.",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Three_Forests_Way"
     }
   ]
 }
