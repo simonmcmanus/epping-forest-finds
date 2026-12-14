@@ -21,6 +21,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const { loadMapReach } = require("../lib/map-reach.js");
+
 const APP_ROOT = path.join(__dirname, "..", "..");
 
 function dataRoot(argv) {
@@ -67,18 +69,30 @@ const TREE_KEY = "trees";
 const COW_KEY = "cows";
 const WATER_KEY = "ponds_streams";
 
+// The map leaves out a place beyond its reach (js/app.js pruneBeyondMapReach: 5 km past the forest outline), so a count
+// that quotes what the map shows leaves it out too. The outline is the data root's own when it has one (a report's
+// stand-in root may not), else this checkout's.
+function reachFor(root) {
+  const own = path.join(root, "data", "epping-forest-land.geojson");
+  return loadMapReach(fs.existsSync(own) ? root : APP_ROOT);
+}
+
 function loadPlaces(rules, root) {
+  const withinReach = reachFor(root);
   const osm = LANDMARK_FILES.flatMap((file) => {
     const data = readJsonIfPresent(root, file);
     return ((data && data.features) || [])
       .filter((feature) => feature.geometry && feature.geometry.type === "Point")
+      .filter((feature) => withinReach(feature.geometry.coordinates[0], feature.geometry.coordinates[1]))
       .map((feature) => ({
         ...feature.properties,
         categoryTags: rules.buildOsmCategoryTags(feature.properties),
       }));
   });
   const folkloreData = readJsonIfPresent(root, "data/epping_forest_folklore_locations.json");
-  const folklore = folkloreData ? rules.normalizeFolkloreLocations(folkloreData) : [];
+  const folklore = folkloreData
+    ? rules.normalizeFolkloreLocations(folkloreData).filter((place) => withinReach(place.longitude, place.latitude))
+    : [];
   return rules.reconcileLinkedLandmarks([...osm, ...folklore]);
 }
 

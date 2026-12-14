@@ -791,6 +791,8 @@ globalThis.__forestFindsTest = {
   appIconHtml,
   matchesPlaceFilter,
   normalizeFolkloreLocations,
+  buildOsmCategoryTags,
+  reconcileLinkedLandmarks,
   getTransportType,
   placePrimaryFilterKey,
   placeIconSlug,
@@ -25850,6 +25852,37 @@ test("a zoomed-out view whose extent fits is held centred, and a gesture that be
   assert.equal(app.panAxisShift(-23.2, 16.8, 0, 100, 0.5, past), 0, "not moved");
   assert.ok(app.panAxisShift(-30, 10, 0, 100, 0.5, past) > 0, "stopped from going further out");
   assert.ok(app.panAxisShift(-10, 30, 0, 100, 0.5, past) === 0, "free to come back");
+});
+
+test("every category count the homepage and the category pages quote is the number of places the map keeps for it", () => {
+  const { buildInventory } = require("../scripts/report/map-inventory.js");
+  const dataDir = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
+    const osm = fs.readdirSync(dataDir).filter((name) => /^local-landmarks-.*\.geojson$/.test(name)).flatMap((file) => readJson(file).features
+      .filter((feature) => feature.geometry && feature.geometry.type === "Point")
+      .map((feature) => {
+        const [longitude, latitude] = feature.geometry.coordinates;
+        return { ...feature.properties, categoryTags: app.buildOsmCategoryTags(feature.properties), latitude, longitude, point: app.projectLonLat(longitude, latitude) };
+      }));
+    const places = app.reconcileLinkedLandmarks([...osm, ...app.normalizeFolkloreLocations(readJson("epping_forest_folklore_locations.json"))]);
+    const kept = new Map();
+    for (const place of places) {
+      if (!app.withinMapReach(place.point)) continue;
+      const key = app.placeLabelFilterKey(place);
+      if (key) kept.set(key, (kept.get(key) || 0) + 1);
+    }
+    const inventory = buildInventory();
+    const quoted = inventory.groups.flatMap((group) => group.subfilters).filter((sub) => sub.key !== "trees" && sub.key !== "ponds_streams");
+    assert.ok(quoted.length > 15, "the inventory lists categories");
+    for (const sub of quoted) assert.equal(sub.count, kept.get(sub.key) || 0, `${sub.key}: the quoted count is what the map keeps`);
+    const dropped = places.filter((place) => !app.withinMapReach(place.point)).length;
+    assert.ok(dropped > 0, "the shipped data has a place beyond the reach, so the filter is exercised");
+  } finally {
+    app.state.layers = savedLayers;
+  }
 });
 
 runRegisteredTests().catch((error) => {
