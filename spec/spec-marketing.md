@@ -452,6 +452,10 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
+The homepage also ends its `<main>` with a "Places by town" block (`.town-links`, an `<h2>` and a plain link list to the nine
+`/towns/<slug>/` hubs, "Places in <Town>"), so the town pages have an inbound link from the site's strongest page. It uses
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+
 ### 6.5 Sitemap and robots
 
 `scripts/generate-sitemap.js` changes:
@@ -1034,7 +1038,7 @@ as links to the category pages, the walks starting there (linking to the walks p
 stops, parking, taxis and cycle parking from the map data, measured in a straight line from the station or the town
 centre) and plain links to the other eight towns. Every link stays inside the app. The pages are public and indexable
 (`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and walks |
-Epping Forest Finds", or "places and getting there" with no walks), a description built from the page's own counts, a
+Epping Forest Finds", or "places and getting there" with no walks; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts, a
 canonical, Open Graph tags and a `WebPage` JSON-LD block with every `<` escaped. A walks page for a town with no walks is
 `noindex` and not in the sitemap. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
 `town-transport.js`, `category-slug.js`).
