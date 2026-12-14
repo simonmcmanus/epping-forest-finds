@@ -324,6 +324,8 @@ function showMotionPrompt() {
   if (!banner || !banner.hidden) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
   if (compassRequestInFlight) return;
+  // Someone who switched the Settings "3D view" off is not offered it again.
+  if (!map3dPreferenceOn()) return;
   try { if (localStorage.getItem(MOTION_CHOICE_KEY) === "declined") return; } catch {}
   if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return;
   // The beta welcome is a modal: the 3D offer waits until it has been shown and closed (its teardown calls back here).
