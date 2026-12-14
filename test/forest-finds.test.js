@@ -720,6 +720,7 @@ globalThis.__forestFindsTest = {
   tiltRotatedHeadingOffset,
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
+  MAP_REACH_MARGIN_METRES,
   nearestPointInBoxes,
   panBoundsBoxes,
   withinMapReach,
@@ -25863,6 +25864,12 @@ test("the build leaves a place beyond the map's reach without a landing page, an
   } finally {
     app.state.layers = savedLayers;
   }
+});
+
+test("the page build and the app use the same map reach margin, and the build refuses to run without the forest outline", () => {
+  const generator = require("../scripts/lib/map-reach.js");
+  assert.equal(generator.MAP_REACH_MARGIN_METRES, app.MAP_REACH_MARGIN_METRES, "the two copies of the margin agree");
+  assert.throws(() => generator.loadMapReach(path.join(__dirname, "no-such-root")), /forest outline/);
 });
 
 runRegisteredTests().catch((error) => {

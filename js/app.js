@@ -2595,18 +2595,12 @@ function leaveSelectionBeyondMapReach() {
   if (!selected || !selected.item || !selected.item.point) return;
   if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow") return;
   if (withinMapReach(selected.item.point)) return;
-  if (typeof goToInitialView === "function") goToInitialView(true);
-}
-
-// After a prune has changed what the map's fit is made of, fit again, but only while nobody has taken the camera: no
-// selection, free pan, drag, zoom or pinch (the app's own opening camera move is replaced), and no location fix (Nearby frames the walker then,
-// not the bounds). Never fights a gesture.
-function refitAfterReachPrune() {
-  if (!state.dataLoaded || !state.bounds) return;
-  if (state.selected || state.freePan || state.dragging || state.zoomChase || state.freePanPinch) return;
-  if (state.activePointers && state.activePointers.size) return;
-  if (typeof hasRealLocation === "function" && hasRealLocation()) return;
-  fitToBounds(false);
+  if (typeof applyRoute !== "function") return;
+  // Leave as a link to Nearby does (applyRoute writes no history), then rewrite the address bar in place, also while
+  // booting when the router writes nothing, so Back never returns to the place that is no longer on the map.
+  applyRoute("");
+  if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
+  if (selected.type !== "cow") setStatus("Linked location was not found in this dataset.");
 }
 
 // How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.
@@ -8562,6 +8556,12 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
+  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
+  // moved out of reach is seen as such (and one still in reach shows its new position).
+  if (state.selected && state.selected.type === "cow" && state.selected.item) {
+    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    if (current) state.selected.item = current;
+  }
   pruneBeyondMapReach({ trees: false, landmarks: false });
   cows = state.cows;
   pastures = state.cowPastures;

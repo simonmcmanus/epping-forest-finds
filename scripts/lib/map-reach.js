@@ -19,19 +19,25 @@ function walk(value, visit) {
   for (const item of value) walk(item, visit);
 }
 
-// Returns (longitude, latitude) => boolean, true while no outline is on disk.
+// Returns (longitude, latitude) => boolean. Throws when the outline cannot be read: a build that quietly judged
+// nothing would publish pages for places that are off the map.
 function loadMapReach(root = path.join(__dirname, '..', '..')) {
   const file = path.join(root, 'data', 'epping-forest-land.geojson');
-  if (!fs.existsSync(file)) return () => true;
+  let outline;
+  try {
+    outline = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`map reach needs the forest outline at ${file}: ${error.message}`);
+  }
   const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-  for (const feature of JSON.parse(fs.readFileSync(file, 'utf8')).features || []) {
+  for (const feature of outline.features || []) {
     walk(feature.geometry && feature.geometry.coordinates, ([lon, lat]) => {
       const y = mercatorY(lat);
       box.minX = Math.min(box.minX, lon); box.maxX = Math.max(box.maxX, lon);
       box.minY = Math.min(box.minY, y); box.maxY = Math.max(box.maxY, y);
     });
   }
-  if (!Number.isFinite(box.minX)) return () => true;
+  if (!Number.isFinite(box.minX)) throw new Error(`map reach: ${file} has no coordinates`);
   const middleY = (box.minY + box.maxY) / 2;
   const middleLat = (2 * Math.atan(Math.exp(-middleY * Math.PI / 180)) - Math.PI / 2) * 180 / Math.PI;
   const by = MAP_REACH_MARGIN_METRES / (111320 * Math.cos(middleLat * Math.PI / 180));

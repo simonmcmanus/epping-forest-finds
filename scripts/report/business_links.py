@@ -16,11 +16,15 @@ ambiguous, or with no coordinate to break the tie, links to nothing.
 """
 import json
 import re
-from math import asin, cos, radians, sin, sqrt
+from math import asin, atan, cos, degrees, exp, log, pi, radians, sin, sqrt, tan
 from pathlib import Path
 
 SLUGS_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "business-slugs.json"
+FOREST_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "epping-forest-land.geojson"
 NEARBY_METRES = 75
+# The map's reach: the forest outline's bounds grown by this margin (MAP_REACH_MARGIN_METRES in js/app.js and
+# scripts/lib/map-reach.js). A place beyond it has no /find/<slug>/ page, so a report never links to one.
+MAP_REACH_MARGIN_METRES = 5000
 EARTH_RADIUS_METRES = 6371000
 
 
@@ -33,6 +37,46 @@ def _haversine_metres(lat1, lon1, lat2, lon2):
     dlon = radians(lon2 - lon1)
     h = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon / 2) ** 2
     return 2 * EARTH_RADIUS_METRES * asin(min(1, sqrt(h)))
+
+
+def _mercator_y(lat):
+    lat = min(85.0, max(-85.0, lat))
+    return -log(tan(pi / 4 + radians(lat) / 2)) * 180 / pi
+
+
+def _coordinates(value):
+    if isinstance(value, list):
+        if len(value) >= 2 and isinstance(value[0], (int, float)) and isinstance(value[1], (int, float)):
+            yield value
+        else:
+            for item in value:
+                yield from _coordinates(item)
+
+
+def within_reach_filter(forest_path=FOREST_PATH):
+    """(lon, lat) -> bool for the map's reach. Raises if the outline cannot be read: filtering nothing silently
+    would link reports to places that have no page."""
+    try:
+        data = json.loads(Path(forest_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"map reach needs the forest outline at {forest_path}: {error}") from error
+    lons, ys = [], []
+    for feature in data.get("features", []):
+        for lon, lat, *_ in _coordinates((feature.get("geometry") or {}).get("coordinates")):
+            lons.append(lon)
+            ys.append(_mercator_y(lat))
+    if not lons:
+        raise RuntimeError(f"map reach: {forest_path} has no coordinates")
+    middle_lat = degrees(2 * atan(exp(-((min(ys) + max(ys)) / 2) * pi / 180)) - pi / 2)
+    by = MAP_REACH_MARGIN_METRES / (111320 * cos(radians(middle_lat)))
+
+    def within(lon, lat):
+        if lon is None or lat is None:
+            return True
+        y = _mercator_y(lat)
+        return min(lons) - by <= lon <= max(lons) + by and min(ys) - by <= y <= max(ys) + by
+
+    return within
 
 
 class BusinessLinks:
@@ -67,8 +111,9 @@ class BusinessLinks:
         return (entry.get("key") or None) if entry else None
 
 
-def load(path=SLUGS_PATH):
+def load(path=SLUGS_PATH, forest_path=FOREST_PATH):
     if not path.exists():
         return BusinessLinks([])
     data = json.loads(path.read_text(encoding="utf-8"))
-    return BusinessLinks(data.get("entries", []))
+    within = within_reach_filter(forest_path)
+    return BusinessLinks([e for e in data.get("entries", []) if within(e.get("lon"), e.get("lat"))])

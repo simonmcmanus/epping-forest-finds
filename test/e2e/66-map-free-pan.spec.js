@@ -2890,35 +2890,96 @@ test.describe("Map reach", () => {
     expect(reach.maxLon, "the fit ends inside the reach, not at the far places").toBeLessThan(reach.edge);
     expect(reach.ongar).toEqual([]);
   });
-});
 
-test.describe("Map reach, first fit", () => {
-  test.use({ permissions: [] });
-
-  test("a fit made before the forest outline arrives is made again for the data that stays, while nobody has touched the camera", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.route("**/data/local-landmarks-misc.geojson", async (route) => {
-      const response = await route.fetch();
-      const data = await response.json();
-      data.features.push({ type: "Feature", id: "node/zq-far", geometry: { type: "Point", coordinates: [0.5, 51.66] }, properties: { id: "node/zq-far", osmType: "node", osmId: 2, name: "Zqtest Far Hut", category: "telephone", categoryLabel: "Telephone", amenity: "telephone", historic: "telephone" } });
-      await route.fulfill({ response, json: data });
+  // Records camera moves and direct (un-animated) viewport writes from now on, as 45-camera-trace does.
+  async function traceCamera(page) {
+    await page.evaluate(() => {
+      window.__trace = [];
+      const original = window.moveCamera;
+      window.moveCamera = function (target) {
+        window.__trace.push({ kind: "tween" });
+        return original.apply(this, arguments);
+      };
+      const viewport = state.viewport;
+      let current = viewport.scale;
+      Object.defineProperty(viewport, "scale", {
+        configurable: true,
+        get() { return current; },
+        set(next) {
+          if (next !== current && state.viewportAnimationTo == null) window.__trace.push({ kind: "direct" });
+          current = next;
+        },
+      });
     });
-    let release = () => {};
-    const gate = new Promise((resolve) => { release = resolve; });
-    await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
-    await denyGeolocationUnlessGranted(page);
-    await page.goto("/nearby");
-    await page.waitForFunction(() => state.dataLoaded === true && state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
-    const before = await page.evaluate(() => ({ maxLon: state.bounds.maxX }));
-    expect(before.maxLon, "the far place is in the first fit").toBeGreaterThan(0.4);
-    release();
-    await page.waitForFunction(() => state.layers.some((layer) => layer.key === "forest"));
-    await expect.poll(() => page.evaluate(() => state.landmarks.every((place) => place.name !== "Zqtest Far Hut"))).toBe(true);
-    // The map is framed on what is left: the middle of the bounds is the middle of the screen.
-    await expect.poll(() => page.evaluate(() => {
-      const middle = worldToScreen({ x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 });
-      return Math.hypot(middle.x - state.canvasLogicalWidth / 2, middle.y - state.canvasLogicalHeight / 2) / state.canvasLogicalWidth;
-    }), { timeout: 20000 }).toBeLessThan(0.05);
+  }
+
+  test.describe("without a location fix", () => {
+    test.use({ permissions: [] });
+    test("after a slow forest outline lands the far places are out of the fit, and the prune does not move the camera", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await page.waitForFunction(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+      expect(await page.evaluate(() => state.bounds.maxX), "the far place is in the first fit").toBeGreaterThan(0.4);
+      await traceCamera(page);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.landmarks.every((place) => place.name !== "Zqtest Far Hut"))).toBe(true);
+      await expect.poll(() => page.evaluate(() => state.bounds.maxX < mapReachBox().maxX)).toBe(true);
+      expect(await page.evaluate(() => window.__trace.filter((entry) => entry.kind === "direct")), "no un-animated camera jump from the prune").toEqual([]);
+    });
+  });
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+    for (const timing of ["after boot", "while the router is still booting"]) {
+      test(`a place opened by link and then dropped leaves Nearby in one animated move, with the address bar replaced (${timing})`, async ({ page }) => {
+        const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
+        await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
+        const historyLength = await page.evaluate(() => history.length);
+        if (timing !== "after boot") await page.evaluate(() => { routerBooting = true; });
+        await traceCamera(page);
+        release();
+        await outlineLoaded(page);
+        await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+        await waitForUiToSettle(page);
+        expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+        expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
+        const moves = await page.evaluate(() => window.__trace);
+        expect(moves.filter((entry) => entry.kind === "tween"), "exactly one animated camera move").toHaveLength(1);
+        expect(moves.filter((entry) => entry.kind === "direct")).toEqual([]);
+        if (timing !== "after boot") await page.evaluate(() => { routerBooting = false; });
+        await page.goBack();
+        expect(page.url(), "Back leaves the app instead of returning to the dead place").not.toContain("Zqtest");
+      });
+    }
+  });
+
+  test("a selected cow that a refresh moves out of reach is left for Nearby, and one still in reach stays", async ({ page }) => {
+    await openWithFarData(page);
+    const moveCow = (longitude) => page.evaluate((lon) => {
+      applyCowData([{ serialNo: "ZQNEAR-COW", type: "cattle", latitude: 51.666, longitude: lon, point: projectLonLat(lon, 51.666) }], [], Date.now(), { persist: false });
+    }, longitude);
+    await page.evaluate(() => { const cow = state.cows.find((entry) => entry.serialNo === "ZQNEAR-COW"); state.selected = { type: "cow", item: cow }; showCowDetails(cow, 0); });
+    expect(await page.evaluate(() => state.selected && state.selected.type)).toBe("cow");
+    await moveCow(0.047);
+    expect(await page.evaluate(() => state.selected && state.selected.item.longitude), "still in reach: stays, with its new position").toBe(0.047);
+    await moveCow(0.5);
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+  });
+
+  test("a selected tree or place that is dropped is left for Nearby", async ({ page }) => {
+    await openWithFarData(page);
+    for (const kind of ["tree", "landmark"]) {
+      await page.evaluate((type) => {
+        const item = type === "tree" ? state.trees[0] : state.landmarks.find((place) => place.name === "Zqtest Near Hut");
+        state.selected = { type, item };
+        if (type === "tree") showTreeDetails(item, 0);
+        else showLandmarkDetails(item, 0);
+        item.point = projectLonLat(0.5, 51.66);
+        pruneBeyondMapReach();
+      }, kind);
+      await expect.poll(() => page.evaluate(() => state.selected == null), { message: kind }).toBe(true);
+    }
   });
 });
+
