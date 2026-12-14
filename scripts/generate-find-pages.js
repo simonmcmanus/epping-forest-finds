@@ -300,7 +300,9 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
   const on = !everything && shown > 0;
   const isOpen = Boolean(open) && open.key === group.key;
   const label = escapeHtml(group.label);
-  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${group.subfilters.length} categories shown`;
+  // The count names every chip the live rail offers for the group, the live-only Walks chip included, so it does not change at boot.
+  const total = (rules.FILTER_GROUPS.find((candidate) => candidate.key === group.key) || group).subfilters.length;
+  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${total} categories shown`;
   const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
   return `<a class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" href="/nearby/${slugFor(group.key)}/" data-rail-key="${group.key}"${current === group.key ? ' aria-current="page"' : ""} aria-label="${name}"><span class="rail-ico-disc">${rules.appIconHtml(group.icon)}${badge}</span></a>`;
 }
