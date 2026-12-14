@@ -337,6 +337,18 @@ test.describe("native sign-in screens", () => {
     await expect(page).toHaveScreenshot("native-community-signing-in.png", { fullPage: false });
   });
 
+  test("snapshot: native community signing in, trading the code", async ({ page }) => {
+    const seen = await open(page, "/community", { api: { holdToken: true } });
+    await startSignIn(page, COMMUNITY_BUTTON);
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await expect(page.locator("#communityAccount [data-action='native-signin-cancel']")).toHaveCount(0);
+    await settled(page);
+    await expect(page).toHaveScreenshot("native-community-signing-in-exchanging.png", { fullPage: false });
+    seen.releaseToken();
+  });
+
   test("snapshot: native community sign-in failed", async ({ page }) => {
     await open(page, "/community");
     await startSignIn(page, COMMUNITY_BUTTON);
@@ -392,6 +404,18 @@ test.describe("native sign-in screens", () => {
     await expect(page.locator("#settingsAccountBody [data-action='native-signin-cancel']")).toBeVisible();
     await settled(page);
     await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signing-in.png");
+  });
+
+  test("snapshot: native settings signing in, trading the code", async ({ page }) => {
+    const seen = await open(page, "/settings", { api: { holdToken: true } });
+    await startSignIn(page, "#settingsSignIn");
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#settingsSignIn")).toHaveText("Signing in…");
+    await expect(page.locator("#settingsSignIn")).toBeDisabled();
+    await expect(page.locator("#settingsAccountBody [data-action='native-signin-cancel']")).toHaveCount(0);
+    await settled(page);
+    await expect(page.locator("#settingsAccount")).toHaveScreenshot("native-settings-signing-in-exchanging.png");
+    seen.releaseToken();
   });
 
   test("snapshot: native settings sign-in failed", async ({ page }) => {
