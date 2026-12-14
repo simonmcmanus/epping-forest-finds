@@ -41,6 +41,21 @@ test.describe("Nearby filter rail", () => {
     await expect(rail(page)).toBeVisible();
   });
 
+  test("a returning reader's saved Everything (every category from before Walks was added) still reads as Everything", async ({ page }) => {
+    // The key list a device saved when "Everything" meant every category there was: all of them, and no Walks chip.
+    await page.evaluate(() => {
+      const everything = FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !WALK_FILTER_KEYS.has(key));
+      localStorage.setItem(FILTER_STATE_KEY, JSON.stringify({ filters: everything, expandedGroups: [] }));
+    });
+    await page.reload();
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => railSelection())).toEqual([]);
+    expect(await page.evaluate(() => railNextFilters([], ["pubs"]))).toEqual(["pubs"]);
+    // Turning the only chosen chip off lands on Everything, which never includes the Walks list.
+    expect(await page.evaluate(() => railNextFilters(["pubs"], ["pubs"]).includes("walks"))).toBe(false);
+  });
+
   test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }, testInfo) => {
     const m = await page.evaluate(() => {
       const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
