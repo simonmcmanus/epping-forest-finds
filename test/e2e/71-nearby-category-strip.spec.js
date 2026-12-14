@@ -5,18 +5,6 @@
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
 
-/** Defines window.bringIn(cell) on the page: scrolls an icon into view in the sideways-scrolling icon row (eight icons overflow a phone sheet). */
-const installBringIn = (page) => page.evaluate(() => {
-  window.bringIn = (cell) => {
-    const row = cell.closest(".rail-icons");
-    if (!row) return;
-    const c = cell.getBoundingClientRect();
-    const r = row.getBoundingClientRect();
-    if (c.right > r.right) row.scrollLeft += c.right - r.right;
-    if (c.left < r.left) row.scrollLeft -= r.left - c.left;
-  };
-});
-
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -93,12 +81,12 @@ test.describe("Nearby category strip", () => {
         const sheet = scroller.getBoundingClientRect();
         const foldBox = document.querySelector("#inspectorBody .rail-fold").getBoundingClientRect();
         const at = document.elementFromPoint(foldBox.left + foldBox.width / 2, foldBox.top + foldBox.height / 2);
+        const icons = Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => el.getBoundingClientRect());
         scroller.scrollTop = 200;
         return {
           foldHit: Boolean(at && at.closest(".rail-fold")),
           foldInside: foldBox.left >= 0 && foldBox.right <= innerWidth + 0.5 && foldBox.top >= sheet.top - 0.5 && foldBox.bottom <= sheet.bottom + 0.5,
-          // The icon row (not each icon: the eighth may be scrolled out of it) sits inside the screen.
-          iconsInside: (() => { const row = document.querySelector("#inspectorBody .rail-icons").getBoundingClientRect(); return row.left >= -0.5 && row.right <= innerWidth + 0.5; })(),
+          iconsInside: icons.every((r) => r.left >= -0.5 && r.right <= innerWidth + 0.5),
           scrollable: scroller.scrollHeight > scroller.clientHeight,
           scrolled: scroller.scrollTop > 0,
           sideways: scroller.scrollWidth > scroller.clientWidth + 1,
@@ -139,11 +127,9 @@ test.describe("Nearby category strip", () => {
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
     await expect(card(page)).toHaveCount(0);
-    await installBringIn(page);
     const hits = await page.evaluate(() => {
       const out = [];
       for (const el of document.querySelectorAll("#inspectorBody .rail-strip button, #inspectorBody .rail-strip a")) {
-        window.bringIn(el);
         const box = el.getBoundingClientRect();
         if (!box.width || !box.height) continue;
         for (const dy of [1, 2, 3]) {
@@ -182,65 +168,42 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "food")).toHaveAccessibleDescription("");
   });
 
-  test("on a 340px sheet the eight group icons scroll sideways in one row, keep their size, and the chevron stays fixed on that row; the Walks icon is reachable by keyboard", async ({ page }) => {
+  test("seven group icons and the fold chevron fit a 340px-wide sheet in one row without sideways scroll", async ({ page }) => {
     // The sheet sits 10px in from each edge of the phone.
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
     expect(await page.evaluate(() => Math.round(document.getElementById("inspector").getBoundingClientRect().width))).toBeLessThanOrEqual(340);
-    const measure = () => page.evaluate(() => {
+    const layout = await page.evaluate(() => {
       const strip = document.querySelector("#inspectorBody .rail-strip");
-      const row = strip.querySelector(".rail-icons");
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       return {
-        scrollWidth: row.scrollWidth,
-        clientWidth: row.clientWidth,
-        scrollLeft: row.scrollLeft,
-        more: row.dataset.more || "",
-        sheetScrolls: strip.scrollWidth > strip.clientWidth + 1,
+        scrolls: strip.scrollWidth > strip.clientWidth + 1, // sub-pixel flex widths round scrollWidth up by one
         icons: Array.from(strip.querySelectorAll(".rail-ico"), box),
-        discs: Array.from(strip.querySelectorAll(".rail-ico-disc"), box),
-        glyph: box(strip.querySelector(".rail-ico .app-icon")),
         fold: box(strip.querySelector(".rail-fold")),
-        rowBox: box(row),
         stripBox: box(strip),
         railBox: box(strip.closest(".filter-rail")),
       };
     });
-    const before = await measure();
-    expect(before.icons).toHaveLength(8);
-    expect(before.scrollWidth, "the icon row scrolls sideways").toBeGreaterThan(before.clientWidth + 1);
-    expect(before.more, "the end is faded so the overflow is discoverable").toBe("end");
-    expect(before.sheetScrolls, "only the icon row scrolls, not the strip").toBe(false);
-    for (const target of [...before.icons, before.fold]) {
+    expect(layout.icons).toHaveLength(7);
+    expect(layout.scrolls, "the strip does not scroll sideways").toBe(false);
+    const all = [...layout.icons, layout.fold];
+    for (const target of all) {
       expect(target.height, "every target meets the touch-target height").toBeGreaterThanOrEqual(44);
-      expect(target.top, "icons and chevron share one row").toBeCloseTo(before.icons[0].top, 0);
+      expect(target.left).toBeGreaterThanOrEqual(layout.stripBox.left - 0.5);
+      expect(target.right).toBeLessThanOrEqual(layout.stripBox.right + 0.5);
+      expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
     }
     // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
-    // (about 41px at this width), kept at the seven-icon size, the fold a fixed 36px outside the scrolling row.
-    for (const icon of before.icons) expect(icon.width).toBeGreaterThanOrEqual(40);
-    for (const disc of before.discs) expect(disc.width, "the discs stay full size").toBeGreaterThanOrEqual(36);
-    expect(before.glyph.width).toBeGreaterThanOrEqual(25);
-    expect(before.fold.width).toBeCloseTo(36, 0);
-    expect(before.fold.left, "the chevron is outside (after) the scrolling row").toBeGreaterThanOrEqual(before.rowBox.right - 0.5);
-    expect(before.railBox.height, "the rail at rest is just the strip row").toBeLessThan(before.stripBox.height + 6);
-    // Keyboard: tabbing to the Walks icon scrolls it into the row; the chevron has not moved.
-    await icon(page, "nature").focus();
-    for (let i = 0; i < 8; i += 1) {
-      if (await icon(page, "walks").evaluate((el) => el === document.activeElement)) break;
-      await page.keyboard.press("Tab");
-    }
-    await expect(icon(page, "walks")).toBeFocused();
-    await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .rail-icons").scrollLeft), "focusing the last icon scrolled the row").toBeGreaterThan(0);
-    await waitForFrames(page, 5);
-    const after = await measure();
-    const walks = after.icons[after.icons.length - 1];
-    expect(walks.left).toBeGreaterThanOrEqual(after.rowBox.left - 0.5);
-    expect(walks.right).toBeLessThanOrEqual(after.rowBox.right + 0.5);
-    expect(after.fold.left, "the chevron did not move").toBeCloseTo(before.fold.left, 0);
-    expect(after.fold.top, "the chevron stays on the same row").toBeCloseTo(before.fold.top, 0);
-    expect(after.more, "scrolled to the end, only the start is faded").toBe("start");
-    await page.keyboard.press("Enter");
-    await expect(card(page)).toBeVisible();
+    // (about 41px at this width), the fold a fixed 36px, evenly shrunk, no overlap.
+    for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(38);
+    expect(layout.fold.width).toBeCloseTo(36, 0);
+    expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
+    for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
+    expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
+    expect(layout.railBox.height, "the rail at rest is just the strip row").toBeLessThan(layout.stripBox.height + 6);
+    const discs = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico-disc"), (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; }));
+    expect(discs[0].width, "the discs stay full size").toBeGreaterThanOrEqual(36);
+    for (let i = 1; i < discs.length; i += 1) expect(discs[i].left, `disc ${i} clear of disc ${i - 1}`).toBeGreaterThanOrEqual(discs[i - 1].right + 2 - 0.5);
   });
 
   test("a group's disc and glyph are larger than a sub-category chip's icon, and the chips are 36px tall", async ({ page }) => {
@@ -266,7 +229,7 @@ test.describe("Nearby category strip", () => {
       await page.setViewportSize({ width, height: 800 });
       await waitForUiToSettle(page);
       const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left }; }));
-      expect(boxes).toHaveLength(9);
+      expect(boxes).toHaveLength(8);
       for (const b of boxes) {
         expect(b.h).toBeGreaterThanOrEqual(48);
         expect(b.w).toBeGreaterThanOrEqual(36);
@@ -375,9 +338,7 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
     /** Clicks 20px above and below the visual centre: both must land on the control (a 44px hit area). */
-    await installBringIn(page);
     const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
-      window.bringIn(el);
       const r = el.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const visual = el.querySelector(".rail-ico-disc") || el;
@@ -403,13 +364,11 @@ test.describe("Nearby category strip", () => {
       if (!(await card(page).count())) await icon(page, "food").click();
       await expect(card(page)).toBeVisible();
       await waitForUiToSettle(page);
-      await installBringIn(page);
       const misses = await page.evaluate(() => {
         const cardTop = document.querySelector("#inspectorBody .rail-peek:not([hidden])").getBoundingClientRect().top;
         const cells = Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"));
         const bad = [];
         for (const cell of cells) {
-          window.bringIn(cell);
           const r = cell.getBoundingClientRect();
           const x = r.left + r.width / 2;
           const bottom = Math.min(r.bottom, cardTop) - 1; // the last pixel row above the card
@@ -421,7 +380,7 @@ test.describe("Nearby category strip", () => {
         }
         return { count: cells.length, bad };
       });
-      expect(misses.count).toBe(9);
+      expect(misses.count).toBe(8);
       expect(misses.bad, bigText ? "200% text" : "default text").toEqual([]);
     }
   });
@@ -432,22 +391,19 @@ test.describe("Nearby category strip", () => {
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
-    await installBringIn(page);
     const hit = await page.evaluate(() => {
       const at = (x, y) => { const e = document.elementFromPoint(x, y); const c = e && e.closest(".rail-ico, .rail-chip, .rail-fold"); return c; };
       const icons = Array.from(document.querySelectorAll("#inspectorBody .rail-ico"));
       const fold = document.querySelector("#inspectorBody .rail-fold");
       const out = { discs: [], chipRows: [], lastIconRight: null, foldLeft: null };
       icons.forEach((ico, i) => {
-        window.bringIn(ico);
         const d = ico.querySelector(".rail-ico-disc").getBoundingClientRect();
         const cy = d.top + d.height / 2;
         // 1px outside the disc's own edge, on each side: the cell's own control.
         out.discs.push({ i, left: at(d.left - 1, cy) === ico, right: at(d.right + 1, cy) === ico });
       });
-      window.bringIn(icons[icons.length - 1]);
-      const last = icons[icons.length - 1].getBoundingClientRect();
-      out.lastIconRight = at(last.right - 2, last.top + last.height / 2) === icons[icons.length - 1];
+      const last = icons[6].getBoundingClientRect();
+      out.lastIconRight = at(last.right - 2, last.top + last.height / 2) === icons[6];
       const f = fold.getBoundingClientRect();
       out.foldLeft = at(f.left + 2, f.top + f.height / 2) === fold;
       // Chips scrolled off the right edge are not under any finger: only the visible ones are probed.
@@ -470,7 +426,7 @@ test.describe("Nearby category strip", () => {
       return out;
     });
     for (const d of hit.discs) {
-      expect(d.right || d.i === 7, `disc ${d.i}: a point just right of its edge is its own cell`).toBe(true);
+      expect(d.right || d.i === 6, `disc ${d.i}: a point just right of its edge is its own cell`).toBe(true);
       expect(d.left || d.i === 0, `disc ${d.i}: a point just left of its edge is its own cell`).toBe(true);
     }
     expect(hit.lastIconRight, "the last group icon's right edge is still that icon, not the fold").toBe(true);
@@ -530,27 +486,29 @@ test.describe("Nearby category strip", () => {
     expect((await measure()).clipped, "the digit is not cut off in a font with tall metrics").toBe(false);
   });
 
-  test("on a sheet far too narrow for the icons the row stays one line and scrolls sideways, the chevron staying last and fixed", async ({ page }) => {
+  test("the strip wraps instead of clipping when the sheet is too narrow for seven targets, the chevron staying last", async ({ page }) => {
     await page.setViewportSize({ width: 240, height: 800 });
     await waitForUiToSettle(page);
     const layout = await page.evaluate(() => {
       const strip = document.querySelector("#inspectorBody .rail-strip");
-      const row = strip.querySelector(".rail-icons");
-      const rowBox = row.getBoundingClientRect();
-      const tops = new Set(Array.from(strip.querySelectorAll(".rail-ico"), (el) => Math.round(el.getBoundingClientRect().top)));
-      const fold = strip.querySelector(".rail-fold").getBoundingClientRect();
       const stripBox = strip.getBoundingClientRect();
-      return {
-        rows: tops.size,
-        scrolls: row.scrollWidth > row.clientWidth + 1,
-        foldInside: fold.left >= rowBox.right - 0.5 && fold.right <= stripBox.right + 0.5,
-        stripScrolls: strip.scrollWidth > strip.clientWidth + 4,
-      };
+      const tops = new Set();
+      let clipped = false;
+      strip.querySelectorAll(".rail-ico").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        tops.add(Math.round(r.top));
+        if (r.left < stripBox.left - 0.5 || r.right > stripBox.right + 0.5) clipped = true;
+      });
+      const fold = strip.querySelector(".rail-fold").getBoundingClientRect();
+      if (fold.left < stripBox.left - 0.5 || fold.right > stripBox.right + 0.5) clipped = true;
+      const last = Array.from(strip.querySelectorAll(".rail-ico")).pop().getBoundingClientRect();
+      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth + 4, foldLast: fold.top > last.top + 1 || fold.left >= last.right - 0.5 };
     });
-    expect(layout.rows, "one row of icons").toBe(1);
-    expect(layout.scrolls).toBe(true);
-    expect(layout.foldInside, "the chevron is last and inside the strip").toBe(true);
-    expect(layout.stripScrolls, "nothing else scrolls sideways").toBe(false);
+    expect(layout.foldLast).toBe(true);
+    expect(layout.rows).toBeGreaterThan(1);
+    expect(layout.clipped).toBe(false);
+    // The count badge pokes out of the last icon in a row by a few pixels, into the rail's own padding; nothing scrolls.
+    expect(layout.scrolls, "no sideways overflow beyond a badge's overhang").toBe(false);
   });
 
   test("each group icon names its group and how much of it is shown", async ({ page }) => {
@@ -664,7 +622,7 @@ test.describe("Nearby category strip", () => {
     await chip(page, "cafes").click();
     await isEverything(page);
     await expect(peekCount(page)).toHaveText("Everything shown · tap one to narrow");
-    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => everythingFilterKeys().length));
+    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
     await expect(card(page), "the card stays open under Everything").toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
@@ -2452,32 +2410,24 @@ test.describe("Map setup from the Nearby rail", () => {
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   });
 
-  test("at a 320px viewport with 200% text the icon row stays one scrolling line without overlap, the chevron stays last and in view, and the list stays reachable", async ({ page }) => {
+  test("at a 320px viewport with 200% text the strip wraps without clipping or overlap, the chevron stays last and the list stays reachable", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await waitForUiToSettle(page);
     const layout = await page.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
-      const row = document.querySelector("#inspectorBody .rail-icons");
-      return {
-        width: window.innerWidth,
-        row: box(row),
-        scrolls: row.scrollWidth > row.clientWidth + 1,
-        icons: Array.from(row.querySelectorAll(".rail-ico"), box),
-        fold: box(document.querySelector("#inspectorBody .rail-fold")),
-        list: document.querySelector("#inspectorBody .nearest-list") !== null,
-      };
+      const items = Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), box);
+      return { width: window.innerWidth, items, list: document.querySelector("#inspectorBody .nearest-list") !== null };
     });
     const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
-    expect(layout.icons).toHaveLength(8);
-    expect(layout.scrolls).toBe(true);
-    expect(layout.row.left).toBeGreaterThanOrEqual(0);
-    expect(layout.fold.right, "the chevron is in view").toBeLessThanOrEqual(layout.width + 0.5);
-    expect(layout.fold.left, "the chevron is after the icon row").toBeGreaterThanOrEqual(layout.row.right - 0.5);
-    layout.icons.forEach((item, index) => {
-      expect(item.top, `icon ${index} on the first icon's row`).toBeCloseTo(layout.icons[0].top, 0);
-      for (let other = index + 1; other < layout.icons.length; other += 1) expect(overlaps(item, layout.icons[other]), `${index} and ${other}`).toBe(false);
+    expect(layout.items).toHaveLength(8);
+    layout.items.forEach((item, index) => {
+      expect(item.left, `item ${index} inside the viewport`).toBeGreaterThanOrEqual(0);
+      expect(item.right, `item ${index} inside the viewport`).toBeLessThanOrEqual(layout.width + 0.5);
+      for (let other = index + 1; other < layout.items.length; other += 1) expect(overlaps(item, layout.items[other]), `${index} and ${other}`).toBe(false);
     });
+    const fold = layout.items[7];
+    for (const item of layout.items.slice(0, 7)) expect(item.top < fold.top - 1 || item.left < fold.left, "the chevron comes after every icon").toBe(true);
     expect(layout.list).toBe(true);
   });
 

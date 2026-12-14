@@ -30,7 +30,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/towns/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks starting here");
-    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="walks"]')).toHaveClass(/is-on/);
+    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
     expect(titles).toContain("Loughton pub crawl");
     expect(titles).not.toContain("Epping pub crawl");

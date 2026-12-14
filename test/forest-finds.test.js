@@ -3076,8 +3076,8 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
   const groupSteps = steps.filter((step) => step.type === "group");
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
-  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.filter((group) => group.key !== "walks").length, "each place group should keep its own onboarding screen");
-  assert.ok(!groupSteps.some((step) => step.group.key === "walks"), "the Walks chip lists walks, so it has no map-setup screen");
+  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
+  assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
   assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
@@ -4790,7 +4790,7 @@ test("the Nearby rail has one icon per group, each naming how many of its subcat
   assert.equal(htmlNodeText(queryHtmlAll(html, '[data-rail-key="nature"] .rail-ico-n')[0]), "1", "an enabled group carries its count");
   assertLacksElement(html, '[data-rail-key="transport"] .rail-ico-n', "a group that is off has no count badge");
   const keys = queryHtmlAll(html, ".rail-ico").map((icon) => icon.attrs.get("data-rail-key"));
-  assert.deepEqual(keys, ["nature", "food", "transport", "history", "locations", "stories", "events", "walks"], "the seven place groups and the Walks chip, each once");
+  assert.deepEqual(keys, ["nature", "food", "transport", "history", "locations", "stories", "events"], "seven groups, each once: Events and Walks share one");
   assertHasElement(html, '.rail-peek[hidden][data-rail-peek=""]', "no card is open on plain Nearby");
   assertLacksElement(html, '[data-rail-key="all-nearby"]', "there is no Everything control");
   for (const gone of [".rail-meta", ".rail-link", ".rail-caption"]) assertLacksElement(html, gone, "no meta row, caption or links");
@@ -9020,11 +9020,16 @@ test("refreshing while offline does nothing, so the app is never left without a 
   }
 });
 
-test("filter groups include the seven place categories and the Walks chip", () => {
+test("filter groups are the seven categories, with Events and Walks in one \"Events & walks\" group on the Walks icon", () => {
   const { FILTER_GROUPS: groups } = app;
-  assert.equal(groups.length, 8, "should have the seven place groups and Walks");
+  assert.equal(groups.length, 7, "Events and Walks are one group");
+  const merged = groups.find((g) => g.key === "events");
+  assert.equal(merged.label, "Events & walks");
+  assert.equal(merged.icon, "walks-waymarked");
+  assert.deepEqual(Array.from(merged.subfilters.map((sub) => sub.key)), ["events", "walks"]);
+  assert.ok(!groups.some((g) => g.key === "walks"), "no separate Walks group");
   const labels = groups.map((g) => g.label);
-  for (const expected of ["Nature", "Food", "Transport", "History", "Locations", "Stories", "Events", "Walks"]) {
+  for (const expected of ["Nature", "Food", "Transport", "History", "Locations", "Stories", "Events & walks"]) {
     assert.ok(labels.includes(expected), `missing filter group: ${expected}`);
   }
 });

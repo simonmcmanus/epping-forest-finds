@@ -79,7 +79,7 @@ A live animal position from the Nofence open data API. Refreshed every 5 minutes
 One of the nine v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/towns/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
 
 **Walk**
-A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip.
+A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.
 
 **Walk progress**
 Which stops of a walk this device has reached, kept only on the device (`ff-walk-progress-v1`); shown on a walk card as "Not started", a ring such as 1/4, or Done.

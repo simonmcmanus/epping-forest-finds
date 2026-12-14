@@ -67,20 +67,14 @@ const FILTER_GROUPS = [
       { key: "art", label: "Art", icon: "art", title: "art" },
     ],
   },
+  // Events and walks each held one thing, so they share one group, shown on the Walks icon. Walks are a list, not places on
+  // the map: the Walks chip lists the walk cards (js/walks.js) and puts no pins out (WALK_FILTER_KEYS below).
   {
     key: "events",
-    label: "Events",
-    icon: "event",
-    subfilters: [
-      { key: "events", label: "Events", icon: "event", title: "events" },
-    ],
-  },
-  // Walks are a list, not places on the map: this chip lists the walk cards (js/walks.js) and puts no pins out.
-  {
-    key: "walks",
-    label: "Walks",
+    label: "Events & walks",
     icon: "walks-waymarked",
     subfilters: [
+      { key: "events", label: "Events", icon: "event", title: "events" },
       { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" },
     ],
   },

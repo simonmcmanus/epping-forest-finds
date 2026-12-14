@@ -1620,7 +1620,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.
   Tapping a filter on the town sheet grows it to 75% (`growTownSheetForFilter`, `js/nav.js`, through the same `--inspector-height` the
   drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail: **Walks starting here**, a card per walk starting in the town.
-- **Walks chip.** A group `walks` with one chip (`walks`, icon `walks-waymarked`) in the ordinary filter rail and Filters screen. It
+- **Walks chip.** The `walks` chip of the one "Events & walks" group (key `events`, icon `walks-waymarked`; its other chip is Events) in the ordinary filter rail and Filters screen. Events and walks each held one thing, so they share one rail icon: seven groups, as before Walks existed. Map setup shows only the group's Events chip and the static no-JS rail links only Events (`/nearby/events/`). It
   is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
   first from the Nearby origin; with no town, every walk nearest start first ("Walks, nearest first"). Origin is the reader's real
@@ -1949,16 +1949,6 @@ The full routing model — the URL for each screen, history entries, back/forwar
     cells (`flex: 1 0 0`, `min-width: max(38px, min(46px, 100% / 7))`, so a cell never shrinks below a seventh of the
     row up to 46px) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet each cell is about 41.1px wide
     ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet.
-    **Overflow scrolls.** The icons sit in `.rail-icons`, a real flex row that keeps one line and scrolls sideways
-    (`overflow-x: auto`, `scroll-snap-type: x proximity`, scrollbar hidden) when the cells do not fit: eight icons (seven
-    groups plus Walks) on a phone sheet, or a narrower sheet, 200% zoom or large text. The cells keep the size seven had, so
-    the glyphs and discs below do not shrink, and the fold chevron stays outside the scrolling row, fixed at the end of the
-    same line. When everything fits (a desktop sheet) nothing scrolls and the layout is the plain even split. `js/inspector.js`
-    (`syncRailOverflow`) sets `data-more="start|end|both"` on `.rail-icons` while icons lie beyond an edge, and the
-    stylesheet fades that edge so the overflow is discoverable; focusing an icon scrolls it into view (a `focusin` handler,
-    because the browser leaves an icon sitting exactly beyond the edge where it is), so the Walks icon is reachable by
-    keyboard. The open-icon indicator lives inside the scrolling row and moves with it; the fold's ghost copy is offset by
-    the scroll. Tests: `71-nearby-category-strip.spec.js` "on a 340px sheet the eight group icons scroll sideways".
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the full-colour glyph (no grayscale, full opacity) on a transparent disc, so it reads as available. On: the
     same glyph on a `--tile-press-bg` tint with a 1.5px `--verified-green` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc

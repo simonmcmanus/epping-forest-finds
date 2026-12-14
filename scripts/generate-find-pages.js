@@ -280,11 +280,13 @@ function subfilterByKey(rules, key) {
   return null;
 }
 
-// Walks are a live-only list chip (js/walks.js): no /nearby/walks/ page is generated, so the static no-JS rail
-// leaves the group out of its icons, counts and summary rather than link to a page that does not exist.
-const STATIC_RAIL_EXCLUDED_GROUPS = new Set(["walks"]);
+// Walks are a live-only list chip (js/walks.js) inside the "Events & walks" group: no /nearby/walks/ page is generated, so the
+// static no-JS rail leaves that chip out of its groups, counts and summary rather than link to a page that does not exist.
+const STATIC_RAIL_EXCLUDED_KEYS = new Set(["walks"]);
 function staticRailGroups(rules) {
-  return rules.FILTER_GROUPS.filter((group) => !STATIC_RAIL_EXCLUDED_GROUPS.has(group.key));
+  return rules.FILTER_GROUPS
+    .map((group) => ({ ...group, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
+    .filter((group) => group.subfilters.length > 0);
 }
 
 function allFilterKeys(rules) {
@@ -322,10 +324,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
   const current = currentGroupKey;
   const ctx = { chosen, everything, open: displayedGroup, current };
-  // The Walks cell is an inert, invisible placeholder (same box as an icon): no link, no icon and no count, but the row has
-  // the cells the booted rail has, so nothing shifts when the live rail swaps in.
-  const stand = rules.FILTER_GROUPS.length - staticRailGroups(rules).length;
-  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("") + `<span class="rail-ico rail-ph" aria-hidden="true" inert></span>`.repeat(stand);
+  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("");
   let peek;
   let liveCount;
   if (displayedGroup) {
@@ -370,7 +369,7 @@ function categoryResultsHtml(label, content) {
 // subfilter key, for the two pages (cows, events) that don't go through collectPages/renderPage
 // and so have no page.groupSlug of their own to read.
 function groupContainingSubfilter(rules, subfilterKey) {
-  return rules.FILTER_GROUPS.find((g) => g.subfilters.some((s) => s.key === subfilterKey)) || null;
+  return staticRailGroups(rules).find((g) => g.subfilters.some((s) => s.key === subfilterKey)) || null;
 }
 
 // A compact, generic phrase for each top-level group's own page (e.g. /nearby/food/) -- group

@@ -4,9 +4,9 @@
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
 
-// The Walks chip lists walks rather than choosing map pins, so map setup leaves it out: no tile, and the
+// The Walks chip lists walks rather than choosing map pins, so map setup leaves it out of its group: no chip, and the
 // "Showing N of total" counts are of the place categories only.
-const ONBOARDING_FILTER_GROUPS = FILTER_GROUPS.filter((group) => group.key !== "walks");
+const ONBOARDING_FILTER_GROUPS = FILTER_GROUPS.map((group) => ({ ...group, subfilters: group.subfilters.filter((subfilter) => !WALK_FILTER_KEYS.has(subfilter.key)) }));
 
 const ONBOARDING_STEPS = [
   { type: "welcome" },
