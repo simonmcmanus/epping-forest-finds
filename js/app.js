@@ -881,7 +881,7 @@ async function boot() {
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
-  communityRefreshFeatures();
+  communityEnsureFeatures();
 
   // Start data loading immediately so it runs in parallel with location and onboarding
   const hasCachedCowData = applyCachedCowData();

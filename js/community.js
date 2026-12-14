@@ -299,6 +299,26 @@ function communityRefreshFeatures() {
   return communityFeaturesInflight;
 }
 
+// A first visit with no stored answer keeps asking until it gets one: a slow or dropped first request (it times out after
+// 6 s) must not leave the Walks tab on "Finding walks…" for good. Retries back off, and the browser coming back online asks at once.
+let communityFeaturesRetryTimer = 0;
+let communityFeaturesRetryCount = 0;
+let communityFeaturesOnlineListening = false;
+function communityEnsureFeatures() {
+  window.clearTimeout(communityFeaturesRetryTimer);
+  communityFeaturesRetryTimer = 0;
+  if (typeof window !== "undefined" && !communityFeaturesOnlineListening && typeof window.addEventListener === "function") {
+    communityFeaturesOnlineListening = true;
+    window.addEventListener("online", () => { if (!communityFeaturesKnown()) communityEnsureFeatures(); });
+  }
+  return communityRefreshFeatures().then((enabled) => {
+    if (communityFeaturesKnown() || communityFeaturesRetryCount >= 6) return enabled;
+    communityFeaturesRetryCount += 1;
+    communityFeaturesRetryTimer = window.setTimeout(communityEnsureFeatures, Math.min(2000 * communityFeaturesRetryCount, 15000));
+    return enabled;
+  });
+}
+
 // Per-device storage: the primary device keeps the original keys, any other device id its own.
 function communityScoped(key) {
   const id = communityDeviceId();

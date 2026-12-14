@@ -108,6 +108,21 @@ test.describe("walks beta guard", () => {
     await expect(tabs.locator("[aria-current=page]")).toHaveText("Walks");
   });
 
+  test("a first visit whose first feature request is lost still gets the walks on /towns/<town>/walks/", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    let asked = 0;
+    await page.route("**/api/features**", async (route) => {
+      asked += 1;
+      if (asked === 1) { await route.abort("failed"); return; }
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await page.goto("/towns/loughton/walks/");
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
+  });
+
   test("while the feature answer is unknown /towns/<town>/walks/ settles on the town page when the answer is no", async ({ page }) => {
     const release = await holdFeatures(page, false);
     await page.goto("/towns/loughton/walks/");
