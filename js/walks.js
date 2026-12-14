@@ -363,8 +363,19 @@ function walkReachZoneMarkup(stop, metres, escape) {
   return `<span class="walk-here walk-away" data-walk-here role="status">${escape(text)}</span>`;
 }
 
+/**
+ * Walking directions from where the reader is to a stop, as a link the phone's maps app takes over (no origin: the maps app
+ * starts from the device's own position). Apple Maps on Apple devices, Google Maps everywhere else.
+ */
+function walkDirectionsUrl(stop, apple = false) {
+  const point = `${stop.lat},${stop.lon}`;
+  return apple
+    ? `https://maps.apple.com/?daddr=${point}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${point}&travelmode=walking`;
+}
+
 /** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
-function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetres = null }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetres = null, appleMaps = false }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
@@ -378,6 +389,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetr
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end>All stops</button></div>` +
     `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
+    `${reached ? "" : `<a class="walk-btn walk-directions" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Directions to ${escape(stop.name)}</a>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 12v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${action}</div>` +
     `${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;
 }
@@ -474,6 +486,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkDetailMarkup,
     walkStopPanelMarkup,
     walkReachZoneMarkup,
+    walkDirectionsUrl,
     WALK_STOP_RANGE_METRES,
     walkReachedBannerText,
     walkCompleteMarkup,

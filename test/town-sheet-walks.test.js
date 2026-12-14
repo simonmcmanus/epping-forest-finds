@@ -240,3 +240,11 @@ test("a start-only trail walk labels its route approximate and links and credits
   assert.ok(html.includes(esc(walk.attribution.text)));
   assert.equal(walksLib.trailWalkMarkup(WALKS[0], esc), "");
 });
+
+test("walking directions go to the stop with no origin, so the maps app starts from the reader", () => {
+  const stop = { name: "Gate", lat: 51.7, lon: 0.1 };
+  const google = walksLib.walkDirectionsUrl(stop);
+  assert.match(google, /destination=51\.7,0\.1&travelmode=walking$/);
+  assert.doesNotMatch(google, /origin/);
+  assert.equal(walksLib.walkDirectionsUrl(stop, true), "https://maps.apple.com/?daddr=51.7,0.1&dirflg=w");
+});

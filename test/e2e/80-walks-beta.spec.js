@@ -96,4 +96,17 @@ test.describe("trail walks in the app", () => {
     await expect(detail).toContainText("about 30 minutes");
     await expect(detail).toContainText("City of London Corporation");
   });
+
+  test("Start the walk opens walking directions from the reader's position to the first point", async ({ page }) => {
+    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
+    const link = page.locator("#inspectorBody a[data-walk-directions]");
+    await expect(link).toBeVisible();
+    await expect(link).toContainText("Directions to Epping Green, Nazeing");
+    const href = await link.getAttribute("href");
+    expect(href).toContain("destination=51.729628,0.076907");
+    expect(href).toContain("travelmode=walking");
+    expect(href).not.toContain("origin=");
+  });
 });

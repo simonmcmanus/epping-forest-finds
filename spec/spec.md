@@ -631,6 +631,8 @@ Walks are a beta feature, shown only where Community is on for the person (`walk
 
 Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes and 28 start markers) open the same walk screen. A trail walk has no numbered stops list: the screen shows where it starts, its difficulty and terrain, the route status (a start-marker walk reads "Route approximate / see source"), the source's attribution and its source links, and "Start the walk". Its length and time come from the source (`km`, `distanceText`, `durationText`; `walkLengthTimeText`), never a "0.0 km" measured from one point, and it earns no coins (no coins badge). A `/towns/<town>/walks/` first visit whose feature answer is not yet known keeps the Walks tab while the answer is awaited (the walks list reads "Finding walks..."); a "not in the beta" answer then replaces the address with the town page, and a "beta" answer shows the walks. Both data files are in the service worker's offline lists.
 
+"Start the walk" / "Continue the walk" opens the first stop not yet reached; until that stop is reached its panel carries a "Directions to <stop>" link (`walkDirectionsUrl`): the phone's maps app (Apple Maps on Apple devices, Google Maps otherwise) opens with walking directions from the device's own position to that stop (the first point of a trail walk is its start marker). The app draws no in-app route to a walk stop.
+
 ## Settings Screen
 
 - Accessible via the generated settings icon button in the inspector header.

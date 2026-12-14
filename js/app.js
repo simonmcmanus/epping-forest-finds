@@ -3921,7 +3921,7 @@ function walkScreenHtml(walk, screen) {
     }, escapeHtml);
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex) }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
 }
