@@ -1996,9 +1996,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 /* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls.
-   Only while chips are hidden past that edge (js/inspector.js sets .has-more), so a row that fits has no fade over its last chip. */
+   On by default so a static page keeps the cue; js/inspector.js sets .no-more when nothing is hidden past that edge, so a row that fits has no fade over its last chip. */
 .rail-peek::after {
-  display: none;
   content: "";
   position: absolute;
   top: 0;
@@ -2009,8 +2008,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   pointer-events: none;
 }
 
-.rail-peek.has-more::after {
-  display: block;
+.rail-peek.no-more::after {
+  display: none;
 }
 
 .rail-peek[hidden] {
@@ -5158,7 +5157,7 @@ body.nearby-missing-open { overflow: hidden; }
     stroke: Highlight;
   }
 
-  .rail-peek.has-more::after {
+  .rail-peek::after {
     display: none;
   }
 

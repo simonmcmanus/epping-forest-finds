@@ -1301,20 +1301,26 @@ let railScrollFreezeUntil = 0;
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
 
-// The right-edge fade over the chip row says "more this way", so it shows only while chips are hidden past the
-// right edge (the row overflows and is not scrolled to its end). One read and one class write per frame at most,
-// and the class only changes when the answer does, so a scroll repaints nothing it need not.
+// The right-edge fade over the chip row says "more this way". It is on by default (so a static page without
+// this script keeps the cue) and this hides it with .no-more when nothing is hidden past the right edge (the row
+// fits, or is scrolled to its end). Inserts and patches sync at once, before the card's first paint, so a row that
+// fits never flashes the fade; scroll and resize coalesce to one read and one class write per frame, and the
+// class only changes when the answer does, so a scroll repaints nothing it need not.
 const _railFadePending = new WeakSet();
-function syncRailFade(nav) {
+function applyRailFade(nav) {
+  const card = nav.querySelector(".rail-peek");
+  const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+  if (!chips) return;
+  const none = !(chips.scrollWidth - chips.clientWidth - chips.scrollLeft > 1);
+  if (card.classList.contains("no-more") !== none) card.classList.toggle("no-more", none);
+}
+function syncRailFade(nav, { now = false } = {}) {
+  if (now) { applyRailFade(nav); return; }
   if (_railFadePending.has(nav)) return;
   _railFadePending.add(nav);
   requestAnimationFrame(() => {
     _railFadePending.delete(nav);
-    const card = nav.querySelector(".rail-peek");
-    const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
-    if (!chips) return;
-    const more = chips.scrollWidth - chips.clientWidth - chips.scrollLeft > 1;
-    if (card.classList.contains("has-more") !== more) card.classList.toggle("has-more", more);
+    applyRailFade(nav);
   });
 }
 
@@ -1439,7 +1445,7 @@ function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
   placeRailIndicator(nav);
-  syncRailFade(nav);
+  syncRailFade(nav, { now: true });
   if (!nav._railFadeBound) {
     nav._railFadeBound = true;
     // scroll does not bubble: the capture listener hears the chip row without one listener per row.
@@ -1720,7 +1726,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
   setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
   nav._railSignature = signature;
-  syncRailFade(nav);
+  syncRailFade(nav, { now: true });
 }
 
 // Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at

@@ -30,6 +30,8 @@ const expectCardOpen = async (page, key) => {
   await expect(card(page), "card closed unexpectedly").toHaveCount(1);
   await expect(icon(page, key), "card closed unexpectedly").toHaveAttribute("aria-expanded", "true");
 };
+/** Whether the chip row's right-edge fade is drawn right now. */
+const fadeShown = (page) => page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .rail-peek"), "::after").display !== "none");
 const peekCount = (page) => page.locator("#inspectorBody .rail-peek-count");
 /** Everything has no control: it is the state where no icon is on and the card's count says so. */
 const isEverything = async (page) => expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
@@ -1223,6 +1225,48 @@ test.describe("Nearby category strip", () => {
     await expect.poll(fade, "a row that fits has no fade").toEqual({ hidden: false, shown: false });
   });
 
+  test("a static /nearby/food/ page without JavaScript keeps the edge fade over its overflowing chips", async ({ page, browser }) => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
+    const bare = await context.newPage();
+    await bare.goto("/nearby/food/");
+    await expect(bare.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
+    const state = await bare.evaluate(() => {
+      const row = document.querySelector("#inspectorBody .rail-peek-chips");
+      return {
+        hidden: row.scrollWidth - row.clientWidth - row.scrollLeft > 1,
+        shown: getComputedStyle(document.querySelector("#inspectorBody .rail-peek"), "::after").display !== "none",
+      };
+    });
+    await context.close();
+    expect(state, "chips overflow with no script running, and the fade is still drawn").toEqual({ hidden: true, shown: true });
+  });
+
+  test("a card that moves from an overflowing row to one that fits never paints the edge fade", async ({ page }) => {
+    // Nature's row overflows, so its fade is on; the card then moves to Events, whose single chip fits.
+    await openCardSettled(page, "nature");
+    await expect.poll(() => fadeShown(page)).toBe(true);
+    // Sampled on every frame from before the click, so a one-frame flash would show.
+    await page.evaluate(() => {
+      window.__fadeFrames = [];
+      const tick = () => {
+        const peek = document.querySelector("#inspectorBody .rail-peek:not([hidden])");
+        if (peek && peek.dataset.railPeek === "events") window.__fadeFrames.push(getComputedStyle(peek, "::after").display !== "none");
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      // And right after every DOM change, before any frame: the state the very first paint of the card would show.
+      new MutationObserver(tick2).observe(document.querySelector("#inspectorBody"), { subtree: true, childList: true, attributes: true });
+      function tick2() {
+        const peek = document.querySelector("#inspectorBody .rail-peek:not([hidden])");
+        if (peek && peek.dataset.railPeek === "events") window.__fadeFrames.push(getComputedStyle(peek, "::after").display !== "none");
+      }
+    });
+    await openCardSettled(page, "events");
+    const frames = await page.evaluate(() => window.__fadeFrames);
+    expect(frames.length, "the card was seen").toBeGreaterThan(0);
+    expect(frames.filter(Boolean), "no frame of the Events card showed the fade").toEqual([]);
+  });
+
   test("snapshot: Nearby category strip, forced colours with Nature narrowed", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     await expect(icon(page, "nature")).toHaveClass(/is-on/);
@@ -1246,7 +1290,17 @@ test.describe("Nearby category strip", () => {
     await icon(page, "nature").click();
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
     await waitForUiToSettle(page);
+    await expect.poll(() => fadeShown(page), "Nature's chips overflow, so the fade is drawn").toBe(true);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-on.png");
+  });
+
+  test("snapshot: Nearby category strip, card open with a single chip, no edge fade", async ({ page }) => {
+    await icon(page, "events").click();
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "events");
+    await expect(page.locator("#inspectorBody .rail-peek-chips .rail-chip")).toHaveCount(1);
+    await expect.poll(() => fadeShown(page), "a row that fits has no fade").toBe(false);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-single-chip-no-fade.png");
   });
 
   test("snapshot: Nearby category strip, card open with the group off", async ({ page }) => {
