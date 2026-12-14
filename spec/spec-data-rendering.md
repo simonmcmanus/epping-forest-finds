@@ -1625,8 +1625,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   the map tap staying the main one.
 - **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
   tagline when a sourced `story` exists, a chip "3.2 km SW of you" (`[data-town-away]`, `townAwayLabel` in `js/towns.js`: the straight-line distance and compass point from the reader's real fix to the town centre; absent with no real location or within 300 m of the centre), and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
-  app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by a **Walks** button
-  (`data-action="town-walks"`) that goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
+  app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by the town tab strip (About, Nearby, Walks when the beta is on), whose Walks tab goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
   34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.
   Tapping a filter on the town sheet grows it to 75% (`growTownSheetForFilter`, `js/nav.js`, through the same `--inspector-height` the
   drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail and the town's places list: **Walks through here**, a card per walk passing through the town (its `towns` array), as its own panel (never above the list).

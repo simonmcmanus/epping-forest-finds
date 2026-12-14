@@ -2820,7 +2820,7 @@ function applyFeatureGates() {
     applySelectionFromHash(false);
   }
   // A /towns/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
-  if (!on && communityFeaturesKnown() && state.townTab === "walks") applyShowFilterFromQuery();
+  if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
   if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
   const label = on ? "Community" : "Feedback";
@@ -3736,7 +3736,7 @@ function townPageTab() {
 // The tab strip along the top of the town page: About | Nearby | Walks, each its own address.
 function townTabsHtml() {
   const context = townCategoryContext();
-  return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() }) : "";
+  return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() }) : "";
 }
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
@@ -3789,7 +3789,14 @@ function townLoadingKeep(current, pattern, fallback) {
 
 // Whether the Walks chip is one of the reader's chosen chips ("Everything" is not a choice of it).
 function walksListActive() {
-  return railSelection().includes(WALKS_FILTER_KEY);
+  return railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
+}
+
+// A Walks address (a town's Walks tab or /walks) opened before the feature answer (/api/features) is in: the chip does not exist yet,
+// so the screen holds the Walks tab with a loading line rather than look like plain Nearby, and settles when the answer lands
+// (applyFeatureGates: the list with the beta, the town page / Nearby without it).
+function walksAnswerPending() {
+  return typeof communityFeaturesKnown === "function" && !communityFeaturesKnown() && Boolean(state.walksPage || (state.townSlug && state.townTab === "walks"));
 }
 
 function walksOrigin() {
@@ -4038,20 +4045,57 @@ function walkStopDistance(walk, stopIndex, from = null) {
   return Number.isFinite(metres) ? metres : null;
 }
 
-// Whether the latest real fix is accurate and recent enough to check in with (walkFixTrusted, js/walks.js).
+// Whether the latest real fix is accurate and recent enough to check in with (walkFixTrusted, js/walks.js): true, or the reason it is not.
 function walkFixCurrentlyTrusted() {
-  return walkFixTrusted(state.rawUserLocation);
+  return walkFixIssue(state.rawUserLocation) || true;
 }
 
-// A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range).
+// The check-in state last announced for the open stop; null until its panel has drawn (so opening a stop says nothing).
+let walkAnnouncedZone = null;
+let walkTrustTimer = null;
+const WALK_TRUST_RECHECK_MS = 10_000;
+
+// A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
+// not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
 function refreshWalkReachZone(from = null) {
   const screen = walkScreen();
   if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
   if (!walk || !zone) return;
-  const html = walkReachZoneMarkup(walk.stops[screen.stopIndex], walkStopDistance(walk, screen.stopIndex, from), escapeHtml, walkFixCurrentlyTrusted());
-  if (zone.outerHTML !== html) zone.outerHTML = html;
+  const stop = walk.stops[screen.stopIndex];
+  const metres = walkStopDistance(walk, screen.stopIndex, from);
+  const trusted = walkFixCurrentlyTrusted();
+  const zoneState = walkReachZoneState(metres, trusted);
+  const template = document.createElement("template");
+  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted);
+  const fresh = template.content.firstElementChild;
+  const key = `${screen.walkId}:${screen.stopIndex}`;
+  const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
+  if (fresh && (zone.dataset.walkZone !== fresh.dataset.walkZone || zone.textContent !== fresh.textContent)) {
+    const hadFocus = zone.contains(document.activeElement);
+    zone.replaceWith(fresh);
+    if (hadFocus) {
+      // The control under the reader's finger is gone: keep focus on the stop's heading, not the page.
+      const title = els.inspectorBody.querySelector(".walk-stop-title");
+      if (title) { title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true }); }
+    }
+  }
+  if (announced !== null && announced !== zoneState) {
+    const live = document.getElementById("walkLive");
+    const line = walkReachZoneAnnouncement(zoneState, stop.name);
+    if (live && line) live.textContent = line;
+  }
+  walkAnnouncedZone = { key, state: zoneState };
+}
+
+// While a stop is open a fix can go stale without any new fix arriving, so re-read how far the fix can be trusted every few seconds.
+function scheduleWalkTrustCheck() {
+  clearTimeout(walkTrustTimer);
+  walkTrustTimer = null;
+  const screen = walkScreen();
+  if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
+  walkTrustTimer = setTimeout(() => { refreshWalkReachZone(); scheduleWalkTrustCheck(); }, WALK_TRUST_RECHECK_MS);
 }
 
 function renderWalkScreen() {
@@ -4065,6 +4109,9 @@ function renderWalkScreen() {
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
+  walkAnnouncedZone = null;
+  refreshWalkReachZone();
+  scheduleWalkTrustCheck();
   springInspectorBack();
   focusWalkScreen();
 }
@@ -4351,6 +4398,12 @@ function handleWalkScreenClick(event) {
   if (stop) { setWalkView({ stopIndex: Number(stop.dataset.walkStop) }); return true; }
   if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
+  if (open("[data-walk-share-location]")) {
+    // The same ask as "Use my location" (the system prompt); a refusal already given is explained rather than asked again.
+    if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
+    else { rememberLocationChoice("granted"); locateUser({ initial: false, preserveSelection: true }); }
+    return true;
+  }
   if (open("[data-walk-end]")) { setWalkView({}); return true; }
   if (open("[data-walk-finish]")) { setWalkView({ complete: true }); return true; }
   if (open("[data-walk-restart]")) { walkAskRestart(open("[data-walk-restart]")); return true; }
@@ -4416,7 +4469,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); return; }
     if (event.key !== "Tab") return;
-    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled])"));
+    // Cancel, the "Pick by name" summary, and the town buttons only while that disclosure is open (a closed one cannot take focus).
+    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled]), summary")).filter((node) => node.tagName === "SUMMARY" || !node.closest("details:not([open])"));
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -4484,7 +4538,7 @@ window.addEventListener("popstate", () => {
 // A reload or restored tab lands on a picker entry with no picker: drop the marker so Back and Forward behave plainly.
 if (history.state && history.state.townPicker) history.replaceState({ ...history.state, townPicker: undefined }, "", window.location.href);
 
-// A town chosen: the town sheet with the Walks chip, the camera on the town, and /towns/<slug>/walks/ as the address (replacing
+// A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /towns/<slug>/ (replacing
 // the picker's own history entry). "" is the whole forest: no town.
 function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;

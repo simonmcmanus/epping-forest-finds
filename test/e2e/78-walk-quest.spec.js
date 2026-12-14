@@ -56,12 +56,51 @@ test.describe("walks as quests", () => {
     const panel = page.locator(".walk-stop-panel");
     await standAtStop(page, { accuracy: 200 });
     await expect(panel).toContainText("Waiting for a clearer location fix");
+    await expect(panel).toContainText("Move into the open for a clearer fix");
     await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await standAtStop(page, { accuracy: 5 });
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await page.evaluate(() => { state.rawUserLocation.receivedAt -= 10 * 60 * 1000; refreshWalkReachZone(); });
     await expect(panel).toContainText("Waiting for a clearer location fix");
     await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+  });
+
+  test("a stop's check-in text is not a live region, #walkLive speaks only when the state changes, and a fix going stale on its own moves the control without losing focus", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const panel = page.locator(".walk-stop-panel");
+    await expect(panel.locator("[role=status]")).toHaveCount(0);
+    await expect(panel.locator("h2.walk-stop-title")).toBeVisible();
+    await standAtStop(page, { offsetMetres: 400 });
+    await expect(panel).toContainText("away");
+    const live = page.locator("#walkLive");
+    await expect(live).toHaveText("Out of range of Lopping Hall.");
+    await page.evaluate(() => { document.getElementById("walkLive").textContent = ""; });
+    await standAtStop(page, { offsetMetres: 300 });
+    await expect(live).toHaveText("");
+    await standAtStop(page, { accuracy: 5 });
+    await expect(live).toContainText("You can check in");
+    const here = panel.getByRole("button", { name: /I'm here/ });
+    await here.focus();
+    // The fix is never refreshed: ten minutes on, the timer re-reads its age and the button gives way, focus on the heading.
+    await page.clock.install({ time: Date.now() });
+    await page.clock.runFor(10 * 60 * 1000);
+    await expect(panel).toContainText("Waiting for a clearer location fix");
+    await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+    await expect(page.locator(".walk-stop-title")).toBeFocused();
+    await expect(live).toContainText("Waiting for a clearer location fix");
+  });
+
+  test("with no location the stop offers a Use my location button that opens the location ask", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const share = page.getByRole("button", { name: "Use my location to check in" });
+    await expect(share).toBeVisible();
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
+    await share.click();
+    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await expect(share).toHaveCount(0);
   });
 
   test("a walk card opens the walk screen: its title, route stops, one coins badge and Start, and Back returns to the list", async ({ page }) => {
@@ -161,7 +200,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
-    await expect(page.locator(".walk-away")).toContainText("Share your location");
+    await expect(page.locator(".walk-away")).toContainText("Use my location");
     await standAtStop(page, { offsetMetres: 420 });
     await expect(page.locator(".walk-away")).toContainText(/You're (4\d\d|3\d\d) m away/);
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);

@@ -522,7 +522,7 @@ function searchResultsHtml(query) {
 }
 
 // Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
-// label. A full navigation: the town page is a page of its own, and Back returns to Search at its own address. Nothing
+// label. An in-app link (the router opens the town sheet; no page load), and Back returns to Search at its own address. Nothing
 // until data/towns.json has arrived (the results re-run then: applyTowns, js/loader.js).
 function searchTownsHtml(needle) {
   const towns = typeof loadedTowns === "function" ? loadedTowns() : null;

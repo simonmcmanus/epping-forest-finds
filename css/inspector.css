@@ -2301,6 +2301,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   border-color: #245d3e;
 }
 
+.nearby-category-results h2,
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
@@ -5153,7 +5154,7 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .type.town-sheet-line .town-sheet-tagline { flex: 1 0 100%; }
 .type.town-sheet-line .town-explore-btn, .type.town-sheet-line .town-away-chip { margin: 0; }
-.town-explore-btn { display: inline-flex; align-items: center; margin: 6px 8px 0 0; min-height: 36px; padding: 4px 16px; border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
+.town-explore-btn { display: inline-flex; align-items: center; margin: 6px 8px 0 0; min-height: 44px; padding: 4px 16px; border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
 .town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -5361,10 +5362,10 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Choosing a town is a map view: a slim bar over the map, never a page. */
 .town-picker.town-choose-bar { position: fixed; inset: 12px auto auto 12px; max-width: calc(100vw - 24px); z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px; border-radius: 18px; background: var(--surface, #fff); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); overflow: visible; }
-.town-picker.town-choose-bar .town-picker-close { font-size: 0.85rem; font-weight: 800; padding: 2px 14px; border: 0; border-radius: 999px; min-height: 32px; min-width: 0; }
+.town-picker.town-choose-bar .town-picker-close { font-size: 0.85rem; font-weight: 800; padding: 2px 14px; border: 0; border-radius: 999px; min-height: 44px; min-width: 44px; }
 .town-choose-list { flex: 0 1 auto; }
 .town-choose-list:not(:focus-within):not([open]) summary { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.town-choose-list summary { min-height: 32px; display: flex; align-items: center; padding: 0 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.town-choose-list summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
 .town-choose-list[open] { flex: 1 1 100%; }
 .town-choose-list ul { list-style: none; margin: 0; padding: 0 4px 4px; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }
 
@@ -5388,6 +5389,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--text, #fff); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
 .town-about h3 { margin: 4px 0 8px; }
+.town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, .town-hub-counts h2, .town-hub-walks h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.08rem; line-height: 1.2; }
 .town-about p { margin: 0 0 10px; line-height: 1.45; }
 .town-about-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; }
 .town-about-sources { font-size: 0.9rem; color: var(--muted); }
@@ -5418,7 +5420,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .search-town-label { margin-left: auto; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
 .nearby-walks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .nearby-walks-head h3 { margin: 0; }
-.walks-all-link { font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+.walks-all-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
 .walks-town-heading { margin: 14px 0 6px; font-size: 1rem; }
 .walks-town-count { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
@@ -5435,4 +5437,4 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walk-row-title { font-weight: 700; }
 .walk-row-meta { color: var(--muted); font-size: 0.85rem; }
 .walk-row-source { margin-left: 38px; font-size: 0.82rem; color: var(--muted); }
-a.walk-row-source { text-decoration: underline; }
+a.walk-row-source { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }

@@ -82,6 +82,51 @@ test.describe("walks beta guard", () => {
     await expect(page).not.toHaveURL(/walk=/);
   });
 
+  async function holdFeatures(page, community) {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", async (route) => {
+      await held;
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) });
+    });
+    return release;
+  }
+
+  test("while the feature answer is unknown /towns/<town>/walks/ shows the Walks tab selected with a loading line, then the walks", async ({ page }) => {
+    const release = await holdFeatures(page, true);
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    const tabs = page.locator("#inspectorBody .town-tabs");
+    await expect(tabs.getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(tabs.locator("[aria-current=page]")).toHaveText("Walks");
+    await expect(page.locator("#inspectorBody")).toContainText("Finding walks");
+    release();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
+    await expect(tabs.locator("[aria-current=page]")).toHaveText("Walks");
+  });
+
+  test("while the feature answer is unknown /towns/<town>/walks/ settles on the town page when the answer is no", async ({ page }) => {
+    const release = await holdFeatures(page, false);
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
+    release();
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
+  });
+
+  test("/walks with a 'no' answer ends on Nearby with the address saying so", async ({ page }) => {
+    const release = await holdFeatures(page, false);
+    await page.goto("/walks");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    release();
+    await expect(page).toHaveURL(/\/nearby$/, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody .nearby-walks, #inspectorBody .walk-card")).toHaveCount(0);
+  });
+
   test("a visitor the server answers 'not in the beta' ends on the town page", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

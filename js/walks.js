@@ -350,7 +350,8 @@ function walkNextStopIndex(walk, progress, fromIndex = -1) {
 
 /** The next walk to offer once this one is done: an unfinished walk in the same town after it (wrapping), else any unfinished walk, else null. */
 function nextWalkAfter(walks, walk, progressOf) {
-  const others = (walks || []).filter((candidate) => candidate.id !== walk.id && progressOf(candidate).status !== "complete");
+  // A start-only or trail walk has no quest to carry on with (no stops to check in at), so it is never offered as the next one.
+  const others = (walks || []).filter((candidate) => candidate.id !== walk.id && !candidate.routeKind && progressOf(candidate).status !== "complete");
   const here = others.filter((candidate) => candidate.town === walk.town);
   const position = (walks || []).findIndex((candidate) => candidate.id === walk.id);
   const after = here.find((candidate) => (walks || []).indexOf(candidate) > position);
@@ -450,22 +451,50 @@ function walkFixTrusted(fix, now = Date.now()) {
   return true;
 }
 
+/** Why a fix cannot check anyone in: "inaccurate", "stale", or null when it can (walkFixTrusted is the yes/no of this). */
+function walkFixIssue(fix, now = Date.now()) {
+  if (!fix) return "stale";
+  if (Number.isFinite(fix.accuracy) && fix.accuracy > WALK_STOP_RANGE_METRES) return "inaccurate";
+  if (Number.isFinite(fix.receivedAt) && now - fix.receivedAt > WALK_FIX_MAX_AGE_MS) return "stale";
+  return null;
+}
+
+/** Which check-in control a stop shows: "here" (I'm here), "waiting" (in range, fix not trusted), "away" or "nolocation". */
+function walkReachZoneState(metres, fixTrusted = true) {
+  if (!Number.isFinite(metres)) return "nolocation";
+  if (metres > WALK_STOP_RANGE_METRES) return "away";
+  return fixTrusted === true ? "here" : "waiting";
+}
+
 /**
  * The check-in control at a stop that is not yet reached: "I'm here" only when `metres` (the reader's straight-line distance to
- * the stop; null with no real location) is within range, otherwise what is stopping it, in words.
+ * the stop; null with no real location) is within range, otherwise what is stopping it, in words. `fixTrusted` is true, or false /
+ * "inaccurate" / "stale" (the reason, which picks what to do about it). None of the text is a live region: the one announcer is
+ * #walkLive, told only when the state changes.
  */
 function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true) {
   const name = escape(stop.name);
-  if (Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES && !fixTrusted) {
-    return `<span class="walk-here walk-away" data-walk-here role="status">Waiting for a clearer location fix</span>`;
+  const state = walkReachZoneState(metres, fixTrusted);
+  if (state === "waiting") {
+    const text = fixTrusted === "stale" ? "Waiting for a clearer location fix" : "Waiting for a clearer location fix. Move into the open for a clearer fix.";
+    return `<span class="walk-here walk-away" data-walk-here data-walk-zone="waiting">${text}</span>`;
   }
-  if (Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES) {
-    return `<span class="walk-here" data-walk-here><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
+  if (state === "here") {
+    return `<span class="walk-here" data-walk-here data-walk-zone="here"><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
   }
-  const text = Number.isFinite(metres)
-    ? `You're ${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(metres))} m`} away. Get within ${WALK_STOP_RANGE_METRES} m of ${stop.name} to check in.`
-    : `Share your location to check in at ${stop.name}.`;
-  return `<span class="walk-here walk-away" data-walk-here role="status">${escape(text)}</span>`;
+  if (state === "nolocation") {
+    return `<span class="walk-here walk-away" data-walk-here data-walk-zone="nolocation"><button class="walk-btn walk-btn-primary" type="button" data-walk-share-location>Use my location to check in</button></span>`;
+  }
+  const text = `You're ${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(metres))} m`} away. Get within ${WALK_STOP_RANGE_METRES} m of ${stop.name} to check in.`;
+  return `<span class="walk-here walk-away" data-walk-here data-walk-zone="away">${escape(text)}</span>`;
+}
+
+/** What #walkLive says when the check-in state changes (not on every distance change); "" for no announcement. */
+function walkReachZoneAnnouncement(state, stopName) {
+  if (state === "here") return `You're at ${stopName}. You can check in.`;
+  if (state === "waiting") return "Waiting for a clearer location fix.";
+  if (state === "away") return `Out of range of ${stopName}.`;
+  return "";
 }
 
 /**
@@ -490,7 +519,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetr
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
-    `<div class="walk-stop-heading"><h3 class="walk-stop-title">${escape(stop.name)}</h3>` +
+    `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end>All stops</button></div>` +
     `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
@@ -508,9 +537,10 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
     ? `<div class="walk-complete-tiles"><div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
       `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div></div>`
     : "";
+  const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
   const nextCard = next
     ? `<button class="walk-card walk-complete-next" type="button" data-walk-open-next="${escape(next.id)}">${nextIconHtml || ""}` +
-      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${next.stops.length} stops to go</span></span>` +
+      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${nextRemaining} ${nextRemaining === 1 ? "stop" : "stops"} to go</span></span>` +
       `${walkProgressMarkup(nextProgress, escape)}</button>`
     : "";
   const primary = next
@@ -598,6 +628,9 @@ if (typeof module !== "undefined" && module.exports) {
     walkStopPanelMarkup,
     walkReachZoneMarkup,
     walkFixTrusted,
+    walkFixIssue,
+    walkReachZoneState,
+    walkReachZoneAnnouncement,
     walkDirectionsUrl,
     WALK_STOP_RANGE_METRES,
     walkReachedBannerText,

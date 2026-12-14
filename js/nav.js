@@ -1605,11 +1605,6 @@ function setupSearchAndNavHandlers() {
   const headerAction = document.getElementById("inspectorHeaderAction");
   if (headerAction) {
     headerAction.addEventListener("click", (event) => {
-      const townWalks = event.target.closest("[data-action='town-walks']");
-      if (townWalks) {
-        navigateInApp(townWalksPathFor(townWalks.dataset.townSlug));
-        return;
-      }
       if (!event.target.closest("[data-action='toggle-radius']")) return;
       state.showAllOutsideRadius = !state.showAllOutsideRadius;
       selectOverview();

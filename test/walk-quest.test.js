@@ -93,7 +93,7 @@ test("away from a stop the panel says how far instead of offering I'm here; with
   assert.match(panel(420), /You're 420 m away/);
   assert.match(panel(1830), /You're 1\.8 km away/);
   assert.doesNotMatch(panel(420), /data-walk-reach/);
-  assert.match(panel(null), /Share your location to check in/);
+  assert.match(panel(null), /Use my location to check in/);
   assert.doesNotMatch(panel(null), /data-walk-reach/);
   assert.match(panel(walksLib.WALK_STOP_RANGE_METRES), /data-walk-reach/, "exactly at the range still checks in");
   assert.doesNotMatch(panel(walksLib.WALK_STOP_RANGE_METRES + 1), /data-walk-reach/);
@@ -168,4 +168,30 @@ test("in range but on a coarse or stale fix the panel waits for a clearer fix in
   assert.equal(walksLib.walkFixTrusted({ receivedAt: now }, now), true, "an unreported accuracy is trusted, like the arrival rule");
   assert.equal(walksLib.walkFixTrusted({ accuracy: 5, receivedAt: now - 3 * 60 * 1000 }, now), false, "a stale fix");
   assert.equal(walksLib.walkFixTrusted(null, now), false);
+});
+
+test("the next walk is never a start-only or trail walk, and its card counts the stops still to go", () => {
+  const forest = walk("save-the-forest");
+  const trail = { ...walk("loughton-pub-crawl"), id: "trail-x", routeKind: "start-only" };
+  const next = walksLib.nextWalkAfter([forest, trail], forest, none);
+  assert.equal(next, null, "a trail walk has no quest to carry on with");
+  const pub = walk("loughton-pub-crawl");
+  const card = (reached) => walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "s", next: pub, nextProgress: partway(pub, reached), iconHtml: "" }, esc);
+  assert.match(card([0]), new RegExp(`${pub.stops.length - 1} stops to go`));
+  assert.match(card(pub.stops.slice(1).map((_, i) => i)), /1 stop to go/);
+  assert.doesNotMatch(card(pub.stops.slice(1).map((_, i) => i)), /1 stops to go/);
+});
+
+test("the check-in text is not a live region and out of range or no location offers what to do", () => {
+  const forest = walk("save-the-forest");
+  const panel = (distanceMetres, fixTrusted) => walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), iconHtml: "", distanceMetres, fixTrusted }, esc);
+  assert.doesNotMatch(panel(420), /role="status"/);
+  assert.doesNotMatch(panel(10, false), /role="status"/);
+  assert.match(panel(null), /<button[^>]*data-walk-share-location[^>]*>Use my location to check in/);
+  assert.match(panel(10, "inaccurate"), /Move into the open for a clearer fix/);
+  assert.match(panel(10, "stale"), /Waiting for a clearer location fix/);
+  assert.match(panel(10), /<h2 class="walk-stop-title">/);
+  assert.equal(walksLib.walkReachZoneState(10, true), "here");
+  assert.equal(walksLib.walkReachZoneState(90, true), "away");
+  assert.equal(walksLib.walkFixIssue({ accuracy: 200 }), "inaccurate");
 });
