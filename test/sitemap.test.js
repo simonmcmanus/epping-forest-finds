@@ -73,6 +73,7 @@ test("robots.txt points crawlers at the sitemap and keeps them out of the dashbo
   assert.ok(robots.includes(`Sitemap: ${SITE_ORIGIN}/${SITEMAP_FILE_NAME}`));
   assert.ok(robots.includes("Disallow: /admin.html"));
   assert.ok(robots.includes("Disallow: /api/"));
+  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /towns/*/walks/"), "the beta walks pages are kept out of search");
   assert.ok(robots.includes("Allow: /"));
 });
 

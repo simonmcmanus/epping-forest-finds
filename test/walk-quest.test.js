@@ -154,3 +154,18 @@ test("a walk's progress survives the store: reaching every stop completes it and
   assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
   assert.ok(distanceMetres);
 });
+
+test("in range but on a coarse or stale fix the panel waits for a clearer fix instead of offering I'm here", () => {
+  const forest = walk("save-the-forest");
+  const panel = (fixTrusted) => walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), iconHtml: "", distanceMetres: 10, fixTrusted }, esc);
+  assert.match(panel(true), /data-walk-reach/);
+  assert.doesNotMatch(panel(false), /data-walk-reach/);
+  assert.match(panel(false), /Waiting for a clearer location fix/);
+  const now = 1_000_000_000;
+  assert.equal(walksLib.walkFixTrusted({ accuracy: 5, receivedAt: now }, now), true);
+  assert.equal(walksLib.walkFixTrusted({ accuracy: 75, receivedAt: now }, now), true);
+  assert.equal(walksLib.walkFixTrusted({ accuracy: 76, receivedAt: now }, now), false, "coarser than the range");
+  assert.equal(walksLib.walkFixTrusted({ receivedAt: now }, now), true, "an unreported accuracy is trusted, like the arrival rule");
+  assert.equal(walksLib.walkFixTrusted({ accuracy: 5, receivedAt: now - 3 * 60 * 1000 }, now), false, "a stale fix");
+  assert.equal(walksLib.walkFixTrusted(null, now), false);
+});

@@ -136,6 +136,7 @@ module.exports = defineConfig({
         "**/29-cookie-consent.spec.js",
         "**/39-permission-asks.spec.js",
         "**/18-*.spec.js",
+        "**/19-search.spec.js",
         "**/27-*.spec.js",
         "**/33-community-verification.spec.js",
         "**/31-public-snapshots.spec.js",

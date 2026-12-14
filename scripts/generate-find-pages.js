@@ -896,60 +896,6 @@ function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   return written;
 }
 
-// --- Town walks pages: /towns/<town>/walks/ -----------------------------------------------------------------
-// The app page itself for one town's sheet (the Walks chip on, the town framed: js/app.js reads the path at boot). The
-// pre-boot content is the town's walks as cards, the same markup the live list draws (js/walks.js walkCardMarkup),
-// starting in that town and with no progress, plus a plain link to the town page. A town with no walk gets the empty
-// state and `noindex` (and no sitemap entry): nothing to index, but the address still opens the app on the town.
-
-/** One town walks page. `context` is { town, walks, rules } (walks already public: no coins). */
-function renderTownWalksPage(appHtml, context) {
-  const { town, walks, rules } = context;
-  const canonical = `${SITE_ORIGIN}${townWalksPathFor(town.slug)}`;
-  const count = walks.length;
-  const heading = `Walks in ${town.name}`;
-  const countLine = count ? `${count} ${count === 1 ? "walk starts" : "walks start"} in ${town.name}` : `No walks start in ${town.name} yet`;
-  const titleTag = `${heading} | ${SITE_NAME}`;
-  const description = count
-    ? `${count} ${count === 1 ? "walk" : "walks"} starting in ${town.name} near Epping Forest, with stops, distances and walking times.`
-    : `Walks starting in ${town.name} near Epping Forest. None yet: see the town page and what is nearby.`;
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: heading,
-    description,
-    url: canonical,
-    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
-    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
-    mainEntity: { "@type": "ItemList", numberOfItems: count },
-  };
-  const pace = rules.walkingDistanceToMetres(1);
-  // Nearest start to the town centre first, the order the booted list shows (walksByStartDistance with the centre as origin).
-  const startDistance = (walk) => { const start = walk.stops[0]; return SHARED_RULES.distanceMetres(town.centre.lat, town.centre.lon, start.lat, start.lon); };
-  const cards = walks.slice().sort((a, b) => startDistance(a) - startDistance(b)).map((walk) => walksLib.walkCardMarkup(walk, null, walksLib.walkSummaryText(walk, SHARED_RULES.distanceMetres, pace), escapeHtml)).join("");
-  const townLink = `<a href="${escapeHtml(townPagePathFor(town.slug))}" data-full-nav>${escapeHtml(town.name)} town page</a>`;
-  const body = count
-    ? `<ul class="walk-list">${cards}</ul><p class="walks-empty-links">${townLink}</p>`
-    : `<p class="empty">No walks start in ${escapeHtml(town.name)} yet.</p><p class="walks-empty-links">${townLink}</p>`;
-  const seoContent = townTabsMarkup(town, "walks", escapeHtml) + staticFilterRailHtml(rules, { activeKeys: [] }) +
-    `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">Walks starting here</h3>${body}</section>`;
-
-  let html = appHtml;
-  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
-  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
-  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
-  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
-  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  const robots = count ? "" : `  <meta name="robots" content="noindex">\n`;
-  html = replaceOnce(html, "</head>", `${robots}  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
-  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  // The title is the town's name, as the booted town header reads it, so it does not change at boot.
-  html = inspectorHeadingHtml(html, rules, town.name, countLine, town.name);
-  html = customizeConsentBannerText(html, `Enable location to see how far each walk starts from you`);
-  return titleAsH1(markServerRenderedTown(html, town));
-}
-
 /** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
 function jsonLdText(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
@@ -1192,7 +1138,6 @@ module.exports = {
   renderTownHubPage,
   listTownPagePaths,
   jsonLdText,
-  renderTownWalksPage,
   renderTownCategoryPage,
   townCategoryEntries,
   townTabsHtml,

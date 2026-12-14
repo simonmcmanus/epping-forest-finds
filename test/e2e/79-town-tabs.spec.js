@@ -70,6 +70,27 @@ test.describe("town sheet header", () => {
     });
   }
 
+  test("snapshot: town sheet header, light, with the distance chip", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/epping/nearby/");
+    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-sheet-header-light.png");
+  });
+
+  test("snapshot: town sheet Nearby tab, Loughton", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/nearby/");
+    await expect(page.locator(".town-tab.is-on")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody .nearest-list:not(.nearby-skel-list) li").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-sheet-nearby-loughton.png");
+  });
+
   test("snapshot: town sheet header, dark, with the distance chip", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });

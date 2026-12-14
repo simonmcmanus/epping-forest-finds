@@ -436,12 +436,29 @@ function walkReachedBannerText(walk) {
 /** How close the reader must be to a stop to check in, in metres. */
 const WALK_STOP_RANGE_METRES = 75;
 
+/** A fix older than this is not where the reader is now (a stale position must not check them in). */
+const WALK_FIX_MAX_AGE_MS = 2 * 60 * 1000;
+
+/**
+ * Whether a location fix can be trusted to check someone in: the same rule as the arrival celebration (js/arrival.js) -- an
+ * unreported accuracy is trusted -- but the bar is the check-in range itself (75 m), and the fix must be recent.
+ */
+function walkFixTrusted(fix, now = Date.now()) {
+  if (!fix) return false;
+  if (Number.isFinite(fix.accuracy) && fix.accuracy > WALK_STOP_RANGE_METRES) return false;
+  if (Number.isFinite(fix.receivedAt) && now - fix.receivedAt > WALK_FIX_MAX_AGE_MS) return false;
+  return true;
+}
+
 /**
  * The check-in control at a stop that is not yet reached: "I'm here" only when `metres` (the reader's straight-line distance to
  * the stop; null with no real location) is within range, otherwise what is stopping it, in words.
  */
-function walkReachZoneMarkup(stop, metres, escape) {
+function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true) {
   const name = escape(stop.name);
+  if (Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES && !fixTrusted) {
+    return `<span class="walk-here walk-away" data-walk-here role="status">Waiting for a clearer location fix</span>`;
+  }
   if (Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES) {
     return `<span class="walk-here" data-walk-here><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
   }
@@ -463,13 +480,13 @@ function walkDirectionsUrl(stop, apple = false) {
 }
 
 /** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
-function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetres = null, appleMaps = false }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetres = null, appleMaps = false, fixTrusted = true }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
-  if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape);
+  if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
@@ -580,6 +597,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkDetailMarkup,
     walkStopPanelMarkup,
     walkReachZoneMarkup,
+    walkFixTrusted,
     walkDirectionsUrl,
     WALK_STOP_RANGE_METRES,
     walkReachedBannerText,

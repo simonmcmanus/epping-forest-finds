@@ -17,19 +17,20 @@ test.describe("Map pins", () => {
       if (failures < 2) { failures++; return route.abort("failed"); }
       return route.continue();
     });
-    const result = await page.evaluate(async () => {
+    await page.evaluate(() => {
       const row = document.createElement("div");
       const src = iconPath("beer") + "?transient=1";
-      row.innerHTML = `<img class="app-icon" src="${src}" alt="">`;
+      row.innerHTML = `<img class="app-icon" id="transientIcon" src="${src}" alt="">`;
       document.body.appendChild(row);
-      const listImg = row.querySelector("img");
+      window.__transientIconSrc = src;
       getMapImage(src);
-      const deadline = Date.now() + 9000;
-      while (Date.now() < deadline && !(listImg.naturalWidth && getMapImage(src).naturalWidth)) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return { list: listImg.naturalWidth > 0, map: getMapImage(src).naturalWidth > 0 };
     });
+    // The recovery is the app retrying after a failed load: wait on what the images report, not on a clock.
+    await expect.poll(() => page.evaluate(() => ({
+      list: document.getElementById("transientIcon").naturalWidth > 0,
+      map: getMapImage(window.__transientIconSrc).naturalWidth > 0,
+    })), { timeout: 15000 }).toEqual({ list: true, map: true });
+    const result = { list: true, map: true };
     expect(failures).toBeGreaterThan(0);
     expect(result).toEqual({ list: true, map: true });
   });

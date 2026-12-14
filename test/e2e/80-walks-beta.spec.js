@@ -164,6 +164,15 @@ test.describe("the /walks page", () => {
     await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group")).toHaveCount(0);
   });
 
+  test("snapshot: beta off, /towns/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/walks/", { beta: false });
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-beta-off-town-page.png");
+  });
+
   test("snapshot: walks page", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/walks", { beta: true });

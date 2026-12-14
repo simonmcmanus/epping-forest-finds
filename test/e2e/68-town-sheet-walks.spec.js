@@ -121,7 +121,8 @@ test.describe("town sheet and walks", () => {
   test("the chip is hidden when the town is where you are, and without a location", async ({ page, context }) => {
     await open(page, "/towns/loughton/");
     await context.setGeolocation({ latitude: 51.6482, longitude: 0.0556, accuracy: 10 });
-    await page.waitForTimeout(500);
+    await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
+    await waitForUiToSettle(page);
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
   });
   });
@@ -511,7 +512,6 @@ test.describe("town sheet and walks", () => {
   test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
     const release = await openHeldRealTime(page, "/towns/loughton/");
     const body = page.locator("#inspectorBody");
-    await page.waitForTimeout(1000);
     await expect(body.locator('a[href="/towns/loughton/pubs/"]')).toBeVisible();
     await expect(body).not.toContainText("Finding places");
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });

@@ -4024,7 +4024,7 @@ function walkScreenHtml(walk, screen) {
     }, escapeHtml);
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
 }
@@ -4038,6 +4038,11 @@ function walkStopDistance(walk, stopIndex, from = null) {
   return Number.isFinite(metres) ? metres : null;
 }
 
+// Whether the latest real fix is accurate and recent enough to check in with (walkFixTrusted, js/walks.js).
+function walkFixCurrentlyTrusted() {
+  return walkFixTrusted(state.rawUserLocation);
+}
+
 // A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range).
 function refreshWalkReachZone(from = null) {
   const screen = walkScreen();
@@ -4045,7 +4050,7 @@ function refreshWalkReachZone(from = null) {
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
   if (!walk || !zone) return;
-  const html = walkReachZoneMarkup(walk.stops[screen.stopIndex], walkStopDistance(walk, screen.stopIndex, from), escapeHtml);
+  const html = walkReachZoneMarkup(walk.stops[screen.stopIndex], walkStopDistance(walk, screen.stopIndex, from), escapeHtml, walkFixCurrentlyTrusted());
   if (zone.outerHTML !== html) zone.outerHTML = html;
 }
 
@@ -4189,6 +4194,12 @@ function walkReachCurrentStop() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !Number.isInteger(screen.stopIndex)) return;
+  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted.
+  const metres = walkStopDistance(walk, screen.stopIndex);
+  if (!(Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES && walkFixCurrentlyTrusted())) {
+    refreshWalkReachZone();
+    return;
+  }
   const wasComplete = walkProgressOf(walk).status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
   if (progress.count >= walk.stops.length && !progress.completedAt) progress = markWalkComplete(walk.id, walk.stops.length);

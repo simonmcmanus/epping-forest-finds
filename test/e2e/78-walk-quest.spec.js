@@ -30,14 +30,14 @@ async function openForestWalk(page, options) {
 }
 
 // Checking in needs the reader at the stop: put the device there (geolocation) and wait for the control to follow.
-async function standAtStop(page, { offsetMetres = 0 } = {}) {
+async function standAtStop(page, { offsetMetres = 0, accuracy = 5 } = {}) {
   const at = await page.evaluate(() => {
     const screen = walkScreen();
     const stop = loadedWalkById(screen.walkId).stops[screen.stopIndex];
     return { latitude: stop.lat, longitude: stop.lon };
   });
   await page.context().grantPermissions(["geolocation"]);
-  await page.context().setGeolocation({ latitude: at.latitude + offsetMetres / 111320, longitude: at.longitude, accuracy: 5 });
+  await page.context().setGeolocation({ latitude: at.latitude + offsetMetres / 111320, longitude: at.longitude, accuracy });
   // The app reads the position when it asks for it; ask again so the new fix lands.
   await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
   return at;
@@ -50,6 +50,20 @@ async function reachStop(page) {
 const storedProgress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), PROGRESS_KEY);
 
 test.describe("walks as quests", () => {
+  test("a coarse fix at the stop shows no I'm here, only a wait for a clearer fix, and a stale fix likewise", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const panel = page.locator(".walk-stop-panel");
+    await standAtStop(page, { accuracy: 200 });
+    await expect(panel).toContainText("Waiting for a clearer location fix");
+    await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+    await standAtStop(page, { accuracy: 5 });
+    await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await page.evaluate(() => { state.rawUserLocation.receivedAt -= 10 * 60 * 1000; refreshWalkReachZone(); });
+    await expect(panel).toContainText("Waiting for a clearer location fix");
+    await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+  });
+
   test("a walk card opens the walk screen: its title, route stops, one coins badge and Start, and Back returns to the list", async ({ page }) => {
     await openForestWalk(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
@@ -442,6 +456,26 @@ test.describe("walks as quests", () => {
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-at-a-stop.png");
+  });
+
+  test("snapshot: at a stop, in range, I'm here ready", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    await standAtStop(page);
+    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-at-a-stop-in-range.png");
+  });
+
+  test("snapshot: at a stop, out of range with a fix", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    await standAtStop(page, { offsetMetres: 420 });
+    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-at-a-stop-out-of-range.png");
   });
 
   test("snapshot: stop reached", async ({ page }) => {
