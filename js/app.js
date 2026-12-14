@@ -3907,12 +3907,19 @@ function walkStartOnlySectionHtml(walks) {
   return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">Start point only, no route \u00b7 ${walks.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
 }
 
-// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline.
+// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
+// same .town-notice surface the towns pages use for their own errors.
 function walksUnavailableHtml() {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return `<p class="empty">Walks aren't available offline. They come back when you're online.</p>`;
+    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
   }
-  return `<p class="empty">Walks couldn't be loaded.</p><p class="walks-empty-links"><button class="walks-retry" type="button" data-walks-retry>Retry</button></p>`;
+  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+}
+
+// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
+function walksSkeletonHtml() {
+  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line"></span><span class="walk-skel-lines"><span class="nearby-skel-line" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></span></div></li>`;
+  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
 }
 
 // A town address whose town cannot be shown says so, instead of silently showing plain Nearby: the towns file could not be
@@ -3934,26 +3941,33 @@ function townNoticeHtml() {
 
 function walksSectionHtml() {
   const sheet = townCategoryContext();
-  const heading = state.walksPage ? "All walks" : sheet ? "Walks through here" : "Walks, nearest first";
-  const allLink = state.walksPage ? "" : `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks</a>`;
-  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading">${heading}</h3>${walksReady && !/class="empty"/.test(inner) ? allLink : ""}</div>${inner}</section>`;
   const walks = loadedWalks();
-  const walksReady = Boolean(walks);
+  const heading = state.walksPage ? "All walks" : sheet ? `Walks through ${sheet.town.name}` : "Walks";
+  const wrap = (inner, { link = false, count = 0 } = {}) => {
+    const allLink = link && !state.walksPage ? `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks<span class="walks-all-chev" aria-hidden="true">\u203a</span></a>` : "";
+    const countPill = count ? `<span class="walks-count">${walksCountText(count)}</span>` : "";
+    return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading">${escapeHtml(heading)}</h3>${countPill}${allLink}</div>${inner}</section>`;
+  };
   if (!walks) {
-    const status = walksRegistry.settled ? walksUnavailableHtml() : nearbyLoadingHtml("Finding walks…");
+    const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml();
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}`);
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}`, { count: walks.filter((walk) => !isStartOnlyWalk(walk)).length });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
-    if (!sheet) return wrap(`<p class="empty">No walks to show yet.</p>`);
+    const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
+    if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
     const name = escapeHtml(sheet.town.name);
-    return wrap(`<p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
+    return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another town, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p></div>`);
   }
   const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`, { link: true });
+}
+
+function walksCountText(count) {
+  return `${count} ${count === 1 ? "walk" : "walks"}`;
 }
 
 // The /walks page: every walk, under each town it passes through (so a walk through three towns is listed three times).
@@ -3965,7 +3979,7 @@ function walksPageGroupsHtml(walks) {
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })), { startOnly: false }) + more;
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks through ${town.name}`)}">` +
-    `<h4 class="walks-town-heading">${escapeHtml(town.name)} <span class="walks-town-count">${inTown.length}</span></h4>` +
+    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })), { startOnly: false })}</section>`).join("") + more;
 }
 
@@ -4157,7 +4171,6 @@ function renderWalkScreen() {
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
-  els.inspector.classList.toggle("is-walk-stop--checkin", Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex));
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
   walkAnnouncedZone = null;
   refreshWalkReachZone();

@@ -178,7 +178,7 @@ test.describe("walks as quests", () => {
     expect(page.url()).toBe(placeUrl);
   });
 
-  test("Start opens the compact panel at the first stop: about 190px tall on a phone, with the fact, Share and I'm here", async ({ page }, testInfo) => {
+  test("Start opens the compact panel at the first stop: compact on a phone, with the fact, Share and I'm here", async ({ page }, testInfo) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const panel = page.locator(".walk-stop-panel");
@@ -193,11 +193,11 @@ test.describe("walks as quests", () => {
     if (testInfo.project.name === "mobile") {
       // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
-      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(230);
+      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
     }
   });
 
-  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays near 190px", async ({ page }, testInfo) => {
+  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", async ({ page }, testInfo) => {
     await page.setViewportSize(testInfo.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await openForestWalk(page);
     await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
@@ -206,7 +206,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
-      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(230);
+      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
     }
     const inside = async () => {
       const box = await button.boundingBox();
@@ -223,6 +223,38 @@ test.describe("walks as quests", () => {
       return box.y + box.height <= frame.y + frame.height + 0.5;
     }).toBe(true);
   });
+
+  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+  test(`the stop panel is never clipped: check-in, out of range, in range and reached all fit their sheet on a ${size.width} by ${size.height} phone`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+    {
+      await page.setViewportSize(size);
+      await openForestWalk(page);
+      await page.getByRole("button", { name: "Start the walk" }).click();
+      const fits = async (label) => {
+        await expect.poll(() => page.locator("#inspector").evaluate((el) => {
+          const scroll = el.querySelector(".inspector-scroll");
+          const panel = el.querySelector(".walk-stop-panel").getBoundingClientRect();
+          const frame = scroll.getBoundingClientRect();
+          return { clipped: scroll.scrollHeight - scroll.clientHeight, below: Math.round(panel.bottom - frame.bottom), sheet: Math.round(el.getBoundingClientRect().height) };
+        }), `${label} at ${size.width}x${size.height}`).toMatchObject({ clipped: 0 });
+        const sheet = await page.locator("#inspector").evaluate((el) => el.getBoundingClientRect().height);
+        expect(sheet, `${label}: a compact panel, not half the screen`).toBeLessThan(size.height * 0.5);
+        expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom inside the frame`).toBe(true);
+      };
+      await fits("check in, no location");
+      await standAtStop(page, { offsetMetres: 420 });
+      await expect(page.locator(".walk-away")).toBeVisible();
+      await fits("out of range");
+      await standAtStop(page);
+      await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+      await fits("in range");
+      await page.getByRole("button", { name: /I'm here/ }).click();
+      await expect(page.getByRole("button", { name: /^Next:/ })).toBeVisible();
+      await fits("reached");
+    }
+  });
+  }
 
   test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {
     await openForestWalk(page);

@@ -38,7 +38,7 @@ test.describe("town sheet and walks", () => {
   test("/towns/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks through here");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks through Loughton");
     await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
     expect(titles).toContain("Loughton pub crawl");
@@ -180,6 +180,14 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
     await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
+  });
+
+  test("an empty town's walks tab shows the town's signpost and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
+    await open(page, "/towns/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
+    const section = page.locator("#inspectorBody .nearby-walks");
+    await expect(section.locator("h3")).toHaveText("Walks through Theydon Bois");
+    await expect(section.locator(".walks-empty-icon img, .walks-empty-icon svg").first()).toBeVisible();
+    await expect(section.locator(".walks-empty-hint")).toContainText("Try another town");
   });
 
   test("a place inside a town links to the town page, and a walk stop links to its walk", async ({ page }) => {
@@ -699,10 +707,10 @@ test.describe("town sheet and walks", () => {
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 
-  test("the Walks chip with no town lists 'Walks, nearest first' with its origin caption", async ({ page }) => {
+  test("the Walks chip with no town lists the walks under a plain 'Walks' heading, with 'nearest first' said once in its origin caption", async ({ page }) => {
     await open(page, "/nearby");
     await page.evaluate(() => setOverviewFilters(["walks"], { persist: false }));
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks, nearest first");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks");
     await expect(page.locator("#inspectorBody .walks-caption")).toHaveText(/^Nearest (you|High Beach) first$/);
     expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
   });

@@ -537,7 +537,7 @@ function walkDirectionsUrl(stop, apple = false) {
 }
 
 /**
- * The compact panel at a stop (about 190px on a phone, 224px while the stop is still to check in): the stop's numbered badge, its
+ * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, Navigate and Open in Maps side by side, Share and the reach / next action, and its fact.
  * `shareIconHtml` and `externalIconHtml` are the app's own glyphs (the share glyph the place screen uses).
  */

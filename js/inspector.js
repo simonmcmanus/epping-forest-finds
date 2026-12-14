@@ -2343,7 +2343,7 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
-  els.inspector.classList.remove("is-walk-stop", "is-walk-stop--checkin");
+  els.inspector.classList.remove("is-walk-stop");
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
   // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
   // So does the town breadcrumb above the heading.
