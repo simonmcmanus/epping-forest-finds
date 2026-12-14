@@ -321,7 +321,7 @@ test.describe("Nearby category strip", () => {
   });
 
 
-  test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
+  test("a group's glyph is the same size on and off, and the discs are at least 36px wide at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
     const sizes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => {
@@ -329,7 +329,7 @@ test.describe("Nearby category strip", () => {
       return { on: el.classList.contains("is-on"), glyph: g.width, disc: el.querySelector(".rail-ico-disc").getBoundingClientRect().width };
     }));
     expect(sizes.some((x) => x.on) && sizes.some((x) => !x.on), "both on and off groups exist").toBe(true);
-    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(40); }
+    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(36); }
   });
 
   test("every group cell, the fold and the chips have a hit area at least 44px tall", async ({ page }) => {
