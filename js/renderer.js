@@ -2554,7 +2554,8 @@ function mapMarkersToPaint(toScreen, tilted) {
 // a badge cannot move the Nearby anchor out from under the move already in flight. Once the fade
 // has finished nothing is painted, and a tap on that ground is an ordinary open-ground tap.
 function tapLandsOnFrozenPaintedMarker(screen) {
-  if (!programmaticMarkerPauseActive() || !_frozenPaintView) return false;
+  // The press itself ends the pause (it stops the glide), so a tap whose press began under the pause counts too.
+  if (!(programmaticMarkerPauseActive() || (tapStartedWhileMarkersPaused() && !markerGroupingPaused())) || !_frozenPaintView) return false;
   if (_frozenPaintView.source !== _lastMarkerBuild || mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN) return false;
   const dpr = pixelRatio();
   const box = markerCollisionBox(dpr, 1);
