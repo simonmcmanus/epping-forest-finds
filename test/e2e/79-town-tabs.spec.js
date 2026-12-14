@@ -175,6 +175,30 @@ test.describe("town tabs on a phone, with the category rail open", () => {
   });
 });
 
+test.describe("town Nearby filters from the rail", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const scheme of ["light", "dark"]) {
+    test(`the Trees chip on Loughton's Nearby tab lists trees inside the town, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, "/towns/loughton/nearby/");
+      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+      await waitForUiToSettle(page);
+      const rows = page.locator("#inspectorBody .nearest-item[data-overview-type='tree']");
+      await expect(rows.first()).toBeVisible();
+      await expect(page.locator("#inspectorBody")).not.toContainText(/No .* found/);
+      // Every listed tree lies inside the town's border.
+      const keys = await rows.evaluateAll((nodes) => nodes.map((node) => node.dataset.overviewKey));
+      const bad = await page.evaluate((listed) => {
+        const town = loadedTownBySlug("loughton");
+        return listed.filter((key) => { const tree = state.trees.find((t) => treeHashKey(t) === key); return !tree || !pointInTown(town, tree.longitude, tree.latitude); }).length;
+      }, keys);
+      expect(bad, "every listed tree is inside Loughton").toBe(0);
+    });
+  }
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {

@@ -3705,10 +3705,27 @@ function townScopePlaces(context) {
 // The list entries for a town category from a point: every place, nearest first (ties by name), each kind the chip
 // the place is listed under, so the type label is the one the static list shows.
 function townScopeEntries(context, latitude, longitude) {
-  return townScopePlaces(context)
+  const places = townScopePlaces(context)
     .map((place) => ({ kind: placeLabelFilterKey(place), type: "landmark", item: place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
-    .filter((entry) => Number.isFinite(entry.metres))
-    .sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+    .filter((entry) => Number.isFinite(entry.metres));
+  // The chips with no place behind them (Trees, Cows, Ponds & streams, Trails) match with the app's ordinary filter, kept to the town's area.
+  // "Everything" (every chip on, the default) stays the places list: thousands of trees are not a town overview.
+  const everything = context.filterKeys.length >= ALL_OVERVIEW_FILTER_KEYS.size - WALK_FILTER_KEYS.size;
+  const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
+    ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
+      .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
+      .filter((entry) => entryInTown(entry, context.town))
+    : [];
+  return places.concat(others).sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+}
+
+// Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
+function entryInTown(entry, town) {
+  const item = entry.item || {};
+  if (entry.type === "path") {
+    return (item.segments || []).some((segment) => segment.some((point) => { const ll = unprojectPoint(point); return pointInTown(town, ll.longitude, ll.latitude); }));
+  }
+  return pointInTown(town, Number(item.longitude), Number(item.latitude));
 }
 
 // Per-category counts for the sub-filter chips: the places of each category in this town, the same rule again.

@@ -1556,6 +1556,7 @@ shows exactly the category's chips (`townCategoryScope()`):
   fades and the radius pill is hidden). Each place is border-tested once per places/towns change
   (`townPlacesIndex`, one index of every category's places by town); the list of each category is kept in its own
   entry, so computing the four sub-filter chips' counts never evicts the active category's list.
+- **Chips with no place behind them.** On a town's Nearby tab, Trees, Cows, Ponds & streams and Trails (waymarked trails) match with the app's ordinary filter (`nearestOverviewEntriesForFilter`) and are kept to the town's border (`entryInTown`; a trail counts when any vertex is inside), so the Trees chip on a town lists that town's trees. "Everything" (every chip on) stays the places list.
 - **While data is on its way.** The towns file is not part of the places load (spec-data-fetching.md "Towns"). While it
   has neither arrived nor failed (`townCategoryPending`) the list area shows a status line "Finding <category>…" with
   the spinner (`nearbyLoadingHtml`), never "No nearby <category> found." and never an unscoped list; the heading and
