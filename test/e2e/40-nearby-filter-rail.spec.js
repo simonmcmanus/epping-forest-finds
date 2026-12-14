@@ -273,7 +273,7 @@ test.describe("Nearby filter rail", () => {
     await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .rail-peek-count")).toHaveText("Everything shown · tap one to narrow");
     await expect(chip(page, "pubs")).toHaveCount(1);
-    const every = await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size);
+    const every = await page.evaluate(() => everythingFilterKeys().length);
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(every);
 
     await page.reload();
@@ -290,8 +290,8 @@ test.describe("Nearby filter rail", () => {
     await chip(page, "trees").click();
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
     await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
-    expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
-    expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
+    expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
   });
 
   test("adding Transport does not widen the walking radius to an invisible fallback", async ({ page }) => {
