@@ -5166,6 +5166,8 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
 .town-sheet-icon .app-icon { width: 64px; height: 64px; }
+/* The signpost is 64px in a 48px box: the box is as tall as the picture and centred on the name and subtitle rows beside it. */
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 64px; height: 64px; padding: 0; align-self: center; }
 .town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
 .town-sheet-name svg { width: 12px; height: 12px; }
 /* The town sheet's line under the name: tagline, then Explore the forest and the distance chip on one wrapping row. It must

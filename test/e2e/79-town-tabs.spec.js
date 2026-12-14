@@ -509,3 +509,52 @@ test.describe("the town About tab's layout and stability", () => {
     expect(result.same, "the same picture nodes are still in the page").toBe(true);
   });
 });
+
+test.describe("the town sheet's height and header picture", () => {
+  const sheetHeight = (page) => page.evaluate(async () => {
+    const el = document.getElementById("inspector");
+    // The sheet's height eases after a change: read it once it has stopped.
+    let last = -1;
+    for (let i = 0; i < 40; i++) {
+      const h = el.getBoundingClientRect().height;
+      if (Math.abs(h - last) < 0.5) return Math.round(h);
+      last = h;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return Math.round(last);
+  });
+
+  test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/towns/loughton/");
+    const about = await sheetHeight(page);
+    await page.locator(".town-tab", { hasText: "Nearby" }).click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .filter-rail button[data-rail-key]").first().click();
+    await waitForUiToSettle(page);
+    const nearby = await sheetHeight(page);
+    await page.locator(".town-tab", { hasText: "Walks" }).click();
+    await waitForUiToSettle(page);
+    const walks = await sheetHeight(page);
+    await page.locator(".town-tab", { hasText: "About" }).click();
+    await waitForUiToSettle(page);
+    const aboutAgain = await sheetHeight(page);
+    expect([nearby, walks, aboutAgain]).toEqual([about, about, about]);
+  });
+
+  for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
+    test(`the header's town picture is centred on the header block at ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "/towns/loughton/");
+      const gap = await page.evaluate(() => {
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const icon = rect(".town-sheet-icon .app-icon");
+        const title = rect("#inspectorTitle");
+        const line = rect("#inspectorType");
+        const blockCentre = (title.top + Math.max(title.bottom, line.bottom)) / 2;
+        return Math.abs((icon.top + icon.bottom) / 2 - blockCentre);
+      });
+      expect(gap, "icon centre vs the name and subtitle block").toBeLessThanOrEqual(2);
+    });
+  }
+});

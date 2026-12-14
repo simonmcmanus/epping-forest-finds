@@ -1794,7 +1794,6 @@ function setupSearchAndNavHandlers() {
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
-      if (railKey || railSub) growTownSheetForFilter();
       if (railSub) toggleRailSubfilter(railSub);
       else if (railAct === "fold") toggleRailCollapsed();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
@@ -3952,16 +3951,8 @@ function isBottomSheetLayout() {
     || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
 }
 
-// The town sheet (/nearby?town=<slug>) opens at the sheet's ordinary half-screen footprint; tapping a filter on it
-// grows the sheet to this share through the same --inspector-height the drag handle sets (a reader's own drag is kept,
-// and any screen change springs it back to the default).
-const TOWN_SHEET_FILTER_HEIGHT_PERCENT = 75;
-function growTownSheetForFilter() {
-  if (!isBottomSheetLayout() || state.inspectorHeightPercent !== null || typeof townSheetContext !== "function" || !townSheetContext()) return;
-  state.inspectorHeightPercent = TOWN_SHEET_FILTER_HEIGHT_PERCENT;
-  els.inspector.style.setProperty("--inspector-height", `${TOWN_SHEET_FILTER_HEIGHT_PERCENT}%`);
-  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", String(TOWN_SHEET_FILTER_HEIGHT_PERCENT));
-}
+// The town sheet keeps one height on all its tabs (About, Nearby, Walks): the sheet's ordinary footprint, or the height the reader dragged it to.
+// Choosing a filter no longer grows it, so a tab never differs in height from the one beside it.
 
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
