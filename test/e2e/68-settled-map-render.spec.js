@@ -17,8 +17,11 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 async function settledMap(page) {
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
-  const png = await page.locator("#mapCanvas").screenshot({ animations: "disabled" });
-  return png.toString("base64");
+  // Read the canvases themselves, not a page screenshot of the rectangle they sit in: that also
+  // captures the Nearby sheet's text and icons over the map, and the compositor re-rasters those
+  // a few seconds after the UI is calm (the same page gives different pixels on consecutive
+  // screenshots with nothing in the DOM changing), which has nothing to do with the map render.
+  return page.evaluate(() => ["mapCanvas", "overlayCanvas"].map((id) => document.getElementById(id)?.toDataURL("image/png") || "").join("|"));
 }
 
 test.describe("Settled map render", () => {
@@ -41,7 +44,7 @@ test.describe("Settled map render", () => {
     const reference = await settledMap(page);
     for (const side of ["left", "below", "above", "right"]) {
       await page.evaluate((s) => { _userLabelSide = s; draw(); }, side);
-      // base64 strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
+      // data-URL strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
       expect(await settledMap(page) === reference, `label last on the ${side}`).toBe(true);
     }
   });
