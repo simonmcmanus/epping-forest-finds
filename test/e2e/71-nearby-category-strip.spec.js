@@ -3169,9 +3169,10 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
   const readFade = (page) => page.evaluate(() => {
     const row = document.querySelector("#inspectorBody .rail-peek-chips:not(.is-leaving)");
     const peek = document.querySelector("#inspectorBody .rail-peek");
+    // The same tolerance as the rail: overflowing by more than 1px, and not within 2px of the end.
     return {
       overflows: row.scrollWidth - row.clientWidth > 1,
-      atEnd: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1,
+      atEnd: row.scrollLeft + row.clientWidth >= row.scrollWidth - 2,
       fade: Number(getComputedStyle(peek, "::after").opacity),
     };
   });
