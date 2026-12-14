@@ -2846,7 +2846,9 @@ function zoomToCommunityCluster(cluster) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
   }
-  const split = clusterSplitScale(cluster, base, ceiling);
+  // The same progress rule as a tap on a Nearby group (expandedClusterMinScale): zoom until the group falls into pieces,
+  // none holding most of it, so a small group splits fully rather than leaving a cluster of most of its marks.
+  const split = clusterTapScale(cluster, base, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
   fitToPoints(points, false, {
     focusVisibleArea: true,
     animate: true,

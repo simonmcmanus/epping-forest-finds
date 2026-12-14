@@ -602,8 +602,7 @@ test.describe("Community screen snapshots", () => {
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => {
       const markers = buildActiveMapMarkers(worldToScreen, false);
-      // The group has split: it is no longer one marker of six. (Marks of one kind within a few faces of each other stay one cluster, so on a phone the six split into a group of four and two lone marks rather than into singles.)
-      return markers.length > 1 && markers.every((m) => m.items.length < 6);
+      return markers.length > 3 && markers.every((m) => m.items.length < 6);
     })).toBe(true);
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-zoomed-on-group.png", { fullPage: false });
