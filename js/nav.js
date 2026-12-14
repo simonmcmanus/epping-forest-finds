@@ -171,9 +171,8 @@ function townStandIn(town) {
 
 // A real GPS fix never holds perfectly still -- even standing on one spot, especially under
 // forest canopy, consecutive fixes wander by a few metres. overviewItemsForActiveFilter caches
-// on the origin's raw coordinates and re-sorts/re-samples its candidate lists (sampleSpread's
-// tree cap in particular) whenever they change, so every such wobble could swap which items
-// landed in a capped sample -- visible as map pins jumping while the phone sat still. This holds
+// on the origin's raw coordinates and re-sorts its candidate lists whenever they change, so every
+// such wobble re-scanned and regrouped the map -- visible as pins jumping while the phone sat still. This holds
 // the origin used for that candidate selection fixed until the live fix has moved further than a
 // real, deliberate distance away from it, so imperceptible GPS noise no longer reaches the
 // pin/list selection at all.
@@ -2241,8 +2240,7 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // not a fresh within-radius scan from the new anchor. A scan can't promise the count the
   // badge just showed: the radius above routinely reaches past the group's own farthest member
   // into whatever else is standing nearby in a dense patch of forest (its own floor and grid
-  // rounding alone can double it), and a large candidate pool resamples differently after the
-  // anchor/radius change this tap just made (MAX_MAP_TREES, js/renderer.js). Reading the group's
+  // rounding alone can double it), and a fresh scan from the new anchor regroups differently. Reading the group's
   // own items directly is the only way the list and the badge that opened it can agree. Items
   // may still re-cluster into smaller badges at the new zoom -- that's the recursive
   // drill-down findClusterHit's own comments already describe -- but the *underlying* item

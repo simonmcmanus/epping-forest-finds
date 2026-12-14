@@ -177,7 +177,34 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await waitForPanSettled(page);
     expect(await pinsBeyondRing(page), "pins out there are on the map").toBeGreaterThan(0);
     const total = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).reduce((sum, marker) => sum + marker.items.length, 0));
-    expect(total, "the tree budget still bounds what is drawn").toBeLessThanOrEqual(400);
+    // Nothing is sampled out: every tree the panned map scanned is a pin or inside a group's count.
+    const scanned = await page.evaluate(() => buildNearbyIconLookup().tree.size);
+    const treesDrawn = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).reduce((sum, marker) => sum + (marker.itemsByType.tree ? marker.itemsByType.tree.length : 0), 0));
+    expect(treesDrawn, "every scanned tree is a pointer or inside a group's count").toBe(scanned);
+    expect(scanned, "far more trees than the old cap").toBeGreaterThan(400);
+  });
+
+  test("snapshot: nearby map panned past the ring, a cluster wholly outside it drawn quieter than one in reach", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const box = await openNearby(page);
+    // Pan until the screen holds a cluster wholly outside the ring and one the walker can reach, as a hand would.
+    const outsideAndInside = () => page.evaluate(() => {
+      const groups = buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1 && isNearCanvas(m.screenPt, 120 * pixelRatio()));
+      return { quiet: groups.filter((m) => groupOpacity(m) < 1).length, full: groups.filter((m) => groupOpacity(m) === 1).length };
+    });
+    let previous = null;
+    let seen = { quiet: 0, full: 0 };
+    for (let step = 0; step < 8 && !(seen.quiet > 0 && seen.full > 0); step += 1) {
+      await dragMap(page, box, -Math.round(box.width * 0.04), Math.round(box.height * 0.01));
+      await waitForPanSettled(page, previous);
+      previous = await reachKey(page);
+      seen = await outsideAndInside();
+    }
+    expect(seen.quiet, "a cluster wholly outside the ring is on screen, drawn quieter").toBeGreaterThan(0);
+    expect(seen.full, "and one the walker can reach is at full strength beside it").toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-free-pan-out-of-ring-cluster.png", { fullPage: false });
   });
 
   test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
@@ -247,6 +274,26 @@ test.describe("Free pan, pins and the Nearby view", () => {
       await dragMap(page, box, found.nearest.dx, found.nearest.dy);
       await waitForPanSettled(page);
       found = await findTarget(clearOnly);
+    }
+    // Pointers merge only where they overlap, so out there may be groups only: zoom in about the middle of the open
+    // map, a step at a time as a user would, until a pin stands alone, then let the pan settle.
+    for (let step = 0; step < 12 && !found.target; step += 1) {
+      await page.evaluate(() => {
+        const rect = bestVisibleCanvasRect();
+        const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.4;
+        for (let i = 0; i < 2; i += 1) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        settlePan();
+        draw();
+      });
+      await waitForPanSettled(page);
+      found = await findTarget(false);
     }
     expect(found.target, "a far pin is on screen and tappable").toBeTruthy();
     await tapCanvasPoint(page, found.target, { alreadyClient: true });
@@ -1267,12 +1314,15 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const key = (item) => `${item.type || item.kind || ""}:${item.point ? item.point.x + "," + item.point.y : item.latitude + "," + item.longitude}`;
     const rect = els.canvas.getBoundingClientRect();
     const dpr = pixelRatio();
-    const margin = 80 * dpr;
     const open = bestVisibleCanvasRect();
-    const groups = buildActiveMapMarkers(worldToScreen, false)
+    // Pointers merge only where they overlap, so a view may hold one huge badge and no more: take the biggest
+    // group whose badge is well inside the visible map, else the biggest whose badge is on it at all.
+    const inside = (margin) => buildActiveMapMarkers(worldToScreen, false)
       .filter((m) => m.items.length > 1 && m.screenPt.x > open.x + margin && m.screenPt.y > open.y + margin
         && m.screenPt.x < open.x + open.width - margin && m.screenPt.y < open.y + open.height - margin)
       .sort((a, b) => b.items.length - a.items.length);
+    let groups = inside(80 * dpr);
+    if (!groups.length) groups = inside(30 * dpr);
     if (!groups.length) return null;
     const g = groups[0];
     return { ids: g.items.map(key), at: { x: rect.left + g.screenPt.x / dpr, y: rect.top + g.screenPt.y / dpr } };

@@ -10,9 +10,11 @@
   --ink: #1f2226;
   --muted: #62666d;
   --line: #cdcac4;
-  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
-  --chip-outline: #8a8e94;
+  /* Rail chip outline: 3:1 against the rail's tinted band (#e9ebee) as a UI boundary, darker on hover. */
+  --chip-outline: #7d8288;
   --chip-outline-hover: #5d6167;
+  /* The Nearby rail's selected tint, shared by a chosen group's disc and a chosen chip: visibly greener and darker than the band it sits on. */
+  --rail-on-bg: #cae4d2;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;

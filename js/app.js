@@ -263,6 +263,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-
@@ -783,7 +784,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;
@@ -1864,9 +1869,9 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
 const VIEWPORT_ANIMATION_SAME_TARGET_SCALE_RATIO = 0.005;
 // How far a camera tween must change the scale before marker grouping pauses for it (see
 // markerGroupingPaused, js/nav.js). Grouping is hysteretic: a group only splits once its members
-// spread beyond MARKER_SPLIT_BOX_FACTOR (1.25x) of the box that merged them, so a remembered group
-// is not split by a scale change well inside that. 1.1x (a tenth, under half the 25% tolerance)
-// leaves that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
+// spread more than MARKER_SPLIT_MARGIN_CSS_PX (6 CSS px) apart, so a remembered group
+// is not split by a small scale change. 1.1x (a tenth, about 5 CSS px on a pin's width)
+// stays inside that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
 // their live pins, while a deliberate zoom (a refit to a new radius, a cluster zoom, an arc) is far over.
 // Below the threshold the pins are rebuilt live as usual. That is not a guarantee nothing regroups:
 // never-grouped pins near the merge boundary can still merge mid-move (with the join animation), and
@@ -2458,7 +2463,7 @@ function zoomChaseFraction(dtMs) {
 // below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
-  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
@@ -2880,11 +2885,14 @@ function zoomToCommunityCluster(cluster) {
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  const ceiling = Math.max(clusterTapScaleCeiling(), state.viewport.scale);
   if (tiltActive() && state.userLocation) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
   }
+  // Frame every member of the group on the visible map (fitToPoints), at no less than the scale where its members stop forming
+  // one marker (clusterSplitScale) and never below the current scale. Framing keeps every mark on screen; it does not promise a
+  // full split, which a small group of marks near each other may need more zoom than framing gives.
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -3161,9 +3169,9 @@ function overviewItemsForActiveFilter() {
   // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
   // browsed spot while the matches inside it were still scanned from wherever the user
   // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
-  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds sampleSpread's
-  // capped tree sample -- a few-metre GPS wobble reordering "nearest 60" was visible as pins
-  // jumping while the phone sat still (see its own comment, js/nav.js).
+  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
+  // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
+  // (see its own comment, js/nav.js).
   const origin = stableNearbyOrigin();
   if (!origin) return [];
   const { latitude, longitude } = origin;
@@ -7581,8 +7589,7 @@ function nearestFitPointForEntry(entry, originPoint) {
 // nearbyOrigin(), not the raw GPS fix: those screens draw the ring around the browse anchor and
 // scan the matches inside it from there (overviewItemsForActiveFilter), so the reach past the
 // ring has to start from the same place or it measures "nearest" from somewhere else entirely.
-function nearestSelectedFilterEntries() {
-  const origin = nearbyOrigin();
+function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
   if (!origin) return [];
   if (state.overviewFilters.length === 0) return [];
   const entries = [];
@@ -7594,10 +7601,11 @@ function nearestSelectedFilterEntries() {
 }
 
 function nearestSelectedFilterPoints() {
-  const origin = nearbyOrigin();
+  // The same origin the map's highlighted reach set uses, so the camera frames what the map drew.
+  const origin = nearbyScanOrigin();
   if (!origin || !origin.point) return [];
   const points = [];
-  for (const entry of nearestSelectedFilterEntries()) {
+  for (const entry of nearestSelectedFilterEntries(origin)) {
     const point = nearestFitPointForEntry(entry, origin.point);
     if (point) points.push(point);
   }
@@ -7637,28 +7645,41 @@ function nearestSelectedFilterPoints() {
 // tapped: each tap re-narrowed state.clusterExpanded correctly, but the camera kept framing the
 // same floor-sized ring, so the same unsplit badge just redrew in the same spot. Reported as
 // "I get down to a cluster that does not expand". Fitting the group's own points instead lets
-// the camera zoom in exactly as far as separating them needs, capped at the same 220x-of-base
-// ceiling applyBoundsToViewport already enforces for the pinch gesture.
+// the camera zoom in exactly as far as separating them needs, up to clusterTapScaleCeiling (a free-panned
+// map's, far past the 220x-of-base a pinch is held to).
 function expandedClusterFitPoints(group) {
   const items = Object.values(clusterItemsByType(group)).flat();
   return items.map((item) => item.point).filter(Boolean);
 }
 
+// How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
+// (zoomToCommunityCluster), so a group of places metres apart still splits.
+const CLUSTER_TAP_LARGEST_SHARE = 0.6;
+const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
+function clusterTapScaleCeiling() {
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  return base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+}
+
 // The least scale the expanded group's camera may settle at: the one where the group's own
 // members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
 // real sub-clusters rather than the same badge again. Only for an expanded group; undefined
-// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
+// everywhere else and when the group never splits within clusterTapScaleCeiling. The group is
 // a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
 // every heading-up frame.
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
   if (!group || !(state.baseFitScale > 0)) return undefined;
-  const dpr = pixelRatio();
+  const ceiling = clusterTapScaleCeiling();
   const cache = _clusterSplitCache;
-  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
-  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
-  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  // The split scale is in absolute map scale, so it holds across rotation and resize; it is solved again only
+  // when the ceiling it could not reach has moved.
+  if (cache && cache.group === group && (cache.ceiling === ceiling || (cache.scale !== undefined && cache.scale < cache.ceiling))) return cache.scale;
+  // The scale at which the group falls into pieces (none holding most of it), a little past it so the regrouped
+  // layout does not sit on the edge of merging; bounded in cost however large the group is (clusterTapScale).
+  const scale = clusterTapScale(group, state.baseFitScale, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  _clusterSplitCache = { group, ceiling, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
 
@@ -9205,6 +9226,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
       padding: OVERVIEW_FIT_PADDING_PX,
     });
   } else {
