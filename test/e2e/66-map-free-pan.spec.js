@@ -2960,10 +2960,15 @@ test.describe("Map reach", () => {
     }, longitude);
     await page.evaluate(() => { const cow = state.cows.find((entry) => entry.serialNo === "ZQNEAR-COW"); state.selected = { type: "cow", item: cow }; showCowDetails(cow, 0); });
     expect(await page.evaluate(() => state.selected && state.selected.type)).toBe("cow");
+    // A cow has no route of its own (the address stays the Nearby one), so there is no dead address to start from:
+    // the leave must still add no history entry and leave the Nearby address.
+    const historyLength = await page.evaluate(() => history.length);
     await moveCow(0.047);
     expect(await page.evaluate(() => state.selected && state.selected.item.longitude), "still in reach: stays, with its new position").toBe(0.047);
     await moveCow(0.5);
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
   });
 
   test("a selected tree or place that is dropped is left for Nearby", async ({ page }) => {
@@ -3002,12 +3007,20 @@ test.describe("Map reach", () => {
     await page.waitForFunction(() => state.dataLoaded === true && state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
     await page.evaluate(() => openFiltersScreen());
     await expect.poll(() => page.evaluate(() => mapSetupModalActive())).toBe(true);
-    await page.evaluate(() => { state.selected = { type: "landmark", item: state.landmarks.find((place) => place.name === "Zqtest Far Hut") }; });
+    // The dialog sits over the place the link opened: select it and put its address back, as it was when the link loaded.
+    await page.evaluate((link) => {
+      state.selected = { type: "landmark", item: state.landmarks.find((place) => place.name === "Zqtest Far Hut") };
+      history.replaceState(history.state, "", link);
+    }, placeLink("Zqtest Far Hut"));
+    expect(await page.evaluate(() => location.hash)).toContain("Zqtest");
+    const historyLength = await page.evaluate(() => history.length);
     release();
     await outlineLoaded(page);
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
     expect(await page.evaluate(() => mapSetupModalActive()), "the setup dialog is still open").toBe(true);
-    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+    expect(await page.evaluate(() => els.inspector.classList.contains("nearby-overview")), "Nearby is behind the dialog").toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`), "the dead place address is replaced").toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
   });
 });
 

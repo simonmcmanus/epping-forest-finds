@@ -53,11 +53,13 @@ class BusinessLinksReachTest(unittest.TestCase):
         from unittest import mock
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
         from scripts.report import business_links as links_module, render_report
-        with mock.patch.object(links_module, "load", side_effect=RuntimeError("no outline")):
-            importlib.reload(render_report)  # must not raise at import
-            with self.assertRaises(RuntimeError):
-                render_report.business_links_url({"title": "Anything"})
-        importlib.reload(render_report)
+        try:
+            with mock.patch.object(links_module, "load", side_effect=RuntimeError("no outline")):
+                importlib.reload(render_report)  # must not raise at import
+                with self.assertRaises(RuntimeError):
+                    render_report.business_links_url({"title": "Anything"})
+        finally:
+            importlib.reload(render_report)
 
 
 if __name__ == "__main__":
