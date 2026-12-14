@@ -608,12 +608,12 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
 - **Search ends with the same quiet "Something missing from here?" control as every Nearby view** (see "Nearby
   list footer"), whenever the query is long enough to search: after the matches, after the "Nothing on the map
   matches" line, and while trees or places are still loading with no match yet. Not on the empty prompt or the
-  **Towns in Search:** a query that is part of a town's name (data/towns.json, once loaded; the results re-run when it arrives) lists that town first, as a link (`.search-town`) with its sign-post icon and a "Town" label, to `/towns/<slug>/`. It is a full navigation, so Back returns to Search at `/nearby/search`. A query matching only a town shows just the town.
   "Keep typing" prompt. It lives in its own container (`#mapSearchMissing`) after `#mapSearchResults` inside
   `.search-screen`, outside the screen-reader status (`#inspectorStatus`, which announces only the result summary), so it is not re-announced as results change. It is rebuilt only
   when it appears or disappears, so the same button persists across keystrokes and keeps focus. The panel it opens
   starts on Place, is pre-filled with the query and needs no GPS for Place or Something else (see "Nearby list
   footer").
+  **Towns in Search:** a query that is part of a town's name (data/towns.json, once loaded; the results re-run when it arrives) lists that town first, as a link (`.search-town`) with its sign-post icon and a "Town" label, to `/towns/<slug>/`. It is a full navigation, so Back returns to Search at `/nearby/search`. A query matching only a town shows just the town.
 - **It works with no location fix**: matches are still listed, without distances or walk times.
 - **Results while data is still arriving:** while the tree or place layer is still loading, the screen shows "Still loading trees, results may be incomplete" in place of "Nothing on the map matches", and the results re-run when that data lands while the screen is open. The places step finishes when the places (with their folklore and events) have landed, not when the larger roads, paths and environment files do, so the note goes as soon as trees and places are in.
 - Typing only re-renders the results list, never the field, so focus and the caret survive; the
