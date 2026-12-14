@@ -877,7 +877,16 @@ function staticNearbyIndexFiltersAreDefault() {
 
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
 // /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
+// A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
+// the places and the walks have each arrived or failed. A real location fix does not end it by itself.
+let _serverRenderedTownPage = null;
+function townSheetReadyToRender() {
+  const townsKnown = Boolean(loadedTowns()) || townsRegistry.failed;
+  const placesKnown = typeof townPlacesPending === "function" ? !townPlacesPending() : true;
+  return townsKnown && placesKnown && (walksRegistry.settled || Boolean(loadedWalks()));
+}
 function serverRenderedNearbyListStillValid() {
+  if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation()) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }

@@ -44,6 +44,7 @@ for (const snapshot of SNAPSHOTS) {
         await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
       }
       if (snapshot.name === "town-walks-page") {
+        // The title is the town's name, as the booted town header reads it.
         await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
         await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .nearby-walks li").first()).toBeVisible();
         await expect(page.locator("#inspectorBody")).toContainText("Loughton pub crawl");

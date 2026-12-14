@@ -315,6 +315,42 @@ test.describe("town sheet and walks", () => {
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   });
 
+  // PE1/PE2: a generated town page keeps its own server content until the town sheet can render for real: no "Finding places"
+  // skeleton, no swap to a loading line while towns.json and walks.json are on their way.
+  async function openHeld(page, urlPath) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.clock.install();
+    for (const file of ["towns", "walks"]) await page.route(`**/data/${file}.json`, async (route) => { await gate; await route.continue(); });
+    await page.goto(urlPath);
+    return release;
+  }
+
+  test("the town hub keeps its server content, links and all, and no loading skeleton, while towns.json and walks.json are on their way", async ({ page }) => {
+    const release = await openHeld(page, "/towns/loughton/");
+    await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
+    await page.clock.runFor(1500);
+    const body = page.locator("#inspectorBody");
+    await expect(body.locator('a[href="/towns/loughton/pubs/"]')).toBeVisible();
+    await expect(body.locator('a[href="/towns/epping/"]')).toBeVisible();
+    await expect(body).not.toContainText("Finding places");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+    release();
+  });
+
+  test("the walks page keeps its server walk cards, and the town name as its title, while walks.json is on its way", async ({ page }) => {
+    const release = await openHeld(page, "/towns/loughton/walks/");
+    await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
+    await page.clock.runFor(1500);
+    const body = page.locator("#inspectorBody");
+    await expect(body.locator(".walk-card-title, .walk-list li").first()).toBeVisible();
+    await expect(body).toContainText("Loughton pub crawl");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+    release();
+  });
+
   test("snapshot: walks list loading", async ({ page }) => {
     await openWalks(page, { walks: hang });
     await showWalksLoading(page);

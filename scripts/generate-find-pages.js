@@ -941,9 +941,10 @@ function renderTownWalksPage(appHtml, context) {
   const robots = count ? "" : `  <meta name="robots" content="noindex">\n`;
   html = replaceOnce(html, "</head>", `${robots}  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  // The title is the town's name, as the booted town header reads it, so it does not change at boot.
+  html = inspectorHeadingHtml(html, rules, town.name, countLine, town.name);
   html = customizeConsentBannerText(html, `Enable location to see how far each walk starts from you`);
-  return titleAsH1(html);
+  return titleAsH1(markServerRenderedTown(html, town));
 }
 
 /** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
@@ -997,6 +998,11 @@ function townHubGettingThereHtml(town, transport) {
 }
 
 /** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
+/** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
+function markServerRenderedTown(html, town) {
+  return replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', `<div id="inspectorBody" class="inspector-body" data-server-rendered-town="${escapeHtml(town.slug)}">`, "inspector body marker");
+}
+
 function titleAsH1(html) {
   const pattern = /<h2 id="inspectorTitle">([^]*?)<\/h2>/g;
   if ((html.match(pattern) || []).length !== 1) throw new Error("[generate-find-pages] expected exactly one inspector title to make the page's h1");
@@ -1044,7 +1050,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, `${counts.length ? counts.join(", ") : "Map"} near Epping Forest`, heading);
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
-  return titleAsH1(html);
+  return titleAsH1(markServerRenderedTown(html, town));
 }
 
 /** Writes towns/<town>/index.html for every town. Returns the slugs written. */

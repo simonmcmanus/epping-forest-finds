@@ -789,6 +789,11 @@ async function boot() {
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
+  // A generated town hub or walks page: its content stays until the town sheet can render (townSheetReadyToRender), and the
+  // walk cards it carries stand in for the walks panel until walks.json arrives (walksSectionHtml).
+  const serverTown = document.querySelector("[data-server-rendered-town]");
+  _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
+  _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
@@ -800,7 +805,7 @@ async function boot() {
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
-  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -3521,6 +3526,8 @@ function activeFiltersShowFullListWithoutLocation() {
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
+// The generated page's walk cards (see boot): they stand in for the walks panel until walks.json arrives.
+let _serverWalkCardsHtml = "";
 // The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
 // open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
 function townSheetFrameTown(slug) {
@@ -3585,6 +3592,7 @@ function settleTownArrival() {
 // town category with nothing in it has no generated page (the app is served instead), so there is nothing to keep
 // and the live list, with its empty state, is drawn straight away.
 function landingListIsServerRendered() {
+  if (_serverRenderedTownPage) return true;
   if (!isNearbyCategoryLandingPath()) return false;
   return !townCategoryRoute(window.location.pathname) || Boolean(document.querySelector(".inspector-title-section .town-crumb"));
 }
@@ -3754,7 +3762,10 @@ function walksSectionHtml() {
   const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">${heading}</h3>${inner}</section>`;
   const walks = loadedWalks();
   if (!walks) {
-    return wrap(walksRegistry.settled ? walksUnavailableHtml() : nearbyLoadingHtml("Finding walks…"));
+    const status = walksRegistry.settled ? walksUnavailableHtml() : nearbyLoadingHtml("Finding walks…");
+    // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
+    const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
+    return wrap(`${kept}${status}`);
   }
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
