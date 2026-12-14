@@ -5109,6 +5109,7 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
 
 test("drawUser never draws the \"You\" dot for the default location, only for a real fix", () => {
   resetData(app);
+  app.state.userLabelVisible = false;
   let arcCalls = 0;
   const fillTextCalls = [];
   const ctx = {
@@ -5128,7 +5129,25 @@ test("drawUser never draws the \"You\" dot for the default location, only for a 
   app.state.userInMapArea = true;
   app.drawUser(ctx, identityToScreen, false);
   assert.ok(arcCalls > 0, "a real fix is drawn");
+  assert.deepEqual(fillTextCalls, [], "the pill is hidden until the user taps the puck");
+  app.state.userLabelVisible = true;
+  app.drawUser(ctx, identityToScreen, false);
   assert.deepEqual(fillTextCalls, ["You"], "a real fix draws the You pill label");
+});
+
+test("the tilted You puck traces a projected ground footprint rather than a screen-facing disc", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.6, 0.03);
+  app.state.userInMapArea = true;
+  app.state.userLabelVisible = false;
+  let lineToCalls = 0;
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {},
+    lineTo() { lineToCalls += 1; }, arc() {}, fill() {}, stroke() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+  };
+  app.drawUser(ctx, () => ({ x: 200, y: 200 }), true, "dot");
+  assert.ok(lineToCalls >= 32, "tilted puck outline is sampled through the ground projection");
 });
 
 test("nearby heading-up viewport shows the whole walking-radius circle, leaving the corners outside it", () => {
@@ -17251,6 +17270,25 @@ function tapMap(app, canvasPointXY) {
     clientY: (canvasPointXY.y - app.state.canvasInsetY) / dpr,
   });
 }
+
+test("tapping the live user puck toggles its optional label without browsing the map", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.65, 0.05);
+  app.state.userInMapArea = true;
+  app.state.userLabelVisible = false;
+  const screen = app.worldToScreen(app.state.userLocation.point);
+
+  tapMap(app, screen);
+  assert.equal(app.state.userLabelVisible, true, "the puck tap reveals the label");
+  assert.equal(app.state.nearbyAnchor, null, "the puck tap does not move the browse origin");
+
+  tapMap(app, screen);
+  assert.equal(app.state.userLabelVisible, false, "tapping the puck again hides the label");
+
+  app.state.userLabelVisible = true;
+  tapMap(app, { x: screen.x + 100, y: screen.y });
+  assert.equal(app.state.userLabelVisible, false, "another map tap hides the label");
+});
 
 // A north-south street running past the user, near enough to tap either side of the ring.
 function addTestStreet(app, longitude) {

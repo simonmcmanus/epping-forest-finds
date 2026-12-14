@@ -22,6 +22,22 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -31,6 +47,13 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  if (userLocationHit(screen)) {
+    state.userLabelVisible = !state.userLabelVisible;
+    requestDraw();
+    return;
+  }
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,

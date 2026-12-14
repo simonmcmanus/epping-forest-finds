@@ -257,6 +257,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-

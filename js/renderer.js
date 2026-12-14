@@ -4293,6 +4293,29 @@ function traceRoundedRect(ctx, left, top, right, bottom, radius) {
   ctx.closePath();
 }
 
+// The location puck is a ground mark, not an upright map pin. In tilt mode trace the same small
+// circle in flat map space through the shared perspective projection, so it becomes a shallow
+// ellipse (and follows the local ground scale) instead of staying as a screen-facing disc.
+function traceUserGroundCircle(ctx, flatPoint, radius, isTilted) {
+  if (!isTilted || typeof projectCanvasPoint !== "function") {
+    ctx.beginPath();
+    ctx.arc(flatPoint.x, flatPoint.y, radius, 0, Math.PI * 2);
+    return;
+  }
+  const steps = 32;
+  let drawn = 0;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (Math.PI * 2 * i) / steps;
+    const projected = projectCanvasPoint(flatPoint.x + Math.cos(angle) * radius, flatPoint.y + Math.sin(angle) * radius);
+    if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y)) continue;
+    if (drawn === 0) ctx.moveTo(projected.x, projected.y);
+    else ctx.lineTo(projected.x, projected.y);
+    drawn += 1;
+  }
+  if (drawn > 2) ctx.closePath();
+}
+
 function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // isDefault (applyDefaultLocation, js/app.js): DEFAULT_LOCATION's High Beach stand-in, not a
   // real fix -- drawing "You" there would tell the reader they've been located somewhere they
@@ -4306,6 +4329,10 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
 
   // Validate projection produced valid coordinates
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+
+  const flatPoint = isTilted && typeof worldToScreenFlat === "function"
+    ? worldToScreenFlat(state.userLocation.point)
+    : point;
 
   ctx.globalAlpha = 1;
   
@@ -4332,33 +4359,29 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     const halo = ctx.createRadialGradient(point.x, point.y, radius * 0.5, point.x, point.y, radius * 2.8);
     halo.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
     halo.addColorStop(1, `rgba(${MP.userBlueRgb}, 0)`);
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius * 2.8, 0, Math.PI * 2);
+    traceUserGroundCircle(ctx, flatPoint, radius * 2.8, isTilted);
     ctx.fillStyle = halo;
     ctx.fill();
 
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius * 1.55, 0, Math.PI * 2);
+    traceUserGroundCircle(ctx, flatPoint, radius * 1.55, isTilted);
     ctx.fillStyle = `rgba(${MP.userBlueRgb}, 0.14)`;
     ctx.fill();
     ctx.strokeStyle = MP.userLabelFill;
     ctx.lineWidth = 1.2 * dpr;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius * 0.88, 0, Math.PI * 2);
+    traceUserGroundCircle(ctx, flatPoint, radius * 0.88, isTilted);
     ctx.fillStyle = MP.userBlue;
     ctx.fill();
     ctx.strokeStyle = MP.userLabelFill;
     ctx.lineWidth = 1.8 * dpr * dotScale;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, Math.max(1.2 * dpr, radius * 0.28), 0, Math.PI * 2);
+    traceUserGroundCircle(ctx, flatPoint, Math.max(1.2 * dpr, radius * 0.28), isTilted);
     ctx.fillStyle = MP.userLabelFill;
     ctx.fill();
   }
-  if (phase === "dot") {
+  if (phase === "dot" || !state.userLabelVisible) {
     ctx.globalAlpha = 1;
     ctx.restore();
     return;
