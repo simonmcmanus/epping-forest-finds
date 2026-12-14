@@ -295,7 +295,7 @@ test.describe("Nearby category strip", () => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     const h = await page.evaluate(() => document.querySelector("#inspectorBody .rail-peek-wrap").getBoundingClientRect().height);
-    expect(h, "the open rail adds about one chip row (the old card was far taller)").toBeLessThanOrEqual(56);
+    expect(h, "the open rail adds about one chip row (the old card was far taller)").toBeLessThanOrEqual(64);
     await expect(page.locator("#inspectorBody .rail-peek-head, #inspectorBody .rail-peek-x")).toHaveCount(0);
     await expect(card(page), "the open group still names its row").toHaveAccessibleName("Food");
   });
@@ -986,7 +986,7 @@ test.describe("Nearby category strip", () => {
     await expectCardOpen(page, "nature");
   });
 
-  test("scrolling the list down closes the card and a focused chip hands focus to its icon", async ({ page }) => {
+  test("scrolling the list down folds the whole rail, chips and icons, and a focused chip hands focus to the fold button", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
     await icon(page, "nature").click();
     await chip(page, "trees").focus();
@@ -1005,7 +1005,9 @@ test.describe("Nearby category strip", () => {
       return card(page).count();
     }).toBe(0);
     await expect(card(page)).toHaveCount(0);
-    await expect(icon(page, "nature")).toBeFocused();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+    await expect(fold(page)).toBeFocused();
   });
 
 
@@ -1778,7 +1780,9 @@ test.describe("Nearby category strip motion", () => {
       const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
       const top = box.top;
       const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
-      return { x: box.left + 24, y: top, width: box.width - 48, height: railTop - top - 1 };
+      // The top 4px are left out: the rail's own cover starts a little below the scroller's edge, and the list scrolling through that
+      // edge (a row's text, say) changes with the card's height, which is the list scrolling and not a gap in the rail.
+      return { x: box.left + 24, y: top + 4, width: box.width - 48, height: railTop - top - 5 };
     });
     expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
     const atRest = await page.screenshot({ clip: gap });

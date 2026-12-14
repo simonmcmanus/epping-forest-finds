@@ -1988,10 +1988,12 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   position: relative;
   margin: 0;
   padding: 0;
+  /* A tinted band set back from the white strip above and the list below: a rule on top (the rail's own bottom rule closes it) and
+     soft inner shadows at both edges, so it reads as a recessed channel the chips run along. */
   border: 0;
-  /* A tinted band under the white icon strip, so the chips read as their own scrolling rail. */
+  border-top: 1px solid var(--border-soft);
   background: var(--accent-soft);
-  box-shadow: none;
+  box-shadow: inset 0 4px 5px -3px rgba(20, 30, 40, 0.16), inset 0 -4px 5px -3px rgba(20, 30, 40, 0.12);
 }
 
 /* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls. */
@@ -2043,7 +2045,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   display: flex;
   flex-wrap: nowrap;
   gap: 6px;
-  padding: 6px 32px 6px 16px;
+  padding: 11px 32px 11px 16px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -2084,8 +2086,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .rail-chip::before {
   content: "";
   position: absolute;
-  /* Grows the 36px chip to a 48px tap target (the row's 6px padding above and below). */
-  inset: -6px 0;
+  /* Grows the 36px chip to a 52px tap target (inside the row's 11px padding above and below). */
+  inset: -8px 0;
 }
 
 /* Selected: a pale forest tint with a forest outline and ink text, so it reads as chosen against the white chips and the grey band
@@ -5075,6 +5077,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
 :root[data-theme="dark"] .rail-chip.is-on { background: #1f3a2b; }
+:root[data-theme="dark"] .rail-peek { box-shadow: inset 0 4px 5px -3px rgba(0, 0, 0, 0.45), inset 0 -4px 5px -3px rgba(0, 0, 0, 0.35); }
 :root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; } /* white on the dark theme's light --verified-green disc is ~2.4:1 */
 /* The current Nearby link's hover keeps the dark palette (the light #245d3e is ~2:1 on the dark surface). */
 @media (hover: hover) {

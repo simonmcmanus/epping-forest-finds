@@ -3851,6 +3851,21 @@ function toggleRailCollapsed() {
   if (button) button.focus({ preventScroll: true });
 }
 
+// Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
+// the room. Unlike the fold button this is not remembered on the device: the next visit starts as the reader left it. Focus that was
+// inside the rail goes to the fold button, which is the same node folded or not.
+function foldRailOnScroll() {
+  if (railIsCollapsed()) return;
+  const nav = railNavElement();
+  const hadFocus = Boolean(nav && nav.contains(document.activeElement));
+  state.railCollapsed = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
+  const button = railNavElement()?.querySelector(".rail-fold");
+  if (hadFocus && button) button.focus({ preventScroll: true });
+}
+
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
 // which would otherwise drop focus to the page); `always` also takes focus there when it was elsewhere.
 function closeRailPeek({ always = true } = {}) {

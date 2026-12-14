@@ -1504,7 +1504,7 @@ function setupRailScrollClose() {
     railScroll.lastTop = top;
     const now = performance.now();
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
-    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || railIsCollapsed() || !railNavElement()) {
       railScroll.run = 0;
       return;
     }
@@ -1512,7 +1512,7 @@ function setupRailScrollClose() {
     railScroll.run += delta;
     if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
       railScroll.run = 0;
-      closeRailPeek({ always: false });
+      foldRailOnScroll();
       railScroll.lastTop = scroller.scrollTop;
     }
   }, { passive: true });
