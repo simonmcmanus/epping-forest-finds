@@ -2768,6 +2768,9 @@ test.describe("Free pan, limits", () => {
 
   test("a map already far outside the pan areas does not jump when zoomed or dragged, and cannot be taken further out", async ({ page }) => {
     const box = await openNearby(page);
+    // Exploring the map (a free pan) is what makes the wheel zoom the camera; on desktop it otherwise resizes the ring.
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
     // A view that landed far out (a fly-to on a place well away from the forest and the walker).
     await page.evaluate(() => {
       const centre = { x: state.bounds.maxX + 15000 / metresPerWorldUnit(51.66), y: (state.bounds.minY + state.bounds.maxY) / 2 };
