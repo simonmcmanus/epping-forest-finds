@@ -3075,7 +3075,8 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
   const groupSteps = steps.filter((step) => step.type === "group");
 
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
-  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each filter group should keep its own onboarding screen");
+  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.filter((group) => group.key !== "walks").length, "each place group should keep its own onboarding screen");
+  assert.ok(!groupSteps.some((step) => step.group.key === "walks"), "the Walks chip lists walks, so it has no map-setup screen");
   assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });

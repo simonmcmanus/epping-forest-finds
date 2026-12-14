@@ -5198,6 +5198,7 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.town-sheet-icon { display: inline-block; }
 .town-sheet-icon .app-icon { width: 44px; height: 44px; }
 .town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
 .town-sheet-name svg { width: 12px; height: 12px; }
@@ -5223,7 +5224,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-ring-fill { stroke: #1f6b43; stroke-width: 5; stroke-linecap: round; }
 .walk-progress-text { position: relative; font-weight: 800; font-size: 0.8rem; }
 .walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.walks-empty-pick, .nearby-choose-town-btn { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.walks-empty-pick, .walks-retry, .nearby-choose-town-btn { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .nearby-choose-town { margin: 12px 0 0; }
 .place-part-of, .place-walk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; margin: 8px 0; text-align: left; text-decoration: none;
   border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
@@ -5231,6 +5232,7 @@ body.nearby-missing-open { overflow: hidden; }
 .place-part-of-text, .place-walk-text { flex: 1; display: grid; gap: 1px; min-width: 0; }
 .place-part-of-label, .place-walk-meta, .place-walk-label { color: var(--muted); font-size: 0.9rem; }
 .place-part-of-name, .place-walk-title { font-weight: 800; }
+.place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
 .place-part-of-chev, .place-walk-chev { font-size: 1.4rem; color: var(--muted); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
 .town-picker-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--surface, #fff); }
@@ -5245,6 +5247,8 @@ body.nearby-missing-open { overflow: hidden; }
 .town-picker-icon { width: 30px; height: 30px; }
 .town-picker-hint { color: var(--muted); margin: 12px 0 8px; }
 .town-picker-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.town-picker-chip, .town-picker-clear { min-height: 44px; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; background: #fff; color: #1f5a3a; font: inherit; font-weight: 800; cursor: pointer; }
-.town-picker-chip.is-current { background: #24382f; color: #fff; border-color: #24382f; }
+.town-picker-chip, .town-picker-clear { min-height: 44px; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
+.town-picker-chip.is-current { background: var(--accent, #24382f); color: var(--surface, #fff); border-color: var(--accent, #24382f); }
+.walks-caption { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
+.town-picker-legend { color: var(--muted); margin: 0 0 8px; font-size: 0.85rem; }
 .town-picker-clear { margin-top: 12px; }

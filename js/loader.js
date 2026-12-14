@@ -70,6 +70,8 @@ function setLoadStep(key, status, count) {
 // what passes through it, so this does nothing then.
 const pendingDataHandOvers = new Set();
 let initialMapDownloads = Promise.resolve();
+// Set once the walks fetch exists: the Walks list's Retry button calls it (js/app.js).
+let retryWalksNow = null;
 
 function shareWithDataCache(url, response) {
   if (!response.ok || !/^data\//.test(url)) return;
@@ -290,17 +292,38 @@ async function loadMapData() {
     setLoadedWalks(doc);
     notifyInteractiveDataChange();
   };
+  // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
+  // background (and again when the browser comes back online), applied the moment it lands, like the towns.
+  let walksRetryPending = false;
+  const retryWalks = (timeoutMs) => {
+    if (loadedWalks() || walksRetryPending) return;
+    walksRetryPending = true;
+    fetchWalks(timeoutMs).then((later) => {
+      walksRetryPending = false;
+      if (later && !loadedWalks()) applyWalks(later);
+    });
+  };
+  // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
+  retryWalksNow = () => {
+    if (loadedWalks() || walksRetryPending) return;
+    walksRetryPending = true;
+    walksRegistry.settled = false;
+    notifyInteractiveDataChange();
+    fetchWalks(8000).then((later) => {
+      walksRetryPending = false;
+      if (later) applyWalks(later);
+      else { setLoadedWalks(null); notifyInteractiveDataChange(); }
+    });
+  };
   fetchWalks(4000).then((doc) => {
     if (doc) {
       applyWalks(doc);
       return;
     }
-    // Settled without the file: the Walks list says so rather than waiting for ever.
     setLoadedWalks(null);
     notifyInteractiveDataChange();
-    window.addEventListener("online", () => {
-      if (!loadedWalks()) fetchWalks(60000).then((later) => later && !loadedWalks() && applyWalks(later));
-    });
+    retryWalks(60000);
+    window.addEventListener("online", () => retryWalks(60000));
   });
 
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {

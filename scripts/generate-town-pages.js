@@ -98,7 +98,7 @@ function iconImg(rules, name, className, size) {
 // --- sections -------------------------------------------------------------------------------------
 
 function boundaryNote(town) {
-  if (town.borderQuality === "approximate") return "Approximate boundary";
+  if (town.borderQuality === "approximate") return "Approximate boundary: counts near the edge may be off";
   return town.parish ? `${town.name} parish border` : `${town.name} boundary`;
 }
 

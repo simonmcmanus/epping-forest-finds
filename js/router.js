@@ -235,7 +235,7 @@ function searchStringForPath(pathname) {
     ? state.preClusterWalkingDistanceMinutes
     : state.walkingDistanceMinutes;
   // The town sheet's town (?town=<slug>) travels on Nearby's own paths, like the radius.
-  if (onNearbyFamily && state.townSlug) parts.push(`town=${encodeURIComponent(state.townSlug)}`);
+  if (townSheetPath(pathname) && state.townSlug) parts.push(`town=${encodeURIComponent(state.townSlug)}`);
   if (onNearbyFamily && realRadius !== DEFAULT_WALKING_DISTANCE_MINUTES) {
     parts.push(`radius=${realRadius}`);
   }
@@ -871,20 +871,33 @@ function isLandingPageArrival() {
 // top progress bar (the same element, styled via the "inline" class in css/loading.css) while
 // the same data loads behind the map and static content, which stay visible and interactive the
 // whole time.
+// The paths whose ?town= names the town sheet's town: plain Nearby and its map-setup screen.
+function townSheetPath(pathname) {
+  const path = String(pathname || "").replace(/\/+$/, "") || "/";
+  return path === NEARBY_PATH || path === ROUTE_PATHS[ROUTE_FILTERS];
+}
+
 function applyShowFilterFromQuery({ render = true } = {}) {
   // ?town=<slug> names the town sheet's town on every Nearby path. A town that is new to this entry is an arrival: its
   // default view (the Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own
   // ?show=. Re-applying the town already in force (a retraced entry on the same town) changes nothing.
-  const townSlug = townSlugFromSearch(window.location.search);
-  if (townSlug !== state.townSlug) {
-    state.townSlug = townSlug;
-    state.townArrivalPending = Boolean(townSlug) && filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
-  }
-  if (state.townArrivalPending && loadedTowns()) {
-    settleTownArrival();
-    if (state.townSlug) {
-      if (render) selectOverview();
-      return;
+  // Only the town sheet's own paths (Nearby and its map-setup screen) read it: on a category landing, a place, Search or
+  // Settings a ?town= is ignored, so /nearby/pubs/?town=x stays Pubs and /find/<slug>/?town=x sets no town. Off those paths
+  // the town already in force is left alone (a place opened from the sheet keeps its frame) and the next Nearby entry
+  // re-reads the address.
+  const townPath = townSheetPath(window.location.pathname);
+  if (townPath) {
+    const townSlug = townSlugFromSearch(window.location.search);
+    if (townSlug !== state.townSlug) {
+      state.townSlug = townSlug;
+      state.townArrivalPending = Boolean(townSlug) && filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
+    }
+    if (state.townArrivalPending && loadedTowns()) {
+      settleTownArrival();
+      if (state.townSlug) {
+        if (render) selectOverview();
+        return;
+      }
     }
   }
   if (showsEverythingFromQuery(window.location.search)) {

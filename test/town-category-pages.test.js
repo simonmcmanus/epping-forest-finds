@@ -141,7 +141,7 @@ test("the page's count equals the town page's button and the heading says it", (
 test("every category page has a visible link back to its town page, and no rewards", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
-    const crumb = new RegExp(`<a class="town-crumb-link" href="/towns/${town.slug}/" data-full-nav>[\\s\\S]*?<span>‹ ${town.name}</span></a><span class="town-crumb-note">Town page and story</span>`);
+    const crumb = new RegExp(`<a class="town-crumb-link" href="/towns/${town.slug}/" data-full-nav>[\\s\\S]*?<span>‹ ${town.name}</span></a><span class="town-crumb-note">${town.story ? "Town page and story" : "Town page"}</span>`);
     assert.match(html, crumb, `${town.slug}/${category.slug}: breadcrumb to the town page`);
     // The breadcrumb comes before the filter rail and the list, at the top of the panel.
     assert.ok(html.indexOf("town-crumb") < html.indexOf('class="filter-rail'), "above the rail");
@@ -218,4 +218,17 @@ test("js/towns.js loads as a plain browser script and places a point in the same
   assert.equal(browserRoute("/towns/loughton/"), null, "the town page itself is not a category");
   assert.equal(browserRoute("/towns/loughton/unknown/"), null, "an unknown category is not one");
   assert.equal(browserRoute("/nearby/pubs/"), null);
+});
+
+test("a category page of an approximate-boundary town counts places 'in the area', an exact one 'in the parish'", () => {
+  let approximate = 0;
+  let exact = 0;
+  for (const { town, category } of WRITTEN) {
+    const html = readPage(town, category);
+    const line = /<[^>]*>(\d+ [^<]*? in the (?:area|parish))</.exec(html);
+    assert.ok(line, `${town.slug}/${category.slug}: a count line`);
+    if (town.borderQuality === "approximate") { approximate += 1; assert.match(line[1], /in the area$/, `${town.slug}/${category.slug}`); }
+    else if (town.parish) { exact += 1; assert.match(line[1], /in the parish$/, `${town.slug}/${category.slug}`); }
+  }
+  assert.ok(approximate > 0 && exact > 0);
 });

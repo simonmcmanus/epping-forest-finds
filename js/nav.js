@@ -76,12 +76,17 @@ function ceilWalkingMinutes(minutes) {
 // radius to browse another spot, otherwise the real GPS fix. Deliberately NOT used by the
 // "You" dot, the compass, or real navigation-to-a-selection -- those always reflect where the
 // user actually is.
+// True while the town's centre stands in for the reader: no real location shared yet, or too far from the forest to walk it.
+function townCentreStandInInForce() {
+  return !hasRealLocation() || isFarFromForest();
+}
+
 function nearbyOrigin() {
   if (state.nearbyAnchor) return state.nearbyAnchor;
   // A town category measures from the town centre until the reader shares a real location (and always when
   // they are far from the forest): the same stand-in idea as High Beach, with the town as the centre.
   const townScope = typeof townFrameScope === "function" ? townFrameScope() : null;
-  if (townScope && (!hasRealLocation() || isFarFromForest())) return townStandIn(townScope.town);
+  if (townScope && townCentreStandInInForce()) return townStandIn(townScope.town);
   return isFarFromForest() ? highBeachStandIn() : state.userLocation;
 }
 

@@ -182,3 +182,34 @@ test("setLoadedWalks drops malformed walks instead of letting the list throw", (
   walksLib.setLoadedWalks({ walks: WALKS });
   assert.equal(walksLib.loadedWalks().length, WALKS.length, "every shipped walk is usable");
 });
+
+test("category headings and walk captions say where the list is measured from", () => {
+  const pubs = townsLib.TOWN_CATEGORY_DEFS.find((def) => def.key === "pubs");
+  assert.equal(townsLib.townCategoryResultsHeading(pubs), "Pubs, nearest the centre first", "the static page's heading");
+  assert.equal(townsLib.townCategoryResultsHeading(pubs, true), "Pubs, nearest the centre first");
+  assert.equal(townsLib.townCategoryResultsHeading(pubs, false), "Pubs, nearest you first");
+  const loughton = TOWNS.find((town) => town.slug === "loughton");
+  assert.equal(townsLib.walksOriginCaption(loughton, true), "Nearest the centre of Loughton first");
+  assert.equal(townsLib.walksOriginCaption(loughton, false), "Nearest you first");
+  assert.equal(townsLib.walksOriginCaption(null, false), "Nearest you first");
+});
+
+test("an approximate boundary says 'in the area', never 'in the parish', whatever its parish flag", () => {
+  const pubs = townsLib.TOWN_CATEGORY_DEFS.find((def) => def.key === "pubs");
+  const chingford = TOWNS.find((town) => town.borderQuality === "approximate" && town.parish);
+  assert.ok(chingford, "an approximate-boundary parish exists in the data");
+  assert.equal(townsLib.townCategoryCountLine(pubs, 3, chingford), "3 pubs in the area");
+  const loughton = TOWNS.find((town) => town.slug === "loughton");
+  assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
+});
+
+test("one category order everywhere, one 'Town page' caption, and the picker explains dashed outlines", () => {
+  assert.deepEqual(townsLib.TOWN_SUBFILTER_CHIP_KEYS, ["pubs", "cafes", "restaurants", "shops"]);
+  assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
+  const plain = { slug: "x", name: "X" };
+  assert.match(townsLib.townCrumbMarkup(plain, "", esc), /town-crumb-note">Town page<\/span>/);
+  assert.match(townsLib.townCrumbMarkup({ ...plain, story: { text: "A story." } }, "", esc), /town-crumb-note">Town page and story<\/span>/);
+  const markup = townsLib.townPickerMarkup(TOWNS, null, () => "", esc);
+  assert.match(markup, /Dashed outline = approximate boundary/);
+  assert.doesNotMatch(townsLib.townPickerMarkup(TOWNS.filter((t) => t.borderQuality === "osm_polygon"), null, () => "", esc), /Dashed outline/);
+});

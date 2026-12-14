@@ -41,7 +41,7 @@ function loadedWalkById(id) {
 
 /**
  * The "On the <walk>" row on a place that is a stop of a walk: icon, title, "Stop N of M · X.X km · about N min", and the
- * stop's own label ("tradition, location approximate") whenever it has one. A button that opens the walk's card.
+ * stop's own label ("tradition, location approximate") whenever it has one. A button ("See this walk", with a chevron) that opens the walk's card.
  */
 function walkStopRowMarkup(walk, stopIndex, summaryAfterStops, iconHtml, escape) {
   const label = walkStopLabel(walk.stops[stopIndex]);
@@ -49,7 +49,7 @@ function walkStopRowMarkup(walk, stopIndex, summaryAfterStops, iconHtml, escape)
     `<span class="place-walk-text"><span class="place-walk-title">On the ${escape(walk.title)}</span>` +
     `<span class="place-walk-meta">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(summaryAfterStops)}</span>` +
     `${label ? `<span class="place-walk-label">${escape(label)}</span>` : ""}</span>` +
-    `<span class="place-walk-chev" aria-hidden="true">›</span></button>`;
+    `<span class="place-walk-action">See this walk <span class="place-walk-chev" aria-hidden="true">›</span></span></button>`;
 }
 
 /** The walks that start in a town, in file order (a walk's `town` is the town its first stop is in). */

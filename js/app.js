@@ -3512,20 +3512,31 @@ function activeFiltersShowFullListWithoutLocation() {
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
+// The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
+// open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
+function townSheetFrameTown(slug) {
+  const named = loadedTownBySlug(slug);
+  if (!named) return null;
+  if (isOverviewScreenActive()) return named;
+  const item = state.selected && state.selected.item;
+  const lon = item && Number(item.lon != null ? item.lon : item.lng);
+  const lat = item && Number(item.lat);
+  return Number.isFinite(lon) && Number.isFinite(lat) && pointInTown(named, lon, lat) ? named : null;
+}
 function townCategoryContext() {
   const pathname = window.location.pathname;
   const towns = loadedTowns();
   const slug = state.townSlug;
-  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns && _townContext.slug === slug) return _townContext.context;
+  // The town sheet's town is in force on Nearby and while a place inside that town is open; Search, Settings and the
+  // map-setup screens leave it, so the border and the town-centre origin do not follow the reader there.
+  const sheetTown = slug ? townSheetFrameTown(slug) : null;
+  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns && _townContext.slug === slug && _townContext.sheetTown === sheetTown) return _townContext.context;
   const route = townCategoryRoute(pathname);
   const town = route ? loadedTownBySlug(route.townSlug) : null;
   let context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
   // The town sheet: ?town=<slug> names a town with no category (def null, no category filter keys). An unknown slug is no context.
-  if (!context && !route && slug) {
-    const named = loadedTownBySlug(slug);
-    if (named) context = { town: named, def: null, filterKeys: [] };
-  }
-  _townContext = { pathname, towns, slug, context };
+  if (!context && !route && sheetTown) context = { town: sheetTown, def: null, filterKeys: [] };
+  _townContext = { pathname, towns, slug, sheetTown, context };
   return context;
 }
 
@@ -3706,28 +3717,36 @@ function walkCardsHtml(entries) {
   )).join("")}</ul>`;
 }
 
+// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline.
+function walksUnavailableHtml() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return `<p class="empty">Walks aren't available offline. They come back when you're online.</p>`;
+  }
+  return `<p class="empty">Walks couldn't be loaded.</p><p class="walks-empty-links"><button class="walks-retry" type="button" data-walks-retry>Retry</button></p>`;
+}
+
 function walksSectionHtml() {
   const sheet = townSheetContext();
   const heading = sheet ? "Walks starting here" : "Walks, nearest first";
   const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">${heading}</h3>${inner}</section>`;
   const walks = loadedWalks();
   if (!walks) {
-    return wrap(walksRegistry.settled
-      ? `<p class="empty">Walks aren't available right now. They come back when you're online.</p>`
-      : nearbyLoadingHtml("Finding walks…"));
+    return wrap(walksRegistry.settled ? walksUnavailableHtml() : nearbyLoadingHtml("Finding walks…"));
   }
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
+    if (!sheet) return wrap(`<p class="empty">No walks to show yet.</p>`);
     const name = escapeHtml(sheet.town.name);
     return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><a href="${escapeHtml(townPagePathFor(sheet.town.slug))}" data-full-nav>${name} town page</a> <button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
   }
-  return wrap(walkCardsHtml(entries));
+  const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
+  return wrap(`<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
 }
 
 // The town sheet's header: the town's icon and name open the picker; the line under it is the tagline and "Read the story"
 // (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
-  return `<button class="town-sheet-icon" type="button" data-town-picker-open tabindex="-1" aria-label="Choose a town (now ${escapeHtml(context.town.name)})">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</button>`;
+  return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open aria-haspopup="dialog">${escapeHtml(context.town.name)}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
@@ -3788,7 +3807,21 @@ function townPickerIconHtml(town) {
   return town.icon ? appIconHtml(town.icon, "app-icon town-picker-icon") : "";
 }
 
-function openTownPicker(opener) {
+// While the picker is open the page behind it is inert (no focus, no taps, hidden from assistive tech), restored on close.
+const townPickerInerted = [];
+function inertPageBehindTownPicker(overlay) {
+  Array.from(document.body.children).forEach((child) => {
+    if (child === overlay || child.inert || child.tagName === "SCRIPT") return;
+    child.inert = true;
+    townPickerInerted.push(child);
+  });
+}
+function restorePageBehindTownPicker() {
+  while (townPickerInerted.length) townPickerInerted.pop().inert = false;
+}
+
+// `restoreToken` reopens the picker for a history entry that already carries it (Forward onto it), without pushing another.
+function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
   const overlay = document.createElement("div");
@@ -3802,8 +3835,9 @@ function openTownPicker(opener) {
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
   townPickerState.opener = opener || document.activeElement;
-  townPickerState.token = `tp${Date.now()}`;
-  writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
+  townPickerState.token = restoreToken || `tp${Date.now()}`;
+  inertPageBehindTownPicker(overlay);
+  if (!restoreToken) writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
   overlay.addEventListener("click", (event) => {
     if (event.target.closest("[data-town-picker-close]")) { closeTownPicker({ viaHistory: true }); return; }
     const pick = event.target.closest("[data-town-pick]");
@@ -3827,6 +3861,7 @@ function dismissTownPicker() {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
+  restorePageBehindTownPicker();
   townPickerState.overlay = null;
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
@@ -3843,13 +3878,19 @@ function closeTownPicker({ viaHistory = false } = {}) {
 
 // The header's icon and name sit outside the inspector body the list's click handler (js/nav.js) listens on.
 document.addEventListener("click", (event) => {
+  if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
 });
 
 window.addEventListener("popstate", () => {
-  if (townPickerState.overlay && !(history.state && history.state.townPicker === townPickerState.token)) dismissTownPicker();
+  const entryToken = history.state && history.state.townPicker;
+  if (townPickerState.overlay && entryToken !== townPickerState.token) dismissTownPicker();
+  // Forward onto the entry the picker pushed: open it again rather than show the page with nothing on it.
+  if (!townPickerState.overlay && entryToken) openTownPicker(document.querySelector(".town-sheet-name"), { restoreToken: entryToken });
 });
+// A reload or restored tab lands on a picker entry with no picker: drop the marker so Back and Forward behave plainly.
+if (history.state && history.state.townPicker) history.replaceState({ ...history.state, townPicker: undefined }, "", window.location.href);
 
 // A town chosen: the town sheet with the Walks chip, the camera on the town, and ?town=<slug> in the address (replacing
 // the picker's own history entry). "" is the whole forest: no town.
@@ -4274,7 +4315,7 @@ function overviewCategoryContentHtml(content) {
   const townScope = townCategoryScope();
   if (townScope || (townRoute && townCategoryPending())) {
     const def = townScope ? townScope.def : townRoute.def;
-    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(def))}</h3>${content}</section>`;
+    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(def, !townScope || townCentreStandInInForce()))}</h3>${content}</section>`;
   }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;

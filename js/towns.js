@@ -53,9 +53,13 @@ function townCategoryPathFor(townSlug, def) {
   return `/towns/${townSlug}/${townCategorySlug(def)}/`;
 }
 
-/** "10 pubs in the parish" ("in the area" for a place that is not a parish), "1 pub in the parish". */
+/**
+ * "10 pubs in the parish", "1 pub in the parish". "In the area" for a place that is not a parish, and for any town whose
+ * border is only approximate (it is not the parish's real border, so the count does not claim to be the parish's).
+ */
 function townCategoryCountLine(def, count, town) {
-  return `${count} ${count === 1 ? def.singular : def.noun} in ${town && town.parish === false ? "the area" : "the parish"}`;
+  const area = town && (town.parish === false || town.borderQuality === "approximate");
+  return `${count} ${count === 1 ? def.singular : def.noun} in ${area ? "the area" : "the parish"}`;
 }
 
 /** "Pubs in Loughton". */
@@ -129,9 +133,18 @@ function townPlaceAddress(place, businessAddress) {
   return (place && place.address) || businessAddress || "";
 }
 
-/** The heading over a category page's list: "Pubs, nearest the centre first". */
-function townCategoryResultsHeading(def) {
-  return `${def.label}, nearest the centre first`;
+/**
+ * The heading over a category page's list: "Pubs, nearest the centre first" while the town centre stands in for the reader
+ * (the static page always, and the live list until a real location is shared), "Pubs, nearest you first" once it is.
+ */
+function townCategoryResultsHeading(def, fromCentre = true) {
+  return `${def.label}, nearest ${fromCentre ? "the centre" : "you"} first`;
+}
+
+/** The line under a walk list's heading: "Nearest the centre of Loughton first", "Nearest you first" ("Nearest High Beach first" with no town and no real location). */
+function walksOriginCaption(town, fromCentre) {
+  if (!fromCentre) return "Nearest you first";
+  return town ? `Nearest the centre of ${town.name} first` : "Nearest High Beach first";
 }
 
 // Markup shared by the static pages and the live app (`escape` is escapeHtml, `iconHtml` the app's icon markup),
@@ -139,12 +152,12 @@ function townCategoryResultsHeading(def) {
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
 function townCrumbMarkup(town, iconHtml, escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" data-full-nav>${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a><span class="town-crumb-note">Town page and story</span></div>`;
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" data-full-nav>${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a><span class="town-crumb-note">${town.story && town.story.text ? "Town page and story" : "Town page"}</span></div>`;
 }
 
-// The sub-filter chips, in the board's order (design/04-category-screen: Pubs, Restaurants, Cafes, then Shops).
-// History is a rail group, not a chip.
-const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "restaurants", "cafes", "shops"];
+// The sub-filter chips, in the one category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and
+// plaques, a rail group rather than a chip).
+const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
 
 /**
  * The sub-filter chips of a town: one link per category that has places, to that category's page. `entries` is
@@ -271,7 +284,7 @@ function townPickerMarkup(towns, current, iconFor, escape) {
   const clear = current
     ? `<button class="town-picker-clear" type="button" data-town-pick="">Show the whole forest</button>`
     : "";
-  return `<div class="town-picker-map">${svg}${labels}</div><p class="town-picker-hint">Tap a town on the map, or pick from the list.</p><ul class="town-picker-chips">${chips}</ul>${clear}`;
+  return `<div class="town-picker-map">${svg}${labels}</div><p class="town-picker-hint">Tap a town on the map, or pick from the list.</p>${towns.some((town) => town.borderQuality !== "osm_polygon") ? `<p class="town-picker-legend">Dashed outline = approximate boundary</p>` : ""}<ul class="town-picker-chips">${chips}</ul>${clear}`;
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
@@ -314,6 +327,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryPlaces,
     townPlaceAddress,
     townCategoryResultsHeading,
+    walksOriginCaption,
     townCrumbMarkup,
     townSubfilterMarkup,
     TOWN_SUBFILTER_CHIP_KEYS,

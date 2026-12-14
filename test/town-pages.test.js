@@ -245,7 +245,7 @@ test("a tradition or approximate stop is always labelled as one, never shown as 
 test("the approximate-boundary note is on exactly the towns whose border is approximate", () => {
   for (const town of TOWNS) {
     const html = PAGES.get(town.slug);
-    const has = visibleText(html).includes("Approximate boundary");
+    const has = visibleText(html).includes("Approximate boundary: counts near the edge may be off");
     assert.equal(has, town.borderQuality === "approximate", `${town.slug} (${town.borderQuality})`);
   }
   assert.ok(TOWNS.some((t) => t.borderQuality === "approximate") && TOWNS.some((t) => t.borderQuality === "osm_polygon"));
