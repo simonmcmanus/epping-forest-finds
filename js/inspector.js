@@ -48,11 +48,7 @@ function handleMapClick(event) {
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
 
-  if (userLocationHit(screen)) {
-    state.userLabelVisible = !state.userLabelVisible;
-    requestDraw();
-    return;
-  }
+  const userLabelWasVisible = state.userLabelVisible;
   state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
@@ -86,11 +82,19 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
