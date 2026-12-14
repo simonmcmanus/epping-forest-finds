@@ -99,7 +99,7 @@ for (const snapshot of TOWN_PAGE_SNAPSHOTS) {
     await expect(page.getByRole("heading", { name: "Nearest station" })).toHaveCount(snapshot.nearestStation ? 1 : 0);
     await expect(page.getByRole("heading", { name: "Station", exact: true })).toHaveCount(snapshot.nearestStation ? 0 : 1);
     await expect(page.getByRole("heading", { name: "Train", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Open in the app" })).toHaveAttribute("href", `/nearby?town=${snapshot.path.split("/")[2]}`);
+    await expect(page.getByRole("link", { name: "Open in the app" })).toHaveAttribute("href", `/towns/${snapshot.path.split("/")[2]}/walks/`);
     await settlePublicPage(page);
     await expect(page).toHaveScreenshot(`${snapshot.name}.png`, { fullPage: true });
   });
@@ -224,7 +224,7 @@ test.describe("town page behaviour", () => {
     await page.goto("/towns/loughton/");
     await expect(page.getByRole("img", { name: /^Map of Loughton/ })).toHaveCount(1);
     await expect(page.getByRole("region", { name: /^Map of/ })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Open the map of Loughton in the app" })).toHaveAttribute("href", "/nearby?town=loughton");
+    await expect(page.getByRole("link", { name: "Open the map of Loughton in the app" })).toHaveAttribute("href", "/towns/loughton/walks/");
     await expect(page.getByRole("link", { name: /^Open in the app/ })).toHaveAccessibleName("Open in the app: Loughton");
   });
 
