@@ -127,7 +127,7 @@ test.describe("Per-kind map clusters", () => {
             // Fills only: the hairline outlines are a separate, uncapped mark, so they are left out of the measure.
             const realStroke = clusterKindStroke;
             markerFootprints = (...args) => realFootprints(...args).filter((f) => keep.some((k) => k.items.length === f.marker.items.length && k.items[0] === f.marker.items[0]));
-            clusterKindStroke = () => "rgba(0, 0, 0, 0)";
+            clusterKindStroke = () => "transparent";
             try { draw(); } finally { markerFootprints = realFootprints; clusterKindStroke = realStroke; }
             return read(found.both);
           };
