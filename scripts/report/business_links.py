@@ -70,11 +70,13 @@ def within_reach_filter(forest_path=FOREST_PATH):
     middle_lat = degrees(2 * atan(exp(-((min(ys) + max(ys)) / 2) * pi / 180)) - pi / 2)
     by = MAP_REACH_MARGIN_METRES / (111320 * cos(radians(middle_lat)))
 
+    min_lon, max_lon = min(lons) - by, max(lons) + by
+    min_y, max_y = min(ys) - by, max(ys) + by
+
     def within(lon, lat):
         if lon is None or lat is None:
             return True
-        y = _mercator_y(lat)
-        return min(lons) - by <= lon <= max(lons) + by and min(ys) - by <= y <= max(ys) + by
+        return min_lon <= lon <= max_lon and min_y <= _mercator_y(lat) <= max_y
 
     return within
 

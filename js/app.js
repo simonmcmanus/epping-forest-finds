@@ -2596,11 +2596,25 @@ function leaveSelectionBeyondMapReach() {
   if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow") return;
   if (withinMapReach(selected.item.point)) return;
   if (typeof applyRoute !== "function") return;
-  // Leave as a link to Nearby does (applyRoute writes no history), then rewrite the address bar in place, also while
-  // booting when the router writes nothing, so Back never returns to the place that is no longer on the map.
-  applyRoute("");
+  if (mapSetupModalActive()) {
+    // First-run setup is open over the map: applyRoute would dismiss it, which a place going missing must not do.
+    // Clear the selection and show Nearby behind the dialog, writing no history.
+    routeApplyDepth += 1;
+    try {
+      clearSelectionForNearby();
+      state.clusterZoomed = false;
+      exitClusterExpansion();
+      selectOverview(false);
+    } finally {
+      routeApplyDepth -= 1;
+    }
+  } else {
+    // Leave as a link to Nearby does (applyRoute writes no history).
+    applyRoute("");
+  }
+  // Then rewrite the address bar in place, also while booting when the router writes nothing, so Back never returns
+  // to the place that is no longer on the map.
   if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
-  if (selected.type !== "cow") setStatus("Linked location was not found in this dataset.");
 }
 
 // How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.

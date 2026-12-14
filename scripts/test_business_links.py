@@ -1,5 +1,6 @@
 """A report links a business to its /find/ page; a place beyond the map's reach has no page, so no link."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -33,17 +34,30 @@ class BusinessLinksReachTest(unittest.TestCase):
             self.assertIsNone(links.url_for("Far Church"))
 
     def test_the_real_data_drops_exactly_the_places_the_build_drops(self):
+        # The JS page build (scripts/lib/map-reach.js) drops exactly one shipped slug; test/forest-finds.test.js
+        # checks that against the app. The same set must go here.
         entries = json.loads(business_links.SLUGS_PATH.read_text(encoding="utf-8"))["entries"]
-        links = business_links.load()
-        linked = [e for e in entries if links.url_for(e["name"], e.get("lat"), e.get("lon"))]
-        self.assertIsNone(links.url_for("Greensted Church, Chipping Ongar"))
-        self.assertGreater(len(linked), 1000)
+        within = business_links.within_reach_filter()
+        dropped = {e["slug"] for e in entries if not within(e.get("lon"), e.get("lat"))}
+        self.assertEqual(dropped, {"greensted-church-chipping-ongar"})
+        self.assertIsNone(business_links.load().url_for("Greensted Church, Chipping Ongar"))
 
-    def test_an_unreadable_outline_fails_loudly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            slugs = write(tmp, "slugs.json", {"entries": []})
+    def test_the_margin_matches_the_page_builds(self):
+        source = (Path(__file__).resolve().parent / "lib" / "map-reach.js").read_text(encoding="utf-8")
+        match = re.search(r"MAP_REACH_MARGIN_METRES\s*=\s*(\d+)", source)
+        self.assertIsNotNone(match)
+        self.assertEqual(business_links.MAP_REACH_MARGIN_METRES, int(match.group(1)))
+
+    def test_the_report_renderer_imports_without_the_outline_and_fails_when_it_links(self):
+        import importlib
+        from unittest import mock
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from scripts.report import business_links as links_module, render_report
+        with mock.patch.object(links_module, "load", side_effect=RuntimeError("no outline")):
+            importlib.reload(render_report)  # must not raise at import
             with self.assertRaises(RuntimeError):
-                business_links.load(slugs, Path(tmp) / "missing.geojson")
+                render_report.business_links_url({"title": "Anything"})
+        importlib.reload(render_report)
 
 
 if __name__ == "__main__":

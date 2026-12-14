@@ -2930,7 +2930,7 @@ test.describe("Map reach", () => {
 
   test.describe("with motion", () => {
     test.use({ contextOptions: { reducedMotion: "no-preference" } });
-    for (const timing of ["after boot", "while the router is still booting"]) {
+    for (const timing of ["after boot", "with the router boot flag set (simulated)"]) {
       test(`a place opened by link and then dropped leaves Nearby in one animated move, with the address bar replaced (${timing})`, async ({ page }) => {
         const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
         await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
@@ -2948,7 +2948,7 @@ test.describe("Map reach", () => {
         expect(moves.filter((entry) => entry.kind === "direct")).toEqual([]);
         if (timing !== "after boot") await page.evaluate(() => { routerBooting = false; });
         await page.goBack();
-        expect(page.url(), "Back leaves the app instead of returning to the dead place").not.toContain("Zqtest");
+        expect(page.url(), "Back goes to the entry before the place link, not the dead place or a Nearby entry").toBe("about:blank");
       });
     }
   });
@@ -2964,11 +2964,11 @@ test.describe("Map reach", () => {
     expect(await page.evaluate(() => state.selected && state.selected.item.longitude), "still in reach: stays, with its new position").toBe(0.047);
     await moveCow(0.5);
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
   });
 
   test("a selected tree or place that is dropped is left for Nearby", async ({ page }) => {
     await openWithFarData(page);
+    const historyLength = await page.evaluate(() => history.length);
     for (const kind of ["tree", "landmark"]) {
       await page.evaluate((type) => {
         const item = type === "tree" ? state.trees[0] : state.landmarks.find((place) => place.name === "Zqtest Near Hut");
@@ -2979,7 +2979,35 @@ test.describe("Map reach", () => {
         pruneBeyondMapReach();
       }, kind);
       await expect.poll(() => page.evaluate(() => state.selected == null), { message: kind }).toBe(true);
+      expect(await page.evaluate(() => `${location.pathname}${location.hash}`), kind).toBe("/nearby");
+      expect(await page.evaluate(() => history.length), `${kind}: no history entry`).toBe(historyLength);
     }
+  });
+
+  test("the first-run setup stays open when the place behind it turns out to be off the map", async ({ page }) => {
+    await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+    await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+    await page.route("**/api/cows**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cowPayload) }));
+    await page.route("**/data/local-landmarks-misc.geojson", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.features.push(hut("Zqtest Far Hut", 0.5, 51.66));
+      await route.fulfill({ response, json: data });
+    });
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
+    await denyGeolocationUnlessGranted(page);
+    await page.goto(placeLink("Zqtest Far Hut"));
+    await page.waitForFunction(() => state.dataLoaded === true && state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+    await page.evaluate(() => openFiltersScreen());
+    await expect.poll(() => page.evaluate(() => mapSetupModalActive())).toBe(true);
+    await page.evaluate(() => { state.selected = { type: "landmark", item: state.landmarks.find((place) => place.name === "Zqtest Far Hut") }; });
+    release();
+    await outlineLoaded(page);
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => mapSetupModalActive()), "the setup dialog is still open").toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
   });
 });
 
