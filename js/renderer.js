@@ -2843,6 +2843,8 @@ function clusterCellLevel(nodes, toScreen, dpr, previous) {
 // nearest member is tried instead, so kinds side by side in one cell keep their own clusters rather than merging into a
 // mixed one. Clusters are placed biggest first (ties by first member), which depends on the layout alone, never on rank.
 const CLUSTER_ANCHOR_CANDIDATES = 24;
+// A cluster whose face collides can try this many of its members (nearest its slot first) before it merges.
+const CLUSTER_REANCHOR_CANDIDATES = 400;
 function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   const placed = new Map();
@@ -2893,6 +2895,64 @@ function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
   }
 }
 
+// The kind a cluster reads as: its kind when it holds one, or when one kind is at least this share of it (a few places a face
+// could not avoid are absorbed rather than turning a whole cluster mixed), otherwise "_mixed".
+const CLUSTER_DOMINANT_SHARE = 0.9;
+function clusterDominantKind(nodes, members) {
+  const first = nodes[members[0]].kind;
+  let other = 0;
+  let counts = null;
+  for (const i of members) {
+    const kind = nodes[i].kind;
+    if (kind === first) continue;
+    other++;
+    if (!counts) counts = { [first]: members.length };
+    counts[kind] = (counts[kind] || 0) + 1;
+    counts[first]--;
+  }
+  if (!other) return first;
+  let top = first, best = -1;
+  for (const kind in counts) if (counts[kind] > best) { best = counts[kind]; top = kind; }
+  return best >= members.length * CLUSTER_DOMINANT_SHARE ? top : "_mixed";
+}
+
+// Moves a cluster's anchor to the member nearest its slot whose face stands clear of every other face (at most 3 moves per
+// cluster, so a layout that cannot be cleared falls through to the merge). `grid` buckets live clusters by their anchor.
+function reanchorGroup(nodes, live, grid, cell, index, threshold) {
+  const group = live[index];
+  if (!group.aim || (group.moves || 0) >= 3) return false;
+  group.moves = (group.moves || 0) + 1;
+  const best = [];
+  for (const i of group.members) {
+    if (i === group.seed) continue;
+    const point = nodes[i].item.point;
+    // Members on the visible map come first, then the rest.
+    const distance = Math.hypot(point.x - group.aim.x, point.y - group.aim.y) + (nodes[i].onScreen ? 0 : 1e12);
+    if (best.length === CLUSTER_REANCHOR_CANDIDATES && distance >= best[best.length - 1].distance) continue;
+    let at = best.length;
+    while (at > 0 && best[at - 1].distance > distance) at--;
+    best.splice(at, 0, { i, distance });
+    if (best.length > CLUSTER_REANCHOR_CANDIDATES) best.pop();
+  }
+  for (const { i } of best) {
+    const node = nodes[i];
+    const fx = Math.floor(node.sp.x / cell), fy = Math.floor(node.sp.y / cell);
+    let clear = true;
+    for (let dx = -1; dx <= 1 && clear; dx++) {
+      for (let dy = -1; dy <= 1 && clear; dy++) {
+        const list = grid.get(markerCellKey(fx + dx, fy + dy));
+        if (!list) continue;
+        for (const gj of list) {
+          if (gj === index) continue;
+          if (markerDepthTo(nodes, node, live[gj].seed, node.faceUnit, group.members.length, threshold) > threshold) { clear = false; break; }
+        }
+      }
+    }
+    if (clear) { group.seed = i; return true; }
+  }
+  return false;
+}
+
 // Merges, until no two painted markers overlap, every pair of groups where one came from a cut (or an earlier merge):
 // a face placed in one cell can reach a face or a pin in the next, and nothing painted may sit under another
 // painted marker. Each round a group merges with its lowest-ranked overlapping neighbour; past the round limit
@@ -2918,15 +2978,18 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     const touched = new Uint8Array(live.length);
     let merged = false;
+    const kindOfGroup = live.map((group) => clusterDominantKind(nodes, group.members));
     // Two clusters never share a world cell: their footprints are drawn cell by cell, so one cell has one owner.
     if (Number.isFinite(cellWidth) && cellWidth > 0) {
       const owner = new Map();
       live.forEach((group, gi) => {
-        if (group.members.length < 2) return;
+        // A mixed cluster (the fallback where faces could not be kept apart) is scoped by its faces alone: it must not glue
+        // every cluster that shares one of its cells, or one collision would cascade across the map.
+        if (group.members.length < 2 || kindOfGroup[gi] === "_mixed") return;
         for (const i of group.members) {
           const point = nodes[i].item.point;
           // One owner per kind and cell: clusters of different kinds share ground, two of one kind never do.
-          const key = `${nodes[i].kind}|${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth)}`;
+          const key = `${kindOfGroup[gi]}|${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth)}`;
           const other = owner.get(key);
           if (other === undefined) owner.set(key, gi);
           else if (find(other) !== find(gi)) { parent[find(gi)] = find(other); merged = true; }
@@ -2937,12 +3000,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
     {
-      const kindOfGroup = live.map((group) => {
-        const kind = nodes[group.members[0]].kind;
-        for (const i of group.members) if (nodes[i].kind !== kind) return "_mixed";
-        return kind;
-      });
-      const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
+      const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b] && kindOfGroup[a] !== "_mixed";
       const memberCell = new Map();
       live.forEach((group, gi) => {
         if (group.members.length < 2) return;
@@ -2989,6 +3047,11 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
             if (!a.cut && !b.cut) continue;
             if (!sweep && (touched[gi] || touched[gj])) continue;
             if (markerDepthTo(nodes, seedA, b.seed, unitA, a.members.length, threshold) <= threshold) continue;
+            // Two kinds' faces collide: the smaller one first tries another anchor of its own before the two merge.
+            if (!sweep && kindOfGroup[gi] !== kindOfGroup[gj]) {
+              const moverIndex = a.members.length <= b.members.length ? gi : gj;
+              if (reanchorGroup(nodes, live, grid, cell, moverIndex, threshold)) { merged = true; touched[gi] = 1; touched[gj] = 1; continue; }
+            }
             if (sweep) { parent[find(gi)] = find(gj); merged = true; }
             else if (best < 0 || gj < best) best = gj;
           }
@@ -3001,9 +3064,9 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     live.forEach((group, gi) => {
       const root = find(gi);
       const into = byRoot.get(root);
-      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length }); return; }
+      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim }); return; }
       for (const m of group.members) into.members.push(m);
-      if (group.members.length > into.size) { into.seed = group.seed; }
+      if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; }
       into.size = Math.max(into.size, group.members.length);
       into.cut = true;
     });
@@ -3537,8 +3600,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       (itemsByType[member.type] || (itemsByType[member.type] = [])).push(member.item);
     }
     const types = Object.keys(itemsByType);
-    let kind = seed.kind;
-    for (const i of group.members) if (nodes[i].kind !== kind) { kind = "_mixed"; break; }
+    const kind = clusterDominantKind(nodes, group.members);
     markers.push({
       items,
       itemsByType,

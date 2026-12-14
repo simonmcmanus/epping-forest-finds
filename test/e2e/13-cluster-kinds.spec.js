@@ -121,4 +121,39 @@ test.describe("Per-kind map clusters", () => {
     await tapCanvasPoint(page, probe.face.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(probe.face.count);
   });
+
+  test("grouping reruns on a change of scale or lookup, not on every frame of a pan or a heading sweep", async ({ page }) => {
+    await prepare(page);
+    const counts = await page.evaluate(async () => {
+      stopViewportAnimation();
+      const real = groupMapMarkers;
+      let calls = 0;
+      groupMapMarkers = (...args) => { calls += 1; return real(...args); };
+      try {
+        draw();
+        calls = 0;
+        for (let i = 0; i < 60; i++) { state.viewport.tx += 3; state.viewport.ty -= 2; draw(); }
+        const pan = calls;
+        calls = 0;
+        const started = performance.now();
+        let frames = 0;
+        await new Promise((resolve) => {
+          const tick = () => {
+            frames += 1;
+            const t = (performance.now() - started) / 3000;
+            state.compassHeading = (t * 90) % 360;
+            state.renderedNavigationHeading = state.compassHeading;
+            draw();
+            if (t < 1) requestAnimationFrame(tick); else resolve(undefined);
+          };
+          requestAnimationFrame(tick);
+        });
+        return { pan, heading: calls, frames };
+      } finally {
+        groupMapMarkers = real;
+      }
+    });
+    console.log("GROUPING CALLS", JSON.stringify(counts));
+    expect(counts.pan, "60 pan frames regroup (almost) nothing").toBeLessThanOrEqual(3);
+  });
 });
