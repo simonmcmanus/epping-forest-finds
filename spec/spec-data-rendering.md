@@ -1962,8 +1962,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (rows swap without animating but kept ones keep their nodes). The heading icon (`#inspectorTitleEmoji`) is
     likewise morphed, not re-set, when a filter change re-renders Nearby. The body is only rebuilt when it has no live rail (first render
     over the skeleton).
-  - **Motion.** Opening a card slides it in from 8px above (opacity and translate only; a card is never scaled, so its text never squashes); the chips do not
-    stagger in, the card's slide and fade is the whole entrance; closing reverses. Switching groups while open slides the chips (and title)
+  - **Motion.** Opening a card slides it in from 8px above (opacity and translate only; a card is never scaled, so its text never squashes); its chips then unroll in from the left like a scrolling strip (each from `translateX(-28px)` and transparent to rest, `RAIL_CHIP_MS` 260ms on `RAIL_EASE`, a step of `RAIL_CHIP_STAGGER_MS` 24ms per chip with the index capped at 6, `fill: backwards`; the card's own slide, fade and clip are unchanged); closing reverses (the chips go with the card). Switching groups while open slides the chips (and title)
     sideways in the direction of the new icon while the card's height morphs by the difference. The indicator
     slides between icons (`RAIL_SWITCH_MS`; its opacity fades over 120ms, matching the card) and the count digits tick (old out, new in) in 130ms (`RAIL_BADGE_MS`, also the badge's appear and disappear). The list below moves with the card as one
     continuous move, in the same duration and easing (the card and the list share one curve per move). All the moves use one
@@ -1987,7 +1986,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     everything after the rail rides a `translateY` by the same amount. The icon row and the bar are one row, so only an
     open card (and any wrapped second row) joins or leaves the layout: a folding move keeps the card laid out
     (`display: block`) until it ends and fades it; the icons leave as a copy (`.rail-ghost`) laid over the bar and
-    fade out, and arrive by fading in when unfolding; the bar's summary fades in once the space has mostly moved. Nothing animates `height`, so
+    fade out, and the group icons pop out when unfolding (each `.rail-ico-disc` from `scale(0.6)` and transparent to `scale(1)` over `RAIL_POP_MS` 280ms on `RAIL_POP_EASE`, `cubic-bezier(0.34, 1.4, 0.64, 1)`, a gentle overshoot to about 1.06 that settles; staggered left to right by `RAIL_POP_STAGGER_MS` 28ms after the first third of the fold, the step capped at 4 so the last icon starts under 200ms in; this is the only overshoot in the rail, the card, clip, list and followers never overshoot or step; the fold button is not part of it; reduced motion runs neither the pop nor the chip slide); the bar's summary fades in once the space has mostly moved. Nothing animates `height`, so
     the sticky rail never jumps in height. A fold interrupted by another tap starts from the visible extent and settles
     on the last state (a card move in flight is finished first). A card move's `finish()` re-places the open-icon
     indicator (as the fold's does), so a resize or rotation mid-move leaves no stale indicator. With

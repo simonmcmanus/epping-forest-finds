@@ -1251,6 +1251,17 @@ const RAIL_CLOSE_MS = 180;
 const RAIL_SWITCH_MS = 220;
 const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The group icons pop out as the rail unfolds: a small spring (the only overshoot in the rail; the card, clip, list and followers never overshoot),
+// each icon a step after the one on its left, the delay capped so the last one is not left waiting.
+const RAIL_POP_EASE = "cubic-bezier(0.34, 1.4, 0.64, 1)";
+const RAIL_POP_MS = 280;
+const RAIL_POP_STAGGER_MS = 28;
+const RAIL_POP_MAX_STEPS = 4;
+// A group's chips unroll in from the left like a strip scrolling into view, one a step after the one before (index capped).
+const RAIL_CHIP_FROM = -28;
+const RAIL_CHIP_MS = 260;
+const RAIL_CHIP_STAGGER_MS = 24;
+const RAIL_CHIP_MAX_STEPS = 6;
 // The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
 const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
@@ -1560,6 +1571,10 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+      // The row unrolls from the left: each chip eases in a step after the one before it.
+      card.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").forEach((chip, index) => {
+        anims.push(chip.animate([{ transform: `translateX(${RAIL_CHIP_FROM}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_CHIP_MS, delay: Math.min(index, RAIL_CHIP_MAX_STEPS) * RAIL_CHIP_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
+      });
     }
   }
   if (switching) {
@@ -1723,8 +1738,8 @@ function syncRailFold(nav, fresh, { animate }) {
     const summary = fold.querySelector(".rail-summary");
     if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
   } else {
-    icons.querySelectorAll(".rail-ico").forEach((icon) => {
-      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    icons.querySelectorAll(".rail-ico-disc").forEach((disc, index) => {
+      anims.push(disc.animate([{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: RAIL_POP_MS, delay: RAIL_FOLD_MS / 3 + Math.min(index, RAIL_POP_MAX_STEPS) * RAIL_POP_STAGGER_MS, easing: RAIL_POP_EASE, fill: "backwards" }));
     });
   }
   railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;

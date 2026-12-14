@@ -2839,3 +2839,65 @@ test.describe("Nearby header without a location", () => {
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
   });
 });
+
+// The entrance of the rail's parts: the group icons pop out as the rail unfolds and a group's chips unroll in from the left.
+// Read from the Web Animations on the real elements, a frame after the tap (the page taps in its own task, so no frame is missed).
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test.describe(`Nearby rail entrance motion (${reducedMotion})`, () => {
+    test.use({ contextOptions: { reducedMotion } });
+
+    test.beforeEach(async ({ page }) => {
+      await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+      await setup(page, "/nearby");
+      await expect(rail(page)).toBeVisible();
+      await waitForUiToSettle(page);
+    });
+
+    /** Taps `selector` inside the page and describes, a frame later, every running animation on `targets` (its start offset, its transform and opacity at rest and at the start). */
+    const tapAndRead = (page, selector, targets) => page.evaluate(async ({ selector, targets }) => {
+      document.querySelector(selector).click();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Array.from(document.querySelectorAll(targets), (el) => el.getAnimations().filter((anim) => anim.effect.getKeyframes().some((f) => f.transform && f.transform !== "none")).map((anim) => {
+        const frames = anim.effect.getKeyframes();
+        return { delay: anim.effect.getTiming().delay, first: frames[0].transform, last: frames[frames.length - 1].transform, firstOpacity: Number(frames[0].opacity), lastOpacity: Number(frames[frames.length - 1].opacity) };
+      }));
+    }, { selector, targets });
+
+    test("opening a group's card eases its chips in from the left, one after another", async ({ page }) => {
+      const chips = await tapAndRead(page, '#inspectorBody .rail-ico[data-rail-key="food"]', "#inspectorBody .rail-peek-chips:not(.is-leaving) .rail-chip");
+      if (reducedMotion === "reduce") {
+        expect(chips.flat(), "reduced motion slides no chip").toHaveLength(0);
+        return;
+      }
+      expect(chips.length).toBeGreaterThanOrEqual(2);
+      for (const anims of chips) {
+        expect(anims).toHaveLength(1);
+        expect(Number(/translateX\((-?[\d.]+)px\)/.exec(anims[0].first)?.[1]), "starts to the left").toBeLessThan(0);
+        expect(anims[0].last, "ends at rest").toBe("none");
+        expect(anims[0].firstOpacity).toBe(0);
+        expect(anims[0].lastOpacity).toBe(1);
+      }
+      expect(chips[0][0].delay, "the first chip starts first").toBeLessThan(chips[chips.length - 1][0].delay);
+    });
+
+    test("unfolding the rail pops each group's disc out from a smaller scale, one after another", async ({ page }) => {
+      await fold(page).click();
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+      const discs = await tapAndRead(page, "#inspectorBody .rail-fold", "#inspectorBody .rail-icons .rail-ico-disc");
+      if (reducedMotion === "reduce") {
+        expect(discs.flat(), "reduced motion pops no disc").toHaveLength(0);
+        return;
+      }
+      expect(discs.length).toBeGreaterThanOrEqual(7);
+      for (const anims of discs) {
+        expect(anims).toHaveLength(1);
+        expect(Number(/scale\(([\d.]+)\)/.exec(anims[0].first)?.[1]), "starts smaller").toBeLessThan(1);
+        expect(anims[0].last).toBe("scale(1)");
+        expect(anims[0].firstOpacity).toBe(0);
+        expect(anims[0].lastOpacity).toBe(1);
+      }
+      expect(discs[0][0].delay, "the first disc starts first").toBeLessThan(discs[discs.length - 1][0].delay);
+      expect(discs[discs.length - 1][0].delay, "the stagger is capped").toBeLessThan(220);
+    });
+  });
+}
