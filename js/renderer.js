@@ -2314,12 +2314,14 @@ function clusterKindChipColour(kind) {
 }
 // The footprint tint on the current map: the hue as is on the light map, lifted toward white on the dark one so a low-alpha
 // area still separates from the slate ground.
+let _clusterTints = { palette: null, tints: {} };
 function clusterKindTint(kind) {
   const hex = CLUSTER_KIND_COLOURS[kind];
   if (!hex) return MP.footprint;
   if (MP !== MAP_PALETTE_DARK) return hex;
+  if (_clusterTints.palette !== MP) _clusterTints = { palette: MP, tints: {} };
   const lift = (i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.6 + 255 * 0.4);
-  return `rgb(${lift(1)}, ${lift(3)}, ${lift(5)})`;
+  return _clusterTints.tints[kind] || (_clusterTints.tints[kind] = `rgb(${lift(1)}, ${lift(3)}, ${lift(5)})`);
 }
 const _clusterKindMemo = new WeakMap();
 // The kind of a place: trees (every species, veteran and added trees included), food and drink (pubs, bars, cafes,
@@ -2837,6 +2839,42 @@ function clusterCellLevel(nodes, toScreen, dpr, previous) {
   return Math.ceil(ideal);
 }
 
+// How deep a face of `count` places at `node` overlaps another cluster's painted marker, measured with that cluster's own
+// count and anchor (never the pre-cut chain size a node may still carry).
+function groupDepth(nodes, node, unit, count, other, floor) {
+  const seedNode = nodes[other.seed];
+  return markerPaintedDepth(node.sp.x, node.sp.y, unit, count, seedNode.sp.x, seedNode.sp.y,
+    other.members.length > 1 ? seedNode.faceUnit : seedNode.loneUnit, other.members.length, floor);
+}
+
+// The `limit` members nearest `aim` in the world, nearest first: [{ i, distance }]. Layout only (never the screen), so a pan
+// cannot change it. Few members are sorted whole; many go through a bounded max-heap.
+function nearestMembers(nodes, members, aim, limit, skip = -1) {
+  const entries = [];
+  const heap = [];
+  const sift = (k) => {
+    for (;;) {
+      let top = k; const l = 2 * k + 1, r = l + 1;
+      if (l < heap.length && heap[l].distance > heap[top].distance) top = l;
+      if (r < heap.length && heap[r].distance > heap[top].distance) top = r;
+      if (top === k) return;
+      [heap[k], heap[top]] = [heap[top], heap[k]]; k = top;
+    }
+  };
+  for (const i of members) {
+    if (i === skip) continue;
+    const point = nodes[i].item.point;
+    const entry = { i, distance: Math.hypot(point.x - aim.x, point.y - aim.y) };
+    if (members.length <= limit) { entries.push(entry); continue; }
+    if (heap.length < limit) {
+      heap.push(entry);
+      for (let k = heap.length - 1; k > 0;) { const p = (k - 1) >> 1; if (heap[p].distance >= heap[k].distance) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; }
+    } else if (entry.distance < heap[0].distance) { heap[0] = entry; sift(0); }
+  }
+  const out = members.length <= limit ? entries : heap;
+  return out.sort((a, b) => a.distance - b.distance || a.i - b.i);
+}
+
 // Chooses the anchor of every cut cluster (those carrying `aim`, the centre of their kind's slot in their cell). A cluster
 // is anchored on the member nearest its slot, on the visible map when any is; but where that face would sit over a face
 // already placed (the other kinds' clusters of the cell and its neighbours, or a pin that keeps its own anchor), the next
@@ -2845,6 +2883,8 @@ function clusterCellLevel(nodes, toScreen, dpr, previous) {
 const CLUSTER_ANCHOR_CANDIDATES = 24;
 // A cluster whose face collides can try this many of its members (nearest its slot first) before it merges.
 const CLUSTER_REANCHOR_CANDIDATES = 400;
+// And a build re-anchors at most this many clusters in all (a huge, crowded view merges the rest), so its cost is bounded.
+const CLUSTER_REANCHOR_BUDGET = 512;
 function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   const placed = new Map();
@@ -2874,18 +2914,8 @@ function placeClusterAnchors(nodes, groups, threshold, dpr, margin) {
   const todo = groups.filter((group) => group.seed < 0 && group.members.length);
   todo.sort((a, b) => b.members.length - a.members.length || a.members[0] - b.members[0]);
   for (const group of todo) {
-    const anyOnScreen = group.members.some((i) => nodes[i].onScreen);
-    const best = [];
-    for (const i of group.members) {
-      if (anyOnScreen && !nodes[i].onScreen) continue;
-      const point = nodes[i].item.point;
-      const distance = Math.hypot(point.x - group.aim.x, point.y - group.aim.y);
-      if (best.length === CLUSTER_ANCHOR_CANDIDATES && distance >= best[best.length - 1].distance) continue;
-      let at = best.length;
-      while (at > 0 && best[at - 1].distance > distance) at--;
-      best.splice(at, 0, { i, distance });
-      if (best.length > CLUSTER_ANCHOR_CANDIDATES) best.pop();
-    }
+    // Layout only (the members nearest the slot): a pan, which moves the screen and not the world, changes nothing here.
+    const best = nearestMembers(nodes, group.members, group.aim, CLUSTER_ANCHOR_CANDIDATES);
     let seed = best[0].i;
     for (const candidate of best) {
       if (clear(candidate.i, group.members.length)) { seed = candidate.i; break; }
@@ -2917,23 +2947,13 @@ function clusterDominantKind(nodes, members) {
 }
 
 // Moves a cluster's anchor to the member nearest its slot whose face stands clear of every other face (at most 3 moves per
-// cluster, so a layout that cannot be cleared falls through to the merge). `grid` buckets live clusters by their anchor.
-function reanchorGroup(nodes, live, grid, cell, index, threshold) {
+// cluster, carried through merges, so a layout that cannot be cleared falls through to the merge). `grid` buckets live clusters by their anchor.
+function reanchorGroup(nodes, live, grid, cell, index, threshold, budget) {
   const group = live[index];
-  if (!group.aim || (group.moves || 0) >= 3) return false;
+  if (!group.aim || (group.moves || 0) >= 3 || budget.left <= 0) return false;
+  budget.left--;
   group.moves = (group.moves || 0) + 1;
-  const best = [];
-  for (const i of group.members) {
-    if (i === group.seed) continue;
-    const point = nodes[i].item.point;
-    // Members on the visible map come first, then the rest.
-    const distance = Math.hypot(point.x - group.aim.x, point.y - group.aim.y) + (nodes[i].onScreen ? 0 : 1e12);
-    if (best.length === CLUSTER_REANCHOR_CANDIDATES && distance >= best[best.length - 1].distance) continue;
-    let at = best.length;
-    while (at > 0 && best[at - 1].distance > distance) at--;
-    best.splice(at, 0, { i, distance });
-    if (best.length > CLUSTER_REANCHOR_CANDIDATES) best.pop();
-  }
+  const best = nearestMembers(nodes, group.members, group.aim, CLUSTER_REANCHOR_CANDIDATES, group.seed);
   for (const { i } of best) {
     const node = nodes[i];
     const fx = Math.floor(node.sp.x / cell), fy = Math.floor(node.sp.y / cell);
@@ -2944,11 +2964,20 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold) {
         if (!list) continue;
         for (const gj of list) {
           if (gj === index) continue;
-          if (markerDepthTo(nodes, node, live[gj].seed, node.faceUnit, group.members.length, threshold) > threshold) { clear = false; break; }
+          if (groupDepth(nodes, node, node.faceUnit, group.members.length, live[gj], threshold) > threshold) { clear = false; break; }
         }
       }
     }
-    if (clear) { group.seed = i; return true; }
+    if (!clear) continue;
+    // Keep the bucketing in step with the move, so the next test this round sees the cluster where it now stands.
+    const old = nodes[group.seed];
+    const oldList = grid.get(markerCellKey(Math.floor(old.sp.x / cell), Math.floor(old.sp.y / cell)));
+    if (oldList) { const at = oldList.indexOf(index); if (at >= 0) oldList.splice(at, 1); }
+    const key = markerCellKey(fx, fy);
+    const list = grid.get(key);
+    if (list) list.push(index); else grid.set(key, [index]);
+    group.seed = i;
+    return true;
   }
   return false;
 }
@@ -2961,6 +2990,7 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold) {
 function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth) {
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   let live = groups.filter((group) => group.members.length);
+  const budget = { left: CLUSTER_REANCHOR_BUDGET };
   for (let round = 0; ; round++) {
     const sweep = round >= _markerMergeRoundLimit;
     // Ordered by first member (lookup order), not rank: rank leans on grid-cell occupancy, which a pan can change.
@@ -2983,9 +3013,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     if (Number.isFinite(cellWidth) && cellWidth > 0) {
       const owner = new Map();
       live.forEach((group, gi) => {
-        // A mixed cluster (the fallback where faces could not be kept apart) is scoped by its faces alone: it must not glue
-        // every cluster that shares one of its cells, or one collision would cascade across the map.
-        if (group.members.length < 2 || kindOfGroup[gi] === "_mixed") return;
+        if (group.members.length < 2) return;
         for (const i of group.members) {
           const point = nodes[i].item.point;
           // One owner per kind and cell: clusters of different kinds share ground, two of one kind never do.
@@ -3000,7 +3028,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
     {
-      const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b] && kindOfGroup[a] !== "_mixed";
+      const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
       const memberCell = new Map();
       live.forEach((group, gi) => {
         if (group.members.length < 2) return;
@@ -3046,11 +3074,11 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
             const b = live[gj];
             if (!a.cut && !b.cut) continue;
             if (!sweep && (touched[gi] || touched[gj])) continue;
-            if (markerDepthTo(nodes, seedA, b.seed, unitA, a.members.length, threshold) <= threshold) continue;
+            if (groupDepth(nodes, seedA, unitA, a.members.length, b, threshold) <= threshold) continue;
             // Two kinds' faces collide: the smaller one first tries another anchor of its own before the two merge.
             if (!sweep && kindOfGroup[gi] !== kindOfGroup[gj]) {
               const moverIndex = a.members.length <= b.members.length ? gi : gj;
-              if (reanchorGroup(nodes, live, grid, cell, moverIndex, threshold)) { merged = true; touched[gi] = 1; touched[gj] = 1; continue; }
+              if (reanchorGroup(nodes, live, grid, cell, moverIndex, threshold, budget)) { merged = true; touched[gi] = 1; touched[gj] = 1; continue; }
             }
             if (sweep) { parent[find(gi)] = find(gj); merged = true; }
             else if (best < 0 || gj < best) best = gj;
@@ -3064,8 +3092,9 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     live.forEach((group, gi) => {
       const root = find(gi);
       const into = byRoot.get(root);
-      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim }); return; }
+      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0 }); return; }
       for (const m of group.members) into.members.push(m);
+      into.moves = Math.max(into.moves || 0, group.moves || 0);
       if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; }
       into.size = Math.max(into.size, group.members.length);
       into.cut = true;
@@ -4845,6 +4874,19 @@ function groupsReachingCanvas(markers, visible, toScreen, tilted = false) {
   return result;
 }
 
+// The paint order of one marker set's footprints (biggest cluster first, then kind order, then position), worked out once per
+// build: the markers of a build never change.
+const _footprintRanks = new WeakMap();
+function footprintDrawRanks(markers) {
+  let ranks = _footprintRanks.get(markers);
+  if (ranks) return ranks;
+  const order = markers.filter((m) => m.items.length > 1).sort((a, b) => b.items.length - a.items.length
+    || CLUSTER_KINDS.indexOf(a.kind) - CLUSTER_KINDS.indexOf(b.kind) || a.worldPt.x - b.worldPt.x || a.worldPt.y - b.worldPt.y);
+  ranks = new Map(order.map((marker, i) => [marker, i]));
+  _footprintRanks.set(markers, ranks);
+  return ranks;
+}
+
 // Footprints paint first, beneath every face, at the same opacity their group is drawn at. They are
 // not hit targets and take no part in clustering.
 function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching = [], outside = null) {
@@ -4877,7 +4919,8 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   ctx.lineJoin = "round";
   // Kinds share ground, so each is tinted in its own hue at a low alpha (overlaps blend and every kind stays readable);
   // the biggest cluster paints first, so the smaller kinds sit on top of it and are never hidden.
-  footprints.sort((a, b) => b.marker.items.length - a.marker.items.length || CLUSTER_KINDS.indexOf(a.marker.kind) - CLUSTER_KINDS.indexOf(b.marker.kind) || a.marker.worldPt.x - b.marker.worldPt.x || a.marker.worldPt.y - b.marker.worldPt.y);
+  const rank = footprintDrawRanks(markers);
+  footprints.sort((a, b) => rank.get(a.marker) - rank.get(b.marker));
   for (const { marker, polygons } of footprints) {
     const alpha = alphaOf.get(marker);
     ctx.fillStyle = ctx.strokeStyle = clusterKindTint(marker.kind);

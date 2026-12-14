@@ -36,7 +36,7 @@ const MEASURE = (mode) => {
   };
 };
 
-// Footprints as the draw path builds them (clusters of different kinds share ground, so only clusters of one kind are compared): the biggest overlap between two clusters' polygons, the biggest bite of a
+// Footprints as the draw path builds them (clusters of different kinds share ground, so only different-kind pairs are exempt; mixed clusters are held to every check): the biggest overlap between two clusters' polygons, the biggest bite of a
 // polygon under another cluster's face, and how many members' points lie in no polygon of their own cluster.
 const FOOTPRINTS = (mode) => {
   const tilted = mode === "tilted";
@@ -52,7 +52,7 @@ const FOOTPRINTS = (mode) => {
   for (let i = 0; i < flat.length; i += 1) {
     for (let j = i + 1; j < flat.length; j += 1) {
       const a = flat[i], b = flat[j];
-      if (a.marker === b.marker || a.marker.kind !== b.marker.kind || a.marker.kind === '_mixed' || a.box.r < b.box.l || b.box.r < a.box.l || a.box.b < b.box.t || b.box.b < a.box.t) continue;
+      if (a.marker === b.marker || a.marker.kind !== b.marker.kind || a.box.r < b.box.l || b.box.r < a.box.l || a.box.b < b.box.t || b.box.b < a.box.t) continue;
       const hit = footprintClipConvex(a.polygon, b.polygon);
       if (hit.length >= 3) overlap = Math.max(overlap, area(hit));
     }
@@ -60,7 +60,7 @@ const FOOTPRINTS = (mode) => {
   const faces = markers.filter((m) => m.items.length > 1).map((m) => { const at = project(toFlat(m.worldPt)); return { m, rect: clusterMarkerRect(at.x, at.y, m.items.length, dpr, 1) }; });
   for (const f of flat) {
     for (const { m, rect } of faces) {
-      if (m === f.marker || m.kind !== f.marker.kind || f.marker.kind === '_mixed' || rect.right < f.box.l || rect.left > f.box.r || rect.bottom < f.box.t || rect.top > f.box.b) continue;
+      if (m === f.marker || m.kind !== f.marker.kind || rect.right < f.box.l || rect.left > f.box.r || rect.bottom < f.box.t || rect.top > f.box.b) continue;
       const hit = footprintClipConvex(f.polygon, [{ x: rect.left, y: rect.top }, { x: rect.right, y: rect.top }, { x: rect.right, y: rect.bottom }, { x: rect.left, y: rect.bottom }]);
       if (hit.length >= 3) underFace = Math.max(underFace, area(hit));
     }

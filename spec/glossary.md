@@ -107,7 +107,7 @@ The dashed circle drawn on the map centred on the user, showing the walking radi
 The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
 
 **Kind (cluster kind)**
-One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster holding several kinds is "mixed" (see "Clustering", spec-data-rendering.md).
+One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
 
 **Cluster**
 Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.

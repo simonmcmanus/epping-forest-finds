@@ -1668,26 +1668,23 @@ test("panning every pin by the same arbitrary distance, with memory, regroups no
   assert.ok(regrouped <= total * 0.01, `${regrouped} of ${total} layouts regrouped on a pure pan (first: ${first})`);
 });
 
-test("a group reaching onto the visible map is anchored on a member that is on it, so its badge is in view", () => {
-  // A chain of overlapping pins from far off the left edge into the visible corner: one group. The first pin of the
-  // chain (off the map) would otherwise win the anchor on order.
+test("a chain running from off the map into the visible corner is laid out the same wherever the map is: anchors never depend on the screen", () => {
+  // Cluster anchors are chosen from the layout alone (world cell, kind slot, member order), so panning the same chain across
+  // the visible rectangle neither moves an anchor off its member nor changes which cluster holds which place.
   const items = Array.from({ length: 11 }, (_, i) => markerItem("tree", `c${i}`, -300 + 40 * i, 50));
-  const dpr = app.pixelRatio();
-  const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
-  try {
-    app.resetMarkerGroupMemory();
-    const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
-    assertNoPaintedMarkerCovered(markers, "chain cut into clusters");
-    const onMap = markers.filter((m) => m.items.some((i) => i.point.x >= 0 && i.point.x <= 150));
-    assert.ok(onMap.length >= 1);
-    for (const m of onMap) {
-      assert.ok(m.screenPt.x >= -40 * dpr && m.screenPt.x <= 150 + 40 * dpr,
-        `a cluster reaching the visible map has its anchor, hence its badge, on it (x=${m.screenPt.x})`);
+  const layoutAt = (dx) => {
+    const original = app.swapGlobalFunction("bestVisibleCanvasRect", () => ({ x: 0, y: 0, width: 150, height: 150 }));
+    try {
+      app.resetMarkerGroupMemory();
+      return app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + dx, y: p.y }))
+        .map((m) => `${m.items.map((i) => i.id).join(",")}@${(m.screenPt.x - dx).toFixed(2)}`).sort().join("|");
+    } finally {
+      app.swapGlobalFunction("bestVisibleCanvasRect", original);
+      app.resetMarkerGroupMemory();
     }
-  } finally {
-    app.swapGlobalFunction("bestVisibleCanvasRect", original);
-    app.resetMarkerGroupMemory();
-  }
+  };
+  const base = layoutAt(0);
+  for (const dx of [-250, -90, 35, 140, 300]) assert.equal(layoutAt(dx), base, `a pan of ${dx} moves no anchor and regroups nothing`);
 });
 
 test("a heading-up or tilted redraw with an unchanged camera reuses the markers, and a moving camera regroups at most every 150 ms", () => {
@@ -2148,7 +2145,7 @@ test("the cut of a big cluster ignores the viewport: panning and turning the map
   // The cells are fixed in the world; only painted overlaps between neighbouring faces, which are screen-aligned boxes,
   // can differ after a turn, so the count of markers stays within a tenth.
   const count = (key) => key.split("|").length;
-  assert.ok(Math.abs(count(turned) - count(flat)) <= Math.max(2, count(flat) * 0.4), `a turn keeps the grid (${count(flat)} vs ${count(turned)})`);
+  assert.ok(Math.abs(count(turned) - count(flat)) <= Math.max(2, count(flat) * 0.1), `a turn keeps the grid (${count(flat)} vs ${count(turned)})`);
   assert.equal(turned.split("|").join(",").split(",").length, flat.split("|").join(",").split(",").length, "a turn keeps every place");
 });
 
@@ -2936,9 +2933,7 @@ test("panning keeps the grouping that zooming left behind, which a fresh build w
   app.buildMapMarkers(markerLookup(items), markerScreen);
   layout(1);
   app.buildMapMarkers(markerLookup(items), markerScreen);
-  // (Up to the pan that carries a cluster's members past the canvas edge: a cluster is anchored on a member that is on the
-  // visible map when it has one, so past the edge it may move to another.)
-  for (let step = 1; step <= 10; step++) {
+  for (let step = 1; step <= 12; step++) {
     // A pan moves the screen, not the world: the places keep their world points and the cell cut with them.
     assert.deepEqual(markerGroupsOf(app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + step * 17.3, y: p.y - step * 9.1 }))), remembered, `after pan step ${step}`);
   }
@@ -26684,7 +26679,7 @@ const footprintInvariants = (markers, toScreen, label) => {
   for (const { marker, polygon } of footprints.flatMap(({ marker, polygons }) => polygons.map((polygon) => ({ marker, polygon })))) {
     pieces += 1;
     for (const other of markers) {
-      if (other === marker || other.items.length < 2 || other.kind !== marker.kind || marker.kind === "_mixed") continue;
+      if (other === marker || other.items.length < 2 || other.kind !== marker.kind) continue;
       const at = toScreen(other.worldPt);
       const face = app.clusterMarkerRect(at.x, at.y, other.items.length, dpr, 1);
       if (face.right < Math.min(...polygon.map((p) => p.x)) || face.left > Math.max(...polygon.map((p) => p.x))) continue;
@@ -26695,7 +26690,7 @@ const footprintInvariants = (markers, toScreen, label) => {
   }
   for (let i = 0; i < flat.length; i += 1) {
     for (let j = i + 1; j < flat.length; j += 1) {
-      if (flat[i].marker === flat[j].marker || flat[i].marker.kind !== flat[j].marker.kind || flat[i].marker.kind === "_mixed") continue;
+      if (flat[i].marker === flat[j].marker || flat[i].marker.kind !== flat[j].marker.kind) continue;
       const hit = app.footprintClipConvex(flat[i].polygon, flat[j].polygon);
       if (hit.length >= 3) overlapArea = Math.max(overlapArea, polygonArea(hit));
     }

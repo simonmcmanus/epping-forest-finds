@@ -8,7 +8,10 @@ const { setup, tapCanvasPoint, waitForUiToSettle, settleMapIconsAndDraw } = requ
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
+const FROZEN = new Date("2026-06-13T11:00:00Z");
 const prepare = async (page) => {
+  // A fixed clock keeps every time-driven draw (fades, cooldowns) the same from run to run in the snapshots.
+  await page.clock.setFixedTime(FROZEN);
   await setup(page);
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
@@ -110,7 +113,7 @@ test.describe("Per-kind map clusters", () => {
     const probe = await probeTargets(page);
     expect(probe.ground, "footprint-only ground exists on screen").not.toBeNull();
     await tapCanvasPoint(page, probe.ground);
-    await page.waitForTimeout(400);
+    await waitForUiToSettle(page);
     expect(await page.evaluate(() => state.clusterExpanded), "a tap on footprint-only ground opens no cluster").toBeNull();
   });
 
@@ -135,25 +138,97 @@ test.describe("Per-kind map clusters", () => {
         for (let i = 0; i < 60; i++) { state.viewport.tx += 3; state.viewport.ty -= 2; draw(); }
         const pan = calls;
         calls = 0;
+        // 90 animation frames of a turning compass: every frame draws, only a rebuild interval regroups.
+        const frames = 90;
         const started = performance.now();
-        let frames = 0;
         await new Promise((resolve) => {
+          let frame = 0;
           const tick = () => {
-            frames += 1;
-            const t = (performance.now() - started) / 3000;
-            state.compassHeading = (t * 90) % 360;
+            frame += 1;
+            state.compassHeading = (frame * 1.5) % 360;
             state.renderedNavigationHeading = state.compassHeading;
             draw();
-            if (t < 1) requestAnimationFrame(tick); else resolve(undefined);
+            if (frame < frames) requestAnimationFrame(tick); else resolve(undefined);
           };
           requestAnimationFrame(tick);
         });
-        return { pan, heading: calls, frames };
+        return { pan, heading: calls, frames, elapsed: performance.now() - started };
       } finally {
         groupMapMarkers = real;
       }
     });
     console.log("GROUPING CALLS", JSON.stringify(counts));
     expect(counts.pan, "60 pan frames regroup (almost) nothing").toBeLessThanOrEqual(3);
+    // The camera may regroup at most once per 150 ms rebuild interval (js/renderer.js), whatever the frame rate.
+    expect(counts.heading, "a heading sweep regroups at most once per rebuild interval, never per frame").toBeLessThanOrEqual(Math.ceil(counts.elapsed / 150) + 1);
+  });
+
+  const tapFace = async (page) => {
+    const probe = await probeTargets(page);
+    expect(probe.face, "a face with a free spot exists on screen").not.toBeNull();
+    await tapCanvasPoint(page, probe.face.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(probe.face.count);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    return probe.face.count;
+  };
+
+  test("snapshot: map with one kind's cluster opened", async ({ page }) => {
+    await prepare(page);
+    await tapFace(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("cluster-kind-opened.png", { fullPage: false });
+  });
+
+  test("snapshot: map after Back from an opened cluster", async ({ page }) => {
+    await prepare(page);
+    await tapFace(page);
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded)).toBeNull();
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("cluster-kind-after-back.png", { fullPage: false });
+  });
+
+  test("snapshot: a mixed cluster on the map", async ({ page }) => {
+    await prepare(page);
+    // Step the camera until a cluster that reads as mixed is on screen.
+    const found = await page.evaluate(() => {
+      stopViewportAnimation();
+      const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      // The whole register (the radius filter off), where kinds crowd enough for the mixed fallback to occur.
+      state.showAllOutsideRadius = true;
+      const mixed = () => buildActiveMapMarkers(worldToScreen).find((m) => m.kind === "_mixed" && m.items.length > 1);
+      const base = state.viewport.scale;
+      for (const factor of [0.5, 1, 1.5, 2, 3, 4, 6, 8]) {
+        state.viewport.scale = base * factor;
+        resetMarkerGroupMemory();
+        const marker = mixed();
+        if (!marker) continue;
+        // Bring it to the middle of the map.
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(marker.worldPt);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        resetMarkerGroupMemory();
+        const again = mixed();
+        if (again && again.screenPt.x > 0 && again.screenPt.y > 0 && again.screenPt.x < els.canvas.width && again.screenPt.y < els.canvas.height) return true;
+      }
+      return false;
+    });
+    expect(found, "a mixed cluster is on screen").toBe(true);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("cluster-mixed.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, zoomed-out view shows a cluster per kind in each area", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await prepare(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await page.evaluate(() => { stopViewportAnimation(); state.viewport.scale *= 0.6; resetMarkerGroupMemory(); });
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("cluster-kinds-zoomed-out-dark.png", { fullPage: false });
   });
 });
