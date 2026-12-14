@@ -321,7 +321,10 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
   const current = currentGroupKey;
   const ctx = { chosen, everything, open: displayedGroup, current };
-  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("");
+  // The Walks cell is an inert, invisible placeholder (same box as an icon): no link, no icon and no count, but the row has
+  // the cells the booted rail has, so nothing shifts when the live rail swaps in.
+  const stand = rules.FILTER_GROUPS.length - staticRailGroups(rules).length;
+  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("") + `<span class="rail-ico rail-ph" aria-hidden="true" inert></span>`.repeat(stand);
   let peek;
   let liveCount;
   if (displayedGroup) {
