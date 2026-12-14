@@ -110,4 +110,5 @@ test("every route netlify.toml serves the app on is behind the gate", async () =
   const intentionallyPublic = (route) => route === "/towns" || route.startsWith("/towns/");
   assert.deepEqual(appRoutes.filter((route) => !gated.has(route) && !intentionallyPublic(route)), [], "an app route that is not gated would open the alpha");
   assert.ok(gated.has("/app.html"), "the app's own entry page is gated as well");
+  assert.ok(gated.has("/walks") && gated.has("/walks/"), "the walks page is gated with and without its trailing slash");
 });
