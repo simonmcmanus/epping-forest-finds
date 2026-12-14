@@ -381,7 +381,7 @@ const state = {
   panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
-  panOutsideAllowance: 0,
+  panOutsideAllowance: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
@@ -2414,7 +2414,7 @@ function zoomAtNow(factor, screenPoint) {
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
   if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : Math.min(Math.max(state.fitScale * 0.65, panExtentFitScale()), heading), ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
@@ -2451,7 +2451,8 @@ function freePanScaleCeiling(current) {
 // the view in.
 // `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
 function freePanScaleFloor(current, latitude) {
-  const base = state.fitScale * 0.65;
+  // Never so far out that the drawn extent (with its pan margin) stops filling the visible map: that only shows blank canvas.
+  const base = Math.max(state.fitScale * 0.65, panExtentFitScale());
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
@@ -2469,40 +2470,49 @@ function freePanScaleFloor(current, latitude) {
   return Math.min(Math.max(base, covered), current);
 }
 
-// How far past the forest's edge (and past the walker's own position) the screen centre can be panned, so the map
-// never scrolls off into blank canvas. Wide enough that results just beyond the forest edge, and the whole Nearby
-// reach around the walker, stay in view; the centre stops there, whatever the zoom.
-const PAN_BOUNDS_MARGIN_METRES = 5000;
+// The pan limit keeps the visible map from running off the edge of what is drawn (state.bounds: the trees, places and
+// layers left after the reach prune). Per side the visible map may extend past that extent by a margin of this share
+// of its own size, never less than the minimum of ground below; the margin follows the zoom, so the same share of the
+// screen is always left. See clampViewportToPanBounds().
+const PAN_MARGIN_FRACTION = 0.08;
+const PAN_MARGIN_MIN_METRES = 500;
 
-// The point of the nearest box (each { minX, minY, maxX, maxY }) to `point`: `point` itself when it is inside one.
+// One axis of the limit, in world units. `view0..view1` is the visible range, `ext0..ext1` the drawn extent and
+// `minMargin` the least margin. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
+// inside the view (then it is centred, with no free pan on this axis) and the view's offset from that centre.
 // Pure, so the shape of the limit can be checked without a map.
-function nearestPointInBoxes(point, boxes) {
-  let best = null;
-  let bestDistance = Infinity;
-  for (const box of boxes) {
-    const x = clamp(point.x, box.minX, box.maxX);
-    const y = clamp(point.y, box.minY, box.maxY);
-    const distance = Math.hypot(point.x - x, point.y - y);
-    if (distance < bestDistance) { best = { x, y }; bestDistance = distance; }
-  }
-  return best || { x: point.x, y: point.y };
+function panAxisLimits(view0, view1, ext0, ext1, minMargin) {
+  const size = view1 - view0;
+  const margin = Math.max(PAN_MARGIN_FRACTION * size, minMargin);
+  const lo = ext0 - margin;
+  const hi = ext1 + margin;
+  return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
 }
 
-// The ground the screen centre may rest on: the forest's bounds and, separately, the area around the walker's
-// position (a walker far from the forest can still pan to themselves), each grown by the margin. Two boxes, not
-// their union, so the empty ground between a far walker and the forest is not open to pan across.
-function panBoundsBoxes() {
-  if (!state.bounds || !Number.isFinite(state.bounds.minX)) return [];
-  const margin = (latitude) => metresToWorldUnits(PAN_BOUNDS_MARGIN_METRES, latitude);
-  const grow = growWorldBox;
-  const middle = unprojectPoint({ x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 });
-  const boxes = [grow(state.bounds, margin(middle.latitude))];
-  const here = state.userLocation && state.userLocation.point;
-  if (here && Number.isFinite(here.x) && Number.isFinite(here.y)) {
-    const by = margin(state.userLocation.latitude);
-    boxes.push({ minX: here.x - by, minY: here.y - by, maxX: here.x + by, maxY: here.y + by });
+// How far a gesture that begins already past the limit may stay past it, as a share of the view's size (so zooming
+// out, which widens the view, does not pull it back): it is never moved back, only stopped from going further out.
+function panAxisAllowance(view0, view1, ext0, ext1, minMargin) {
+  const limits = panAxisLimits(view0, view1, ext0, ext1, minMargin);
+  const size = view1 - view0;
+  if (limits.fits) return { lo: 0, hi: 0, centre: Math.abs(limits.offset) / size };
+  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size, centre: 0 };
+}
+
+// The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
+function panAxisShift(view0, view1, ext0, ext1, minMargin, allowance) {
+  const allow = allowance || { lo: 0, hi: 0, centre: 0 };
+  const limits = panAxisLimits(view0, view1, ext0, ext1, minMargin);
+  const size = view1 - view0;
+  if (limits.fits) {
+    const room = Math.max(0, Number(allow.centre) || 0) * size;
+    if (Math.abs(limits.offset) <= room) return 0;
+    return -(limits.offset - Math.sign(limits.offset) * room);
   }
-  return boxes;
+  const low = limits.lo - Math.max(0, Number(allow.lo) || 0) * size;
+  const high = limits.hi + Math.max(0, Number(allow.hi) || 0) * size;
+  if (view0 < low) return low - view0;
+  if (view1 > high) return high - view1;
+  return 0;
 }
 
 // A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
@@ -2517,12 +2527,12 @@ const MAP_REACH_MARGIN_METRES = 5000;
 
 // The reach box, from the forest outline layer alone (state.bounds also takes in every place, so it would always
 // contain them). null until that layer has loaded, when nothing is judged.
-let _mapReachCache = { data: null, box: null };
-function mapReachBox() {
+let _forestBoxCache = { data: null, box: null };
+function forestOutlineBox() {
   const layer = (state.layers || []).find((entry) => entry.key === "forest");
   const data = layer && layer.data;
   if (!data) return null;
-  if (_mapReachCache.data === data) return _mapReachCache.box;
+  if (_forestBoxCache.data === data) return _forestBoxCache.box;
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   forEachGeojsonCoordinate(data, ([longitude, latitude]) => {
     const point = projectLonLat(longitude, latitude);
@@ -2532,13 +2542,16 @@ function mapReachBox() {
     box.minY = Math.min(box.minY, point.y);
     box.maxY = Math.max(box.maxY, point.y);
   });
-  let grown = null;
-  if (Number.isFinite(box.minX)) {
-    const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
-    grown = growWorldBox(box, metresToWorldUnits(MAP_REACH_MARGIN_METRES, middle.latitude));
-  }
-  _mapReachCache = { data, box: grown };
-  return grown;
+  const result = Number.isFinite(box.minX) ? box : null;
+  _forestBoxCache = { data, box: result };
+  return result;
+}
+
+function mapReachBox() {
+  const box = forestOutlineBox();
+  if (!box) return null;
+  const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+  return growWorldBox(box, metresToWorldUnits(MAP_REACH_MARGIN_METRES, middle.latitude));
 }
 
 // Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
@@ -2618,52 +2631,68 @@ function leaveSelectionBeyondMapReach() {
 }
 
 // How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.
-function panOutsideDistance() {
-  const width = state.canvasLogicalWidth;
-  const height = state.canvasLogicalHeight;
-  const boxes = panBoundsBoxes();
-  if (!boxes.length || !(width > 0 && height > 0) || !(state.viewport.scale > 0)) return 0;
-  const centre = rawScreenToWorld(width / 2, height / 2);
-  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return 0;
-  const near = nearestPointInBoxes(centre, boxes);
-  return Math.hypot(centre.x - near.x, centre.y - near.y);
+// The visible map the limit is judged on, for all four sides: the canvas less what the inspector covers (the right of a
+// desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
+// and not behind the panel.
+function panVisibleRect() {
+  return bestVisibleCanvasRect();
 }
 
-// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already off the pan areas (Community for
-// a far walker, a fly-to on a place far from both) may stay that far out, and the limit only stops it going further.
+// The visible map's range on each axis in world units, with the drawn extent and the least margin (flat map, no
+// rotation); null when it cannot be judged.
+function panLimitGeometry() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX) || !Number.isFinite(extent.maxX)) return null;
+  if (!(state.canvasLogicalWidth > 0 && state.canvasLogicalHeight > 0) || !(state.viewport.scale > 0)) return null;
+  const rect = panVisibleRect();
+  const topLeft = rawScreenToWorld(rect.x, rect.y);
+  const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+  if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
+  const middle = unprojectPoint({ x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 });
+  const minMargin = metresToWorldUnits(PAN_MARGIN_MIN_METRES, middle.latitude);
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y], minMargin };
+}
+
+// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
+// fitted to something near the edge) may stay that far out, and the limit only stops it going further.
 function beginPanLimitGesture() {
-  state.panOutsideAllowance = panOutsideDistance();
+  const g = panLimitGeometry();
+  state.panOutsideAllowance = g
+    ? {
+      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, g.minMargin),
+      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, g.minMargin),
+    }
+    : null;
 }
 
-// The point `centre` is held to: inside the nearest pan area, or, when the gesture began further out than that,
-// no further out than it began (on the line to that area, so nothing jumps). Pure.
-function panLimitedCentre(centre, boxes, allowance) {
-  const near = nearestPointInBoxes(centre, boxes);
-  const distance = Math.hypot(centre.x - near.x, centre.y - near.y);
-  const limit = Math.max(0, Number(allowance) || 0);
-  if (distance <= limit) return { x: centre.x, y: centre.y };
-  const keep = limit / distance;
-  return { x: near.x + (centre.x - near.x) * keep, y: near.y + (centre.y - near.y) * keep };
+// The scale below which the drawn extent, with its margin, would no longer fill the visible map's wider side: zooming
+// out further only shows blank canvas. 0 when it cannot be judged.
+function panExtentFitScale() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX)) return 0;
+  const rect = panVisibleRect();
+  const width = extent.maxX - extent.minX;
+  const height = extent.maxY - extent.minY;
+  if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
+  const share = 1 - 2 * PAN_MARGIN_FRACTION;
+  return Math.min((rect.width * share) / width, (rect.height * share) / height);
 }
 
-// Holds the screen centre inside panBoundsBoxes() (or no further out than a gesture began, beginPanLimitGesture): the
-// one limit that a drag, a pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the
-// centre too). Called from the user's own gestures only, never from a camera animation, so a fly-to or recentre is
-// not fought. It moves the translation just far enough to stop at the edge, so a drag past it simply stops and comes
-// back as soon as the finger does. A heading-up rotation turns the map about the camera, so a translation is no
-// longer a plain shift of the ground: that view is anchored to the walker and is left to its own reach.
+// Holds the visible map inside the drawn extent plus its margin, per axis (panAxisShift): the one limit that a drag, a
+// pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the edges too). Called from the
+// user's own gestures only, never from a camera animation, so a fly-to or recentre is not fought. It moves the
+// translation just far enough, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
+// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view is
+// anchored to the walker and is left to its own reach.
 function clampViewportToPanBounds() {
-  const width = state.canvasLogicalWidth;
-  const height = state.canvasLogicalHeight;
-  if (!(width > 0 && height > 0) || !(state.viewport.scale > 0)) return;
   if (state.userLocation && navigationMapRotationDegrees()) return;
-  const boxes = panBoundsBoxes();
-  if (!boxes.length) return;
-  const centre = rawScreenToWorld(width / 2, height / 2);
-  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return;
-  const held = panLimitedCentre(centre, boxes, state.panOutsideAllowance);
-  state.viewport.tx += (centre.x - held.x) * state.viewport.scale;
-  state.viewport.ty += (centre.y - held.y) * state.viewport.scale;
+  const g = panLimitGeometry();
+  if (!g) return;
+  const allowance = state.panOutsideAllowance || {};
+  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, g.minMargin, allowance.x);
+  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, g.minMargin, allowance.y);
+  state.viewport.tx -= dx * state.viewport.scale;
+  state.viewport.ty -= dy * state.viewport.scale;
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map

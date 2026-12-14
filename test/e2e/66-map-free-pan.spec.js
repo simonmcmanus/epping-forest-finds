@@ -2714,25 +2714,39 @@ test.describe("Free pan, screen states", () => {
 });
 
 test.describe("Free pan, limits", () => {
-  // Where the middle of the screen sits, against the forest's bounds grown by 5km (the pan margin).
-  const centreOutsideBoundsMetres = (page) => page.evaluate(() => {
-    const centre = rawScreenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2);
-    const metres = metresPerWorldUnit(unprojectPoint(centre).latitude);
-    const over = (value, min, max) => Math.max(min - value, value - max, 0);
-    return {
-      x: over(centre.x, state.bounds.minX, state.bounds.maxX) * metres,
-      y: over(centre.y, state.bounds.minY, state.bounds.maxY) * metres,
+  // How far the visible map (the canvas less what the sheet covers) runs past the drawn extent (state.bounds) on each
+  // side, as a share of its own size (positive = blank canvas), and how far off-centre it is when the extent plus
+  // margin is smaller than the view. The margin is 8% of the view, or 500 m of ground if that is more.
+  const viewAgainstExtent = (page) => page.evaluate(() => {
+    const rect = bestVisibleCanvasRect();
+    const extent = state.bounds;
+    const a = rawScreenToWorld(rect.x, rect.y);
+    const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+    const minMargin = metresToWorldUnits(500, unprojectPoint({ x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 }).latitude);
+    const axis = (v0, v1, e0, e1) => {
+      const size = v1 - v0;
+      const margin = Math.max(0.08 * size, minMargin);
+      return { low: (e0 - v0) / size, high: (v1 - e1) / size, allowed: margin / size, fits: e1 - e0 + 2 * margin <= size, centred: ((v0 + v1) / 2 - (e0 + e1) / 2) / size };
     };
+    return { x: axis(a.x, b.x, extent.minX, extent.maxX), y: axis(a.y, b.y, extent.minY, extent.maxY), tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
   });
+  const expectWithinMargin = (view, label) => {
+    for (const name of ["x", "y"]) {
+      const axis = view[name];
+      if (axis.fits) expect(Math.abs(axis.centred), `${label}: the extent is smaller than the view on ${name}, so it stays centred`).toBeLessThan(0.01);
+      else {
+        expect(axis.low, `${label}: no blank canvas beyond the margin at the low ${name} side`).toBeLessThan(axis.allowed + 0.01);
+        expect(axis.high, `${label}: no blank canvas beyond the margin at the high ${name} side`).toBeLessThan(axis.allowed + 0.01);
+      }
+    }
+  };
 
-  test("dragging the map a long way off stops at the forest's surroundings instead of scrolling into blank canvas", async ({ page }) => {
-    test.setTimeout(120000);
+  test("dragging the map a long way off in any direction stops at the edge of the data plus a small margin", async ({ page }) => {
+    test.setTimeout(180000);
     const box = await openNearby(page);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
       for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
-      const over = await centreOutsideBoundsMetres(page);
-      expect(over.x, `dragged ${dx},${dy}: the centre stays near the forest (east-west)`).toBeLessThan(5100);
-      expect(over.y, `dragged ${dx},${dy}: the centre stays near the forest (north-south)`).toBeLessThan(5100);
+      expectWithinMargin(await viewAgainstExtent(page), `dragged ${dx},${dy}`);
     }
   });
 
@@ -2747,31 +2761,57 @@ test.describe("Free pan, limits", () => {
     await page.mouse.up();
   });
 
-  test("zoomed right out, wheeling and dragging cannot take the centre off the forest's surroundings", async ({ page }) => {
-    test.setTimeout(120000);
+  test("zooming right out stops at the floor, and dragging there cannot take the data off the visible map", async ({ page }) => {
+    test.setTimeout(180000);
     const box = await openNearby(page);
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
-    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.1);
-    for (let i = 0; i < 25; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    // Left of the sheet, which covers the right of a desktop canvas.
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
+    const start = await page.evaluate(() => state.viewport.scale);
+    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
-    const floor = await page.evaluate(() => state.viewport.scale);
-    for (let i = 0; i < 40; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
-    const over = await centreOutsideBoundsMetres(page);
-    expect(over.x).toBeLessThan(5100);
-    expect(over.y).toBeLessThan(5100);
-    expect(await page.evaluate(() => state.viewport.scale), "dragging does not zoom").toBeCloseTo(floor, 6);
+    const out = await viewAgainstExtent(page);
+    expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
+    expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
+    expectWithinMargin(out, "zoomed right out");
+    for (let i = 0; i < 20; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    const after = await viewAgainstExtent(page);
+    expectWithinMargin(after, "dragged while zoomed out");
+    expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
     await page.mouse.wheel(0, 300);
     await waitForFrames(page, 20);
-    expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(floor - 1e-6);
+    expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(out.scale - 1e-6);
   });
 
-  test("a map already far outside the pan areas does not jump when zoomed or dragged, and cannot be taken further out", async ({ page }) => {
+  test("when the data plus its margin is smaller than the view it stays centred and cannot be dragged off", async ({ page }) => {
     const box = await openNearby(page);
-    // Exploring the map (a free pan) is what makes the wheel zoom the camera; on desktop it otherwise resizes the ring.
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
-    // A view that landed far out (a fly-to on a place well away from the forest and the walker).
+    // A scale below what the wheel allows (a large screen, or a fit made earlier), centred on the data.
+    await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const scale = panExtentFitScale() * 0.6;
+      const middle = { x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 };
+      state.viewport.scale = scale;
+      state.viewport.tx = rect.x + rect.width / 2 - middle.x * scale;
+      state.viewport.ty = rect.y + rect.height / 2 - middle.y * scale;
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    const before = await viewAgainstExtent(page);
+    expect(before.x.fits && before.y.fits, "the data really is smaller than the view").toBe(true);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) await dragMap(page, box, dx * box.width * 0.4, dy * box.height * 0.3);
+    const after = await viewAgainstExtent(page);
+    expect(after.tx, "no drag on x moves it").toBeCloseTo(before.tx, 3);
+    expect(after.ty, "no drag on y moves it").toBeCloseTo(before.ty, 3);
+  });
+
+  test("a map already past the limit does not jump when zoomed or dragged, and cannot be taken further out", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // A view that landed far out (a fly-to on a place well away from the data).
     await page.evaluate(() => {
       const centre = { x: state.bounds.maxX + 15000 / metresPerWorldUnit(51.66), y: (state.bounds.minY + state.bounds.maxY) / 2 };
       state.viewport.tx = state.canvasLogicalWidth / 2 - centre.x * state.viewport.scale;
@@ -2783,7 +2823,6 @@ test.describe("Free pan, limits", () => {
     const start = await centreX();
     const metres = await page.evaluate(() => metresPerWorldUnit(51.66));
 
-    // Zooming about the middle of the screen keeps the middle where it is.
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 300);
     await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
@@ -2792,7 +2831,7 @@ test.describe("Free pan, limits", () => {
     const tx0 = await page.evaluate(() => state.viewport.tx);
     const dpr = await page.evaluate(() => pixelRatio());
     await dragMap(page, box, 30, 0);
-    expect(await page.evaluate(() => state.viewport.tx) - tx0, "a drag towards the forest follows the finger").toBeCloseTo(30 * dpr, 0);
+    expect(await page.evaluate(() => state.viewport.tx) - tx0, "a drag towards the data follows the finger").toBeCloseTo(30 * dpr, 0);
     const tx1 = await page.evaluate(() => state.viewport.tx);
     await dragMap(page, box, -60, 0);
     expect(await page.evaluate(() => state.viewport.tx), "a drag further out stops where the map already was").toBeCloseTo(tx1, 0);
