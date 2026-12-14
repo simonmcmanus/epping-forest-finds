@@ -3551,15 +3551,18 @@ function townCategoryContext() {
 // The town sheet's context ({ town, def: null }): a town named by /towns/<slug>/walks/ or the picker, no category on screen.
 function townSheetContext() {
   const context = townCategoryContext();
-  return context && !context.def ? context : null;
+  if (!context) return null;
+  if (!context.def) return context;
+  // A category path whose chips the reader has changed is the town sheet from then on.
+  const scope = townCategoryScope();
+  return scope && scope.def.synthetic ? context : null;
 }
 
 // What frames the map: the town of a town category while its chips are on, and the town of the town sheet. Both measure
 // from the town centre until a real location is shared, draw the town's border and frame its bounds.
 function townFrameScope() {
-  const context = townCategoryContext();
-  if (!context) return null;
-  return context.def ? townCategoryScope() : context;
+  // The frame follows the town, not the chips: changing the rail never leaves it.
+  return townCategoryContext();
 }
 
 // A reader's town choice: /towns/<slug>/walks/ on a fresh arrival, or the picker. Validated against the towns when they have
@@ -3572,7 +3575,9 @@ function settleTownArrival() {
     state.townSlug = null;
     return;
   }
-  setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  // /towns/<slug>/walks/ opens the walks view; the town's own address opens its places (everything), the walks below them.
+  const walksView = /\/walks\/?$/.test(window.location.pathname);
+  setOverviewFilters(walksView ? [WALKS_FILTER_KEY] : everythingFilterKeys(), { persist: false, render: false });
 }
 
 // Whether this landing's own server-rendered list is on the page to keep. Every /nearby/<slug>/ landing has one; a
@@ -3615,12 +3620,21 @@ function townCategoryLoadingText() {
 }
 
 // The context while the rail still shows exactly its category.
+// The town stays the scope whatever the rail says: the list is the places in the town under the active place filters
+// (the Walks chip is not one), nearest the centre first. A category path whose chips are still exactly its category is
+// that category; any other choice is the same town under a plain "Places" heading (`synthetic`), never the whole forest.
+// With only the Walks chip on there is no place list, so no scope.
+const TOWN_PLACES_DEF = { key: "places", label: "Places", noun: "places", singular: "place", synthetic: true };
+let _townScope = null;
 function townCategoryScope() {
   const context = townCategoryContext();
-  if (!context || !context.def) return null;
-  const active = state.overviewFilters;
-  if (active.length !== context.filterKeys.length || !context.filterKeys.every((key) => active.includes(key))) return null;
-  return context;
+  if (!context) return null;
+  const active = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
+  if (!active.length) return null;
+  if (context.def && active.length === context.filterKeys.length && context.filterKeys.every((key) => active.includes(key))) return context;
+  const key = `${context.town.slug}|${active.join(",")}`;
+  if (!_townScope || _townScope.key !== key || _townScope.town !== context.town) _townScope = { key, town: context.town, context: { town: context.town, def: TOWN_PLACES_DEF, filterKeys: active.slice() } };
+  return _townScope.context;
 }
 
 // Whether the walking radius is switched off: by the reader's own "All", or because a town category lists the
@@ -3636,7 +3650,7 @@ let _townPlaceIndex = null;
 function townPlacesIndex() {
   const towns = loadedTowns();
   if (_townPlaceIndex && _townPlaceIndex.landmarks === state.landmarks && _townPlaceIndex.towns === towns) return _townPlaceIndex;
-  const keys = TOWN_CATEGORY_DEFS.flatMap((def) => townCategoryFilterKeys(def, FILTER_GROUPS));
+  const keys = Array.from(ALL_OVERVIEW_FILTER_KEYS).filter((key) => !WALK_FILTER_KEYS.has(key));
   _townPlaceIndex = { landmarks: state.landmarks, towns, byTown: townPlaceIndex(state.landmarks, towns, placeLabelFilterKey, keys), scopes: new Map() };
   return _townPlaceIndex;
 }
@@ -3734,7 +3748,7 @@ function walksUnavailableHtml() {
 }
 
 function walksSectionHtml() {
-  const sheet = townSheetContext();
+  const sheet = townCategoryContext();
   const heading = sheet ? "Walks starting here" : "Walks, nearest first";
   const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">${heading}</h3>${inner}</section>`;
   const walks = loadedWalks();
@@ -4163,7 +4177,7 @@ function chooseTown(slug) {
   dismissTownPicker();
   state.townSlug = next;
   state.townArrivalPending = false;
-  if (next) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  if (next) setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
@@ -4457,6 +4471,17 @@ function filterRailHtml() {
 // the current history entry (a tap is a refinement, not a new place to go back to).
 function syncRailUrl() {
   if (routeApplyDepth > 0 || routerBooting) return;
+  // A town category path whose chips the reader changes becomes the town's own address: the rail never leaves the town.
+  const categoryRoute = townCategoryRoute(window.location.pathname);
+  if (categoryRoute && loadedTownBySlug(categoryRoute.townSlug) && !townRouteChipsActive(categoryRoute)) {
+    state.townSlug = categoryRoute.townSlug;
+    state.townArrivalPending = false;
+    writeHistoryEntry("replaceState", history.state, `${townPagePathFor(categoryRoute.townSlug)}${window.location.hash}`);
+    // The header was drawn for the category path (the page's own kept list): draw it again as the town's.
+    _serverRenderedNearbyList = false;
+    selectOverview();
+    return;
+  }
   const overviewPath = townWalksRoute(window.location.pathname) ? window.location.pathname : NEARBY_PATH;
   const url = `${overviewPath}${searchStringForPath(overviewPath)}${window.location.hash}`;
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` === url) return;
@@ -4649,6 +4674,11 @@ let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
+  // On a town there is no radius to toggle: the pill is the way to the town's walks.
+  const frame = townCategoryContext();
+  if (frame) {
+    return `<button class="walk-chip town-walks-btn" type="button" data-action="town-walks" data-town-slug="${escapeHtml(frame.town.slug)}" title="Walks starting in ${escapeHtml(frame.town.name)}"><span class="walk-time">Walks</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  }
   const radiusActive = !walkingRadiusOff();
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const chipTitle = radiusActive
@@ -4658,17 +4688,24 @@ function overviewRadiusChipHtml() {
   return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
 }
 
+// The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function overviewNearestListHtml() {
+  const html = overviewPlacesListHtml();
+  return walksListActive() || townCategoryContext() ? html + walksSectionHtml() : html;
+}
+
+function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
-  lastOverviewRadiusChipHtml = "";
+  // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
+  lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
   // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
-  const walksHtml = walksListActive() ? walksSectionHtml() : "";
-  const navigationHtml = (townScope
-    ? `${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(townScope)}`
-    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`) + walksHtml;
-  // The Walks chip on its own lists walks and nothing else: no places, no location prompt.
-  if (walksHtml && !getActivePointFilterKeys().length) return navigationHtml;
+  const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
+  const navigationHtml = categoryScope
+    ? `${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(categoryScope)}`
+    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
+  // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
+  if (walksListActive() && !getActivePointFilterKeys().length) return navigationHtml;
   // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the
   // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
   const loadingText = townCategoryLoadingText();
@@ -4734,7 +4771,7 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  lastOverviewRadiusChipHtml = townScope ? "" : overviewRadiusChipHtml();
+  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 

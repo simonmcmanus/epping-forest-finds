@@ -4511,7 +4511,9 @@ test("a town category lists only the places inside that town, measured from wher
     const entries = app.townScopeEntries(scope, 51.5, 0.5);
     assert.deepEqual(Array.from(entries.map((entry) => entry.item.name)), ["Near Pub", "Far Pub"], "this town's pubs only, nearest first");
     app.state.overviewFilters = ["pubs", "cafes"];
-    assert.equal(app.townCategoryScope(), null, "choosing other chips leaves the town category");
+    const widened = app.townCategoryScope();
+    assert.equal(widened.town.slug, "loughton", "choosing other chips keeps the town");
+    assert.deepEqual(Array.from(widened.filterKeys), ["pubs", "cafes"], "and lists those chips' places inside it");
     app.windowStub.location.pathname = "/nearby/pubs/";
     app.state.overviewFilters = ["pubs"];
     assert.equal(app.townCategoryScope(), null, "an ordinary landing has no town");

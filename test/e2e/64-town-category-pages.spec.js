@@ -154,6 +154,45 @@ test.describe("town category pages", () => {
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
+  test("changing the rail filters on a town category stays in the town: the list is that town's places, never the whole forest", async ({ page }) => {
+    await openLive(page, PUBS);
+    const pubs = await listed(page);
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="cafes"]').click();
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/towns/loughton/");
+    await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
+    await expect.poll(async () => (await listed(page)).length).toBeGreaterThan(pubs.length);
+    const everyTownPlace = await page.evaluate(() => {
+      const town = loadedTownBySlug("loughton");
+      return [...document.querySelectorAll("#inspectorBody .overview-list .nearest-item")].every((el) => el.textContent.length > 0) && Boolean(town);
+    });
+    expect(everyTownPlace).toBe(true);
+    for (const name of pubs) expect(await listed(page)).toContain(name);
+    await expect(page.locator('#inspectorBody .rail-chip[data-rail-sub="pubs"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('#inspectorBody .rail-chip[data-rail-sub="cafes"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("on a town the walking-radius pill is a Walks button that goes to the town's walks", async ({ page }) => {
+    await openLive(page, PUBS);
+    await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
+    await page.evaluate(() => { window.__noReload = true; });
+    await page.locator("[data-action='town-walks']").click();
+    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    expect(await page.evaluate(() => window.__noReload)).toBe(true);
+  });
+
+  test("the town's walks are a panel under its places list, never above it", async ({ page }) => {
+    await setup(page);
+    await gotoAndWaitForMap(page, "/towns/loughton/");
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .nearby-walks"));
+    const order = await page.evaluate(() => {
+      const list = document.querySelector("#inspectorBody .overview-list");
+      const walks = document.querySelector("#inspectorBody .nearby-walks");
+      return list && walks ? list.compareDocumentPosition(walks) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
+    });
+    expect(order).toBeTruthy();
+  });
+
   test("a sub-filter chip moves to a sibling category of the same town without reloading the app", async ({ page }) => {
     await openLive(page, PUBS);
     await page.evaluate(() => { window.__noReload = true; });

@@ -1082,6 +1082,8 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    // The kept list has no pill of its own: a town's Walks button still belongs in the header.
+    if (typeof townCategoryContext === "function" && townCategoryContext()) syncHeaderRadiusPill(overviewRadiusChipHtml());
     railPatchPending = false;
     return;
   }
@@ -1114,11 +1116,13 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   const townScope = townCategoryScope();
   const townPending = townCategoryPending();
-  if (townSheet && !townScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
-  else els.inspectorTitle.textContent = townScope ? townCategoryTitleText(townScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
+  const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
+  if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
-  syncTownCrumb(townScope ? townCrumbHtml(townScope) : townPending ? null : "");
+  syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townPending ? null : "");
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
     syncHeaderRadiusPill("");
@@ -1132,7 +1136,7 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const chooseTownHtml = nearbyChooseTownHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${nearbyMissingToggleHtml()}`;
-  if (townSheet && !townScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
+  if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml + chooseTownHtml);
 

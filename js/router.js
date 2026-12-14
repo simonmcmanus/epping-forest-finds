@@ -220,7 +220,10 @@ function urlPartsForRouteValue(value) {
 // Where the Nearby overview lives: /towns/<slug>/walks/ while a town is on the sheet (a known town, once the towns
 // have arrived or while its arrival is pending), else /nearby.
 function nearbyOverviewPath() {
-  return state.townSlug ? townWalksPathFor(state.townSlug) : NEARBY_PATH;
+  if (!state.townSlug) return NEARBY_PATH;
+  // The walks view (the Walks chip alone) has its own address; every other view of a town is the town's.
+  const walksOnly = state.overviewFilters.length === 1 && state.overviewFilters[0] === "walks";
+  return walksOnly ? townWalksPathFor(state.townSlug) : townPagePathFor(state.townSlug);
 }
 
 // The live, shareable description of exactly what's showing, as the query string for
@@ -259,7 +262,7 @@ function searchStringForPath(pathname) {
     parts.push("filters=false");
   } else if ((pathname === ROUTE_PATHS[ROUTE_FILTERS]
     || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && !townWalksView)
-    || (onTownSheet && !townWalksView)) && state.overviewFilters.length) {
+    || (onTownSheet && !townWalksView && railSelection().length > 0)) && state.overviewFilters.length) {
     parts.push(`show=${state.overviewFilters.join(",")}`);
   }
   if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchSpecies) {
