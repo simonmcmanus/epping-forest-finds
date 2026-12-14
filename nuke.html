@@ -110,7 +110,7 @@
         if (/^\/(?![/\\])/.test(requested) && !/[\u0000-\u001f]/.test(requested)) {
           const resolved = new URL(requested, current.origin);
           const decoded = decodeURIComponent(resolved.pathname).toLowerCase();
-          if (resolved.origin === current.origin && !/^\/nuke\.html(?:[/;.].*)?$/.test(decoded)) {
+          if (resolved.origin === current.origin && !/^\/nuke\.html(?:[/;.][\s\S]*)?$/.test(decoded)) {
             returnPath = resolved.pathname;
           }
         }
