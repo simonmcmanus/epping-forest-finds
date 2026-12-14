@@ -506,6 +506,8 @@ function searchResultsHtml(query) {
 
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
+  const townsHtml = searchTownsHtml(needle);
+  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Towns</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
     return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
@@ -516,7 +518,21 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+}
+
+// Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
+// label. A full navigation: the town page is a page of its own, and Back returns to Search at its own address. Nothing
+// until data/towns.json has arrived (the results re-run then: applyTowns, js/loader.js).
+function searchTownsHtml(needle) {
+  const towns = typeof loadedTowns === "function" ? loadedTowns() : null;
+  if (!towns) return "";
+  const hits = towns.filter((town) => normalizeSearchText(town.name).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="nearest-list search-towns">${hits.map((town) =>
+    `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
+    `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost)}</span>` : ""}` +
+    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Town</span></a></li>`).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the

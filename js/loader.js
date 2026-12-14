@@ -264,6 +264,7 @@ async function loadMapData() {
     settleTownArrival();
     if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
     notifyInteractiveDataChange();
+    if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
     if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {
       ensureOverviewTargetsVisible({ animate: false });
     }

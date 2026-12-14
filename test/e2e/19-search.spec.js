@@ -15,6 +15,29 @@ test.describe("Searching the map", () => {
     await setup(page);
   });
 
+  test("a town's name, even part of it, finds the town: sign-post icon, 'Town', opens its page, and Back returns to Search", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "lough");
+    const row = page.locator("#mapSearchResults .search-town").first();
+    await expect(row).toContainText("Loughton");
+    await expect(row).toContainText("Town");
+    await expect(row.locator(".town-link-icon img")).toHaveCount(1);
+    await row.locator("a").click();
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search/);
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+  });
+
+  test("snapshot: search results with a town", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "epping");
+    await expect(page.locator("#mapSearchResults .search-town")).toBeVisible();
+    await expect(page).toHaveScreenshot("search-results-town.png");
+  });
+
   test("the search icon in the main navigation opens the search screen", async ({ page }) => {
     await expect(page.locator("#searchToggle")).toBeVisible();
 

@@ -608,6 +608,7 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
 - **Search ends with the same quiet "Something missing from here?" control as every Nearby view** (see "Nearby
   list footer"), whenever the query is long enough to search: after the matches, after the "Nothing on the map
   matches" line, and while trees or places are still loading with no match yet. Not on the empty prompt or the
+  **Towns in Search:** a query that is part of a town's name (data/towns.json, once loaded; the results re-run when it arrives) lists that town first, as a link (`.search-town`) with its sign-post icon and a "Town" label, to `/towns/<slug>/`. It is a full navigation, so Back returns to Search at `/nearby/search`. A query matching only a town shows just the town.
   "Keep typing" prompt. It lives in its own container (`#mapSearchMissing`) after `#mapSearchResults` inside
   `.search-screen`, outside the screen-reader status (`#inspectorStatus`, which announces only the result summary), so it is not re-announced as results change. It is rebuilt only
   when it appears or disappears, so the same button persists across keystrokes and keeps focus. The panel it opens
