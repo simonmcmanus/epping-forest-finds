@@ -3813,9 +3813,15 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
 const MARKER_COUNT_CHIP_COLOR = "#233d30";
 // How far a footprint extends beyond its members' hull (ground plane, CSS px), with rounded corners.
 const FOOTPRINT_PADDING_CSS_PX = 6;
-const FOOTPRINT_FILL_ALPHA = 0.11;
-const FOOTPRINT_STROKE_ALPHA = 0.28;
-const FOOTPRINT_STROKE_CSS_PX = 1;
+// The fill is only a hint (and never darker than this where kinds overlap: all footprints share one layer, so overlap is
+// not stacked); the kind's hue is carried by the hairline outline.
+const FOOTPRINT_FILL_ALPHA = 0.06;
+const FOOTPRINT_FILL_ALPHA_DARK = 0.08;
+const FOOTPRINT_STROKE_ALPHA = 0.55;
+const FOOTPRINT_STROKE_CSS_PX = 1.25;
+// The cluster that is open (just tapped) reads a little stronger; every other stays quiet.
+const FOOTPRINT_EMPHASIS_FILL = 1.8;
+const FOOTPRINT_EMPHASIS_STROKE = 1.5;
 const FOOTPRINT_CORNER_SAMPLES = 12;
 
 function footprintCross(o, a, b) {
@@ -4009,6 +4015,43 @@ function footprintPieces(marker) {
   return pieces;
 }
 
+// Which edges of a footprint piece are cuts (along a cell edge or another face's box) and not the cluster's own hull: only
+// the hull is outlined, so a cut never draws as a ruled line or a rectangle. `lines` are polygons whose sides are the cut lines.
+function footprintPointSegmentDistance(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function footprintCutEdges(points, lines, tolerance = 0.75, axes = []) {
+  return points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    // A cut along a face box is a straight run along one of its four sides' lines (axis-aligned, as long as the hull).
+    for (const axis of axes) {
+      if (axis.x !== undefined && Math.abs(a.x - axis.x) <= tolerance && Math.abs(b.x - axis.x) <= tolerance) return true;
+      if (axis.y !== undefined && Math.abs(a.y - axis.y) <= tolerance && Math.abs(b.y - axis.y) <= tolerance) return true;
+    }
+    for (const line of lines) {
+      for (let k = 0; k < line.length; k++) {
+        const c = line[k], d = line[(k + 1) % line.length];
+        if (footprintPointSegmentDistance(a, c, d) <= tolerance && footprintPointSegmentDistance(b, c, d) <= tolerance) return true;
+      }
+    }
+    return false;
+  });
+}
+
+// How much of the footprint layer to keep when the areas cover much of the map (their summed area as a share of the canvas):
+// all of it up to FOOTPRINT_THIN_FROM, none of the fill from FOOTPRINT_OUTLINE_ONLY_FROM (the outlines alone), in between a
+// straight fade. A zoomed-out map whose clusters blanket the town then stays readable.
+const FOOTPRINT_THIN_FROM = 0.3;
+const FOOTPRINT_OUTLINE_ONLY_FROM = 0.75;
+function footprintFillShare(areaShare) {
+  if (!(areaShare > FOOTPRINT_THIN_FROM)) return 1;
+  if (areaShare >= FOOTPRINT_OUTLINE_ONLY_FROM) return 0;
+  return 1 - (areaShare - FOOTPRINT_THIN_FROM) / (FOOTPRINT_OUTLINE_ONLY_FROM - FOOTPRINT_THIN_FROM);
+}
+
 // Each cluster's footprint is one polygon per world cell it occupies: the padded hull of the members standing in that cell
 // (and their pin heads), clipped to the cell itself. Cells do not overlap and a cell has one owner, so no two footprints
 // ever overlap; a head or the padding that would stick out past a cell's edge is cut at the seam, but every member's own
@@ -4082,6 +4125,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     if (memo && memo.key === memoKey && memo.markers === markers) { result.push({ marker, points: memo.points, polygons: memo.polygons }); continue; }
     const polygons = [];
     for (const piece of footprintPieces(marker)) {
+      const cutLines = [], cutAxes = [];
       const sub = piece.whole ? marker : piece;
       const varied = headOf && tilted && sub.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
       let points = groupFootprintPoints(varied ? footprintCover(sub, toFlat, project, padding, dpr) : footprintItems(sub, headOf, tilted), toFlat, project, padding, headOf);
@@ -4100,6 +4144,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
           if (corners.some((c) => !c || !Number.isFinite(c.x) || !Number.isFinite(c.y))) continue;
           points = footprintClipConvex(points, corners);
           if (points.length < 3) continue;
+          cutLines.push(corners);
         }
       }
       // Keep clear of other clusters' faces: cut along the face box side that leaves the piece the most room and
@@ -4116,6 +4161,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       let parts = [points];
       for (const { rect } of near) {
         if (rect.right <= minX || rect.left >= maxX || rect.bottom <= minY || rect.top >= maxY) continue;
+        cutAxes.push({ x: rect.left }, { x: rect.right }, { y: rect.top }, { y: rect.bottom });
         const memberPoints = footprintItems(piece.whole ? marker : piece, null, false).map((item) => project(toFlat(item.point))).filter(Boolean);
         const big = 1e9;
         const sides = [
@@ -4155,7 +4201,10 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
         const uncovered = everyone.some((item) => { const m = project(toFlat(item.point)); return m && !parts.some((part) => inside(part, m)); });
         if (uncovered) parts = [points];
       }
-      for (const part of parts) polygons.push(part);
+      for (const part of parts) {
+        part.cuts = cutLines.length || cutAxes.length ? footprintCutEdges(part, cutLines, 0.75, cutAxes) : null;
+        polygons.push(part);
+      }
     }
     if (polygons.length) {
       let largest = polygons[0];
@@ -4925,28 +4974,97 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
   const footprints = markerFootprints(markers, toFlat, project, only, tilted);
   if (!footprints.length) return;
   const dpr = pixelRatio();
-  ctx.save();
-  ctx.lineWidth = FOOTPRINT_STROKE_CSS_PX * dpr;
-  ctx.lineJoin = "round";
-  // Kinds share ground, so each is tinted in its own hue at a low alpha (overlaps blend and every kind stays readable);
-  // the biggest cluster paints first, so the smaller kinds sit on top of it and are never hidden.
   const rank = footprintDrawRanks(markers);
   footprints.sort((a, b) => rank.get(a.marker) - rank.get(b.marker));
-  for (const { marker, polygons } of footprints) {
-    const alpha = alphaOf.get(marker);
-    ctx.fillStyle = ctx.strokeStyle = clusterKindTint(marker.kind);
-    for (const points of polygons) {
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
-      ctx.closePath();
-      ctx.globalAlpha = alpha * FOOTPRINT_FILL_ALPHA;
-      ctx.fill();
-      ctx.globalAlpha = alpha * FOOTPRINT_STROKE_ALPHA;
-      ctx.stroke();
+  const dark = MP === MAP_PALETTE_DARK;
+  const cap = dark ? FOOTPRINT_FILL_ALPHA_DARK : FOOTPRINT_FILL_ALPHA;
+  // When the areas blanket the map, thin the fill (to nothing: outlines only) so streets and labels stay legible.
+  let area = 0;
+  for (const { polygons } of footprints) for (const points of polygons) area += footprintPolygonArea(points);
+  const canvas = ctx.canvas;
+  const share = footprintFillShare(canvas && canvas.width > 0 && canvas.height > 0 ? area / (canvas.width * canvas.height) : 0);
+  const expanded = state.clusterExpanded;
+  const emphasised = (marker) => Boolean(expanded) && expanded.items.length === marker.items.length && expanded.items[0] === marker.items[0];
+  ctx.save();
+  if (share > 0) {
+    // One layer, one alpha: each cluster's area is cut out of what is already there and painted in its hue, so where kinds
+    // share ground the top one shows alone at its own alpha, never two stacked. The layer is composited once.
+    const layer = footprintLayerFor(ctx);
+    const paint = layer ? layer.ctx : ctx;
+    if (layer) { paint.setTransform(ctx.getTransform()); paint.save(); paint.setTransform(1, 0, 0, 1, 0, 0); paint.clearRect(0, 0, layer.canvas.width, layer.canvas.height); paint.restore(); }
+    const trace = (polygons) => {
+      paint.beginPath();
+      for (const points of polygons) {
+        paint.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) paint.lineTo(points[i].x, points[i].y);
+        paint.closePath();
+      }
+    };
+    for (const { marker, polygons } of footprints) {
+      const alpha = alphaOf.get(marker) * cap * share * (emphasised(marker) ? FOOTPRINT_EMPHASIS_FILL : 1);
+      if (layer) {
+        trace(polygons);
+        paint.globalCompositeOperation = "destination-out";
+        paint.globalAlpha = 1;
+        paint.fillStyle = "#000";
+        paint.fill();
+        paint.globalCompositeOperation = "source-over";
+      }
+      trace(polygons);
+      paint.globalAlpha = alpha;
+      paint.fillStyle = clusterKindTint(marker.kind);
+      paint.fill();
+    }
+    if (layer) {
+      const saved = ctx.getTransform();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(layer.canvas, 0, 0);
+      ctx.setTransform(saved);
     }
   }
+  // The outline carries the kind: a hairline along the cluster's own hull only (a cut along a cell edge or another face is
+  // never drawn), so overlapping kinds read as two outlines, not as extra fill.
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (const { marker, polygons } of footprints) {
+    const strong = emphasised(marker);
+    ctx.lineWidth = FOOTPRINT_STROKE_CSS_PX * dpr * (strong ? 1.3 : 1);
+    ctx.strokeStyle = clusterKindTint(marker.kind);
+    ctx.globalAlpha = Math.min(1, alphaOf.get(marker) * FOOTPRINT_STROKE_ALPHA * (strong ? FOOTPRINT_EMPHASIS_STROKE : 1));
+    ctx.beginPath();
+    for (const points of polygons) {
+      for (let i = 0; i < points.length; i++) {
+        if (points.cuts && points.cuts[i]) continue;
+        const b = points[(i + 1) % points.length];
+        ctx.moveTo(points[i].x, points[i].y);
+        ctx.lineTo(b.x, b.y);
+      }
+    }
+    ctx.stroke();
+  }
   ctx.restore();
+}
+
+// The reusable offscreen layer the footprints are painted on, sized to the canvas being drawn (none where there is no
+// document, as in the unit harness: the footprints are then painted straight onto the canvas).
+let _footprintLayer = null;
+function footprintLayerFor(ctx) {
+  const canvas = ctx.canvas;
+  if (!canvas || !(canvas.width > 0) || !(canvas.height > 0) || typeof document === "undefined" || typeof ctx.getTransform !== "function") return null;
+  if (!_footprintLayer || _footprintLayer.canvas.width !== canvas.width || _footprintLayer.canvas.height !== canvas.height) {
+    const layerCanvas = document.createElement("canvas");
+    layerCanvas.width = canvas.width;
+    layerCanvas.height = canvas.height;
+    _footprintLayer = { canvas: layerCanvas, ctx: layerCanvas.getContext("2d") };
+  }
+  return _footprintLayer;
+}
+
+function footprintPolygonArea(points) {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) { const p = points[i], q = points[(i + 1) % points.length]; sum += p.x * q.y - q.x * p.y; }
+  return Math.abs(sum) / 2;
 }
 
 // Draws every marker in one pass, flat (main canvas) or tilted/heading-up (overlay). Painted in

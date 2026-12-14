@@ -853,6 +853,8 @@ globalThis.__forestFindsTest = {
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
   markerFootprints,
+  footprintCutEdges,
+  footprintFillShare,
   footprintClipConvex,
   footprintProjection,
   resetMarkerGroupMemory,
@@ -26676,6 +26678,26 @@ test("grouping 25000 places by kind stays fast", () => {
   if (process.env.KIND_TIMING) console.log("KIND 25k", markers.length, "markers", ms.toFixed(0), "ms");
 });
 
+
+test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
+  assert.equal(app.footprintFillShare(0.1), 1, "a sparse map keeps the full faint fill");
+  assert.equal(app.footprintFillShare(0.3), 1, "the fill is untouched up to its first threshold");
+  const half = app.footprintFillShare(0.5);
+  assert.ok(half > 0 && half < 1, `between the thresholds the fill fades (${half})`);
+  assert.ok(app.footprintFillShare(0.4) > app.footprintFillShare(0.6), "more cover, less fill");
+  assert.equal(app.footprintFillShare(0.75), 0, "outline only once the areas cover three quarters of the map");
+  assert.equal(app.footprintFillShare(1), 0);
+});
+
+test("a footprint's outline skips the edges cut along a cell seam or a neighbour's face, and keeps the edges on the hull", () => {
+  const piece = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 0, y: 60 }];
+  const seam = [{ x: 100, y: -50 }, { x: 200, y: -50 }, { x: 200, y: 150 }, { x: 100, y: 150 }];
+  const cuts = app.footprintCutEdges(piece, [seam]);
+  assert.deepEqual(Array.from(cuts), [false, true, false, false], "only the edge lying on the seam is a cut");
+  const byFace = app.footprintCutEdges(piece, [], 0.75, [{ y: 60 }]);
+  assert.deepEqual(Array.from(byFace), [false, false, true, false], "an edge along a neighbouring face's side is a cut");
+  assert.deepEqual(Array.from(app.footprintCutEdges(piece, [])), [false, false, false, false], "nothing cut leaves every edge outlined");
+});
 
 runRegisteredTests().catch((error) => {
   console.error(error);

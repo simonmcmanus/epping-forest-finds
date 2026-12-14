@@ -69,6 +69,80 @@ test.describe("Per-kind map clusters", () => {
     await expect(page).toHaveScreenshot("cluster-kinds-overlap.png", { fullPage: false });
   });
 
+  test("where two kinds' footprints overlap the ground is no darker than under one: the layer is capped", async ({ page }) => {
+    await prepare(page);
+    const sample = await page.evaluate(() => {
+      stopViewportAnimation();
+      state.viewport.scale *= 0.25;
+      resetMarkerGroupMemory();
+      const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      const dpr = pixelRatio();
+      const project = tiltActive() ? tiltProjectScreenPoint : (p) => p;
+      const inside = (pts, x, y) => {
+        let on = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const a = pts[i], b = pts[j];
+          if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) on = !on;
+        }
+        return on;
+      };
+      const probe = () => {
+        const markers = buildActiveMapMarkers(worldToScreen);
+        const polys = markerFootprints(markers, worldToScreenFlat, project)
+          .flatMap((f) => f.polygons.map((points) => ({ kind: f.marker.kind, points })))
+          .filter((f) => f.kind !== "_mixed");
+        const clear = (x, y) => x > 8 * dpr && y > 8 * dpr && x < els.canvas.width - 8 * dpr && y < els.canvas.height - 8 * dpr
+          && markers.every((m) => Math.hypot(m.screenPt.x - x, m.screenPt.y - y) > 45 * dpr);
+        for (const a of polys) for (const b of polys) {
+          if (!(a.kind < b.kind)) continue;
+          const lens = footprintClipConvex(a.points, b.points);
+          if (lens.length < 3) continue;
+          const both = { x: lens.reduce((t, p) => t + p.x, 0) / lens.length, y: lens.reduce((t, p) => t + p.y, 0) / lens.length };
+          if (!clear(both.x, both.y)) continue;
+          const lone = (mine) => {
+            const xs = mine.points.map((p) => p.x), ys = mine.points.map((p) => p.y);
+            for (let y = Math.min(...ys); y <= Math.max(...ys); y += 3 * dpr) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 3 * dpr) {
+              if (inside(mine.points, x, y) && clear(x, y) && polys.every((o) => o === mine || !inside(o.points, x, y))) return { x, y };
+            }
+            return null;
+          };
+          const onlyA = lone(a), onlyB = lone(b);
+          if (onlyA && onlyB) return { both, onlyA, onlyB };
+        }
+        return null;
+      };
+      for (let step = 0; step < 40; step++) {
+        const found = probe();
+        if (found) {
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          const read = (pt) => Array.from(els.canvas.getContext("2d").getImageData(Math.round(pt.x), Math.round(pt.y), 1, 1).data);
+          const pixels = () => ({ both: read(found.both), onlyA: read(found.onlyA), onlyB: read(found.onlyB) });
+          draw();
+          const withFootprints = pixels();
+          const real = drawGroupFootprints;
+          drawGroupFootprints = () => {};
+          try { draw(); } finally { drawGroupFootprints = real; }
+          return { withFootprints, bare: pixels() };
+        }
+        const biggest = buildActiveMapMarkers(worldToScreen).sort((x, y) => y.items.length - x.items.length)[0];
+        const target = biggest ? biggest.worldPt : screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.15;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(target);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+      }
+      return null;
+    });
+    expect(sample, "a view with a clear spot under two kinds and under each alone exists").not.toBeNull();
+    const shift = (name) => sample.withFootprints[name].slice(0, 3).reduce((t, v, i) => t + Math.abs(v - sample.bare[name][i]), 0);
+    expect(Math.max(shift("onlyA"), shift("onlyB")), "one footprint does tint the ground").toBeGreaterThan(0);
+    expect(shift("both"), "two overlapping footprints tint it no more than one").toBeLessThanOrEqual(Math.max(shift("onlyA"), shift("onlyB")) + 1);
+  });
+
   const probeTargets = (page) => page.evaluate(() => {
       stopViewportAnimation();
       const dpr = pixelRatio();
