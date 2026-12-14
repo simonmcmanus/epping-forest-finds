@@ -1245,7 +1245,10 @@ function refreshStageLayout() {
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
   if (state.bounds) {
-    if (typeof headingUpActive === "function" && headingUpActive()) {
+    if (walkScreen() && !(state.selected && state.selected.navTarget)) {
+      // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it outright.
+      frameWalk(loadedWalkById(state.selected.walkId), null, { animate: false });
+    } else if (typeof headingUpActive === "function" && headingUpActive()) {
       // A resize changes the room the fit solves against, so it refits outright: the compass
       // follow's hold band would keep the old scale, and the fit is never animated.
       // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
@@ -3958,7 +3961,10 @@ function setupInspectorDragResize() {
   syncInspectorDragHandleValue();
   // The default height eases in (and out again after a spring-back), so read it once it has settled.
   els.inspector.addEventListener("transitionend", (event) => {
-    if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
+    if (event.target === els.inspector && event.propertyName === "height") {
+      syncInspectorDragHandleValue();
+      if (walkScreen() && !(state.selected && state.selected.navTarget)) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
+    }
   });
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;

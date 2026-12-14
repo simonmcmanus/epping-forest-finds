@@ -4157,11 +4157,18 @@ function focusAfterWalk(walkId) {
 }
 
 // The camera: the whole route above the sheet, or the stop being looked at.
-function frameWalk(walk, stopIndex) {
-  const points = Number.isInteger(stopIndex)
-    ? [projectLonLat(walk.stops[stopIndex].lon, walk.stops[stopIndex].lat)]
-    : walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat));
-  fitToPoints(points, false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+// The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
+// whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
+function frameWalk(walk, stopIndex, { animate = true } = {}) {
+  if (!walk) return;
+  const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
+  fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+}
+
+// Screens whose map is always flat: a walk, and the forest-wide towns map. The pitch eases to 0 there (the phone's own
+// tilt is ignored) and the 3D view returns on leaving.
+function tiltFlatScreenActive() {
+  return Boolean(walkScreen()) || Boolean(state.townChoosing);
 }
 
 function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
@@ -4176,7 +4183,11 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   updateCompassOverlay();
   syncHashFromSelection();
   updateDocumentTitle();
+  // The map is flat on a walk: the pitch drops at once, so the fit below is solved for the flat map it will stay (it eases back on leaving).
+  state.tiltBetaSmoothed = 0;
+  state.tiltBetaVelocity = 0;
   frameWalk(walk, validStop);
+  startCompassSmoothing();
   requestDraw();
   return true;
 }
@@ -8017,7 +8028,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   if (!state.dataLoaded) return false;
   if (!navigationAnchorActive()) return false;
   // A town (or the towns map) on the sheet holds the camera on the town: a GPS fix never re-frames it on the reader.
-  if (options.gpsFollow && (townFrameScope() || state.townChoosing)) return false;
+  if (options.gpsFollow && (townFrameScope() || state.townChoosing || (walkScreen() && !state.selected.navTarget))) return false;
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
@@ -9134,7 +9145,7 @@ function centerOverviewOnUserLocation(options = {}) {
 
 function keepOverviewCenteredOnUser(previousPoint) {
   if (state.freePan) return;
-  if (townFrameScope() || state.townChoosing) return; // a town's frame stays until the reader changes it
+  if (townFrameScope() || state.townChoosing || walkScreen()) return; // a town's or a walk's frame stays until the reader changes it
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;

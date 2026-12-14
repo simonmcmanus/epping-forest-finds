@@ -217,6 +217,46 @@ test.describe("trail walks in the app", () => {
   });
 });
 
+test.describe("a walk's camera", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const scheme of ["light", "dark"]) {
+    test(`opening a walk on a tilted map flattens it and fits the whole route in the map the sheet leaves, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, "/nearby", { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; });
+      expect(await page.evaluate(() => tiltActive()), "the map starts tilted").toBe(true);
+      await page.evaluate(() => openWalk("loughton-pub-crawl"));
+      await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), "the pitch eases to flat").toBe(0);
+      await waitForUiToSettle(page);
+      await page.waitForTimeout(1200);
+      const outside = await page.evaluate(() => {
+        const walk = loadedWalkById("loughton-pub-crawl");
+        const box = els.canvas.getBoundingClientRect();
+        const f = box.width / state.canvasLogicalWidth;
+        const sheet = els.inspector.getBoundingClientRect();
+        const bottom = isBottomSheetLayout();
+        return walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).filter(([lon, lat]) => {
+          const at = worldToScreen(projectLonLat(lon, lat));
+          const x = box.left + at.x * f;
+          const y = box.top + at.y * f;
+          return !(x >= 0 && y >= 0 && x <= window.innerWidth && y <= (bottom ? sheet.top : window.innerHeight) && (bottom || x <= sheet.left));
+        }).length;
+      });
+      expect(outside, "every route point and stop is inside the visible map").toBe(0);
+    });
+  }
+  test("snapshot: a walk opened on a tilted map is flat with its whole route in view", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/nearby", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; openWalk("loughton-pub-crawl"); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-flat-whole-route.png");
+  });
+});
+
 test.describe("the /walks page", () => {
   test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
