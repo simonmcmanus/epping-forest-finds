@@ -8,6 +8,7 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settle
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
+const TOUCH_TARGET = 44;
 
 async function open(page, urlPath) {
   await skipOnboarding(page);
@@ -39,7 +40,7 @@ async function expectHeaderUnclipped(page, label) {
     return { problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, explore, frameWidth: frame.width };
   });
   expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
-  expect(result.tabHeight, `${label}: tabs are at least 44px tall`).toBeGreaterThanOrEqual(44);
+  expect(result.tabHeight, `${label}: tabs meet the touch target`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.tabsTop, `${label}: the tabs start below the Explore row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
   if (result.away) {
     const apart = result.away.left >= result.explore.right + 4 || result.away.top >= result.explore.bottom + 4;
