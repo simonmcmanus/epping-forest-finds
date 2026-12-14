@@ -66,12 +66,12 @@ test("walks list: nearest start first from the origin given, and only the town's
   assert.deepEqual(walksLib.walksStartingInTown(WALKS, "theydon-bois"), [], "a town with no walk starting in it lists none");
 });
 
-test("walk cards: summary wording, not started pill, progress ring, and no coins", () => {
+test("walk cards: summary wording, no progress until started, progress ring, and no coins", () => {
   const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
   const summary = walksLib.walkSummaryText(walk, distanceMetres, 5000 / 60);
   assert.match(summary, /^5 stops · [\d.]+ km · about \d+ min$/);
   const fresh = walksLib.walkCardMarkup(walk, progress.progressFor(walk.id, 5, fakeStorage()), summary, esc);
-  assert.match(fresh, /Not started/);
+  assert.doesNotMatch(fresh, /Not started|walk-progress/, "a walk nobody has started shows no progress");
   assert.match(fresh, /Loughton pub crawl/);
   const storage = fakeStorage();
   progress.markStopReached(walk.id, 0, 5, storage);

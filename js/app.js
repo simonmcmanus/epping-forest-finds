@@ -3904,7 +3904,7 @@ function walkStartOnlySectionHtml(walks) {
   if (!walks.length) return "";
   const pace = walkingDistanceToMetres(1);
   const rows = walks.map((walk) => walkStartOnlyRowMarkup(walk, walkSummaryText(walk, distanceMetres, pace), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
-  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary>More walks to explore <span class="walks-more-note">start point only (${walks.length})</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
+  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">Start point only, no route \u00b7 ${walks.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
 }
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline.

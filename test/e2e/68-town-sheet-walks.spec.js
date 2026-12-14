@@ -44,7 +44,10 @@ test.describe("town sheet and walks", () => {
     expect(titles).toContain("Loughton pub crawl");
     expect(titles).not.toContain("Epping pub crawl");
     await expect(page.locator("#inspectorBody .walk-card-meta").first()).toHaveText(/^\d+ stops · [\d.]+ km · about (\d+ min|\d+ hr)/);
-    await expect(page.locator("#inspectorBody .walk-progress-none").first()).toHaveText("Not started");
+    // A walk nobody has started shows no progress at all (no "Not started" pill).
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-progress")).toHaveCount(0);
+    await expect(page.getByText("Not started")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Town page" })).toHaveCount(0);
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
   });
@@ -160,6 +163,15 @@ test.describe("town sheet and walks", () => {
     await open(page, "/towns/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
     const card = page.locator('#inspectorBody .walk-card[data-walk-id="loughton-pub-crawl"]');
     await expect(card.locator(".walk-progress-text")).toHaveText("1/5");
+    // The ring sits in the map's top-right corner, clear of the title block.
+    const corner = await card.evaluate((el) => {
+      const map = el.querySelector(".walk-card-map").getBoundingClientRect();
+      const ring = el.querySelector(".walk-progress-ring").getBoundingClientRect();
+      return { right: map.right - ring.right, top: ring.top - map.top, inside: ring.bottom <= map.bottom };
+    });
+    expect(corner.inside).toBe(true);
+    expect(corner.right).toBeLessThan(20);
+    expect(corner.top).toBeLessThan(20);
     await expect(card.locator(".walk-progress-ring")).toHaveAttribute("aria-label", "1 of 5 stops reached");
   });
 
@@ -308,7 +320,11 @@ test.describe("town sheet and walks", () => {
     expect(sizes.mapWidth).toBeGreaterThanOrEqual(sizes.cardWidth - 3);
     expect(sizes.mapHeight).toBeGreaterThan(100);
     await expect(card.locator(".walk-card-icon .app-icon")).toBeVisible();
-    await expect(card.locator(".walk-card-towns")).toContainText("Loughton");
+    // The icon sits in the foot beside the title, not over the map's route.
+    const iconBox = await card.locator(".walk-card-icon").boundingBox();
+    const mapBox = await card.locator(".walk-card-map").boundingBox();
+    expect(iconBox.y, "the walk icon is below the map preview").toBeGreaterThanOrEqual(mapBox.y + mapBox.height - 1);
+    await expect(card.locator(".walk-card-towns").first()).toContainText("Loughton");
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
     await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
@@ -328,7 +344,7 @@ test.describe("town sheet and walks", () => {
     const more = page.locator("#inspectorBody details.walks-more");
     await expect(more).toHaveCount(1);
     await expect(more.locator("summary")).toContainText("More walks to explore");
-    await expect(more.locator("summary")).toContainText("start point only");
+    await expect(more.locator("summary")).toContainText("Start point only, no route");
     await expect(more.locator(".walk-row").first()).toBeHidden();
     // No start-only walk is a map card, and none is a pin yet.
     await expect(page.locator("#inspectorBody .walk-card", { hasText: "Nazeing Country Walk" })).toHaveCount(0);
@@ -337,7 +353,7 @@ test.describe("town sheet and walks", () => {
     expect(await lines()).not.toContain("start-only");
     await more.locator("summary").click();
     await expect(more.locator(".walk-row").first()).toBeVisible();
-    await expect(more.locator(".walk-row-source").first()).toContainText("Route approximate");
+    await expect(more.locator(".walk-row-source").first()).toContainText("route source");
     expect(await lines()).not.toContain("start-only");
   });
 

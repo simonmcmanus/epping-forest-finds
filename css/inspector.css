@@ -5188,11 +5188,17 @@ body.nearby-missing-open { overflow: hidden; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .town-away-chip { display: inline-block; margin: 4px 0 0 8px; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
 .nearby-walks h3 { margin: 12px 0 8px; }
-.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+/* One corner radius for every walk surface, and one soft shadow like the place rows. */
+:root { --walk-card-radius: 16px; --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
+.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .walk-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
-  border: 1px solid var(--tile-border); border-radius: 16px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; }
-.walk-card.is-highlighted { outline: 2px solid #24382f; outline-offset: 2px; }
-.walk-list { gap: 14px; }
+  border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
+  box-shadow: var(--walk-card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.walk-card:active { transform: scale(0.985); }
+@media (hover: hover) { .walk-card:hover { box-shadow: 0 2px 4px rgba(20, 40, 30, 0.08), 0 10px 22px -10px rgba(20, 40, 30, 0.32); } }
+.walk-card:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
+.walk-card.is-highlighted { outline: 2px solid var(--nav, #24382f); outline-offset: 2px; }
+:root[data-theme="dark"] .walk-card.is-highlighted, :root[data-theme="dark"] .walk-card:focus-visible { outline-color: var(--text, #fff); }
 .walk-card-map { position: relative; display: block; width: 100%; aspect-ratio: 320 / 150; background: #e6efe0; }
 .walk-map-svg { display: block; width: 100%; height: 100%; }
 /* The map behind the route is a quiet backdrop: faded, so the thin walking line reads on it. */
@@ -5203,8 +5209,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-map-stream { stroke: rgba(90, 140, 185, 0.85); stroke-width: 1.6; stroke-linecap: round; }
 .walk-map-path { stroke: rgba(120, 95, 60, 0.6); stroke-width: 1; stroke-dasharray: 3 2.5; stroke-linecap: round; }
 .walk-map-road { stroke: #fff; stroke-linecap: round; stroke-linejoin: round; paint-order: stroke; }
-.walk-map-route-casing { stroke: #fff; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
-.walk-map-route { stroke: #1f5f8b; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Non-scaling strokes keep the route the same on-screen thickness on a phone and on a wide desktop card. */
+.walk-map-route-casing { stroke: #fff; stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.walk-map-route { stroke: #1f5f8b; stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .walk-map-start { fill: #fff; stroke: #1f5f8b; stroke-width: 2.2; }
 .walk-map-end { fill: #1f5f8b; stroke: #fff; stroke-width: 2; }
 :root[data-theme="dark"] .walk-card-map { background: #222830; }
@@ -5217,15 +5224,21 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-map-route { stroke: #6fb4e6; }
 :root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: #6fb4e6; }
 :root[data-theme="dark"] .walk-map-end { fill: #6fb4e6; stroke: #10161c; }
-.walk-card-icon { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
-  background: var(--surface, #fff); border: 1px solid var(--tile-border); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
-.walk-card-icon .app-icon { width: 30px; height: 30px; }
-.walk-card-foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px 14px; }
+/* The walk's icon sits in the foot beside the title, so it never covers the route's start on the map. */
+.walk-card-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px;
+  background: var(--surface, #fff); border: 1px solid var(--border-soft); }
+.walk-card-icon .app-icon { width: 34px; height: 34px; }
+/* Progress shows once a walk is started: a ring in the map's top-right corner. */
+.walk-card-progress { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
+  background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+.walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 14px; }
 .walk-card-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-card-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .walk-card-towns, .walk-card-difficulty { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
+/* The difficulty is a tinted chip, set apart from the town chips. */
+.walk-card-difficulty { background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
 @keyframes walk-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .walk-list > li { animation: walk-card-in 320ms ease-out both; }
 .walk-list > li:nth-child(2) { animation-delay: 60ms; }
@@ -5238,7 +5251,6 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-thumb-route { stroke: #1f5f8b; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .walk-thumb-start { fill: #fff; stroke: #1f5f8b; stroke-width: 2.5; }
 .walk-progress { flex: none; }
-.walk-progress-none { padding: 4px 10px; border-radius: 999px; background: #f7edc4; border: 1px solid #e3d28a; color: #6b5200; font-weight: 700; font-size: 0.85rem; }
 .walk-progress-ring { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; }
 .walk-progress-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .walk-ring-track { stroke: #dedbd2; stroke-width: 5; }
@@ -5477,15 +5489,21 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
 /* "More walks to explore": start-point-only walks, folded away, as compact rows. */
-.walks-more { margin: 16px 0 6px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
-.walks-more > summary { cursor: pointer; padding: 12px 14px; min-height: 44px; font-weight: 800; list-style-position: inside; }
-.walks-more-note { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
-.walk-row-list { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; gap: 4px; }
+.walks-more { margin: 16px 0 6px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); box-shadow: var(--walk-card-shadow); }
+.walks-more > summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; cursor: pointer; padding: 12px 14px; min-height: 44px; font-weight: 800; list-style: none; }
+.walks-more > summary::-webkit-details-marker { display: none; }
+.walks-more-title { flex: 1; min-width: 0; }
+.walks-more-chev { flex: none; font-size: 1.4rem; line-height: 1; color: var(--muted); transition: transform 0.15s ease; }
+.walks-more[open] .walks-more-chev { transform: rotate(90deg); }
+.walks-more-note { flex: 1 1 100%; color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+.walk-row-list { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; gap: 0; }
 .walk-row-item { display: grid; gap: 0 8px; padding: 6px 6px 8px; border-top: 1px solid var(--border-soft, rgba(0,0,0,.08)); }
 .walk-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.walk-row-chev { flex: none; margin-left: auto; font-size: 1.4rem; color: var(--muted); }
 .walk-row-icon .app-icon { width: 28px; height: 28px; }
 .walk-row-body { display: grid; min-width: 0; }
 .walk-row-title { font-weight: 700; }
 .walk-row-meta { color: var(--muted); font-size: 0.85rem; }
-.walk-row-source { margin-left: 38px; font-size: 0.82rem; color: var(--muted); }
-a.walk-row-source { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+/* The source link lines up under the title: the row icon's width plus its gap. */
+.walk-row-source { margin-left: calc(28px + 10px); font-size: 0.85rem; color: var(--muted); }
+a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; text-decoration: underline; }

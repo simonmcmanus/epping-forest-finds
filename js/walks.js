@@ -109,14 +109,16 @@ function isStartOnlyWalk(walk) {
 
 /**
  * The compact row for a start-point-only walk: its icon, name and distance/time text on a button that opens the walk, and the
- * source link beside it ("Route approximate / see source"). No map preview, no progress.
+ * source link under it. No map preview, no progress.
  */
 function walkStartOnlyRowMarkup(walk, summary, iconHtml, escape) {
   const link = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.find((url) => /^https:\/\//.test(url)) : null;
+  // The "route approximate" status is said once, in the section's note; a row keeps only its source link.
   return `<li class="walk-row-item"><button class="walk-row" type="button" data-walk-open data-walk-id="${escape(walk.id)}">` +
     `${iconHtml ? `<span class="walk-row-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
-    `<span class="walk-row-body"><span class="walk-row-title">${escape(walk.title)}</span><span class="walk-row-meta">${escape(summary)}</span></span></button>` +
-    `${link ? `<a class="walk-row-source" href="${escape(link)}" target="_blank" rel="noopener">${escape(walk.geometryStatus || "Route approximate / see source")}</a>` : `<span class="walk-row-source">${escape(walk.geometryStatus || "Route approximate / see source")}</span>`}</li>`;
+    `<span class="walk-row-body"><span class="walk-row-title">${escape(walk.title)}</span><span class="walk-row-meta">${escape(summary)}</span></span>` +
+    `<span class="walk-row-chev" aria-hidden="true">\u203a</span></button>` +
+    `${link ? `<a class="walk-row-source" href="${escape(link)}" target="_blank" rel="noopener">See the route source <span aria-hidden="true">\u2197</span></a>` : ""}</li>`;
 }
 
 function walkLengthKm(walk, distanceMetres) {
@@ -232,9 +234,9 @@ function walkThumbnailSvg(walk) {
 
 const WALK_RING_RADIUS = 18;
 
-/** The progress ring "1/4", or the "Not started" pill; complete is a full ring with "Done". */
+/** The progress ring "1/4"; complete is a full ring with "Done". Nothing before the walk is started (a card shows progress only once there is some). */
 function walkProgressMarkup(progress, escape) {
-  if (!progress || progress.status === "not-started") return `<span class="walk-progress walk-progress-none">Not started</span>`;
+  if (!progress || progress.status === "not-started") return "";
   const total = progress.total || progress.count;
   const complete = progress.status === "complete";
   const fraction = complete ? 1 : total ? Math.min(progress.count / total, 1) : 0;
@@ -304,14 +306,17 @@ function walkMapPreviewSvg(walk, backdrop, project) {
  */
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
-  const chips = (towns.length ? `<span class="walk-card-towns">${escape(towns.join(" · "))}</span>` : "") +
-    (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
+  // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
+  const townChips = towns.slice(0, 2).map((name) => `<span class="walk-card-towns">${escape(name)}</span>`).join("") +
+    (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
+  const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
+  const ring = walkProgressMarkup(progress, escape);
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}">` +
     `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
-    `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
-    `<span class="walk-card-foot"><span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span>` +
-    `${walkProgressMarkup(progress, escape)}</span></button></li>`;
+    `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}</span>` +
+    `<span class="walk-card-foot">${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}` +
+    `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
+    `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
 // --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
