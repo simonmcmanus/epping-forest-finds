@@ -1020,7 +1020,7 @@ function renderTownHubPage(appHtml, context) {
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml);
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className));
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");

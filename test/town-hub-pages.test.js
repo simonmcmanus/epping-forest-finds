@@ -51,6 +51,20 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
 });
 
+test("every town hub page carries the town's royal fact in the tree history card, with the monarch", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  for (const town of TOWNS) {
+    assert.ok(town.royal && town.royal.fact && town.royal.monarch, `${town.slug} has a royal fact in data/towns.json`);
+    const html = fs.readFileSync(path.join(root, "towns", town.slug, "index.html"), "utf8");
+    const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    assert.ok(html.includes('data-town-royal'), `${town.slug}: the royal box`);
+    assert.ok(html.includes(escaped(town.royal.fact)), `${town.slug}: the fact`);
+    assert.ok(html.includes(`<span class="town-royal-monarch">${escaped(town.royal.monarch)}</span>`), `${town.slug}: the monarch`);
+    assert.match(html, /class="tree-history"/, "the tree history card's own class");
+  }
+});
+
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {
   const root = siteRoot();
   generateTownHubPages(root);

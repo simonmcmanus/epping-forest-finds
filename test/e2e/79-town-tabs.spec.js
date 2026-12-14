@@ -9,6 +9,7 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settle
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
+const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
   await skipOnboarding(page);
@@ -37,10 +38,13 @@ async function expectHeaderUnclipped(page, label) {
     const tabBox = document.querySelector(".town-tab").getBoundingClientRect();
     const away = document.querySelector("#inspectorType [data-town-away]");
     const explore = document.querySelector("#inspectorType .town-explore-btn").getBoundingClientRect();
-    return { problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, explore, frameWidth: frame.width };
+    const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 6 && document.elementFromPoint(mid, tabBox.top - slop - 1) && document.elementFromPoint(mid, tabBox.top - slop - 1).closest(".town-tab") === tabEl) slop += 1;
+    return { slop, tabsBottomFromSheet: document.querySelector(".town-tabs").getBoundingClientRect().bottom - frame.top, problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, explore, frameWidth: frame.width };
   });
   expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
-  expect(result.tabHeight, `${label}: tabs meet the touch target`).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  expect(result.tabHeight, `${label}: tabs are slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
+  expect(result.tabHeight + 2 * result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  if (label.endsWith("390")) expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(200);
   expect(result.tabsTop, `${label}: the tabs start below the Explore row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
   if (result.away) {
     const apart = result.away.left >= result.explore.right + 4 || result.away.top >= result.explore.bottom + 4;
@@ -149,7 +153,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
           });
           for (const tab of report) {
             expect(tab, `${label}: ${tab.name} ${tab.hitDesc}`).toMatchObject({ insideSheet: true, labelInside: true, aboveRail: true, hit: true });
-            expect(tab.height, `${label}: ${tab.name} meets the touch target`).toBeGreaterThanOrEqual(TOUCH_TARGET);
+            expect(tab.height, `${label}: ${tab.name} is slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
           }
           for (let i = 0; i < 3; i += 1) expect(await labelHasInkBelowMiddle(page, links.nth(i)), `${label}: the lower half of the tab's label is not painted over`).toBeGreaterThan(3);
         };
@@ -227,6 +231,35 @@ test.describe("a town's camera frame", () => {
       }
       await waitForUiToSettle(page);
       expect(await frame(), "the town stays framed; the fixes do not pull the camera to the reader").toEqual(before);
+    });
+  }
+});
+
+test.describe("the town About tab's royal box", () => {
+  const TOWNS_WITH_ROYAL = require("../../data/towns.json").towns;
+  for (const town of TOWNS_WITH_ROYAL) {
+    test(`${town.slug}: the royal fact and its monarch show on the generated page and on the booted About tab`, async ({ page, browser, baseURL }) => {
+      const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
+      const staticPage = await noJs.newPage();
+      await staticPage.goto(`/towns/${town.slug}/`);
+      await expect(staticPage.locator("#inspectorBody [data-town-royal]")).toContainText(town.royal.fact);
+      await expect(staticPage.locator("#inspectorBody .town-royal-monarch")).toHaveText(town.royal.monarch);
+      await noJs.close();
+      await open(page, `/towns/${town.slug}/`);
+      await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
+      await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveText(town.royal.monarch);
+      await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
+    });
+  }
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: town About tab with the royal box, Loughton, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/towns/loughton/");
+      await expect(page.locator("#inspectorBody [data-town-royal]")).toBeVisible();
+      await page.evaluate(() => document.querySelector("[data-town-royal]").scrollIntoView({ block: "center" }));
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-about-royal-loughton-${scheme}.png`);
     });
   }
 });

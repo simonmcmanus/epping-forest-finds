@@ -107,6 +107,15 @@ test("a sourced story and a registered icon are accepted", () => {
   assert.doesNotThrow(() => validateTowns(doc, { iconExists: (name) => name === "beer" }));
 });
 
+test("a royal fact needs a sentence and a monarch; its portrait icon must exist", () => {
+  const good = { fact: "Something happened in a reign.", monarch: "William I", icon: "beer" };
+  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = good; }), { iconExists: (name) => name === "beer" }));
+  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: null }; })));
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, fact: " " }; })), /royal must have a fact/);
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, monarch: "" }; })), /name the monarch/);
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: "nope" }; }), { iconExists: () => false }), /royal icon/);
+});
+
 test("loadTowns rejects an icon that is set but has no file, and accepts one that has", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "towns-"));
   try {

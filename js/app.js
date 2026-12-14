@@ -3775,7 +3775,7 @@ function townAboutHtml() {
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
-  return townAboutMarkup(town, parts, walks, escapeHtml);
+  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className));
 }
 
 // The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".

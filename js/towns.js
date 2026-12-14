@@ -222,7 +222,7 @@ function townTabsMarkup(town, current, escape, { walks = true } = {}) {
  * the sourced story when the town has one, the facts line and the way on to Nearby. `counts` is ["10 pubs", ...] for the
  * categories with places; `walks` the number of walks starting here (the live beta only).
  */
-function townAboutMarkup(town, counts, walks, escape) {
+function townAboutMarkup(town, counts, walks, escape, iconHtml) {
   const name = escape(town.name);
   const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
   const facts = counts.length
@@ -232,7 +232,22 @@ function townAboutMarkup(town, counts, walks, escape) {
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
   const links = `<p class="town-about-links"><a class="town-about-link" href="${escape(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${links}</section>`;
+  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townRoyalMarkup(town, escape, iconHtml)}${links}</section>`;
+}
+
+/**
+ * The town's royal fact, in the tree detail's history card (the same classes, so the same look): the sentence, the monarch, and
+ * the monarch's portrait on its badge (the crown where there is no portrait). `iconHtml(name, className)` draws a registry icon;
+ * the live app and the generated page pass their own, so the page and the booted app read the same.
+ */
+function townRoyalMarkup(town, escape, iconHtml) {
+  const royal = town.royal;
+  if (!royal || !royal.fact) return "";
+  const draw = typeof iconHtml === "function" ? iconHtml : () => "";
+  const picture = royal.icon && String(royal.icon).startsWith("monarch-")
+    ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
+    : draw(royal.icon || "crown", "tree-history-icon");
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="tree-history"><p>${escape(royal.fact)} <span class="town-royal-monarch">${escape(royal.monarch)}</span></p>${picture}</div></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
@@ -330,6 +345,7 @@ if (typeof module !== "undefined" && module.exports) {
     townTabPathFor,
     townTabsMarkup,
     townAboutMarkup,
+    townRoyalMarkup,
     compassPointBetween,
     townAwayLabel,
     townPartOfMarkup,

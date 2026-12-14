@@ -89,6 +89,14 @@ function validateTowns(doc, options = {}) {
       if (!iconExists(value)) fail(where, `${field} "${value}" has no icon file`);
     }
 
+    // The royal fact on the About tab (optional): one sentence naming a reign, the monarch, and the icon for their portrait (or null for the crown).
+    if (town.royal !== undefined && town.royal !== null) {
+      const { royal } = town;
+      if (typeof royal.fact !== "string" || !royal.fact.trim()) fail(where, "royal must have a fact");
+      if (typeof royal.monarch !== "string" || !royal.monarch.trim()) fail(where, "royal must name the monarch");
+      if (royal.icon !== null && royal.icon !== undefined && (typeof royal.icon !== "string" || !iconExists(royal.icon))) fail(where, `royal icon "${royal.icon}" has no icon file`);
+    }
+
     if (town.story !== null) {
       const { story } = town;
       if (!story || typeof story.text !== "string" || !story.text.trim()) fail(where, "story must be null or have text");
