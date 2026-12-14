@@ -1283,6 +1283,12 @@ const CARRIED_IN_PAGE = `(() => {
 })()`;
 
 // Motion enabled: the card grows out of its icon and the list below moves with it as one piece.
+// The rail's move is every animation in the rail except the decorative per-item entrances (chip and group-icon pops).
+// Those finish on their own, later schedule and are not part of the move, so a sampler must not wait for them.
+const MOVE_ANIMATIONS_IN_PAGE = `(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
+  .filter((anim) => { const target = anim.effect && anim.effect.target; return !(target && target.closest && target.closest(".rail-chip, .rail-ico-disc")); }))()`;
+const waitForRailMoveEnd = (page) => page.waitForFunction(`${MOVE_ANIMATIONS_IN_PAGE}.length === 0`);
+
 test.describe("Nearby category strip motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -1307,7 +1313,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     }, CARRIED_IN_PAGE);
     await trigger();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
@@ -1355,7 +1361,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     await icon(page, "food").click();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     const { top, clock } = await page.evaluate(() => { window.__run.on = false; return window.__run; });
     const start = top[0];
@@ -1414,7 +1420,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     await trigger();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__moveOn = false; return window.__move; });
   }
@@ -1508,7 +1514,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     }, interruptAt);
     await page.waitForFunction(() => window.__cont.interrupted);
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
   }
@@ -1636,7 +1642,7 @@ test.describe("Nearby category strip motion", () => {
     }
     // The timeline's clock jumps when the playback rate is restored, so the animations are finished rather than left to run out.
     await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
@@ -1743,7 +1749,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "transport").click();
     await icon(page, "stories").click();
     await expect(card(page)).toHaveAttribute("data-rail-peek", "stories");
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     const held = await page.evaluate(() => ({
       minHeight: document.querySelector("#inspectorBody .rail-peek-wrap").style.minHeight,
       leaving: document.querySelectorAll("#inspectorBody .rail-peek-chips.is-leaving").length,
@@ -1752,7 +1758,7 @@ test.describe("Nearby category strip motion", () => {
     expect(held).toEqual({ minHeight: "", leaving: 0, chipRows: 1 });
     await icon(page, "stories").click();
     await expect(card(page)).toHaveCount(0);
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform)).toBe("none");
   });
 
@@ -1760,7 +1766,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "nature").click();
     await chip(page, "ponds_streams").click();
     await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await expect(card(page)).toBeVisible();
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
   });
@@ -1813,7 +1819,7 @@ test.describe("Nearby category strip motion", () => {
   test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
     const samples = await sampleDisturbedMove(page, "card");
     expectNoStep(samples, { direction: 1 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
@@ -1821,11 +1827,11 @@ test.describe("Nearby category strip motion", () => {
     await openCardSettled(page, "food");
     const samples = await sampleDisturbedMove(page, "fold");
     expectNoStep(samples, { direction: -1 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
-  const noRailAnimation = (page) => page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+  const noRailAnimation = (page) => waitForRailMoveEnd(page);
   const anchoring = (page) => page.evaluate(() => getComputedStyle(document.querySelector(".inspector-scroll")).overflowAnchor);
 
   test("scroll anchoring is switched off only while the rail is moving, and normal at rest and after an interrupted move", async ({ page }) => {
@@ -1962,7 +1968,7 @@ test.describe("Nearby category strip motion", () => {
       if (direction < 0) await expect(card(page)).toBeVisible();
       const jump = await listJumpAtTap(page, act);
       expect(Math.abs(jump.delta), `the list does not jump at the tap (scrollTop ${jump.scrolled} -> ${jump.scrolledAfter})`).toBeLessThan(4);
-      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+      await waitForRailMoveEnd(page);
     });
   }
 
@@ -2006,7 +2012,7 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
     await icon(page, "transport").click();
     await page.setViewportSize({ width: 340, height: 800 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForUiToSettle(page);
     const gap = await page.evaluate(() => {
       const open = document.querySelector("#inspectorBody .rail-ico.is-open").getBoundingClientRect();
