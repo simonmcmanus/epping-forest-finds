@@ -1242,8 +1242,9 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening uses the same decelerating curve as a switch (no overshoot, no per-chip stagger). The card, the list and the rule share one
-// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+// Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
+// curve and one duration per move. The chips unroll in from the left, staggered, and the group icons pop (peak 1.1) as
+// independent decorative animations that the move never waits for. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
 const RAIL_OPEN_EASE = RAIL_EASE;
 const RAIL_OPEN_MS = 240;
@@ -1661,8 +1662,9 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
 // and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
-// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
-// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+// icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
+// that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once
+// and only fades the unfolded icons in.
 function syncRailFold(nav, fresh, { animate }) {
   const folding = fresh.classList.contains("is-collapsed");
   const strip = nav.querySelector(".rail-strip");

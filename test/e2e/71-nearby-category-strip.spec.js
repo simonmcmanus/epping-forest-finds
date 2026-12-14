@@ -2920,75 +2920,115 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
       };
     });
 
-    test("an unfold followed at once by a fold settles with nothing transformed or left animating", async ({ page }) => {
-      test.skip(reducedMotion === "reduce", "reduced motion runs no pop");
-      await openCardSettled(page, "food");
-      await fold(page).click();
-      await settled(page);
-      await fold(page).click();
-      await fold(page).click();
-      await settled(page);
-      const state = await readSettled(page);
-      expect(state.transformed).toBe(0);
-      expect(state.expanded).toBe("false");
-      expect(state.leaving).toBe(0);
-      expect(state.minHeight).toBe("");
-    });
+    // Tests that exercise the rail's fold and unfold run with motion only: reduced motion swaps at once and has no move to interrupt.
+    if (reducedMotion === "no-preference") {
+      /** The rail's own move animations (the rail, its card wrapper and the list that follows it; not a disc's decorative pop, the indicator's glide or an icon's image) and the pops, read synchronously. */
+      const readMoves = () => {
+        const all = [document.querySelector("#inspectorBody .filter-rail"), ...document.querySelectorAll("#inspectorBody .nearest-list")]
+          .flatMap((el) => el.getAnimations({ subtree: true }));
+        const unique = Array.from(new Set(all)).filter((anim) => anim.effect.getComputedTiming().iterations !== Infinity);
+        const isPop = (anim) => !!anim.effect.target?.classList?.contains("rail-ico-disc") && anim.effect.getKeyframes().some((f) => f.transform && f.transform !== "none");
+        const isMove = (anim) => !isPop(anim) && !!anim.effect.target?.matches?.(".filter-rail, .rail-peek-wrap, .nearest-list");
+        return { own: unique.filter(isMove), pops: unique.filter(isPop) };
+      };
 
-    test("an unfold with a card open then a fold at once keeps the indicator under the open icon", async ({ page }) => {
-      test.skip(reducedMotion === "reduce", "reduced motion runs no pop");
-      await openCardSettled(page, "food");
-      await fold(page).click();
-      await settled(page);
-      await fold(page).click();
-      await page.waitForTimeout(40);
-      await fold(page).click();
-      await page.waitForTimeout(40);
-      await fold(page).click();
-      await settled(page);
-      const state = await readSettled(page);
-      expect(state.transformed).toBe(0);
-      expect(state.expanded).toBe("true");
-      expect(state.openKey, "a card is open after the unfold").not.toBeNull();
-      expect(state.chips).toBeGreaterThan(0);
-      expect(state.indicatorOffset).toBeLessThan(3);
-    });
+      /** Taps `selector` in the page and, as soon as the previous tap's move shows up in getAnimations, taps again: reports whether each interruption landed on a move still running. */
+      const tapsMidMove = (page, selector, taps) => page.evaluate(async ({ selector, taps, readSrc }) => {
+        const read = (0, eval)(`(${readSrc})`);
+        const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const interrupted = [];
+        for (let i = 0; i < taps; i += 1) {
+          if (i > 0) {
+            let moves = read().own;
+            for (let frames = 0; !moves.length && frames < 120; frames += 1) { await raf(); moves = read().own; }
+            interrupted.push(moves.length > 0 && moves.every((anim) => anim.playState === "running"));
+          }
+          document.querySelector(selector).click();
+        }
+        return interrupted;
+      }, { selector, taps, readSrc: readMoves.toString() });
 
-    test("switching to another group within 100ms of opening one settles with the right chips and no stuck animation", async ({ page }) => {
-      test.skip(reducedMotion === "reduce", "reduced motion runs no chip slide");
-      await icon(page, "food").click();
-      await page.waitForTimeout(80);
-      await icon(page, "nature").click();
-      await settled(page);
-      await waitForUiToSettle(page);
-      const state = await readSettled(page);
-      expect(state.transformed).toBe(0);
-      expect(state.openKey).toBe("nature");
-      expect(state.leaving).toBe(0);
-      expect(state.chips).toBeGreaterThan(0);
-      expect(state.indicatorOffset).toBeLessThan(3);
-      expect(state.minHeight).toBe("");
-    });
-
-    test("an unfold's move ends on its own schedule: after 300ms only the decorative pop may still run", async ({ page }) => {
-      test.skip(reducedMotion === "reduce", "reduced motion runs no move");
-      await fold(page).click();
-      await settled(page);
-      await page.evaluate(() => { window.__tapAt = performance.now(); document.querySelector("#inspectorBody .rail-fold").click(); });
-      await page.waitForFunction(() => performance.now() - window.__tapAt > 330);
-      const left = await page.evaluate(() => {
-        const nav = document.querySelector("#inspectorBody .filter-rail");
-        const own = nav.getAnimations().length;
-        const followers = Array.from(document.querySelectorAll("#inspectorBody .nearest-list")).reduce((n, el) => n + el.getAnimations().length, 0);
-        const pops = nav.querySelectorAll(".rail-ico-disc");
-        const running = Array.from(pops).reduce((n, el) => n + el.getAnimations().length, 0);
-        return { own, followers, running, minHeight: nav.style.minHeight };
+      test("guard: an unfold followed at once by a fold settles with nothing transformed or left animating", async ({ page }) => {
+        await openCardSettled(page, "food");
+        await fold(page).click();
+        await settled(page);
+        await fold(page).click();
+        await fold(page).click();
+        await settled(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.expanded).toBe("false");
+        expect(state.leaving).toBe(0);
+        expect(state.minHeight).toBe("");
       });
-      expect(left.own, "the rail's own move is over").toBe(0);
-      expect(left.followers, "the list's follow is over").toBe(0);
-      expect(left.minHeight, "nothing is held").toBe("");
-      expect(left.running, "the pop is still finishing on its own").toBeGreaterThan(0);
-      await settled(page);
-    });
+
+      test("unfolding, folding and unfolding again while each move is still running keeps the indicator under the open icon", async ({ page }) => {
+        await openCardSettled(page, "food");
+        await fold(page).click();
+        await settled(page);
+        const interrupted = await tapsMidMove(page, "#inspectorBody .rail-fold", 3);
+        expect(interrupted, "each later tap landed while the move before it was still running").toEqual([true, true]);
+        await settled(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.expanded).toBe("true");
+        expect(state.openKey, "a card is open after the unfold").not.toBeNull();
+        expect(state.chips).toBeGreaterThan(0);
+        expect(state.indicatorOffset).toBeLessThan(3);
+      });
+
+      test("guard: tapping another group while the first group's card is still opening settles with the right chips and no stuck animation", async ({ page }) => {
+        const interrupted = await page.evaluate(async ({ readSrc }) => {
+          const read = (0, eval)(`(${readSrc})`);
+          const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const tap = (key) => document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${key}"]`).click();
+          tap("food");
+          let moves = read().own;
+          for (let frames = 0; !moves.length && frames < 120; frames += 1) { await raf(); moves = read().own; }
+          const running = moves.length > 0 && moves.every((anim) => anim.playState === "running");
+          tap("nature");
+          return running;
+        }, { readSrc: readMoves.toString() });
+        expect(interrupted, "the second tap landed while the first card's move was still running").toBe(true);
+        await settled(page);
+        await waitForUiToSettle(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.openKey).toBe("nature");
+        expect(state.leaving).toBe(0);
+        expect(state.chips).toBeGreaterThan(0);
+        expect(state.indicatorOffset).toBeLessThan(3);
+        expect(state.minHeight).toBe("");
+      });
+
+      test("an unfold's move ends on its own schedule: when it finishes, the decorative pops are still running, and they then finish by themselves", async ({ page }) => {
+        await fold(page).click();
+        await settled(page);
+        const result = await page.evaluate(async ({ readSrc }) => {
+          const read = (0, eval)(`(${readSrc})`);
+          document.querySelector("#inspectorBody .rail-fold").click();
+          const { own, pops } = read();
+          await Promise.all(own.map((anim) => anim.finished));
+          // The move's own record releases its animations (cancels them to idle) in the microtasks that follow its last finish.
+          for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+          const nav = document.querySelector("#inspectorBody .filter-rail");
+          const atMoveEnd = {
+            own: own.length,
+            pops: pops.length,
+            ownStates: own.map((anim) => anim.playState), ownWhat: own.map((anim) => `${anim.effect.target.className}${anim.effect.pseudoElement || ""}:${anim.playState}`),
+            popStates: pops.map((anim) => anim.playState),
+            minHeight: nav.style.minHeight,
+          };
+          await Promise.all(pops.map((anim) => anim.finished));
+          return { atMoveEnd, left: nav.getAnimations({ subtree: true }).length };
+        }, { readSrc: readMoves.toString() });
+        expect(result.atMoveEnd.own, "the unfold has a move of its own").toBeGreaterThan(0);
+        expect(result.atMoveEnd.pops, "each group icon pops").toBeGreaterThanOrEqual(7);
+        expect(result.atMoveEnd.ownStates.every((state) => state === "idle"), `the move is over and its record let go while the pops run (${result.atMoveEnd.ownWhat})`).toBe(true);
+        expect(result.atMoveEnd.popStates.every((state) => state === "running"), "the pops are still finishing on their own").toBe(true);
+        expect(result.atMoveEnd.minHeight, "nothing is held once the move ends").toBe("");
+        expect(result.left, "nothing is left animating once the pops end").toBe(0);
+      });
+    }
   });
 }
