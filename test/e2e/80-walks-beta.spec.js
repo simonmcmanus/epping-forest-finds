@@ -133,6 +133,17 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
   });
 
+  test("snapshot: interim Walks tab, Finding walks while the feature answer is unknown", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await holdFeatures(page, true); // never released: the screen under test is the wait
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
+    await expect(page.locator("#inspectorBody")).toContainText("Finding walks");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-tab-finding-walks.png");
+  });
+
   test("/walks with a 'no' answer ends on Nearby with the address saying so", async ({ page }) => {
     const release = await holdFeatures(page, false);
     await page.goto("/walks");

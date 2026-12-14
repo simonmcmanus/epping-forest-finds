@@ -217,6 +217,24 @@ function townTabsMarkup(town, current, escape, { walks = true } = {}) {
   return `<nav class="town-tabs" aria-label="${escape(`${town.name} sections`)}">${tabs.join("")}</nav>`;
 }
 
+/**
+ * The About tab's block (the live app and the generated town page build it here, so the page and the booted app read the same):
+ * the sourced story when the town has one, the facts line and the way on to Nearby. `counts` is ["10 pubs", ...] for the
+ * categories with places; `walks` the number of walks starting here (the live beta only).
+ */
+function townAboutMarkup(town, counts, walks, escape) {
+  const name = escape(town.name);
+  const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
+  const facts = counts.length
+    ? `${name} sits at the edge of Epping Forest. Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
+    : `${name} sits at the edge of Epping Forest.`;
+  const story = town.story && town.story.text
+    ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
+    : "";
+  const links = `<p class="town-about-links"><a class="town-about-link" href="${escape(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
+  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${links}</section>`;
+}
+
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
 function compassPointBetween(from, to) {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -310,6 +328,7 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_TABS,
     townTabPathFor,
     townTabsMarkup,
+    townAboutMarkup,
     compassPointBetween,
     townAwayLabel,
     townPartOfMarkup,

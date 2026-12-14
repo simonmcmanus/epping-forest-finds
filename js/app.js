@@ -3750,15 +3750,7 @@ function townAboutHtml() {
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
-  const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
-  const facts = parts.length
-    ? `${name} sits at the edge of Epping Forest. Our map shows ${escapeHtml(parts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
-    : `${name} sits at the edge of Epping Forest.`;
-  const story = town.story && town.story.text
-    ? `<p>${escapeHtml(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`).join(", ")}</p>`
-    : "";
-  const links = `<p class="town-about-links"><a class="town-about-link" href="${escapeHtml(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${links}</section>`;
+  return townAboutMarkup(town, parts, walks, escapeHtml);
 }
 
 // The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".

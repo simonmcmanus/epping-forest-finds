@@ -37,15 +37,18 @@ test("a town hub page is the real app page: app scripts, no standalone styleshee
   }
 });
 
-test("a town hub page links in-app to its category pages, and to the other eight towns, and nowhere outside the site", () => {
+test("a town hub page is the About tab the app shows: the story, the facts line and a way on to Nearby, and nowhere outside the site", () => {
   const root = siteRoot();
   generateTownHubPages(root);
   const html = fs.readFileSync(path.join(root, "towns", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.match(inspector, /href="\/towns\/loughton\/pubs\/"/);
+  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/towns\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
+  assert.match(inspector, /<h3 id="townAboutHeading">About Loughton<\/h3>/);
+  assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
+  assert.match(inspector, /<a class="town-about-link" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">See what is nearby<\/a>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
-  for (const other of TOWNS.filter((t) => t.slug !== "loughton")) assert.ok(inspector.includes(`href="/towns/${other.slug}/"`), other.slug);
-  assert.doesNotMatch(inspector, /data-full-nav|Town page/);
+  assert.doesNotMatch(inspector, /data-full-nav|Town page|walks? start/);
+  for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {
@@ -70,7 +73,7 @@ test("every generated town page has exactly one h1, its panel title, and a title
     const html = fs.readFileSync(file, "utf8");
     const h1s = html.match(/<h1[ >]/g) || [];
     assert.equal(h1s.length, 1, `${file}: one h1`);
-    assert.match(html, /<h1 id="inspectorTitle">[^<]+<\/h1>/, file);
+    assert.match(html, /<h1 id="inspectorTitle">(?:<span class="town-sheet-name">)?[^<]+(?:<\/span>)?<\/h1>/, file);
     const title = /<title>([^<]*)<\/title>/.exec(html)[1];
     assert.ok(title.length <= 60, `${file}: title is ${title.length} characters: ${title}`);
   }

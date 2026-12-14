@@ -1035,18 +1035,14 @@ Every v1 town in `data/towns.json` has three public address kinds, all of them t
 generator any more. `scripts/generate-find-pages.js` (run in `npm run build` before `generate-sitemap.js`; the output is
 gitignored and the e2e `global-setup.js` generates it once) writes each one with the town's content as static markup in
 the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
-reads the town from the path). The hub's static markup holds the sourced story when a town has one, a count per category
-as links to the category pages, the walks starting there (linking to the walks page), how to get there (stations, bus
-stops, parking, taxis and cycle parking from the map data, measured in a straight line from the station or the town
-centre) and plain links to the other eight towns. Every link stays inside the app. The pages are public and indexable
-(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and walks |
-Epping Forest Finds", or "places and getting there" with no walks; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts, a
+reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the tab strip (About current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story and its sources when a town has one, the facts line (the town's count per category) and "See what is nearby" to `/towns/<slug>/nearby/`. The header matches the live town sheet too (the town's icon, its name, the tagline and "Explore the forest"), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/towns/`, not from the hub. Every link stays inside the app. The pages are public and indexable
+(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and transport | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts, a
 canonical, Open Graph tags and a `WebPage` JSON-LD block with every `<` escaped. A walks page for a town with no walks is
 `noindex` and not in the sitemap. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
 `town-transport.js`, `category-slug.js`).
 
 Tests: `test/town-category-pages.test.js` (the category pages: which pairs exist, who is listed, order and distance
-from the centre, addresses, counts equal to the town page's buttons, the way back, unique head tags, the sitemap, the
+from the centre, addresses, counts equal to the town page's facts line, the way back, unique head tags, the sitemap, the
 shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spec.js` (the live list equals the
 static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
 Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).

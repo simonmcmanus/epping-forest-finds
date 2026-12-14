@@ -43,7 +43,7 @@ const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
 const walksLib = require("../js/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -104,7 +104,7 @@ const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
-function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null) {
+function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, typeHtml = null) {
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
@@ -116,7 +116,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null) 
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
   html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
-  html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${typeHtml === null ? escapeHtml(typeLine) : typeHtml}</p>`, "inspector type placeholder");
   return html;
 }
 
@@ -1017,7 +1017,10 @@ function renderTownHubPage(appHtml, context) {
     : "";
   const others = `<nav aria-labelledby="otherTownsHeading"><h2 id="otherTownsHeading">Other towns around the forest</h2><ul>${otherTowns.map((other) =>
     `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
+  // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
+  // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
+  // from Nearby, which the sitemap and the Nearby page list too.
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml);
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1028,7 +1031,15 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, heading, `${counts.length ? counts.join(", ") : "Map"} near Epping Forest`, heading);
+  // The line under the name is the live town sheet's: the tagline of a sourced story, then the way out to the towns map.
+  const typeHtml = townSheetLineMarkup(town, escapeHtml) + '<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a>';
+  html = inspectorHeadingHtml(html, rules, heading, "", heading, typeHtml);
+  // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
+  // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
+  // class, so the header is the same height before and after boot.
+  html = replaceOnce(html, rules.appIconHtml("nearby", "app-icon title-icon"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
+  html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
+  html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }

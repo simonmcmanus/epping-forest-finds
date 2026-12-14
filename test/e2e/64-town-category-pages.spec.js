@@ -125,6 +125,47 @@ test.describe("town category pages", () => {
     await expect(page.locator("#inspectorBody .rail-ico").first()).toHaveJSProperty("tagName", "BUTTON");
   });
 
+  test("the town page's About is the same before and after the app boots: same heading, line, words and place on screen", async ({ browser, baseURL, page }) => {
+    const HUB = "/towns/loughton/";
+    const read = async (target) => ({
+      title: (await target.locator("#inspectorTitle").textContent()).trim(),
+      line: (await target.locator("#inspectorType").textContent()).replace(/\s+/g, " ").trim(),
+      about: (await target.locator("#inspectorBody .town-about").innerText()).replace(/\s+/g, " ").trim(),
+      aboutLinks: await target.locator("#inspectorBody .town-about a").evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
+      tabs: await target.locator("#inspectorBody .town-tabs a").evaluateAll((els) => els.map((el) => `${el.textContent}:${el.getAttribute("href")}`)),
+      // Measured from the panel's own top: on a phone the sheet itself sits at its own height before and after boot.
+      tabsBox: await target.evaluate(() => { const r = document.querySelector("#inspectorBody .town-tabs").getBoundingClientRect(); return { y: r.y - document.querySelector("#inspector").getBoundingClientRect().y, height: r.height }; }),
+      aboutBox: await target.evaluate(() => { const r = document.querySelector("#inspectorBody .town-about").getBoundingClientRect(); return { y: r.y - document.querySelector("#inspector").getBoundingClientRect().y, height: r.height }; }),
+    });
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: page.viewportSize() });
+    const staticPage = await context.newPage();
+    let before;
+    try {
+      await staticPage.goto(HUB);
+      before = await read(staticPage);
+    } finally {
+      await context.close();
+    }
+    await setup(page);
+    // The page is the public one: the beta's Walks tab and walk count are live-only, so this reader is not in the beta.
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await gotoAndWaitForMap(page, HUB);
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns() && document.querySelector("#inspectorBody .town-about .town-about-facts"));
+    await waitForUiToSettle(page);
+    const after = await read(page);
+    expect(after.title).toBe(before.title);
+    expect(after.line).toBe(before.line);
+    expect(after.about).toBe(before.about);
+    expect(after.aboutLinks).toEqual(before.aboutLinks);
+    expect(after.aboutLinks).toContain("/towns/loughton/nearby/");
+    expect(after.tabs).toEqual(before.tabs);
+    // Nothing moves at the handoff: the tab strip and the About block start and end where they did.
+    for (const key of ["tabsBox", "aboutBox"]) {
+      expect(Math.abs(after[key].y - before[key].y), `${key} top`).toBeLessThanOrEqual(2);
+      expect(Math.abs(after[key].height - before[key].height), `${key} height`).toBeLessThanOrEqual(2);
+    }
+  });
+
   test("with a real location the live list is the town's places, drawn by the app and nearest to the reader first", async ({ browser, baseURL, page }) => {
     const statics = await staticList(browser, baseURL, PUBS);
     // Stand at the place the static list puts last (furthest from the town centre): the live list must now start there.
@@ -346,6 +387,30 @@ test.describe("town category pages", () => {
     await expect(page).toHaveScreenshot("town-category-places-pending-high-beach-shops.png");
     release();
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
+  });
+
+  test("snapshot: town Nearby page, Loughton, as a visitor with no script reads it", async ({ browser, baseURL, page }) => {
+    const { viewport, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport, deviceScaleFactor, isMobile, hasTouch });
+    const staticPage = await context.newPage();
+    try {
+      await staticPage.goto("/towns/loughton/nearby/");
+      await expect(staticPage.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await expect(staticPage).toHaveScreenshot("town-nearby-loughton-no-script.png");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("snapshot: town Nearby page, Loughton, booted", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await setup(page);
+    await gotoAndWaitForMap(page, "/towns/loughton/nearby/");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-nearby-loughton-booted.png");
   });
 
   test("snapshot: town category page, Loughton pubs", async ({ page }) => {

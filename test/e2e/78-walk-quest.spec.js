@@ -104,6 +104,15 @@ test.describe("walks as quests", () => {
     await expect(share).toHaveCount(0);
   });
 
+  test("snapshot: walk stop with no location, Use my location to check in", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.getByRole("button", { name: "Use my location to check in" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-stop-no-location.png");
+  });
+
   test("a walk card opens the walk screen: its title, route stops, one coins badge and Start, and Back returns to the list", async ({ page }) => {
     await openForestWalk(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
