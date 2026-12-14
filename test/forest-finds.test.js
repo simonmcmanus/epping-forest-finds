@@ -25752,7 +25752,7 @@ test("a centre already outside every pan area may stay that far out but not go f
   assert.deepEqual(inside, { x: 10, y: 5 }, "began inside: the edge");
 });
 
-test("places, cows and paddocks more than 10 km beyond the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
+test("places, cows and paddocks more than 5 km beyond the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
   const savedLayers = app.state.layers;
   const saved = { cows: app.state.cows, pastures: app.state.cowPastures, landmarks: app.state.landmarks };
   try {
@@ -25761,12 +25761,12 @@ test("places, cows and paddocks more than 10 km beyond the forest outline are ou
     assert.equal(app.withinMapReach(farPoint), true, "nothing is judged before the forest outline has loaded");
     app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
     assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.65)), true, "inside the forest");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 9 / 69.3, 51.65)), true, "9 km past the edge is within reach");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 11 / 69.3, 51.65)), false, "11 km past the edge is beyond it");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 11 / 111.2)), false, "and 11 km north");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 4 / 69.3, 51.65)), true, "4 km past the edge is within reach");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 6 / 69.3, 51.65)), false, "6 km past the edge is beyond it");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 6 / 111.2)), false, "and 6 km north");
     const square = (lon, lat) => ({ type: "Polygon", coordinates: [[[lon, lat], [lon + 0.01, lat], [lon + 0.01, lat + 0.01], [lon, lat + 0.01], [lon, lat]]] });
     assert.equal(app.geometryWithinMapReach(square(0.05, 51.65)), true, "a paddock inside the forest");
-    assert.equal(app.geometryWithinMapReach(square(0.1 + 9.5 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
+    assert.equal(app.geometryWithinMapReach(square(0.1 + 4.5 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
     assert.equal(app.geometryWithinMapReach(square(0.5, 51.65)), false, "a paddock wholly beyond it goes");
     const near = { point: app.projectLonLat(0.05, 51.65), latitude: 51.65, longitude: 0.05, serialNo: "near" };
     const far = { point: farPoint, latitude: 51.66, longitude: 1, serialNo: "far" };
@@ -25781,6 +25781,46 @@ test("places, cows and paddocks more than 10 km beyond the forest outline are ou
   } finally {
     app.state.layers = savedLayers;
     Object.assign(app.state, { cows: saved.cows, cowPastures: saved.pastures, landmarks: saved.landmarks });
+  }
+});
+
+test("on the real data, the four far grazing paddocks and three far folklore places are left off the map and nothing else is", () => {
+  const dataDir = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
+    const dropped = readJson("cow-grazing-history.json").pastures
+      .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
+      .map((pasture) => String(pasture.id)).sort();
+    assert.deepEqual(dropped, ["257523", "263085", "53372", "58147"], "four paddocks well away from the forest go, the three beside it stay");
+
+    const outside = (lon, lat) => !app.withinMapReach(app.projectLonLat(lon, lat));
+    let treesOutside = 0;
+    for (const file of fs.readdirSync(path.join(dataDir, "trees")).filter((name) => name.endsWith(".json"))) {
+      for (const tree of readJson(path.join("trees", file)).trees || []) {
+        const at = tree.location && tree.location.wgs84;
+        if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) || (at.latitude === 0 && at.longitude === 0)) continue;
+        if (outside(at.longitude, at.latitude)) treesOutside += 1;
+      }
+    }
+    assert.equal(treesOutside, 0, "no tree is beyond the reach");
+
+    let placesOutside = 0;
+    for (const file of fs.readdirSync(dataDir).filter((name) => /^local-landmarks-.*\.geojson$/.test(name))) {
+      for (const feature of readJson(file).features) {
+        const at = feature.geometry && feature.geometry.coordinates;
+        if (feature.geometry && feature.geometry.type === "Point" && outside(at[0], at[1])) placesOutside += 1;
+      }
+    }
+    assert.equal(placesOutside, 0, "no mapped place is beyond the reach");
+
+    const folklore = readJson("epping_forest_folklore_locations.json").locations
+      .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude) && outside(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude))
+      .map((place) => place.name).sort();
+    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "Ongar Castle Mound and Saxon / Norman Town Layout"], "only the three Ongar-area folklore places go");
+  } finally {
+    app.state.layers = savedLayers;
   }
 });
 

@@ -2800,7 +2800,7 @@ test.describe("Free pan, limits", () => {
 });
 
 test.describe("Map reach", () => {
-  // Cows, paddocks and places lying more than 10 km beyond the forest's edge are not part of the map.
+  // Cows, paddocks and places lying more than 5 km beyond the forest's edge are not part of the map.
   const square = (lon, lat, size = 0.004) => [[[lon, lat], [lon + size, lat], [lon + size, lat + size], [lon, lat + size], [lon, lat]]];
   const cowPayload = {
     collars: [
@@ -2857,5 +2857,16 @@ test.describe("Map reach", () => {
     await page.waitForFunction(() => state.dataLoaded === true);
     await expect(page.locator("#mapCanvas")).toBeVisible();
     expect(await page.evaluate(() => state.selected && state.selected.type === "landmark")).toBeFalsy();
+  });
+
+  test("the real data's far folklore places do not stretch the map's fit east of the forest", async ({ page }) => {
+    await openWithFarData(page);
+    const east = await page.evaluate(() => ({
+      maxLon: state.bounds.maxX,
+      ongar: state.landmarks.filter((place) => /Ongar/.test(place.name || "")).map((place) => place.name),
+    }));
+    console.log("state.bounds east edge (lon):", east.maxLon, "Ongar places:", east.ongar.join("|") || "none");
+    expect(east.maxLon, "the fit ends inside the 5 km reach, not at the far places").toBeLessThan(0.2155);
+    expect(east.ongar).toEqual([]);
   });
 });

@@ -24,7 +24,7 @@ All specs should be kept in sync with every change.
 Provide a fast, mobile-first field map that still works in poor signal conditions:
 
 - Show offline veteran tree, boundary, and local POI data.
-- Overlay live cows and pastures (anything more than 10 km beyond the forest's edge is left off the map and out of search and Nearby).
+- Overlay live cows and pastures (anything more than 5 km beyond the forest's edge is left off the map and out of search and Nearby).
 - Guide users to selected targets with heading-aware arrows and route lines.
 - Keep navigation fluid and user-controlled when the inspector is minimized.
 

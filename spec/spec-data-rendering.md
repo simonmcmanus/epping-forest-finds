@@ -399,7 +399,7 @@ for a topic key — a royal site would read "Place" instead of "Historic sites".
 
 ### Map reach
 
-- Nothing lies beyond `MAP_REACH_MARGIN_METRES` (10 km) outside the forest outline's bounds (the `forest` layer alone: `state.bounds` also takes in every place, so it would always contain them). `withinMapReach(point)` and `geometryWithinMapReach(geometry)` judge it; both pass everything until the outline has loaded.
+- Nothing lies beyond `MAP_REACH_MARGIN_METRES` (5 km, the same as the pan margin, so what cannot be panned to is not shown either) outside the forest outline's bounds (the `forest` layer alone: `state.bounds` also takes in every place, so it would always contain them). `withinMapReach(point)` and `geometryWithinMapReach(geometry)` judge it; both pass everything until the outline has loaded.
 - A tree, place, cow or grazing paddock beyond the reach is dropped from the live data (`pruneBeyondMapReach()`, run as each source lands and once the outline arrives), so it is not drawn, not selectable, not found by Search, not in Nearby lists or counts, and does not stretch `state.bounds` (the fit). A paddock is judged by its outline: one wholly beyond the reach goes; one overlapping it stays. A link to a dropped place resolves as not found.
 - The reach follows the forest, not the walker: a walker far from the forest keeps their own pan area (see Pan limit) but the places around them are still not part of the map. Roads, paths and environment lines are not trimmed.
 

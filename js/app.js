@@ -2513,7 +2513,7 @@ function growWorldBox(box, by) {
 // Nothing farther than this beyond the forest's edge is part of the map: not drawn, not selectable, not found by
 // Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
 // forest, a mis-geocoded place) from stretching the map or turning up in results. Separate from the pan margin above.
-const MAP_REACH_MARGIN_METRES = 10000;
+const MAP_REACH_MARGIN_METRES = 5000;
 
 // The reach box, from the forest outline layer alone (state.bounds also takes in every place, so it would always
 // contain them). null until that layer has loaded, when nothing is judged.
