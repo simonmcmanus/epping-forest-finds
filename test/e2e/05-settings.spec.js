@@ -990,6 +990,51 @@ test.describe("?nuke=true URL parameter", () => {
     expect(left).toEqual({ storage: null, cookie: false });
   });
 
+  test("returns to the page that was opened, not always Nearby", async ({ page }) => {
+    await page.goto("/settings?nuke=true&x=1");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings\/?$/);
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
+
+    await page.goto("/find/the-plume-of-feathers/?nuke=true&x=1#top");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/find/the-plume-of-feathers/");
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
+    expect(new URL(page.url()).hash).toBe("#top");
+  });
+
+  for (const [label, value] of [
+    ["a protocol-relative URL", "//evil.example/steal"],
+    ["a backslash host", "/\\evil.example"],
+    ["a control character", "/a\tb"],
+    ["the recovery page itself", "/nuke.html"],
+    ["the recovery page with a trailing slash", "/nuke.html/"],
+    ["an unparseable host", "//["],
+    ["a bare scheme", "http://"],
+    ["an empty host with a port", "//:"],
+    ["the recovery page in capitals", "/NUKE.HTML"],
+    ["the recovery page with an encoded slash", "/nuke.html%2F"],
+    ["the recovery page with a path parameter", "/nuke.html;a"],
+    ["the recovery page with an encoded dot", "/nuke.html%2e"],
+    ["the recovery page with an encoded newline", "/nuke.html%0a"],
+    ["a malformed percent escape", "/%zz"],
+    ["no return path", null],
+  ]) {
+    test(`falls back to Nearby for ${label}`, async ({ page, baseURL }) => {
+      const query = new URLSearchParams({ nuke: "true", x: "1" });
+      if (value !== null) query.set("nukeReturnPath", value);
+      await page.goto(`/nuke.html?${query}#top`);
+      await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+      const url = new URL(page.url());
+      expect(url.hostname).toBe(new URL(baseURL).hostname);
+      expect(url.pathname).toBe("/nearby");
+      expect(url.searchParams.get("x")).toBe("1");
+      expect(url.searchParams.has("nukeReturnPath")).toBe(false);
+    });
+  }
+
   test("a page without the flag clears nothing", async ({ page }) => {
     await page.goto("/nearby");
     await expect(page.locator("#settingsToggle")).toBeVisible();
