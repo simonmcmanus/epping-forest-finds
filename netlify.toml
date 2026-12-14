@@ -147,7 +147,8 @@
   to = "/app.html"
   status = 200
 
-# /towns/<town>/nearby/ is the town page's Nearby tab: always the app page itself (no generated file).
+# /towns/<town>/nearby/ is the town page's Nearby tab, a generated page (scripts/generate-find-pages.js, generateTownNearbyPages). Netlify applies
+# this non-forced rewrite only when no file exists, so the generated file is served and the app shell is only the fallback.
 [[redirects]]
   from = "/towns/:town/nearby/"
   to = "/app.html"
@@ -376,6 +377,17 @@
   for = "/js/data-cache-version.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+# The walks pages are the app shell (a beta feature, no generated page): never indexed, in step with robots.txt's Disallow lines.
+[[headers]]
+  for = "/walks"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/towns/*/walks/"
+  [headers.values]
+    X-Robots-Tag = "noindex"
 
 # The native app (whose pages are served from the app bundle, not this site) downloads changed
 # datasets from here, so the public data is readable cross-origin. The manifest that lists what

@@ -268,3 +268,34 @@ test("JSON-LD in a generated page cannot be closed early: a '<' in the data is w
   assert.ok(!text.includes("<"));
   assert.deepEqual(JSON.parse(text), { name: "</script><b>x" });
 });
+
+// --- /towns/<town>/nearby/: the town page's Nearby tab as a real page --------------------------------------------
+test("every town has a generated Nearby page: town heading, tab strip with Nearby current, a nearest-first list, own title and canonical, and it is in the sitemap", () => {
+  const { generateTownNearbyPages } = require("../scripts/generate-find-pages.js");
+  const { collectUrls } = require("../scripts/generate-sitemap.js");
+  const written = generateTownNearbyPages(SITE);
+  assert.equal(written.length, TOWNS.length);
+  const locs = collectUrls(SITE).map((url) => url.loc);
+  for (const town of TOWNS) {
+    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "nearby", "index.html"), "utf8");
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${town.name}</h1>`));
+    assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
+    assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/towns/${town.slug}/nearby/">`), "self canonical");
+    assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
+    assert.match(html, /<h2 id="nearbyResultsHeading">Places, nearest the centre first<\/h2>/);
+    assert.match(html, /"@type":"CollectionPage"/);
+    assert.ok(locs.some((loc) => loc.endsWith(`/towns/${town.slug}/nearby/`)), `${town.slug} nearby is in the sitemap`);
+  }
+});
+
+test("the beta walks pages are kept out of robots.txt reach and the sitemap, with a noindex header", () => {
+  const { buildRobotsTxt, collectUrls } = require("../scripts/generate-sitemap.js");
+  const robots = buildRobotsTxt();
+  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /towns/*/walks/"));
+  assert.ok(!robots.includes("Disallow: /towns/*/nearby/"), "the Nearby tab is a real indexable page");
+  const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
+  for (const route of ["/walks", "/towns/*/walks/"]) {
+    assert.match(toml, new RegExp(`for = "${route.replace(/[*/]/g, "\\$&")}"\\s+\\[headers.values\\]\\s+X-Robots-Tag = "noindex"`), `${route} says noindex`);
+  }
+  assert.ok(!collectUrls(SITE).some((url) => /\/walks\/?$/.test(url.loc)));
+});

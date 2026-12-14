@@ -809,14 +809,16 @@ function townCategoryEntries(town, category, towns, places, rules) {
 
 /** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
 function renderTownCategoryPage(appHtml, context) {
-  const { town, category, links, entries, rules, businessesById = new Map() } = context;
-  const count = entries.length;
-  const canonical = `${SITE_ORIGIN}${townCategoryPathFor(town.slug, category)}`;
+  const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
+  const count = totalCount == null ? entries.length : totalCount;
+  const canonical = nearby ? `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/${town.slug}/nearby/` : `${SITE_ORIGIN}${townCategoryPathFor(town.slug, category)}`;
   const heading = townCategoryHeading(category, town);
   const countLine = townCategoryCountLine(category, count, town);
   // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
-  const titleTag = `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
-  const description = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with distances from the centre.`;
+  const titleTag = nearby ? `Places in ${town.name} | ${SITE_NAME}` : `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
+  const description = nearby
+    ? `Places in ${town.name} near Epping Forest: pubs, cafes, shops, history and more, nearest the town centre first, with distances from the centre.`
+    : `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with distances from the centre.`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -845,7 +847,7 @@ function renderTownCategoryPage(appHtml, context) {
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
   const seoContent = townTabsHtml(town) + rail +
-    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h3>${nearestListHtml(cards)}</section>`;
+    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h2 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h2>${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -896,6 +898,39 @@ function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   return written;
 }
 
+/** The pseudo-category the town's Nearby page lists: every place in the town, whatever it is. */
+function townNearbyCategory(rules) {
+  return { slug: "nearby", label: "Places", singular: "place", noun: "places", filterKeys: allFilterKeys(rules) };
+}
+
+/** The most places a town's Nearby page lists (the nearest to the centre), so a big town's page stays light. */
+const TOWN_NEARBY_LIMIT = 60;
+
+/**
+ * Writes towns/<town>/nearby/index.html for every town: the town page's Nearby tab as a real page (town heading, the tab strip
+ * with Nearby current, the places nearest the town centre first without addresses), so the tab is never the bare app shell.
+ * Returns [{ town, count }].
+ */
+function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const category = townNearbyCategory(rules);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const businessesById = new Map();
+  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  return towns.map((town) => {
+    const all = townCategoryEntries(town, category, towns, places, rules);
+    const entries = all.slice(0, TOWN_NEARBY_LIMIT);
+    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "nearby");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), renderTownCategoryPage(appHtml, { town, category, links: [], entries, rules, businessesById, nearby: true, totalCount: all.length }), "utf8");
+    return { town, count: all.length };
+  });
+}
+
 /** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
 function jsonLdText(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
@@ -925,7 +960,7 @@ function formatMetres(metres) {
 function townHubStoryHtml(town) {
   if (!town.story) return "";
   const sources = town.story.sources.map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`).join(", ");
-  return `<section class="town-hub-story" aria-labelledby="townStoryHeading"><h3 id="townStoryHeading">The story of ${escapeHtml(town.name)}</h3><p>${escapeHtml(town.story.text)}</p><p>Sources: ${sources}</p></section>`;
+  return `<section class="town-hub-story" aria-labelledby="townStoryHeading"><h2 id="townStoryHeading">The story of ${escapeHtml(town.name)}</h2><p>${escapeHtml(town.story.text)}</p><p>Sources: ${sources}</p></section>`;
 }
 
 function townHubGettingThereHtml(town, transport) {
@@ -939,7 +974,7 @@ function townHubGettingThereHtml(town, transport) {
     ...bicycle.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
   ];
   if (!rows.length) return "";
-  return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h3 id="townTransportHeading">Getting there</h3><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
+  return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h2 id="townTransportHeading">Getting there</h2><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
 }
 
 /** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
@@ -974,13 +1009,13 @@ function renderTownHubPage(appHtml, context) {
     about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
   };
   const countLinks = links.length
-    ? `<section class="town-hub-counts" aria-labelledby="townCountsHeading"><h3 id="townCountsHeading">Nearby in ${escapeHtml(town.name)}</h3><ul>${links.map(({ category, count, href }) =>
+    ? `<section class="town-hub-counts" aria-labelledby="townCountsHeading"><h2 id="townCountsHeading">Nearby in ${escapeHtml(town.name)}</h2><ul>${links.map(({ category, count, href }) =>
       `<li><a href="${escapeHtml(href)}">${escapeHtml(category.label)}: ${count}</a></li>`).join("")}</ul></section>`
     : "";
   const walkLinks = walks.length
-    ? `<section class="town-hub-walks" aria-labelledby="townWalksHeading"><h3 id="townWalksHeading">Walks starting here</h3><p><a href="${escapeHtml(townWalksPathFor(town.slug))}">${walkText} in ${escapeHtml(town.name)}</a></p><ul>${walks.map((walk) => `<li>${escapeHtml(walk.title)}</li>`).join("")}</ul></section>`
+    ? `<section class="town-hub-walks" aria-labelledby="townWalksHeading"><h2 id="townWalksHeading">Walks starting here</h2><p><a href="${escapeHtml(townWalksPathFor(town.slug))}">${walkText} in ${escapeHtml(town.name)}</a></p><ul>${walks.map((walk) => `<li>${escapeHtml(walk.title)}</li>`).join("")}</ul></section>`
     : "";
-  const others = `<nav aria-labelledby="otherTownsHeading"><h3 id="otherTownsHeading">Other towns around the forest</h3><ul>${otherTowns.map((other) =>
+  const others = `<nav aria-labelledby="otherTownsHeading"><h2 id="otherTownsHeading">Other towns around the forest</h2><ul>${otherTowns.map((other) =>
     `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
   const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
 
@@ -1033,8 +1068,8 @@ function renderTownsIndexPage(appHtml, context) {
   const titleTag = `Towns around Epping Forest | ${SITE_NAME}`;
   const description = `${towns.length} towns around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places, history and walks.`.slice(0, 160);
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
-  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h3 id="townsIndexHeading">Pick a town</h3><ul class="towns-index-list">${towns.map((town) =>
-    `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost)}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
+  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a town</h2><ul class="towns-index-list">${towns.map((town) =>
+    `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
@@ -1132,6 +1167,7 @@ module.exports = {
   generate,
   generateTownCategoryPages,
   generateTownWalksPages,
+  generateTownNearbyPages,
   generateTownHubPages,
   generateTownsIndexPage,
   renderTownsIndexPage,
@@ -1158,6 +1194,8 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${pages.length} category page(s) under nearby/.`);
   const townPages = generateTownCategoryPages();
   console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
+  const nearbyPages = generateTownNearbyPages();
+  console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under towns/.`);
   const walkPages = generateTownWalksPages();
   console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
   const hubPages = generateTownHubPages();
