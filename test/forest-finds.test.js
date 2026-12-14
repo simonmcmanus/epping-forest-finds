@@ -26986,6 +26986,43 @@ test("the selection-exit grouping is reused while the camera rests and rebuilt a
   }
 });
 
+test("a selection exit that has finished leaves no grouping behind, and a resize during the next exit regroups", () => {
+  const items = markerScatter(40, 300, ["tree"]);
+  const lookup = markerLookup(items);
+  let builds = 0;
+  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
+  const near = app.swapGlobalFunction("isNearCanvas", () => false);
+  let revealing = true;
+  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => revealing);
+  const view = app.state.viewport;
+  const savedWidth = app.state.canvasLogicalWidth;
+  try {
+    app.state.selectionTransition.outgoingIconLookup = lookup;
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
+    frame();
+    const afterFirst = builds;
+    frame();
+    assert.equal(builds, afterFirst, "sanity: a resting camera reuses the grouping during the exit");
+    revealing = false;
+    frame();
+    revealing = true;
+    frame();
+    assert.ok(builds > afterFirst, "once the exit has finished its grouping is dropped, so a later exit groups afresh");
+    const afterRestart = builds;
+    app.state.canvasLogicalWidth += 40;
+    frame();
+    assert.ok(builds > afterRestart, "a resize during the exit regroups");
+  } finally {
+    app.swapGlobalFunction("buildMapMarkers", realBuild);
+    app.swapGlobalFunction("isNearCanvas", near);
+    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
+    app.state.canvasLogicalWidth = savedWidth;
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.resetMarkerGroupMemory();
+  }
+});
+
 test("a join animation still plays for a group first seen after other groups settled (the idle skip is not too eager)", () => {
   app.settleClusterJoinAnimations();
   const a1 = { point: { x: -10, y: 0 } }, a2 = { point: { x: 10, y: 0 } };

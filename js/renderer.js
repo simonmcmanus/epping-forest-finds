@@ -3200,8 +3200,9 @@ function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
 }
 
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
-// confused with the live map regrouping (which the camera flight must not do).
-function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+// confused with the live map regrouping (which the camera flight must not do). With `countsOnly` it returns just each
+// marker's member count (the same markers, in the same order) and builds neither the marker objects nor the memory.
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countsOnly = false) {
   let memory = _markerMemory.get(memoryKey);
   const memoryEntry = memory;
   const dpr = pixelRatio();
@@ -3673,6 +3674,11 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
+  if (countsOnly) {
+    const sizes = [];
+    for (const group of groups) if (group.members.length) sizes.push(group.members.length);
+    return sizes;
+  }
   const markers = [];
   for (const group of groups) {
     if (!group.members.length) continue;
@@ -3722,15 +3728,15 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
-    let markers;
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted, true);
+    let sizes;
     try {
-      markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
+      sizes = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     } finally {
       _markerMemory.delete(key);
     }
     // largestShare < 1: a group that only sheds a place or two at its edge is still, for a tap's purposes, one marker.
-    return markers.length === 1 || (largestShare < 1 && markers.some((marker) => marker.items.length > count * largestShare));
+    return sizes.length === 1 || (largestShare < 1 && sizes.some((size) => size > count * largestShare));
   };
   if (!stillOneMarker(minScale)) return minScale;
   if (stillOneMarker(maxScale)) return null;
@@ -3808,14 +3814,14 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
   const shareAt = (members, scale, counter) => {
     counter();
     _markerMemory.delete(key);
-    let markers;
+    let sizes;
     try {
-      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false);
+      sizes = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false, true);
     } finally {
       _markerMemory.delete(key);
     }
     const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
-    return markers.reduce((most, marker) => Math.max(most, marker.items.length), 0) / count;
+    return sizes.reduce((most, size) => Math.max(most, size), 0) / count;
   };
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
@@ -4310,7 +4316,8 @@ const CLUSTER_JOIN_COOLDOWN_MS = 400;
 // pointless to attempt anyway (nothing would be visible); this floor keeps it a real, if tiny,
 // draw for the first frame of a shrink or grow.
 const CLUSTER_JOIN_MIN_SCALE = 0.05;
-const _prevClusterSizeByItem = new Map();
+// Keyed by the item object, so an item that leaves the data takes its entry with it.
+let _prevClusterSizeByItem = new WeakMap();
 const _clusterJoinAnimations = new Map();
 const _clusterJoinCooldownUntil = new Map();
 
@@ -4466,7 +4473,7 @@ function settleClusterJoinAnimations() {
   _clusterJoinAnimations.clear();
   // Also forget which size each item was last drawn in: a lone-to-group jump is what starts a
   // join, so without this the very next draw after a camera change would start one again.
-  _prevClusterSizeByItem.clear();
+  _prevClusterSizeByItem = new WeakMap();
   _joinTrackedReset();
 }
 
@@ -5246,8 +5253,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
-  if (!lookup) _selectionExitCache = null;
-  if (!lookup || !selectionOutgoingRevealInProgress()) return;
+  // The grouping is only kept while the exit is playing: a finished or cleared exit holds nothing.
+  if (!lookup || !selectionOutgoingRevealInProgress()) { _selectionExitCache = null; return; }
   // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
   // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).
   const view = state.viewport, rect = bestVisibleCanvasRect();
