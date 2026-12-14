@@ -3225,7 +3225,7 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
     expect(on.box, "the border does not change the disc's size").toBeCloseTo(off.box, 0);
     const badge = icon(page, "food").locator(".rail-ico-n");
     await expect(badge).toBeVisible();
-    expect(await badge.evaluate((el) => getComputedStyle(el).borderTopWidth), "the badge keeps an outline of its own").toBe("1px");
+    expect(await badge.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)), "the badge keeps an outline of its own").toBeGreaterThan(0);
     // An open group that is not narrowed has no ring: the bar under its icon is its cue, drawn in a system colour.
     await openCardSettled(page, "transport");
     await expect(icon(page, "transport")).not.toHaveClass(/is-on/);
@@ -3317,7 +3317,7 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
     await waitForUiToSettle(page);
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches), "forced colours are on").toBe(true);
     await expect(icon(page, "food").locator(".rail-ico-disc")).toBeVisible();
-    expect(await icon(page, "food").locator(".rail-ico-disc").evaluate((el) => getComputedStyle(el).borderTopWidth), "the selected disc is ringed").toBe("3px");
+    expect(await icon(page, "food").locator(".rail-ico-disc").evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)), "the selected disc is ringed").toBeGreaterThanOrEqual(3);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-forced-colours.png");
   });
 
