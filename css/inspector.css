@@ -5250,6 +5250,8 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-trail-status { color: var(--gold-ink); font-weight: 700; }
 .walk-trail-source { display: grid; gap: 4px; color: var(--muted); font-size: 0.88rem; }
 .walk-trail-source a { color: inherit; text-decoration: underline; }
+.walk-trail-assets { margin: 0; padding-left: 18px; }
+.walk-trail-asset-note { font-size: 0.8rem; }
 .walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
 .walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #806100; color: #fff; font-weight: 800; box-shadow: 0 0 0 2px #fff; }

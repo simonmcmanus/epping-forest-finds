@@ -384,14 +384,19 @@ function trailWalkMarkup(walk, escape) {
   const label = walkLabelMarkup(stop, escape);
   const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
   const status = walk.geometryStatus || (walk.routeKind === "start-only" ? "Route approximate / see source" : "");
+  const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
+  const assetsMarkup = assets.length
+    ? `<ul class="walk-trail-assets">${assets.map((asset) => `<li><a href="${escape(asset.url)}" target="_blank" rel="noopener noreferrer">${escape(asset.label)}</a></li>`).join("")}</ul><p class="walk-trail-asset-note">Link only; owned by the publisher</p>`
+    : "";
   const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
   return `<div class="walk-trail">` +
     `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
     `${walk.difficulty ? `<p class="walk-trail-difficulty"><strong>Difficulty</strong> ${escape(walk.difficulty)}</p>` : ""}` +
     `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
     `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
+    `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}` +
     `<div class="walk-trail-source">${walk.attribution && walk.attribution.text ? `<p>${escape(walk.attribution.text)}</p>` : ""}` +
-    `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"}</a>`).join(" \u00b7 ")}</p>` : ""}</div></div>`;
+    `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"}</a>`).join(" \u00b7 ")}</p>` : ""}${assetsMarkup}</div></div>`;
 }
 
 /**
