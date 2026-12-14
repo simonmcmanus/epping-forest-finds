@@ -231,25 +231,38 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const story = town.story && town.story.text
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
-  const links = `<p class="town-about-links"><a class="town-about-link" href="${escape(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townFigureMarkup(town, escape, iconHtml)}${townRoyalMarkup(town, escape, iconHtml)}${links}${townExploreMarkup(town, explore, escape)}</section>`;
+  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${townFigureMarkup(town, escape, iconHtml)}${story}<p class="town-about-facts">${facts}</p>${townRoyalMarkup(town, escape, iconHtml)}${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
+}
+
+/** The towns that sit next to `town`: the nearest few by straight-line distance between centres (ties by slug), nearest first. */
+function townNeighbours(town, towns, count = 3) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const distance = (a, b) => {
+    const dLat = toRad(b.lat - a.lat);
+    const dLon = toRad(b.lon - a.lon) * Math.cos(toRad((a.lat + b.lat) / 2));
+    return Math.hypot(dLat, dLon);
+  };
+  return (towns || [])
+    .filter((other) => other.slug !== town.slug && other.centre && town.centre)
+    .map((other) => ({ other, d: distance(town.centre, other.centre) }))
+    .sort((a, b) => a.d - b.d || (a.other.slug < b.other.slug ? -1 : 1))
+    .slice(0, count)
+    .map(({ other }) => other);
 }
 
 /**
- * The crawl paths out of the About tab: the town's category pages (with their counts) and the other towns around the forest.
- * `explore` is { categoryLinks: [{ label, count, href }], otherTowns: [{ slug, name }] }; the live app and the generated page build it
- * from the same data, so the handoff changes nothing on screen.
+ * The About tab's crawl path out: "Neighbouring towns", each a signpost row styled as the place screen's "Part of <Town>" card (the same
+ * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
+ * the handoff changes nothing on screen. The town's category pages are one tap away on the rail and in the sitemap.
  */
-function townExploreMarkup(town, explore, escape) {
-  const categoryLinks = (explore && explore.categoryLinks) || [];
-  const otherTowns = (explore && explore.otherTowns) || [];
-  const categories = categoryLinks.length
-    ? `<nav class="town-hub-counts" aria-labelledby="townCountsHeading"><h4 id="townCountsHeading">Nearby in ${escape(town.name)}</h4><ul>${categoryLinks.map((link) => `<li><a href="${escape(link.href)}">${escape(link.label)}: ${link.count}</a></li>`).join("")}</ul></nav>`
-    : "";
-  const others = otherTowns.length
-    ? `<nav aria-labelledby="otherTownsHeading"><h4 id="otherTownsHeading">Other towns around the forest</h4><ul>${otherTowns.map((other) => `<li><a href="${escape(townPagePathFor(other.slug))}">Places in ${escape(other.name)}</a></li>`).join("")}</ul></nav>`
-    : "";
-  return categories + others;
+function townExploreMarkup(town, explore, escape, iconHtml) {
+  const neighbours = (explore && explore.neighbours) || [];
+  if (!neighbours.length) return "";
+  const rows = neighbours.map((other) => {
+    const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
+    return `<li><a class="place-part-of" href="${escape(townPagePathFor(other.slug))}">${icon ? `<span class="place-part-of-icon" aria-hidden="true">${icon}</span>` : ""}<span class="place-part-of-text"><span class="place-part-of-name">${escape(other.name)}</span></span><span class="place-part-of-chev" aria-hidden="true">›</span></a></li>`;
+  }).join("");
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h4 id="neighboursHeading">Neighbouring towns</h4><ul>${rows}</ul></nav>`;
 }
 
 /**
@@ -374,6 +387,7 @@ if (typeof module !== "undefined" && module.exports) {
     townTabsMarkup,
     townAboutMarkup,
     townExploreMarkup,
+    townNeighbours,
     townRoyalMarkup,
     compassPointBetween,
     townAwayLabel,

@@ -236,15 +236,16 @@ test.describe("a town's camera frame", () => {
 });
 
 test.describe("the town About tab's crawl links", () => {
-  test("the About tab links to the town's category pages and the other towns, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
-    const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-hub-counts a, #inspectorBody .town-about nav[aria-labelledby='otherTownsHeading'] a")].map((a) => `${a.textContent.trim()} -> ${a.getAttribute("href")}`));
+  test("the About tab ends with the neighbouring towns, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
+    const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".place-part-of-name").textContent.trim()} -> ${a.getAttribute("href")}`));
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
     await staticPage.goto("/towns/loughton/");
     const fromStatic = await readLinks(staticPage.locator("body"));
     await noJs.close();
-    expect(fromStatic.some((line) => /^Pubs: \d+ -> \/towns\/loughton\/pubs\/$/.test(line)), "a category page link with its count").toBe(true);
-    expect(fromStatic.some((line) => line === "Places in Epping -> /towns/epping/"), "another town").toBe(true);
+    expect(fromStatic.length, "the neighbouring towns, nearest first").toBe(3);
+    expect(fromStatic, "the nearest first").toEqual(["High Beach -> /towns/high-beach/", "Buckhurst Hill -> /towns/buckhurst-hill/", "Chingford -> /towns/chingford/"]);
+    expect(fromStatic.some((line) => /Loughton/.test(line)), "never itself").toBe(false);
     await open(page, "/towns/loughton/");
     expect(await readLinks(page.locator("body"))).toEqual(fromStatic);
   });
@@ -436,4 +437,75 @@ test.describe("town page tabs", () => {
     await expect(page).toHaveURL(/walk=loughton-pub-crawl/);
   });
 
+});
+
+test.describe("the town About tab's layout and stability", () => {
+  const ABOUT_BLOCK_MAX_GAP = 28; // the largest empty band between two neighbouring About blocks (a heading, a paragraph, the royal box, a row)
+
+  test("Loughton's landmark picture sits at the top of the About text and the text wraps around it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/towns/loughton/");
+    const layout = await page.evaluate(() => {
+      const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
+      const para = document.querySelector(".town-about > p").getBoundingClientRect();
+      const about = document.querySelector(".town-about").getBoundingClientRect();
+      const heading = document.querySelector(".town-about h3").getBoundingClientRect();
+      return { figLeft: figure.left, figTop: figure.top, figBottom: figure.bottom, figWidth: figure.width, paraLeft: para.left, paraTop: para.top, paraRight: para.right, aboutRight: about.right, headingBottom: heading.bottom };
+    });
+    expect(layout.figLeft, "the picture is on the right, the text beside it").toBeGreaterThan(layout.paraLeft + 100);
+    expect(layout.figTop - layout.headingBottom, "at the top of the body, straight under the heading").toBeLessThan(12);
+    expect(layout.figWidth, "a modest share of the width").toBeLessThanOrEqual(170);
+    const wrapped = await page.evaluate(() => {
+      const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
+      const lines = [...document.querySelectorAll(".town-about > p")].flatMap((p) => { const range = document.createRange(); range.selectNodeContents(p); return [...range.getClientRects()]; });
+      return lines.some((rect) => rect.top < figure.bottom - 4 && rect.right <= figure.left + 1);
+    });
+    expect(wrapped, "a text line sits to the left of the picture").toBe(true);
+    expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().top >= document.querySelector("[data-town-figure]").getBoundingClientRect().bottom), "the royal box clears the picture").toBe(true);
+  });
+
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    for (const scheme of ["light", "dark"]) {
+      test(`no big empty band between About blocks at ${size.width}x${size.height}, ${scheme}`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await page.emulateMedia({ colorScheme: scheme });
+        await open(page, "/towns/loughton/");
+        const gaps = await page.evaluate(() => {
+          const blocks = [...document.querySelectorAll(".town-about > h3, .town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
+            .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
+          return blocks.slice(1).map((r, i) => Math.round(r.top - blocks[i].bottom));
+        });
+        expect(Math.max(...gaps), `gaps: ${gaps}`).toBeLessThanOrEqual(ABOUT_BLOCK_MAX_GAP);
+      });
+    }
+  }
+
+  test("the About pictures are never re-created while location fixes and the beta answer arrive", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await open(page, "/towns/loughton/");
+    await expect(page.locator("#inspectorBody .town-about img").first()).toBeVisible();
+    await page.evaluate(() => {
+      const imgs = [...document.querySelectorAll("#inspectorBody .town-about img, .inspector-title-section img")];
+      window.__aboutImgs = imgs; window.__aboutLoads = 0; window.__aboutReplaced = 0;
+      imgs.forEach((img) => img.addEventListener("load", () => { window.__aboutLoads += 1; }));
+      new MutationObserver((records) => {
+        for (const rec of records) for (const node of rec.removedNodes) if (node.nodeType === 1 && (node.matches("img") || node.querySelector("img"))) window.__aboutReplaced += 1;
+      }).observe(document.getElementById("inspector"), { childList: true, subtree: true });
+    });
+    for (const step of [1, 2, 3]) {
+      await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
+      await page.waitForTimeout(1200);
+    }
+    await page.evaluate(() => { syncTownTabsStrip(); applyFeatureGates(); });
+    await waitForUiToSettle(page);
+    const result = await page.evaluate(() => ({
+      replaced: window.__aboutReplaced,
+      loads: window.__aboutLoads,
+      same: window.__aboutImgs.every((img) => img.isConnected && document.contains(img)),
+    }));
+    expect(result.replaced, "no picture was removed from the page").toBe(0);
+    expect(result.loads, "no picture reloaded").toBe(0);
+    expect(result.same, "the same picture nodes are still in the page").toBe(true);
+  });
 });

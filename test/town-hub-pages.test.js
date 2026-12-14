@@ -45,7 +45,8 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/towns\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
   assert.match(inspector, /<h3 id="townAboutHeading">About Loughton<\/h3>/);
   assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
-  assert.match(inspector, /<a class="town-about-link" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">See what is nearby<\/a>/);
+  assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring towns");
+  assert.match(inspector, /<h4 id="neighboursHeading">Neighbouring towns<\/h4><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/">.*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   assert.doesNotMatch(inspector, /data-full-nav|Town page|walks? start/);
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);

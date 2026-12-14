@@ -5433,11 +5433,15 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about h3 { margin: 4px 0 8px; }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, .town-hub-counts h2, .town-hub-walks h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.08rem; line-height: 1.2; }
 .town-about p { margin: 0 0 10px; line-height: 1.45; }
-.town-about-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; }
-.town-about-figure { margin: 4px 0 12px; display: grid; justify-items: center; gap: 4px; }
-.town-about-figure img { width: 160px; height: 160px; max-width: 60%; max-height: none; object-fit: contain; }
-.town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
-.town-royal { margin: 12px 0; }
+.town-about-figure { float: right; width: min(40%, 168px); margin: 2px 0 8px 12px; display: grid; justify-items: center; gap: 2px; }
+.town-about-figure img { width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
+.town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
+@media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 168px); margin: 2px auto 8px; } }
+.town-royal { clear: both; margin: 8px 0; }
+.town-neighbours { clear: both; }
+.town-neighbours h4 { margin: 8px 0 0; font-size: 1.08rem; line-height: 1.2; }
+.town-neighbours ul { list-style: none; margin: 0; padding: 0; }
+.town-neighbours .place-part-of { margin-top: 8px; }
 .town-royal-monarch { display: block; margin-top: 4px; font-style: normal; font-weight: 800; color: var(--text, inherit); }
 .town-about-sources { font-size: 0.9rem; color: var(--muted); }
 

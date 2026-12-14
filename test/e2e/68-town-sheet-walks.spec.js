@@ -528,7 +528,7 @@ test.describe("town sheet and walks", () => {
   test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
     const release = await openHeldRealTime(page, "/towns/loughton/");
     const body = page.locator("#inspectorBody");
-    await expect(body.locator('a[href="/towns/loughton/nearby/"]', { hasText: "See what is nearby" })).toBeVisible();
+    await expect(body.locator("#townAboutHeading")).toBeVisible();
     await expect(body).not.toContainText("Finding places");
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
@@ -559,7 +559,7 @@ test.describe("town sheet and walks", () => {
     await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
     await page.clock.runFor(1500);
     const body = page.locator("#inspectorBody");
-    await expect(body.locator('a[href="/towns/loughton/nearby/"]', { hasText: "See what is nearby" })).toBeVisible();
+    await expect(body.locator("#townAboutHeading")).toBeVisible();
     await expect(body.locator("#townAboutHeading")).toHaveText("About Loughton");
     await expect(body).not.toContainText("Finding places");
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");

@@ -1205,7 +1205,9 @@ function selectOverview(animate = false) {
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list")) return;
+  // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
+  // (and re-decoded) on every GPS fix.
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel]")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;

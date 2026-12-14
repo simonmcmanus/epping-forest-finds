@@ -43,7 +43,7 @@ const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
 const walksLib = require("../js/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -989,9 +989,9 @@ function titleAsH1(html) {
   return html.replace(pattern, (_match, text) => `<h1 id="inspectorTitle">${text}</h1>`);
 }
 
-/** One town hub page. `context` is { town, links, walks, transport, otherTowns, rules }; walks are already public. */
+/** One town hub page. `context` is { town, links, walks, transport, allTowns, rules }; walks are already public. */
 function renderTownHubPage(appHtml, context) {
-  const { town, links, walks, transport, otherTowns, rules } = context;
+  const { town, links, walks, transport, allTowns, rules } = context;
   const canonical = `${SITE_ORIGIN}${townPagePathFor(town.slug)}`;
   const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
@@ -1015,12 +1015,10 @@ function renderTownHubPage(appHtml, context) {
   const walkLinks = walks.length
     ? `<section class="town-hub-walks" aria-labelledby="townWalksHeading"><h2 id="townWalksHeading">Walks starting here</h2><p><a href="${escapeHtml(townWalksPathFor(town.slug))}">${walkText} in ${escapeHtml(town.name)}</a></p><ul>${walks.map((walk) => `<li>${escapeHtml(walk.title)}</li>`).join("")}</ul></section>`
     : "";
-  const others = `<nav aria-labelledby="otherTownsHeading"><h2 id="otherTownsHeading">Other towns around the forest</h2><ul>${otherTowns.map((other) =>
-    `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { categoryLinks: links.map(({ category, count, href }) => ({ label: category.label, count, href })), otherTowns });
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1062,7 +1060,7 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
       links: townCategoryLinks(town.slug, grouped[town.slug], categories),
       walks: [], // walks are a beta feature: the public town page names none
       transport: gettingThere(town, places, rules),
-      otherTowns: towns.filter((other) => other.slug !== town.slug).map(({ slug, name }) => ({ slug, name })),
+      allTowns: towns,
     }), "utf8");
     return town.slug;
   });
