@@ -5121,7 +5121,7 @@ test("drawUser never draws the \"You\" dot for the default location, only for a 
   app.state.userLocation = makePoint(app, 51.6, 0.03);
   app.state.userInMapArea = true;
   app.drawUser(ctx, identityToScreen, false);
-  assert.equal(arcCalls, 1, "a real fix is drawn as before");
+  assert.ok(arcCalls > 0, "a real fix is drawn");
 });
 
 test("nearby heading-up viewport shows the whole walking-radius circle, leaving the corners outside it", () => {

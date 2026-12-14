@@ -938,25 +938,27 @@ async function startChromeTrace(page) {
       const stroke = proto.stroke;
       let lastArc = null;
       proto.arc = function (...args) { lastArc = args; return arc.apply(this, args); };
-      // The tilted cone is a 25-point projected path filled with a gradient: its bearing is apex to the middle point.
+      // The tilted cone is a projected path filled with a gradient: its bearing is the apex to its middle point.
       const moveTo = proto.moveTo;
       const lineTo = proto.lineTo;
       const fill = proto.fill;
+      const beginPath = proto.beginPath;
       let path = [];
-      proto.moveTo = function (x, y) { path = [{ x, y }]; return moveTo.call(this, x, y); };
+      proto.beginPath = function (...args) { path = []; return beginPath.apply(this, args); };
+      proto.moveTo = function (x, y) { path.push({ x, y }); return moveTo.call(this, x, y); };
       proto.lineTo = function (x, y) { path.push({ x, y }); return lineTo.call(this, x, y); };
       proto.fill = function (...args) {
-        if (typeof this.fillStyle === "object" && path.length === 26) {
+        if (typeof this.fillStyle === "object" && path.length === 30) {
           const apex = path[0];
-          const tip = path[13];
+          const tip = path[1 + Math.floor((path.length - 2) / 2)];
           window.__cone3d = { at: performance.now(), alpha: this.globalAlpha, bearing: Math.atan2(tip.x - apex.x, -(tip.y - apex.y)) * 180 / Math.PI };
         }
         return fill.apply(this, args);
       };
       proto.stroke = function (...args) {
-        // The cone: a 52 degree arc stroked at 64% blue.
-        if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 52) < 0.01
-            && Math.abs(parseFloat(String(this.strokeStyle).split(",")[3]) - 0.64) < 0.001) {
+        // The cone: a 48 degree outer arc with the strongest of the three blue bands.
+        if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 48) < 0.01
+            && Math.abs(parseFloat(String(this.strokeStyle).split(",")[3]) - 0.58) < 0.001) {
           window.__cone = { at: performance.now(), live: state.compassHeading, rh: state.renderedNavigationHeading, alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
         }
         return stroke.apply(this, args);
@@ -1060,7 +1062,7 @@ test("when the heading is lost the radar cone fades out with the map's turn inst
   for (let i = 1; i < cones.length; i += 1) {
     expect(cones[i].cone.alpha, "it only fades").toBeLessThanOrEqual(cones[i - 1].cone.alpha + 0.001);
     // The cone keeps pointing along the bearing it faced, so on the turning map it turns with it.
-    expect(Math.abs(wrap180(cones[i].cone.start + 26 + 90 + cones[i].heading - (cones[0].cone.start + 26 + 90 + cones[0].heading))), "it turns with the map").toBeLessThan(1.5);
+    expect(Math.abs(wrap180(cones[i].cone.start + 24 + 90 + cones[i].heading - (cones[0].cone.start + 24 + 90 + cones[0].heading))), "it turns with the map").toBeLessThan(1.5);
   }
   expect(frames[frames.length - 1].cone, "gone once the map is north-up").toBeNull();
 });
@@ -1240,7 +1242,7 @@ test("losing the heading right after a fast turn starts the cone where it was sh
   expect(first.length, "the cone is painted on the first frames out").toBeGreaterThan(0);
   for (const f of first) {
     // It faces the way the map was turned to (170), which is straight ahead on a map drawn at about that heading.
-    expect(Math.abs(wrap180(f.cone.start + 26 + 90 + f.heading - 170)), "the cone keeps facing the heading that was on screen").toBeLessThan(4);
+    expect(Math.abs(wrap180(f.cone.start + 24 + 90 + f.heading - 170)), "the cone keeps facing the heading that was on screen").toBeLessThan(4);
   }
 });
 
@@ -1303,7 +1305,7 @@ test("losing the heading, regaining it and losing it again keeps the cone and ar
   expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha, at: f.cone.at })), "cone through loss, return and loss");
   // The bearing the cone faces in the world (its screen bearing plus the drawn heading) moves along the ease, at
   // most a half turn's smootherstep slope (1.875 of 180 degrees per ease length), never in a step.
-  const world = (f) => f.cone.start + 26 + 90 + f.cone.rh;
+  const world = (f) => f.cone.start + 24 + 90 + f.cone.rh;
   for (let i = 1; i < cones.length; i += 1) {
     const dur = cones[i].animMs || cones[i - 1].animMs;
     if (!dur) continue;
