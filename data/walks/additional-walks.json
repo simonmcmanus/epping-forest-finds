@@ -1,0 +1,590 @@
+{
+  "retrievedDate": "2026-12-14",
+  "description": "Published walks and route sections found around Epping Forest and its bufferland. These records carry start markers and source metadata; they do not claim surveyed route geometry unless geometryStatus says so.",
+  "walks": [
+    {
+      "id": "epping-forest-big-walk",
+      "name": "Epping Forest Big Walk",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": "14.1 miles / approximately 22.7 km",
+      "time": "One day",
+      "startMarker": {
+        "label": "Manor Park station",
+        "latitude": 51.552602,
+        "longitude": 0.046602,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Bell Common, Epping",
+        "latitude": 51.692774,
+        "longitude": 0.10571,
+        "accuracy": "place-marker"
+      },
+      "highlights": [
+        "Wanstead Flats",
+        "Highams Park",
+        "Chingford Plain",
+        "High Beach",
+        "Ambresbury Banks",
+        "Bell Common"
+      ],
+      "notes": "The full-length route runs from Manor Park in Newham to Bell Common in Epping. The Heritage Trust publishes a map and transport-accessible sections.",
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/",
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/epping-forest-big-walk.png"
+    },
+    {
+      "id": "big-walk-section-1",
+      "name": "Big Walk Section 1: Manor Park to Leytonstone",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": null,
+      "time": "Approximately 45 minutes",
+      "startMarker": {
+        "label": "Manor Park station",
+        "latitude": 51.552602,
+        "longitude": 0.046602,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Leytonstone station",
+        "latitude": 51.568803,
+        "longitude": 0.009125,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Flat",
+      "highlights": [
+        "Wanstead Flats",
+        "Bandstand",
+        "Jubilee Ponds",
+        "wildflower meadows"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/big-walk-section-1.png"
+    },
+    {
+      "id": "big-walk-section-2",
+      "name": "Big Walk Section 2: Leytonstone to Highams Park",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": null,
+      "time": "Approximately 1 hour 30 minutes",
+      "startMarker": {
+        "label": "Leytonstone station",
+        "latitude": 51.568803,
+        "longitude": 0.009125,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Highams Park station",
+        "latitude": 51.608477,
+        "longitude": 0.000329,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Mostly flat",
+      "highlights": [
+        "Hollow Pond",
+        "Gilberts Slade",
+        "Highams Park Lake"
+      ],
+      "iconSource": "data/icons/trees/hornbeam.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/big-walk-section-2.png"
+    },
+    {
+      "id": "big-walk-section-3",
+      "name": "Big Walk Section 3: Highams Park to Chingford",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": null,
+      "time": "Approximately 1 hour 15 minutes",
+      "startMarker": {
+        "label": "Highams Park station",
+        "latitude": 51.608477,
+        "longitude": 0.000329,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Chingford station",
+        "latitude": 51.633515,
+        "longitude": 0.010364,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Moderately uphill in places",
+      "highlights": [
+        "River Ching",
+        "Barn Hoppitt",
+        "Queen Elizabeth’s Hunting Lodge"
+      ],
+      "iconSource": "data/icons/trees/oak.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/big-walk-section-3.png"
+    },
+    {
+      "id": "big-walk-section-4",
+      "name": "Big Walk Section 4: Chingford to High Beach",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": null,
+      "time": "Approximately 1 hour, plus 45 minutes down to Loughton station",
+      "startMarker": {
+        "label": "Chingford station",
+        "latitude": 51.633515,
+        "longitude": 0.010364,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "High Beach",
+        "latitude": 51.665613,
+        "longitude": 0.039613,
+        "accuracy": "local-landmark-marker"
+      },
+      "terrain": "Wide Forest paths with a climb towards High Beach",
+      "highlights": [
+        "Chingford Plain",
+        "ancient oak pollards",
+        "High Beach viewpoint"
+      ],
+      "iconSource": "data/icons/trees/oak.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/big-walk-section-4.png"
+    },
+    {
+      "id": "big-walk-section-5",
+      "name": "Big Walk Section 5: High Beach to Epping",
+      "group": "Epping Forest Heritage Trust",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": null,
+      "time": "Approximately 2 hours, plus 45 minutes up from Loughton station",
+      "startMarker": {
+        "label": "High Beach",
+        "latitude": 51.665613,
+        "longitude": 0.039613,
+        "accuracy": "local-landmark-marker"
+      },
+      "endMarker": {
+        "label": "Bell Common, Epping",
+        "latitude": 51.692774,
+        "longitude": 0.10571,
+        "accuracy": "place-marker"
+      },
+      "terrain": "Forest paths with valleys, ponds and occasional heathland",
+      "highlights": [
+        "beech woodland",
+        "ponds",
+        "Ambresbury Banks",
+        "Bell Common"
+      ],
+      "iconSource": "data/icons/trees/beach.png",
+      "sourceUrls": [
+        "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+      ],
+      "icon": "icons/big-walk-section-5.png"
+    },
+    {
+      "id": "london-loop-section-19",
+      "name": "London LOOP Section 19: Chingford to Chigwell",
+      "group": "London LOOP / Ramblers",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": "4 miles / 6.5 km",
+      "time": null,
+      "startMarker": {
+        "label": "Chingford, Rangers Road",
+        "latitude": 51.633515,
+        "longitude": 0.010364,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Chigwell High Road",
+        "latitude": 51.617886,
+        "longitude": 0.074498,
+        "accuracy": "station-area-marker"
+      },
+      "terrain": "Fairly level; more than half on hard surface; one stile",
+      "highlights": [
+        "Queen Elizabeth’s Hunting Lodge",
+        "Epping Forest",
+        "Roding Valley",
+        "Buckhurst Hill"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk",
+        "https://www.walklondon.org.uk/section_section-19/"
+      ],
+      "icon": "icons/london-loop-section-19.png"
+    },
+    {
+      "id": "london-loop-section-20",
+      "name": "London LOOP Section 20: Chigwell to Havering-atte-Bower",
+      "group": "London LOOP / Ramblers",
+      "status": "published",
+      "geometryStatus": "source-map-only",
+      "distance": "6.6 miles / 10.6 km including station links",
+      "time": null,
+      "startMarker": {
+        "label": "Chigwell station",
+        "latitude": 51.617886,
+        "longitude": 0.074498,
+        "accuracy": "public-transport-marker"
+      },
+      "endMarker": {
+        "label": "Havering-atte-Bower",
+        "latitude": 51.6132,
+        "longitude": 0.1625,
+        "accuracy": "village-marker"
+      },
+      "terrain": "Mostly open country, woodland and undulating farmland; muddy after wet weather",
+      "highlights": [
+        "Chigwell Row",
+        "Hainault Forest Country Park",
+        "open farmland"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk",
+        "https://www.innerlondonramblers.org.uk/images/RingandLoop/guides/LL20-chigwell-to-havering-atte-bower-Feb25.pdf"
+      ],
+      "icon": "icons/london-loop-section-20.png"
+    },
+    {
+      "id": "epping-theydon-country-walk",
+      "name": "Epping & Theydon Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "6 miles / approximately 9.7 km",
+      "time": "Approximately 3 hours",
+      "startMarker": {
+        "label": "Stonards Hill Car Park, Epping",
+        "latitude": 51.699783,
+        "longitude": 0.121314,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Undulating with small hills; some road walking; can be muddy",
+      "highlights": [
+        "Theydon Mount",
+        "Theydon Garnon",
+        "Epping"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/epping-and-theydon-country-walk-p1718611"
+      ],
+      "icon": "icons/epping-theydon-country-walk.png"
+    },
+    {
+      "id": "theydon-bois-country-walk",
+      "name": "Theydon Bois Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "3.5 miles / approximately 5.6 km",
+      "time": "Approximately 2 hours",
+      "startMarker": {
+        "label": "Theydon Bois Underground Station",
+        "latitude": 51.671776,
+        "longitude": 0.103321,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Good footpaths but muddy after rain; some road walking",
+      "highlights": [
+        "Earthworks Sculpture and Woodland",
+        "Theydon Bois",
+        "Forest edge"
+      ],
+      "iconSource": "data/icons/tree.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/theydon-bois-country-walk-p1729181"
+      ],
+      "icon": "icons/theydon-bois-country-walk.png"
+    },
+    {
+      "id": "chigwell-country-walk",
+      "name": "Chigwell Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 3 miles / 4.8 km",
+      "time": "Approximately 1.5 hours",
+      "startMarker": {
+        "label": "Courtland Drive, Chigwell",
+        "latitude": 51.620423,
+        "longitude": 0.080054,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Good footpaths; muddy after rain; some main-road walking",
+      "highlights": [
+        "ancient woodlands of Lambourne",
+        "Chigwell"
+      ],
+      "iconSource": "data/icons/nature.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/chigwell-country-walk-p1729211"
+      ],
+      "icon": "icons/chigwell-country-walk.png"
+    },
+    {
+      "id": "abridge-country-walk",
+      "name": "Abridge Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "Approximately 3 miles / 4.8 km",
+      "time": null,
+      "startMarker": {
+        "label": "New Farm Drive, Abridge",
+        "latitude": 51.652051,
+        "longitude": 0.123721,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Good footpaths; muddy after rain; some main-road walking",
+      "highlights": [
+        "ancient woodlands of Lambourne",
+        "St Mary and All Saints Church"
+      ],
+      "iconSource": "data/icons/trees/oak.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/abridge-country-walk-p1729191Abridge"
+      ],
+      "icon": "icons/abridge-country-walk.png"
+    },
+    {
+      "id": "lambourne-country-walk",
+      "name": "Lambourne Woods Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "6 miles / approximately 9.7 km",
+      "time": "Approximately 4 hours",
+      "startMarker": {
+        "label": "Manor Road, Lambourne End",
+        "latitude": 51.628775,
+        "longitude": 0.133859,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Good footpaths; muddy after rain; some road walking",
+      "highlights": [
+        "Hainault Forest",
+        "Lambourne",
+        "Squire’s Oak"
+      ],
+      "iconSource": "data/icons/trees/oak.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/lambourne-country-walk-p1727181"
+      ],
+      "icon": "icons/lambourne-country-walk.png"
+    },
+    {
+      "id": "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
+      "name": "Waltham Abbey Gardens, Dragonfly Sanctuary & Cornmill Meadows Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "3 miles / approximately 4.83 km",
+      "time": "Approximately 1.5 hours",
+      "startMarker": {
+        "label": "Epping Forest District Museum, Waltham Abbey",
+        "latitude": 51.686673,
+        "longitude": 0.000358,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Short and flat; grass paths, bridges and potentially muddy sections",
+      "highlights": [
+        "Waltham Abbey Gardens",
+        "Dragonfly Sanctuary",
+        "Cornmill Meadows",
+        "SSSI wetland"
+      ],
+      "iconSource": "data/icons/ponds.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/waltham-abbey-gardens-dragonfly-sanctuary-and-cornmill-meadows-walk-p1860281"
+      ],
+      "icon": "icons/waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows.png"
+    },
+    {
+      "id": "lee-valley-wild-fowl-walk",
+      "name": "Lee Valley Wild Fowl Walk",
+      "group": "Epping Forest District Countrycare / Lee Valley",
+      "status": "published",
+      "geometryStatus": "source-guide-only",
+      "distance": "6 miles / approximately 9.65 km",
+      "time": null,
+      "startMarker": {
+        "label": "Epping Forest District Museum, Waltham Abbey",
+        "latitude": 51.686673,
+        "longitude": 0.000358,
+        "accuracy": "published-address-geocode"
+      },
+      "terrain": "Wetland route around river, canal and lakes",
+      "highlights": [
+        "Lee Valley wetlands",
+        "river",
+        "canal",
+        "lakes",
+        "winter waterfowl"
+      ],
+      "iconSource": "data/icons/ponds.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/lee-valley-wild-fowl-walk-p1854731"
+      ],
+      "icon": "icons/lee-valley-wild-fowl-walk.png"
+    },
+    {
+      "id": "brambly-hedge-trail",
+      "name": "Epping Forest Brambly Hedge Trail",
+      "group": "City of London / Brambly Hedge",
+      "status": "published",
+      "geometryStatus": "source-page-only",
+      "distance": "2.4 km / 1.5 miles",
+      "time": null,
+      "startMarker": {
+        "label": "Epping Forest Visitor Centre, Chingford",
+        "latitude": 51.634446,
+        "longitude": 0.017551,
+        "accuracy": "nearby-landmark-marker"
+      },
+      "highlights": [
+        "17 carved oak sculptures",
+        "family-friendly trail",
+        "Chingford Forest"
+      ],
+      "iconSource": "data/icons/tree.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/epping-forest-brambly-hedge-trail-p2693451"
+      ],
+      "icon": "icons/brambly-hedge-trail.png"
+    },
+    {
+      "id": "greensted-country-walk",
+      "name": "Greensted Country Walk",
+      "group": "Epping Forest District Countrycare",
+      "status": "published",
+      "geometryStatus": "source-leaflet-only",
+      "distance": "4.5 miles / approximately 7.2 km; two shorter 2.5-mile circuits are also described",
+      "time": "Approximately 3 hours",
+      "startMarker": {
+        "label": "Ongar High Street",
+        "latitude": 51.701064,
+        "longitude": 0.245342,
+        "accuracy": "town-centre-marker"
+      },
+      "terrain": "Good footpaths; Penson’s Lane can be very muddy; some road walking",
+      "highlights": [
+        "Greensted Church",
+        "Penson’s Lane",
+        "woodland and countryside"
+      ],
+      "iconSource": "data/icons/trees/oak.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/greensted-country-walk-p1727161"
+      ],
+      "icon": "icons/greensted-country-walk.png"
+    },
+    {
+      "id": "essex-way-epping-start",
+      "name": "Essex Way from Epping",
+      "group": "Essex County Council / Visit Epping Forest",
+      "status": "published",
+      "geometryStatus": "long-distance-route-source-only",
+      "distance": "81 miles / approximately 130 km for the full Essex Way",
+      "time": null,
+      "startMarker": {
+        "label": "Epping station",
+        "latitude": 51.693632,
+        "longitude": 0.113989,
+        "accuracy": "public-transport-marker"
+      },
+      "terrain": "Long-distance path through woodland, farmland, river valleys and green lanes",
+      "highlights": [
+        "Epping",
+        "Coopersale",
+        "North Weald",
+        "Toot Hill",
+        "Greensted",
+        "Ongar"
+      ],
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://www.visiteppingforest.org/things-to-do/the-essex-way-p1718611",
+        "https://www.eppingforestdc.gov.uk/leisure/walking/"
+      ],
+      "icon": "icons/essex-way-epping-start.png"
+    },
+    {
+      "id": "forest-way",
+      "name": "Forest Way: Epping Forest to Hatfield Forest",
+      "group": "Epping Forest District Council",
+      "status": "published",
+      "geometryStatus": "long-distance-route-source-only",
+      "distance": "25 miles / approximately 40 km",
+      "time": null,
+      "startMarker": {
+        "label": "Epping Forest / Loughton area",
+        "latitude": 51.641193,
+        "longitude": 0.054119,
+        "accuracy": "area-marker"
+      },
+      "endMarker": {
+        "label": "Hatfield Forest",
+        "latitude": 51.87,
+        "longitude": 0.22,
+        "accuracy": "area-marker"
+      },
+      "terrain": "Footpaths and ancient green lanes through rural and urban areas",
+      "iconSource": "data/icons/waymarked.png",
+      "sourceUrls": [
+        "https://www.eppingforestdc.gov.uk/leisure/walking/"
+      ],
+      "icon": "icons/forest-way.png"
+    },
+    {
+      "id": "beech-trail-legacy",
+      "name": "Beech Trail (legacy source; verify before publishing)",
+      "group": "City of London legacy trail material",
+      "status": "legacy-unverified",
+      "geometryStatus": "not-found-in-current-gis-query",
+      "distance": "4 km / approximately 1 hour",
+      "time": "Approximately 1–2 hours in older guides",
+      "startMarker": {
+        "label": "High Beach Visitor Centre area",
+        "latitude": 51.664534,
+        "longitude": 0.040887,
+        "accuracy": "nearby-car-park-marker"
+      },
+      "terrain": "Uneven ground with inclines and surfaced Forest tracks",
+      "highlights": [
+        "High Beach",
+        "Loughton Camp",
+        "beech woodland"
+      ],
+      "iconSource": "data/icons/trees/beach.png",
+      "notes": "Older official PDFs and partner pages still describe Beech Trail, but it is absent from the current City GIS layer list used for the official route export. Keep separate until confirmed.",
+      "sourceUrls": [
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/walking-and-running-in-epping-forest",
+        "https://www.cityoflondon.gov.uk/assets/Green-Spaces/Epping-Forest/golden-hill-trail.pdf"
+      ],
+      "icon": "icons/beech-trail-legacy.png"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "packageName": "Epping Forest walks",
+  "packageVersion": "1.0.0",
+  "retrievedDate": "2026-12-14",
+  "coordinateConventions": {
+    "geojson": "[longitude, latitude]",
+    "markerObjects": "latitude and longitude fields"
+  },
+  "contents": {
+    "officialRouteFeatures": 10,
+    "additionalWalkRecords": 20,
+    "discoveryLeads": 7,
+    "perWalkIcons": 30
+  },
+  "sources": [
+    {
+      "name": "City of London COMPASS_Epping GIS",
+      "url": "https://www.mapping.cityoflondon.gov.uk/arcgis/rest/services/COMPASS_Epping/MapServer"
+    },
+    {
+      "name": "City of London walking page",
+      "url": "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/walking-and-running-in-epping-forest"
+    },
+    {
+      "name": "Epping Forest Heritage Trust walks",
+      "url": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/"
+    },
+    {
+      "name": "Visit Epping Forest Countrycare",
+      "url": "https://www.visiteppingforest.org/explore/countrycare"
+    }
+  ],
+  "notes": [
+    "Official route lines are fetched from the public GIS service and stored as WGS84 GeoJSON.",
+    "Additional records preserve source links and marker accuracy rather than inventing route geometry.",
+    "Beech Trail is kept as a legacy/unverified record because it is present in older material but absent from the current GIS layer query."
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "retrievedDate": "2026-12-14",
+  "leads": [
+    {
+      "id": "efht-walks-app-curated-trails",
+      "name": "Five additional curated trails in the Epping Forest Walks app",
+      "status": "requires-app-gpx-review",
+      "details": "The Heritage Trust says its app contains 20 trails: ten official waymarked trails, the full Big Walk, and five specially curated trails. The public page does not name or expose the five GPX files.",
+      "sourceUrl": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-walks-app/"
+    },
+    {
+      "id": "countrycare-catalogue",
+      "name": "Countrycare catalogue",
+      "status": "catalogue-found",
+      "details": "The district catalogue also lists Nazeing, Moreton–Magdalen Laver, Roydon, Sheering and other country walks. They are outside the first import set but are plausible bufferland extensions.",
+      "sourceUrl": "https://www.visiteppingforest.org/explore/countrycare"
+    },
+    {
+      "id": "lee-valley-walking-cycling-trails",
+      "name": "Lee Valley walking and cycling trails",
+      "status": "catalogue-found",
+      "details": "The Lee Valley page describes multiple circular trails around Gunpowder Park, Dobbs Weir, Fishers Green and the wetlands, with downloadable maps or route narratives.",
+      "sourceUrl": "https://www.visiteppingforest.org/things-to-do/lee-valley-walking-and-cycling-trails-p1857231"
+    },
+    {
+      "id": "walks-online-with-john-rogers",
+      "name": "Walks Online with John Rogers",
+      "status": "route-video-leads",
+      "details": "The district site links to route videos including Loughton Brook, Loughton Camp and Ambresbury Banks, Theydon Bois to Chigwell Row, Wanstead Flats history and Epping-to-Harlow field walks. These need separate route extraction and rights review.",
+      "sourceUrl": "https://www.visiteppingforest.org/inspire/visit-epping-forest-district-online"
+    },
+    {
+      "id": "london-loop-sections-18-and-21",
+      "name": "Adjacent London LOOP sections 18 and 21",
+      "status": "candidate",
+      "details": "Section 18 runs from Enfield Lock to Chingford and section 21 from Havering-atte-Bower to Harold Wood. They connect directly to the forest-area sections but extend beyond the immediate forest envelope.",
+      "sourceUrl": "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk"
+    },
+    {
+      "id": "essex-way-full-route",
+      "name": "Essex Way full route",
+      "status": "candidate",
+      "details": "The route starts at Epping and continues to Harwich. The package includes the Epping-start record; the full route would need a separate long-distance geometry source.",
+      "sourceUrl": "https://www.eppingforestdc.gov.uk/leisure/walking/"
+    },
+    {
+      "id": "forest-way-full-route",
+      "name": "Forest Way full route",
+      "status": "candidate",
+      "details": "The district describes a 25-mile route linking Epping Forest and Hatfield Forest. The package includes a high-level record; full geometry needs a dedicated route source.",
+      "sourceUrl": "https://www.eppingforestdc.gov.uk/leisure/walking/"
+    }
+  ]
+}
