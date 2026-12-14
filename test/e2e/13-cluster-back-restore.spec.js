@@ -43,18 +43,28 @@ const FIND_GROUP = (preferSmall) => `(() => {
   }
   return null;
   };
-  for (let step = 0; step < 14; step++) {
+  // Zoom a step at a time, about the group a finger would pinch toward (the nearest to the middle that is small enough to
+  // open, else the biggest, which splits as it grows), never about an empty middle that no group is near.
+  const wanted = ${preferSmall === "nested"} ? 4 : 2;
+  for (let step = 0; step < 45; step++) {
     const found = scan();
     if (found) return found;
-    const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
-    const world = screenToWorld(centre.x, centre.y);
-    state.viewport.scale *= 1.3;
+    // The middle of the part of the map a finger reaches (on a phone the sheet covers the rest).
+    const reach = bestVisibleCanvasRect();
+    const centre = { x: reach.x + reach.width / 2, y: reach.y + (reach.height - 30 * pixelRatio()) / 2 };
+    const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter((m) => m.items.length >= 2);
+    const openable = groups.filter((m) => m.items.length >= wanted && m.items.length <= ${preferSmall === "largest" ? 200 : 60});
+    const pool = openable.length ? openable : groups.sort((a, b) => b.items.length - a.items.length).slice(0, 1);
+    pool.sort((a, b) => Math.hypot(a.screenPt.x - centre.x, a.screenPt.y - centre.y) - Math.hypot(b.screenPt.x - centre.x, b.screenPt.y - centre.y));
+    const world = pool.length ? pool[0].worldPt : screenToWorld(centre.x, centre.y);
+    state.viewport.scale *= 1.15;
     for (let i = 0; i < 2; i++) {
       const now = worldToScreen(world);
       state.viewport.tx += centre.x - now.x;
       state.viewport.ty += centre.y - now.y;
     }
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    resetMarkerGroupMemory();
     settleClusterJoinAnimations();
     draw();
   }

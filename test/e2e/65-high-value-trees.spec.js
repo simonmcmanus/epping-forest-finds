@@ -278,6 +278,33 @@ test.describe("High-value trees on the map", () => {
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby");
     await frameThreeLoneTrees(page);
+    // The framing isolates three lone trees, and with clusters per kind none need be in view there. Zoom out a step at a time,
+    // about the middle of the visible map, until a group holding trees has its badge, and the ring round it, on the map.
+    const groupInView = await page.evaluate(() => {
+      stopViewportAnimation();
+      const dpr = pixelRatio();
+      const visible = () => {
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        return buildActiveMapMarkers(worldToScreen).some((m) => {
+          if (m.items.length < 2 || !m.itemsByType.tree) return false;
+          const reach = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr, 1).size * 0.32 * 3.2;
+          return m.screenPt.x - reach > rect.x && m.screenPt.x + reach < rect.x + rect.width && m.screenPt.y - reach * 2 > rect.y && m.screenPt.y < rect.y + rect.height;
+        });
+      };
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      for (let step = 0; step < 60 && !visible(); step += 1) {
+        const about = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 0.92;
+        const now = worldToScreen(about);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+      }
+      return visible();
+    });
+    expect(groupInView, "a group holding trees is on the map").toBe(true);
     await page.evaluate(() => { settleClusterJoinAnimations(); });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

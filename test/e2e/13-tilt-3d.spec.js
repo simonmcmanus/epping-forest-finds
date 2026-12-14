@@ -609,6 +609,9 @@ test.describe("3D tilt view", () => {
               state.viewport.ty += spot.y - now.y;
             }
             state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            // Grouping is rebuilt at most once per MARKER_REBUILD_MIN_MS, and this loop runs faster than that on a quick machine
+            // (and remembers the last grouping): forget it each step so every zoom is grouped afresh, whatever the machine's speed.
+            resetMarkerGroupMemory();
             settleClusterJoinAnimations();
             draw();
             found = lone();

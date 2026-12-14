@@ -47,7 +47,11 @@ test.describe("Tapping a huge cluster", () => {
     await waitForUiToSettle(page);
     const first = await page.evaluate(LAYOUT);
     console.log("SIZES", first.clusters, "clusters, largest", first.largest, "p95", first.sizes.slice().sort((a, b) => a - b)[Math.floor(first.sizes.length * 0.95)]);
-    expect(first.clusters, "the real forest's dense patch is a grid of several clusters").toBeGreaterThanOrEqual(3);
+    // The cell size steps by powers of two with the zoom, so the same patch is three clusters at one resting scale and two at
+    // the next; what must hold is that it is never one blob: more than one cluster, none holding nearly all the grouped places.
+    const grouped = first.sizes.reduce((total, size) => total + size, 0);
+    expect(first.clusters, "the real forest's dense patch is a grid of clusters, not one").toBeGreaterThanOrEqual(2);
+    expect(first.largest / grouped, "no one cluster holds nearly all of the grouped places").toBeLessThan(0.95);
     let previous = first;
     const trail = [first.largest];
     const tapped = [];
