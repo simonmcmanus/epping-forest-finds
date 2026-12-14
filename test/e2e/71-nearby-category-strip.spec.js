@@ -1972,41 +1972,117 @@ test.describe("Nearby category strip motion", () => {
     });
   }
 
-  test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
-    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 229; });
+  /**
+   * A real click (not an in-page click()) from a sheet scrolled by `scrollBy`, sampled every frame until every animation
+   * under the rail, the decorative chip and disc entrances included, has ended and the list has held still for eight
+   * frames. The browser keeps the scroll anchor it picked before the move through the opt-out, and scrolls the list back
+   * by the card's height a frame after the opt-out lifts, so the list must end where the move left it.
+   */
+  async function realClickFromScrolledSheet(page, { prepare = async () => {}, scrollBy, act }) {
+    await prepare(page);
+    await page.evaluate((by) => { document.querySelector(".inspector-scroll").scrollTop = by; }, scrollBy);
     await waitForUiToSettle(page);
     const scrolled = await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
-    expect(scrolled, "the sheet really is scrolled").toBeGreaterThan(150);
+    expect(scrolled, "the sheet really is scrolled").toBeGreaterThan(scrollBy - 5);
     await page.evaluate(() => {
       const scroller = document.querySelector(".inspector-scroll");
       const rail = () => document.querySelector("#inspectorBody .filter-rail");
       const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
       const out = [{ top: top(), scrollTop: scroller.scrollTop, running: 0 }];
+      let seen = false;
       let quiet = 0;
       window.__frames = out;
       window.__framesDone = false;
       const tick = () => {
-        // Every animation counts here, the decorative chip entrances included: the list must hold until they are over too.
+        // Every animation counts here, the decorative entrances included: the list must hold until they are over too.
         const running = rail().getAnimations({ subtree: true }).length;
+        const last = out[out.length - 1];
         out.push({ top: top(), scrollTop: scroller.scrollTop, running });
-        quiet = out.some((frame) => frame.running > 0) && running === 0 ? quiet + 1 : 0;
-        if (quiet >= 4 || out.length > 300) window.__framesDone = true;
+        seen = seen || running > 0;
+        quiet = seen && running === 0 && Math.abs(out[out.length - 1].top - last.top) < 0.01 ? quiet + 1 : 0;
+        if (quiet >= 8 || out.length > 400) window.__framesDone = true;
         else requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
-    await icon(page, "food").click();
+    const foldedBefore = await page.evaluate(() => state.railFoldedByScroll);
+    await act(page);
     await page.waitForFunction(() => window.__framesDone);
     const frames = await page.evaluate(() => window.__frames);
-    const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
-    const start = frames[0].top;
-    const rest = frames[frames.length - 1].top;
-    expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
-    expect(rest - start, "the card made room: the list rests its height lower").toBeCloseTo(cardHeight, 0);
+    const foldedAfter = await page.evaluate(() => state.railFoldedByScroll);
+    return { frames, scrolled, foldedBefore, foldedAfter };
+  }
+
+  /** No frame moves the list against the direction the move went (`direction` 1 down, -1 up), and the sheet's scroll offset is untouched. */
+  function expectNoJumpBack({ frames, scrolled }, direction) {
     let against = 0;
-    for (let i = 1; i < frames.length; i++) against = Math.max(against, frames[i - 1].top - frames[i].top);
-    expect(against, "no frame moves the list back against the open").toBeLessThan(1);
-    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged by the open").toBe(scrolled);
+    for (let i = 1; i < frames.length; i++) against = Math.max(against, direction * (frames[i - 1].top - frames[i].top));
+    expect(against, "no frame moves the list back against the move").toBeLessThan(1);
+    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged by the move").toBe(scrolled);
+  }
+
+  test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, { scrollBy: 229, act: (p) => icon(p, "food").click() });
+    const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
+    const { frames } = run;
+    expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
+    expect(frames[frames.length - 1].top - frames[0].top, "the card made room: the list rests its height lower").toBeCloseTo(cardHeight, 1);
+    expectNoJumpBack(run, 1);
+    expect(run.foldedAfter, "an open does not change whether the rail was folded by scrolling").toBe(run.foldedBefore);
+  });
+
+  test("closing a card by a real click from a scrolled sheet leaves the list where the close put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => icon(p, "food").click(),
+    });
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list moved up by the card").toBeLessThan(-20);
+    expectNoJumpBack(run, -1);
+  });
+
+  test("switching group by a real click from a scrolled sheet leaves the list where the switch put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => icon(p, "nature").click(),
+    });
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "nature");
+    const net = run.frames[run.frames.length - 1].top - run.frames[0].top;
+    expectNoJumpBack(run, net >= 0 ? 1 : -1);
+  });
+
+  test("folding the rail with a card open by a real click from a scrolled sheet leaves the list where the fold put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => fold(p).click(),
+    });
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list moved up").toBeLessThan(-20);
+    expectNoJumpBack(run, -1);
+  });
+
+  test("unfolding the rail by a real click from a scrolled sheet leaves the list where the unfold put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await fold(p).click(); await expect(fold(p)).toHaveAttribute("aria-expanded", "false"); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => fold(p).click(),
+    });
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    const net = run.frames[run.frames.length - 1].top - run.frames[0].top;
+    expectNoJumpBack(run, net >= 0 ? 1 : -1);
+  });
+
+  test("an open interrupted by a second real tap from a scrolled sheet ends where it started, with no jump", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      scrollBy: 229,
+      act: async (p) => { await icon(p, "food").click(); await icon(p, "food").click(); },
+    });
+    await expect(card(page)).toHaveCount(0);
+    const { frames } = run;
+    expect(Math.abs(frames[frames.length - 1].top - frames[0].top), "the list is back where it started").toBeLessThan(1.5);
+    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged").toBe(run.scrolled);
   });
 
   // The move's last frame hands the layout back (the translate is cancelled and anchoring is re-enabled): in a
