@@ -1719,6 +1719,7 @@ function setupSearchAndNavHandlers() {
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
+      if (railKey || railSub) growTownSheetForFilter();
       if (railSub) toggleRailSubfilter(railSub);
       else if (railAct === "peek-close") closeRailPeek();
       else if (railAct === "fold") toggleRailCollapsed();
@@ -3864,6 +3865,22 @@ function syncInspectorDragHandleValue() {
   handle.setAttribute("aria-valuenow", String(percent));
 }
 
+function isBottomSheetLayout() {
+  return window.innerWidth <= 760
+    || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
+}
+
+// The town sheet (/nearby?town=<slug>) opens at the sheet's ordinary half-screen footprint; tapping a filter on it
+// grows the sheet to this share through the same --inspector-height the drag handle sets (a reader's own drag is kept,
+// and any screen change springs it back to the default).
+const TOWN_SHEET_FILTER_HEIGHT_PERCENT = 75;
+function growTownSheetForFilter() {
+  if (!isBottomSheetLayout() || state.inspectorHeightPercent !== null || typeof townSheetContext !== "function" || !townSheetContext()) return;
+  state.inspectorHeightPercent = TOWN_SHEET_FILTER_HEIGHT_PERCENT;
+  els.inspector.style.setProperty("--inspector-height", `${TOWN_SHEET_FILTER_HEIGHT_PERCENT}%`);
+  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", String(TOWN_SHEET_FILTER_HEIGHT_PERCENT));
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
@@ -3872,11 +3889,6 @@ function setupInspectorDragResize() {
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
   });
-  function isBottomSheetLayout() {
-    return window.innerWidth <= 760
-      || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  }
-
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));

@@ -1607,7 +1607,10 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   chip alone as an ephemeral view (the address stays `/nearby?town=<slug>`, no `?show=`); a link with its own `?show=` keeps it.
 - **Town sheet** (design board 02). The header shows the town's icon and name as buttons that open the picker, and, under them, a
   "Town page" link to `/towns/<slug>/` (a full navigation). A town with a sourced `story` shows its first sentence and a "Read the
-  story" link instead; none has one today. Under the filter rail: **Walks starting here**, a card per walk starting in the town.
+  story" link instead; none has one today. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
+  34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.
+  Tapping a filter on the town sheet grows it to 75% (`growTownSheetForFilter`, `js/nav.js`, through the same `--inspector-height` the
+  drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail: **Walks starting here**, a card per walk starting in the town.
 - **Walks chip.** A group `walks` with one chip (`walks`, icon `walks-waymarked`) in the ordinary filter rail and Filters screen. It
   is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
@@ -1903,15 +1906,24 @@ The full routing model — the URL for each screen, history entries, back/forwar
   `.rail-icons#railFold`, then the fold chevron) and the peek card. **Owner feedback: the expanded area felt too busy.**
   The rail at rest is therefore just the strip row: there is no meta row, no "Tap a group for categories" caption, no
   Everything link, no Map setup link and no whole-group switch. The whole icon row can be folded away (see "Fold").
-  - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
-    Transport, History, Locations, Stories, Events), every one visible at once, and the fold chevron
+  - **The strip.** Round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
+    Transport, History, Locations, Stories, Events, Walks; scrolling sideways when they do not fit, below), and the fold chevron
     (`button.rail-fold`) as the eighth item of the same row. Every cell is at least 48px tall. **Geometry
     (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side (the fold is 36px with a 44px hit area). The fold is a fixed
     `--rail-fold-w: 36px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
-    cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
-    each cell is about 41.1px wide ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet. Narrower than
-    7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
-    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (70% of the disc, the same size on and off,
+    cells (`flex: 1 0 0`, `min-width: max(38px, min(46px, 100% / 7))`, so a cell never shrinks below a seventh of the
+    row up to 46px) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet each cell is about 41.1px wide
+    ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet.
+    **Overflow scrolls.** The icons sit in `.rail-icons`, a real flex row that keeps one line and scrolls sideways
+    (`overflow-x: auto`, `scroll-snap-type: x proximity`, scrollbar hidden) when the cells do not fit: eight icons (seven
+    groups plus Walks) on a phone sheet, or a narrower sheet, 200% zoom or large text. The cells keep the size seven had, so
+    the glyphs and discs below do not shrink, and the fold chevron stays outside the scrolling row, fixed at the end of the
+    same line. When everything fits (a desktop sheet) nothing scrolls and the layout is the plain even split. `js/inspector.js`
+    (`syncRailOverflow`) sets `data-more="start|end|both"` on `.rail-icons` while icons lie beyond an edge, and the
+    stylesheet fades that edge so the overflow is discoverable; focusing an icon scrolls it into view (a `focusin` handler,
+    because the browser leaves an icon sitting exactly beyond the edge where it is), so the Walks icon is reachable by
+    keyboard. The open-icon indicator lives inside the scrolling row and moves with it; the fold's ghost copy is offset by
+    the scroll. Tests: `71-nearby-category-strip.spec.js` "on a 340px sheet the eight group icons scroll sideways".
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the full-colour glyph (no grayscale, full opacity) on a transparent disc, so it reads as available. On: the
     same glyph on a `--tile-press-bg` tint with a 1.5px `--verified-green` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
@@ -1921,7 +1933,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
-    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale wraps the row rather than overlapping discs). The count badge text is 0.6875rem. One 16px indicator bar (`.rail-ind`) sits under the open icon.
+    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale scrolls the row rather than overlapping discs). The count badge text is 0.6875rem. One 16px indicator bar (`.rail-ind`) sits under the open icon.
   - **Chip width is state-independent.** An off chip reserves its tick's space (`visibility: hidden`, not `display: none`) and on chips keep the off weight, so a chip is the same width on or off and toggling never reflows the rows or changes the card height.
   - **Scroll anchoring.** `.inspector-scroll` opts out of scroll anchoring only while a rail move runs (`.is-rail-moving`,
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
@@ -1963,7 +1975,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     36px tall with `10px` inline-start and `9px` inline-end padding, a 6px gap and a 4px margin before the circle (order: icon, label, circle), and keep a 44px-tall hit area; the row gap is 12px (so
     neighbouring rows' hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. Chips wrap
     onto a second row when a group's chips do not fit one (Nature's three at 390); readable text wins over a single row.
-    All sizes go through `--icon-scale` and the text uses rem, so 200% zoom stays usable (the row wraps).
+    All sizes go through `--icon-scale` and the text uses rem, so 200% zoom stays usable (the icon row scrolls).
   - **Group icon strip padding.** Each group cell pads its disc 8px above and below (the loading skeleton's and the
     static rail's cells match), so the strip at rest is airy; the padding does not change when a card opens, so opening
     never shifts the strip.
@@ -1977,7 +1989,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     or count; getting back to everything means switching off the last chip. Only the no-JS static pages treat plain
     `/nearby` as the Everything target (reached from the logo and the Nearby nav). In the live app the Nearby tab
     resets the open card and the fold, and the saved selection stays.
-  - **Narrow and large text.** At 320px wide, or 390px with 200% text, the strip wraps and an open card still fits: the fold
+  - **Narrow and large text.** At 320px wide, or 390px with 200% text, the icon row stays one scrolling line and an open card still fits: the fold
     chevron stays inside the sheet and reachable, and the list below scrolls (`71-nearby-category-strip.spec.js`). The
     keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
     the 40px disc), because the band is stuck at the scroller's top edge and runs the full sheet width, and a ring

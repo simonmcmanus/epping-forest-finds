@@ -40,6 +40,38 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/nearby\?town=loughton$/);
   });
 
+  test.describe("with a location", () => {
+    test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("the town sheet opens at about half the screen, with the header, rail and first walk card in view, and grows when a filter is tapped", async ({ page }) => {
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size);
+      await open(page, "/nearby?town=loughton");
+      // The first-run location card makes the sheet shorter by design (34%); this is the sheet once it is out of the way.
+      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+      const sheet = page.locator("#inspector");
+      await expect(sheet).toBeVisible();
+      if (size.width > 760) continue;
+      const fraction = async () => (await sheet.evaluate((el) => el.getBoundingClientRect().height)) / size.height;
+      await expect.poll(fraction, `${size.width}x${size.height}: about half the screen`).toBeGreaterThan(0.4);
+      expect(await fraction()).toBeLessThan(0.6);
+      const within = async (locator) => {
+        const box = await locator.boundingBox();
+        const frame = await sheet.boundingBox();
+        expect(box, "visible").not.toBeNull();
+        expect(box.y).toBeGreaterThanOrEqual(frame.y - 0.5);
+        expect(box.y + Math.min(box.height, 24), "at least the top of it is inside the sheet").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+      };
+      await within(page.locator(SHEET_TITLE));
+      await within(page.locator("#inspectorBody .filter-rail"));
+      await within(page.locator("#inspectorBody .walk-card").first());
+      const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+      await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter grows the sheet").toBeGreaterThan(before + 20);
+    }
+  });
+  });
+
   test("an unknown or malformed ?town= is ignored: ordinary Nearby", async ({ page }) => {
     for (const slug of ["atlantis", "../etc"]) {
       await skipOnboarding(page);

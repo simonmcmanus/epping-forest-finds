@@ -190,6 +190,25 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
   });
 
+  test("the place-data note stays above the filter rail after a rail tap on ordinary Nearby", async ({ page }) => {
+    await showAll(page);
+    // The note is what Nearby shows in place of a remembered place whose data file failed to load.
+    await page.evaluate(() => { keepLastPlaceKey = true; selectOverview(); });
+    const note = page.locator("#placeDataNote");
+    await expect(note).toBeVisible();
+    const above = async () => {
+      const [noteBox, railBox] = await Promise.all([note.boundingBox(), rail(page).boundingBox()]);
+      expect(noteBox.y + noteBox.height, "the note sits above the rail").toBeLessThanOrEqual(railBox.y + 0.5);
+    };
+    await above();
+    await icon(page, "nature").click();
+    await expect(chip(page, "trees")).toBeVisible();
+    await chip(page, "trees").click();
+    await expect(page.locator("#inspectorBody #placeDataNote")).toHaveCount(1);
+    await expect(note).toBeVisible();
+    await above();
+  });
+
   test("a category change is announced through the screen-reader status with its result count", async ({ page }) => {
     await showAll(page);
     await icon(page, "nature").click();

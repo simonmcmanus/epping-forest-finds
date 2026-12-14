@@ -904,9 +904,9 @@ let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 
 function nearbySkeletonHtml() {
-  // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
+  // The rail's resting shape: one row of eight round group icons (seven groups and Walks) and the fold chevron, or, when the reader has
   // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
-  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico"></span></span>`).join("");
+  const icons = Array.from({ length: 8 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico"></span></span>`).join("");
   const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
   const bar = `<span class="nearby-skel-line nearby-skel-summary"></span>`;
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
@@ -1407,18 +1407,55 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
   }
 }
 
+// The icon row scrolls sideways when the icons do not fit (a narrow phone sheet with the Walks icon): the fold
+// chevron stays outside it. `data-more` ("end", "start" or "both") says which edge has icons beyond it, and the
+// stylesheet fades that edge so the overflow is discoverable.
+function syncRailOverflow(nav) {
+  const icons = nav.querySelector(".rail-icons");
+  if (!icons) return;
+  const max = icons.scrollWidth - icons.clientWidth;
+  const start = max > 1 && icons.scrollLeft > 1;
+  const end = max > 1 && icons.scrollLeft < max - 1;
+  const more = start && end ? "both" : start ? "start" : end ? "end" : "";
+  if (more) icons.dataset.more = more;
+  else delete icons.dataset.more;
+}
+
+function watchRailOverflow(nav) {
+  const icons = nav.querySelector(".rail-icons");
+  if (!icons) return;
+  if (!icons._overflowWatched) {
+    icons._overflowWatched = true;
+    icons.addEventListener("scroll", () => syncRailOverflow(nav), { passive: true });
+    // The browser's own focus scroll leaves an icon that sits exactly beyond the row's edge where it is, so a
+    // keyboard user tabbing to it would land on something they cannot see.
+    icons.addEventListener("focusin", (event) => {
+      const cell = event.target && event.target.closest ? event.target.closest(".rail-ico") : null;
+      if (!cell) return;
+      const row = icons.getBoundingClientRect();
+      const box = cell.getBoundingClientRect();
+      if (box.right > row.right) icons.scrollLeft += box.right - row.right;
+      else if (box.left < row.left) icons.scrollLeft -= row.left - box.left;
+    });
+  }
+  syncRailOverflow(nav);
+}
+
 // Called wherever a rail has just been inserted (first render, a rebuilt body, the static swap): the
 // indicator needs layout to find its icon, and again whenever the strip is resized or re-wrapped.
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
   placeRailIndicator(nav);
+  watchRailOverflow(nav);
   if (typeof ResizeObserver !== "function") return;
   if (!_railResizeObserver) {
     _railResizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const owner = entry.target.closest(".filter-rail");
-        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+        if (!owner) continue;
+        syncRailOverflow(owner);
+        if (!_railMotion.has(owner)) placeRailIndicator(owner);
       }
     });
   }
@@ -1724,6 +1761,7 @@ function syncRailFold(nav, fresh, { animate }) {
         copy.removeAttribute("aria-controls");
         ghost.appendChild(copy);
       });
+      ghost.style.marginLeft = `${-icons.scrollLeft}px`;
     }
   }
   if (live) live.finish();
