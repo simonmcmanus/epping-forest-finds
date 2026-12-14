@@ -177,7 +177,7 @@ test.describe("trail walks in the app", () => {
     await expect(detail).toBeVisible();
     await expect(detail).not.toContainText("0.0 km");
     await expect(detail).toContainText("Route approximate / see source");
-    await expect(detail.locator("a[href^='https://www.visiteppingforest.org/']")).toBeVisible();
+    await expect(detail.locator("a[href^='https://www.visiteppingforest.org/']").first()).toBeVisible();
     await expect(detail).toContainText("Epping Forest District Countrycare");
     await expect(detail.getByRole("button", { name: "Start the walk" })).toBeVisible();
   });
