@@ -36,7 +36,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   pinFill: "white",
@@ -71,7 +71,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   pinFill: "#cfd4da",
@@ -1105,11 +1105,24 @@ function drawTownChoiceAreas(ctx) {
     ctx.stroke();
     ctx.setLineDash([]);
     const centre = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
-    ctx.lineWidth = 4 * dpr;
-    ctx.strokeStyle = MP.townBorderCasing;
-    ctx.strokeText(town.name, centre.x, centre.y);
-    ctx.fillStyle = "#1b2a22";
-    ctx.fillText(town.name, centre.x, centre.y);
+    // The town's sign-post icon sits beside its name; the name has a theme-aware ink and halo so it reads on light and dark maps.
+    const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
+    const image = iconSrc ? getMapImage(iconSrc) : null;
+    const hasIcon = Boolean(image && image.complete && image.naturalWidth);
+    const iconSize = 30 * dpr;
+    const gap = 4 * dpr;
+    const textWidth = ctx.measureText(town.name).width;
+    const total = textWidth + (hasIcon ? iconSize + gap : 0);
+    const left = centre.x - total / 2;
+    if (hasIcon) ctx.drawImage(image, left, centre.y - iconSize / 2, iconSize, iconSize);
+    ctx.textAlign = "left";
+    const textX = left + (hasIcon ? iconSize + gap : 0);
+    ctx.lineWidth = 5 * dpr;
+    ctx.strokeStyle = MP.townLabelHalo;
+    ctx.strokeText(town.name, textX, centre.y);
+    ctx.fillStyle = MP.townLabelInk;
+    ctx.fillText(town.name, textX, centre.y);
+    ctx.textAlign = "center";
   }
   ctx.restore();
 }

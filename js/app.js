@@ -4204,7 +4204,7 @@ function handleWalkScreenClick(event) {
 
 // --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
 // While state.townChoosing is on the camera frames every town, each town's area is drawn and named, and a tap inside one
-// chooses it. The bar offers Cancel, "Show the whole forest" and the towns as buttons (the keyboard route). Escape, Cancel
+// chooses it. The bar is a small Cancel, with the towns as buttons under a "Pick by name" disclosure that shows only when it has keyboard focus. Escape, Cancel
 // and the device Back leave it, and focus returns to what opened it. Choosing sets the town (state.townSlug, Everything,
 // /towns/<slug>/) and frames it.
 const townPickerState = { overlay: null, opener: null, token: null };
@@ -4231,10 +4231,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.setAttribute("role", "region");
   overlay.setAttribute("aria-label", "Choose a town");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
-  overlay.innerHTML = `<p class="town-choose-hint" id="townPickerTitle">Tap a town on the map</p>` +
-    `<details class="town-choose-list"><summary>Pick by name</summary><ul>${towns.map((town) => `<li><button class="town-picker-chip${town.slug === current ? " is-current" : ""}" type="button" data-town-pick="${escapeHtml(town.slug)}"${town.slug === current ? ' aria-current="true"' : ""}>${escapeHtml(town.name)}</button></li>`).join("")}</ul></details>` +
-    (current ? `<button class="town-picker-clear" type="button" data-town-pick="">Show the whole forest</button>` : "") +
-    `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
+  // Just a small Cancel over the map (a tap on a town chooses it). "Pick by name" is the keyboard and screen-reader route: out of sight until it has focus.
+  overlay.innerHTML = `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>` +
+    `<details class="town-choose-list"><summary>Pick by name</summary><ul>${towns.map((town) => `<li><button class="town-picker-chip${town.slug === current ? " is-current" : ""}" type="button" data-town-pick="${escapeHtml(town.slug)}"${town.slug === current ? ' aria-current="true"' : ""}>${escapeHtml(town.name)}</button></li>`).join("")}</ul></details>`;
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
   townPickerState.opener = opener || document.activeElement;

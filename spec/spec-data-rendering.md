@@ -1621,7 +1621,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   Showing the whole forest." (`state.townNotFound`, cleared by choosing a town or a rail choice). The notice never replaces silently with plain Nearby. While a
   generated town hub or walks page is on screen its server content (and, on the walks page, its walk cards) stays until the towns, places and walks have
   arrived or failed (`townSheetReadyToRender`); no loading skeleton replaces it. The first-run consent card and the location invite step aside while a town
-  is being chosen on the map (`body.town-choosing`) and return after. The choosing bar also lists the towns as buttons under "Pick by name": the keyboard route,
+  is being chosen on the map (`body.town-choosing`) and return after. The choosing bar also holds the towns as buttons under a "Pick by name" disclosure that is out of sight until it takes keyboard focus: the keyboard and screen-reader route,
   the map tap staying the main one.
 - **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
   tagline when a sourced `story` exists, a chip "3.2 km SW of you" (`[data-town-away]`, `townAwayLabel` in `js/towns.js`: the straight-line distance and compass point from the reader's real fix to the town centre; absent with no real location or within 300 m of the centre), and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
@@ -1673,9 +1673,8 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   - **Everything** (the Nearby rail) is every point category: the Walks chip is a list and never counts towards it, so a device's saved full list from
     before Walks existed still reads as Everything (`everythingFilterKeys`, `js/filter-state.js`).
   Tests: `test/walk-quest.test.js`, `test/e2e/78-walk-quest.spec.js` (`snapshot: walk screen ...`, `at a stop`, `stop reached`, `share sheet`, `walk complete`, `walk progress view`).
-- **Choosing a town** (board 06) is a map view, not a list. Opened from the town sheet's icon or name, or "Choose a town" at the foot of Nearby
-  when no town is set: a slim bar (`role="region"`, "Choose a town", "Tap a town on the map", Cancel, and "Show the whole forest" when a town is set)
-  over the map, `state.townChoosing`. The camera frames every town and each town's area is drawn and named on the map (`drawTownChoiceAreas`:
+- **Choosing a town** (board 06) is a map view, not a list. Opened from the town sheet's icon or name: a small floating Cancel pill (`role="region"`, "Choose a town"; no instruction text, no
+  list and no "Show the whole forest", the town sheet's back button leaves the town) over the map, `state.townChoosing`. The camera frames every town and each town's area is drawn and named on the map with its sign-post icon beside the name, ink and halo from the theme palette (`townLabelInk`/`townLabelHalo`, readable in dark mode) (`drawTownChoiceAreas`:
   solid for an OpenStreetMap polygon, dashed for an approximate one, the current town bolder); on a phone the sheet steps down meanwhile. A tap inside
   a town's area chooses it (`townAtScreenPoint`, `handleMapClick`): the town, Everything, `/towns/<slug>/` (replacing the choosing entry's history
   entry) and the camera on the town. Escape, Cancel or Back cancels, Forward onto its history entry opens it again, and focus returns to the opener.

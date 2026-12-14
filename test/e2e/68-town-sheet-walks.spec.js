@@ -170,6 +170,13 @@ test.describe("town sheet and walks", () => {
   });
 
   const dialogName = { name: "Choose a town" };
+  // "Pick by name" is the keyboard route: it is out of sight until it has focus, and Enter opens it.
+  async function openByName(page) {
+    const summary = page.getByRole("region", dialogName).locator("summary");
+    await summary.focus();
+    await expect(summary).toBeVisible();
+    await page.keyboard.press("Enter");
+  }
   // Choosing a town is a map view: the bar is a region, and a tap inside a town's drawn area chooses it.
   async function tapTown(page, slug) {
     await page.waitForFunction(() => state.townChoosing === true);
@@ -207,7 +214,10 @@ test.describe("town sheet and walks", () => {
     await opener.click();
     const bar = page.getByRole("region", dialogName);
     await expect(bar).toBeVisible();
-    await expect(bar).toContainText("Tap a town on the map");
+    await expect(bar.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect(bar, "no instruction text or whole-forest button on the choosing bar").not.toContainText(/Tap a town|whole forest/);
+    await expect(bar.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
+    expect((await bar.boundingBox()).height, "a slim bar, not a panel").toBeLessThan(70);
     await expect(page.getByRole("dialog", dialogName)).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Epping", exact: true }), "the by-name list starts closed").toBeHidden();
     await page.keyboard.press("Escape");
@@ -312,10 +322,20 @@ test.describe("town sheet and walks", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await page.getByRole("region", dialogName).getByText("Pick by name").click();
+    await openByName(page);
     await expect(page.getByRole("region", dialogName).getByRole("button", { name: "Epping", exact: true })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-choose-by-name.png");
+  });
+
+  test("snapshot: choose a town on the map, dark mode, names with sign-post icons", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await expect(page.getByRole("region", dialogName)).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-choose-dark.png");
   });
 
   test("snapshot: walks list with progress, Loughton", async ({ page }) => {
@@ -528,7 +548,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     const bar = page.getByRole("region", dialogName);
-    await bar.getByText("Pick by name").click();
+    await openByName(page);
     await expect(bar.getByRole("button", { name: "Epping", exact: true })).toBeVisible();
     await bar.getByRole("button", { name: "Epping", exact: true }).focus();
     await page.keyboard.press("Enter");

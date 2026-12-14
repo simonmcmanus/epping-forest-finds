@@ -5308,14 +5308,13 @@ body.nearby-missing-open { overflow: hidden; }
 }
 
 /* Choosing a town is a map view: a slim bar over the map, never a page. */
-.town-picker.town-choose-bar { position: fixed; inset: 12px 12px auto 12px; z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 16px; background: var(--surface, #fff); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); overflow: visible; }
-.town-choose-hint { flex: 1 1 auto; margin: 0; font-weight: 800; }
-.town-picker.town-choose-bar .town-picker-close { font-size: 1rem; font-weight: 800; padding: 4px 16px; border: 1px solid var(--tile-border); border-radius: 12px; min-height: 44px; }
-.town-picker.town-choose-bar .town-picker-clear { margin: 0; }
+.town-picker.town-choose-bar { position: fixed; inset: 12px auto auto 12px; max-width: calc(100vw - 24px); z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px; border-radius: 18px; background: var(--surface, #fff); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); overflow: visible; }
+.town-picker.town-choose-bar .town-picker-close { font-size: 0.85rem; font-weight: 800; padding: 2px 14px; border: 0; border-radius: 999px; min-height: 32px; min-width: 0; }
 .town-choose-list { flex: 0 1 auto; }
+.town-choose-list:not(:focus-within):not([open]) summary { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.town-choose-list summary { min-height: 32px; display: flex; align-items: center; padding: 0 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
 .town-choose-list[open] { flex: 1 1 100%; }
-.town-choose-list summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
-.town-choose-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }
+.town-choose-list ul { list-style: none; margin: 0; padding: 0 4px 4px; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }
 
 .walk-confirm { flex: 1 1 100%; display: grid; gap: 8px; }
 .walk-confirm-text { margin: 0; color: var(--muted); }
