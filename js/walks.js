@@ -528,7 +528,8 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetr
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end>All stops</button></div>` +
     `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
-    `${reached ? "" : `<a class="walk-btn walk-directions" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Directions to ${escape(stop.name)}</a>`}` +
+    `${reached ? "" : `<button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
+      `<a class="walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps</a>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 12v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${action}</div>` +
     `${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;
 }

@@ -5265,7 +5265,8 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-coin-dot { border-radius: 50%; background: #d9a21b; border: 2px solid var(--gold-ink); box-sizing: border-box; }
 .walk-detail-note { margin: 0; color: var(--muted); }
 .walk-start-line { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid #e3d28a; border-radius: 14px; background: #f5ecd0; color: #3d3410; }
-.walk-directions { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 10px; }
+.walk-navigate { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 10px; }
+.walk-directions-external { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
 .walk-trail { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
 .walk-trail-status { color: var(--gold-ink); font-weight: 700; }

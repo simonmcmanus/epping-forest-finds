@@ -191,17 +191,29 @@ test.describe("trail walks in the app", () => {
     await expect(detail).toContainText("City of London Corporation");
   });
 
-  test("Start the walk opens walking directions from the reader's position to the first point", async ({ page }) => {
-    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
-    const link = page.locator("#inspectorBody a[data-walk-directions]");
-    await expect(link).toBeVisible();
-    await expect(link).toContainText("Directions to Epping Green, Nazeing");
-    const href = await link.getAttribute("href");
-    expect(href).toContain("destination=51.729628,0.076907");
-    expect(href).toContain("travelmode=walking");
-    expect(href).not.toContain("origin=");
+  test.describe("navigating to a stop, in the app", () => {
+    test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+    test("Start the walk offers 'Navigate to <first point>': it draws the walking route from the reader to it on the map, in the app, with Open in Maps only a small secondary link", async ({ page, context }) => {
+      await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
+      const navigate = page.locator("#inspectorBody [data-walk-navigate]");
+      await expect(navigate).toBeVisible();
+      await expect(navigate).toHaveText("Navigate to Epping Green, Nazeing");
+      const external = page.locator("#inspectorBody a[data-walk-directions]");
+      await expect(external).toHaveText("Open in Maps");
+      const pages = context.pages().length;
+      await navigate.click();
+      await expect.poll(() => page.evaluate(() => Boolean(state.selected && state.selected.navTarget && state.userLocation && selectedRoutePoints(state.selected.navTarget).length >= 2)), "the in-app route is drawn").toBe(true);
+      expect(context.pages().length, "no page was opened: the route is in the app").toBe(pages);
+      // The camera frames the reader and the stop together.
+      await expect.poll(() => page.evaluate(() => {
+        const box = els.canvas.getBoundingClientRect();
+        const f = box.width / state.canvasLogicalWidth;
+        const inside = (point) => { const at = worldToScreen(point); const x = box.left + at.x * f; const y = box.top + at.y * f; return x > 0 && y > 0 && x < window.innerWidth && y < window.innerHeight; };
+        return inside(state.userLocation.point) && inside(state.selected.navTarget.point);
+      })).toBe(true);
+    });
   });
 });
 

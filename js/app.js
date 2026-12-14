@@ -4407,6 +4407,24 @@ function openWalkShare(opener) {
   overlay.querySelector(".walk-share-action").focus({ preventScroll: true });
 }
 
+// "Navigate to <stop>": draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
+// selected place gets). With no real location it asks for it, as "Use my location to check in" does.
+function walkNavigateToStop() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(screen.stopIndex)) return;
+  if (!hasRealLocation()) {
+    if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
+    else { rememberLocationChoice("granted"); locateUser({ initial: false, preserveSelection: true }); }
+    return;
+  }
+  const stop = walk.stops[screen.stopIndex];
+  state.selected.navTarget = { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+  updateCompassOverlay();
+  ensureUserAndSelectionVisible({ force: true, animate: true, assumeInspectorOpen: true });
+  requestDraw();
+}
+
 // The clicks inside the walk screen (the inspector body's own listener in js/nav.js hands them here).
 function handleWalkScreenClick(event) {
   const target = event.target;
@@ -4415,6 +4433,7 @@ function handleWalkScreenClick(event) {
   if (stop) { setWalkView({ stopIndex: Number(stop.dataset.walkStop) }); return true; }
   if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
+  if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }
   if (open("[data-walk-share-location]")) {
     // The same ask as "Use my location" (the system prompt); a refusal already given is explained rather than asked again.
     if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
@@ -6208,6 +6227,9 @@ function ensureLocationWatch() {
 function selectedCompassTarget() {
   if (!state.selected) return null;
   if (state.selected.type === "tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
+  // A walk stop the reader chose to be navigated to ("Navigate to <stop>", data-walk-navigate): the in-app walking route from
+  // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
+  if (state.selected.type === "walk") return state.selected.navTarget || null;
   if (state.selected.type === "road") {
     // Resolved lazily and then cached on the selection itself: the route-line memoization
     // (selectedRoutePoints, js/renderer.js) keys on target object identity, so this must
