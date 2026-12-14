@@ -855,6 +855,7 @@ globalThis.__forestFindsTest = {
   markerFootprints,
   footprintCutEdges,
   footprintFillShare,
+  resetFootprintLayer,
   drawGroupFootprints,
   FOOTPRINT_FILL_ALPHA,
   FOOTPRINT_FILL_ALPHA_DARK,
@@ -2070,10 +2071,15 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     assert.ok(alphas(dimmed, ["drawImage", "stroke"]).some((a) => a > 0.5 && a < 0.7), "and so are the face's own strokes and images");
     // The count chip follows the badge's fade, never the out-of-ring dimming: settled out of the ring it is full strength,
     // fading (a transition) it follows the fade alone, and an in-ring badge mid-fade is not boosted.
-    assert.ok(alphas(paint({ markerOpacity: () => 0.5 }), ["fillText"]).every((a) => a === 0.5), "an out-of-ring badge fading follows the fade only");
+    // The chip's rectangle is the last fill before its count text; it and the text share one alpha.
+    const chipFill = (calls) => { const text = calls.findIndex((c) => c.name === "fillText"); return calls.slice(0, text).reverse().find((c) => c.name === "fill").alpha; };
+    const fading = paint({ markerOpacity: () => 0.5 });
+    assert.ok(alphas(fading, ["fillText"]).every((a) => a === 0.5) && chipFill(fading) === 0.5, "an out-of-ring badge fading follows the fade only (chip rectangle and count)");
     lookup.outOfRadius = new Set([out1, out2]);
-    assert.ok(alphas(paint({ markerOpacity: () => 0.6 }), ["fillText"]).every((a) => a === 0.6), "an in-ring badge mid-fade at 0.6 is not boosted to full");
-    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "an in-ring settled badge is full strength");
+    const midFade = paint({ markerOpacity: () => 0.6 });
+    assert.ok(alphas(midFade, ["fillText"]).every((a) => a === 0.6) && chipFill(midFade) === 0.6, "an in-ring badge mid-fade at 0.6 is not boosted to full (chip rectangle and count)");
+    const settled = paint();
+    assert.ok(alphas(settled, ["fillText"]).every((a) => a === 1) && chipFill(settled) === 1, "an in-ring settled badge is full strength");
     const faint = (calls) => Math.max(...alphas(calls, ["fill"]).filter((a) => a > 0 && a < fillCap.dark * 1.01));
     const midway = (fillCap.light * 0.6 + fillCap.light) / 2;
     assert.ok(faint(paint()) > midway, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
@@ -26759,6 +26765,7 @@ test("where two kinds' footprints overlap, the layer cuts the lower one out befo
     app.drawGroupFootprints(ctx, [lower, upper], [lower, upper], 1, false, markerScreen, {});
   } finally {
     app.swapGlobalFunction("markerFootprints", original);
+    app.resetFootprintLayer();
   }
   const fills = events.filter((e) => e.where === "layer" && e.call === "fill");
   assert.deepEqual(fills.map((e) => e.op), ["destination-out", "source-over", "destination-out", "source-over"], "each footprint is cut out of the layer, then painted");

@@ -5103,6 +5103,7 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
 // The reusable offscreen layer the footprints are painted on, sized to the canvas being drawn (none where there is no
 // document, as in the unit harness: the footprints are then painted straight onto the canvas).
 let _footprintLayer = null;
+function resetFootprintLayer() { _footprintLayer = null; }
 function footprintLayerFor(ctx) {
   const canvas = ctx.canvas;
   const doc = canvas && (canvas.ownerDocument || (typeof document !== "undefined" ? document : null));
