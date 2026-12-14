@@ -1011,6 +1011,42 @@ test.describe("Nearby category strip", () => {
   });
 
 
+  test("after a scroll fold, pulling down at the top unfolds the rail with a chip row, but a rail folded with its button stays folded", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.id = "scrollSpacer";
+      spacer.style.height = "2000px";
+      document.getElementById("inspectorBody").appendChild(spacer);
+    });
+    await expect.poll(async () => {
+      await readerScrollsDown(page, 150);
+      return fold(page).getAttribute("aria-expanded");
+    }).toBe("false");
+    await waitForUiToSettle(page);
+    const box = await page.locator(".inspector-scroll").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Scrolling back up is not enough while the list is not at the top.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 300; });
+    await page.mouse.wheel(0, -60);
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+    await waitForUiToSettle(page);
+    await page.mouse.wheel(0, -60);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    // A fold made with the button is the reader's choice: a pull does not undo it.
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await waitForUiToSettle(page);
+    await page.mouse.wheel(0, -60);
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
   for (const width of [360, 320]) {
     test(`at ${width}px toggling any chip leaves the row height and every chip's box unchanged`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });

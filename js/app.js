@@ -3834,21 +3834,37 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 // keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
+  state.railFoldedByScroll = false;
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
   // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
   // chosen, else the first group.
-  else if (!nearbyRailGroup()) {
-    const chosen = new Set(railSelection());
-    const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
-    if (first) state.nearbyRailGroupKey = first.key;
-  }
+  else openDefaultRailGroup();
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();
   const button = nav && nav.querySelector(".rail-fold");
   if (button) button.focus({ preventScroll: true });
+}
+
+// The group an unfold opens: the first with something chosen, else the first.
+function openDefaultRailGroup() {
+  if (nearbyRailGroup()) return;
+  const chosen = new Set(railSelection());
+  const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+  if (first) state.nearbyRailGroupKey = first.key;
+}
+
+// Pulling down at the top of the list after a scroll fold unfolds the rail again with a group's chip row, in one move. Like the
+// fold it is not saved to the device.
+function unfoldRailOnScroll() {
+  if (!railIsCollapsed()) return;
+  state.railCollapsed = false;
+  state.railFoldedByScroll = false;
+  state.railVisitUnfold = false;
+  openDefaultRailGroup();
+  repaintRail({ animate: true });
 }
 
 // Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
@@ -3859,6 +3875,7 @@ function foldRailOnScroll() {
   const nav = railNavElement();
   const hadFocus = Boolean(nav && nav.contains(document.activeElement));
   state.railCollapsed = true;
+  state.railFoldedByScroll = true;
   state.railVisitUnfold = false;
   state.nearbyRailGroupKey = null;
   repaintRail({ animate: true });
