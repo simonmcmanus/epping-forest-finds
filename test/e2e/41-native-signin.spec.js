@@ -14,8 +14,8 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-async function runAsNativeApp(page, { stored = null } = {}) {
-  await page.addInitScript(({ stored }) => {
+async function runAsNativeApp(page, { stored = null, authSession = false } = {}) {
+  await page.addInitScript(({ stored, authSession }) => {
     window.__native = { opened: [], closed: 0, secure: {}, listeners: {} };
     if (stored) window.__native.secure["ff-native-session-v1"] = JSON.stringify(stored);
     const on = (event, callback) => { window.__native.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
@@ -40,9 +40,27 @@ async function runAsNativeApp(page, { stored = null } = {}) {
         },
       },
     };
+    // iOS: the in-app ASWebAuthenticationSession plugin. open() stays pending until the test ends the system sheet.
+    if (authSession) {
+      window.__native.sheets = [];
+      window.__native.sheetCancels = 0;
+      // The five-minute bound on an unfinished sheet: held back, then fired by the test as if the time had passed.
+      const realSetTimeout = window.setTimeout.bind(window);
+      const held = [];
+      window.setTimeout = (fn, ms, ...rest) => (ms === 5 * 60 * 1000 ? (held.push(fn), 0) : realSetTimeout(fn, ms, ...rest));
+      window.__fiveMinutesPass = () => held.splice(0).forEach((fn) => fn());
+      window.__FORCE_NATIVE_SHIM__.plugins.ForestAuthSession = {
+        open: ({ url, callbackScheme }) => new Promise((resolve, reject) => {
+          window.__native.sheets.push({ url, callbackScheme });
+          window.__sheetDone = (callbackUrl) => resolve({ url: callbackUrl });
+          window.__sheetFail = (code) => reject(Object.assign(new Error(code), { code }));
+        }),
+        cancel: async () => { window.__native.sheetCancels += 1; },
+      };
+    }
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
-  }, { stored });
+  }, { stored, authSession });
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
 }
 
@@ -94,6 +112,7 @@ async function open(page, path, options = {}) {
   return seen;
 }
 
+const sheetState = (page) => page.evaluate(() => new URL(window.__native.sheets[window.__native.sheets.length - 1].url).searchParams.get("nstate"));
 const opened = (page) => page.evaluate(() => window.__native.opened);
 const stateOf = (page) => page.evaluate(() => new URL(window.__native.opened[window.__native.opened.length - 1]).searchParams.get("nstate"));
 
@@ -233,6 +252,63 @@ test.describe("signing in from the native app", () => {
     await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your coins with you.");
     await page.locator("#communityAccount [data-action='native-signin']").click();
     await expect(note).toHaveCount(0);
+  });
+});
+
+test.describe("signing in from the iOS app through the system sign-in sheet", () => {
+  test("tapping sign in opens the system sheet, not the browser, and its callback signs the person in", async ({ page }) => {
+    const seen = await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
+    expect(await opened(page)).toHaveLength(0);
+    const [sheet] = await page.evaluate(() => window.__native.sheets);
+    expect(sheet.callbackScheme).toBe("eppingforestfinds");
+    expect(new URL(sheet.url).pathname).toBe("/api/auth/login");
+    await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE1&state=${state}`), await sheetState(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    expect(seen.exchanged).toHaveLength(1);
+    expect(seen.exchanged[0].code).toBe("CODE1");
+    expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
+    expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
+  });
+
+  test("a sheet left open for five minutes is dismissed and says sign-in didn't work; one finished in time never does", async ({ page }) => {
+    await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
+    expect(await page.evaluate(() => window.__native.sheetCancels)).toBeGreaterThan(0);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE2&state=${state}`), await sheetState(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+  });
+
+  test("cancelling the system sheet puts the button back with no error", async ({ page }) => {
+    await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__sheetFail("cancelled"));
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+  });
+
+  test("a sheet callback with the wrong state, or any other sheet error, says sign-in didn't work and Try again starts anew", async ({ page }) => {
+    const seen = await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.evaluate(() => window.__sheetDone("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    expect(seen.exchanged).toHaveLength(0);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect.poll(() => page.evaluate(() => window.__native.sheets.length)).toBe(2);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+    await page.evaluate(() => window.__sheetFail("failed"));
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
   });
 });
 
