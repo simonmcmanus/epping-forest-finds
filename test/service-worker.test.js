@@ -427,9 +427,16 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/towns/", "/towns", "/towns/loughton/pubs/extra/", "/towns/Loughton/"]) {
+    for (const pathname of ["/towns/loughton/pubs/extra/", "/towns/Loughton/"]) {
       assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, false, `${pathname} must be left to the network`);
     }
+  });
+
+  test("the towns page is a generated page like the town pages", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("network") });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/towns/", "/towns"]) assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, true, `${pathname} is a generated page`);
   });
 
   test("the marketing homepage and other site pages are left to the network", async () => {
