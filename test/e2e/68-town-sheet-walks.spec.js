@@ -376,6 +376,61 @@ test.describe("town sheet and walks", () => {
     return release;
   }
 
+  // Real time, no fake clock: both files are released inside the loader's 4 s bound, so they arrive late but in time.
+  async function openHeldRealTime(page, urlPath) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    for (const file of ["towns", "walks"]) await page.route(`**/data/${file}.json`, async (route) => { await gate; await route.continue(); });
+    await page.goto(urlPath);
+    return release;
+  }
+
+  test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
+    const release = await openHeldRealTime(page, "/towns/loughton/");
+    const body = page.locator("#inspectorBody");
+    await expect(body.locator(".town-hub-walks")).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(body.locator('a[href="/towns/loughton/pubs/"]')).toBeVisible();
+    await expect(body).not.toContainText("Finding places");
+    await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
+    release();
+    await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
+    await expect(page.locator("[data-action='town-walks']")).toBeVisible();
+    await expect(body.locator(".nearby-walks")).toBeVisible();
+    await expect(body.locator(".town-hub-walks")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);
+  });
+
+  test("delayed arrival: the walks page keeps its server cards, then the live walks list replaces them", async ({ page }) => {
+    const release = await openHeldRealTime(page, "/towns/loughton/walks/");
+    const body = page.locator("#inspectorBody");
+    await page.waitForTimeout(1000);
+    await expect(body.locator(".walk-card-title").first()).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+    release();
+    await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
+    await expect(body.locator(".nearby-walks .walk-card-title")).toContainText(["Loughton pub crawl"]);
+    await expect(body.locator(".walk-progress-none").first()).toBeVisible();
+  });
+
+  test("walks.json failing with a server error keeps the server walk cards readable, with the notice and Retry under them", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/data/walks.json", (route) => route.fulfill({ status: 500, body: "boom" }));
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
+    const body = page.locator("#inspectorBody");
+    await expect(body.locator(".nearby-walks")).toContainText("Walks couldn't be loaded.");
+    await expect(body.locator(".nearby-walks").getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(body.locator(".nearby-walks .walk-card-title")).toContainText(["Loughton pub crawl"]);
+    await page.unroute("**/data/walks.json");
+    await body.getByRole("button", { name: "Retry" }).click();
+    await expect(body.locator(".nearby-walks")).not.toContainText("couldn't be loaded");
+    await expect(body.locator(".nearby-walks .walk-card-title")).toContainText(["Loughton pub crawl"]);
+  });
+
   test("the town hub keeps its server content, links and all, and no loading skeleton, while towns.json and walks.json are on their way", async ({ page }) => {
     const release = await openHeld(page, "/towns/loughton/");
     await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
@@ -445,8 +500,8 @@ test.describe("town sheet and walks", () => {
     await page.goto("/towns/loughton/");
     const accept = page.locator("#consentBannerAccept");
     await expect(accept).toBeVisible();
-    await page.waitForFunction(() => loadedTowns() && typeof openTownPicker === "function");
-    await page.evaluate(() => openTownPicker(document.body));
+    // Through the real controls: the town's name in the panel header opens the map choice.
+    await page.locator("#inspectorTitle .town-sheet-name").click();
     await expect(page.getByRole("region", dialogName)).toBeVisible();
     await expect(accept, "the bar is not covered by the card").toBeHidden();
     await page.keyboard.press("Escape");
