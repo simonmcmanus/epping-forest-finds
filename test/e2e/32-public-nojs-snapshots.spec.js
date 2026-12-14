@@ -18,6 +18,8 @@ const SNAPSHOTS = [
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
   // The town category page (/towns/<town>/<category>/): the app page with a real list for a visitor with no script.
   { name: "town-category-page", path: "/towns/loughton/pubs/", ready: "#inspectorTitle" },
+  // The town's walks page (/towns/<town>/walks/): walk cards with no coins, for a visitor with no script.
+  { name: "town-walks-page", path: "/towns/loughton/walks/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
 ];
 
@@ -40,6 +42,12 @@ for (const snapshot of SNAPSHOTS) {
         await expect(page.locator(".inspector-title-section .town-crumb")).toContainText("Loughton");
         await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Pubs, nearest the centre first");
         await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
+      }
+      if (snapshot.name === "town-walks-page") {
+        await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+        await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .nearby-walks li").first()).toBeVisible();
+        await expect(page.locator("#inspectorBody")).toContainText("Loughton pub crawl");
+        await expect(page.locator("#inspectorBody")).not.toContainText(/\bcoins?\b/i);
       }
       await expect(page).toHaveScreenshot(`${snapshot.name}-nojs.png`, { fullPage: true });
     } finally {

@@ -72,6 +72,20 @@ test.describe("town sheet and walks", () => {
   });
   });
 
+  test("the generated /towns/loughton/walks/ page hands off to the live list: the same walks, now with progress", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-walk-progress-v1", JSON.stringify({ "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } })));
+    const response = await page.goto("/towns/loughton/walks/");
+    const served = await response.text();
+    expect(served).toContain("Loughton pub crawl");
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks() && loadedTowns());
+    await waitForUiToSettle(page);
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await expect(page.locator("#inspectorBody .walk-card-title", { hasText: "Loughton pub crawl" })).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-progress-ring").first()).toBeVisible();
+  });
+
   test("an unknown town's address, and the old ?town= query, are ordinary Nearby", async ({ page }) => {
     for (const address of ["/towns/atlantis/walks/", "/nearby?town=loughton"]) {
       await skipOnboarding(page);
