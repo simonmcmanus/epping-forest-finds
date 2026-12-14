@@ -146,3 +146,39 @@ test("townPlaceIndex tests the border before classifying, so a place in no town 
   assert.equal(classified, 1);
   assert.deepEqual(index.get("loughton").map((entry) => entry.place.id), ["in"]);
 });
+
+test("walksForPlace: a place within 30 m under a different name, or nameless on the very spot, is not a stop", () => {
+  const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
+  const stop = walk.stops[3];
+  const here = { latitude: stop.lat, longitude: stop.lon };
+  const nearby = { latitude: stop.lat + 0.0001, longitude: stop.lon };
+  assert.ok(distanceMetres(here.latitude, here.longitude, nearby.latitude, nearby.longitude) < 30);
+  const hits = (place, name) => walksLib.walksForPlace(WALKS, place, name, distanceMetres).filter((entry) => entry.walk.id === walk.id && entry.stopIndex === 3);
+  assert.equal(hits(nearby, "Zzyzx Launderette").length, 0, "within 30 m but a different name");
+  assert.equal(hits(here, "").length, 0, "a nameless place on the same spot");
+  assert.equal(hits(here, "Zzyzx Launderette").length, 0, "an unrelated place on the same spot");
+  assert.equal(hits(here, `${stop.name} (renamed)`).length, 1, "a renamed duplicate on the same spot still matches");
+});
+
+test("setLoadedWalks drops malformed walks instead of letting the list throw", () => {
+  const good = JSON.parse(JSON.stringify(WALKS[0]));
+  const clone = (change) => { const copy = JSON.parse(JSON.stringify(good)); change(copy); copy.id = `broken-${Math.random()}`; return copy; };
+  const broken = [
+    clone((w) => { delete w.start; }),
+    clone((w) => { w.start = { lat: "x", lon: 0.1 }; }),
+    clone((w) => { w.start = { lat: 51.6, lon: null }; }),
+    clone((w) => { w.route = "not a route"; }),
+    clone((w) => { w.route = [[0.1, 51.6]]; }),
+    clone((w) => { w.route = [[0.1, 51.6], [0.1]]; }),
+    clone((w) => { w.stops = [w.stops[0]]; }),
+    clone((w) => { w.stops[1].lat = NaN; }),
+    clone((w) => { w.stops[1] = null; }),
+  ];
+  walksLib.setLoadedWalks({ walks: [...broken, good] });
+  assert.deepEqual(walksLib.loadedWalks().map((w) => w.id), [good.id]);
+  for (const walk of walksLib.loadedWalks()) assert.doesNotThrow(() => walksLib.walkThumbnailSvg(walk));
+  walksLib.setLoadedWalks({ walks: broken });
+  assert.equal(walksLib.loadedWalks(), null);
+  walksLib.setLoadedWalks({ walks: WALKS });
+  assert.equal(walksLib.loadedWalks().length, WALKS.length, "every shipped walk is usable");
+});

@@ -9,13 +9,25 @@ const walksRegistry = { walks: null, settled: false };
 
 // `settled` is true once a first attempt has come back (with the file or without it), so the list can say "not available"
 // instead of "finding walks" for ever when the file is unreadable offline.
+function validLonLat(lon, lat) {
+  return Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+
+// A walk the list can draw: an id, title and town; a start; two or more well-formed stops; and, when it has one, a route of
+// at least two [lon, lat] pairs. Anything else is dropped here rather than letting a render throw on it.
+function isUsableWalk(walk) {
+  if (!walk || typeof walk.id !== "string" || typeof walk.title !== "string" || typeof walk.town !== "string") return false;
+  if (!walk.start || !validLonLat(walk.start.lon, walk.start.lat)) return false;
+  if (!Array.isArray(walk.stops) || walk.stops.length < 2) return false;
+  if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
+  if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
+    && walk.route.every((point) => Array.isArray(point) && validLonLat(point[0], point[1])))) return false;
+  return true;
+}
+
 function setLoadedWalks(doc) {
   walksRegistry.settled = true;
-  const list = doc && Array.isArray(doc.walks)
-    ? doc.walks.filter((walk) => walk && typeof walk.id === "string" && typeof walk.title === "string" && typeof walk.town === "string"
-      && Array.isArray(walk.stops) && walk.stops.length >= 2
-      && walk.stops.every((stop) => stop && typeof stop.name === "string" && Number.isFinite(stop.lat) && Number.isFinite(stop.lon)))
-    : null;
+  const list = doc && Array.isArray(doc.walks) ? doc.walks.filter(isUsableWalk) : null;
   walksRegistry.walks = list && list.length ? list : null;
 }
 
@@ -94,10 +106,17 @@ function normalisedStopName(text) {
   return String(text || "").toLowerCase().replace(/^blue plaque:\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+// Whether a stop's name and a place's normalised name share a word of four letters or more ("Crown" in "The Crown" and
+// "Crown Inn"): the renamed-duplicate case. A nameless place or an unrelated neighbour on the same spot shares none.
+function sharesDistinctiveWord(stopName, normalisedPlaceName) {
+  const words = new Set(normalisedPlaceName.split(" ").filter((word) => word.length >= 4));
+  return normalisedStopName(stopName).split(" ").some((word) => word.length >= 4 && words.has(word));
+}
+
 /**
  * The walks a place is a stop of: [{ walk, stopIndex }] in file order. A place is a stop when it is within `toleranceMetres`
  * of the stop and shares its name (the stop's own or the data name it was built from), or when it sits on the very same
- * spot (3 m), so a renamed duplicate still matches.
+ * spot (3 m) and shares a distinctive word with it, so a renamed duplicate still matches but an unrelated neighbour does not.
  */
 function walksForPlace(walks, place, placeName, distanceMetres, toleranceMetres = 30) {
   const found = [];
@@ -108,7 +127,8 @@ function walksForPlace(walks, place, placeName, distanceMetres, toleranceMetres 
       const metres = distanceMetres(Number(place.latitude), Number(place.longitude), stop.lat, stop.lon);
       if (!(metres <= toleranceMetres)) return;
       const sameName = [stop.name, stop.dataName].some((candidate) => candidate && normalisedStopName(candidate) === name);
-      if (sameName || metres <= 3) found.push({ walk, stopIndex });
+      const sameSpot = metres <= 3 && name && [stop.name, stop.dataName].some((candidate) => sharesDistinctiveWord(candidate, name));
+      if (sameName || sameSpot) found.push({ walk, stopIndex });
     });
   }
   return found;
