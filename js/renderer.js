@@ -5246,8 +5246,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
-  if (!lookup) _selectionExitCache = null;
-  if (!lookup || !selectionOutgoingRevealInProgress()) return;
+  // The grouping is only kept while the exit is playing: a finished or cleared exit holds nothing.
+  if (!lookup || !selectionOutgoingRevealInProgress()) { _selectionExitCache = null; return; }
   // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
   // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).
   const view = state.viewport, rect = bestVisibleCanvasRect();
