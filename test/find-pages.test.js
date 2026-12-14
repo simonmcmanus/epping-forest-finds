@@ -400,3 +400,21 @@ test("plain /nearby folds its static rail from a head script keyed like the app'
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /rail-start-folded/);
 });
+
+test("no generated page's rail links to a Nearby path that is not generated, and Walks is not in the no-JS rail", () => {
+  const rules = loadAppRules();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-deadlinks-"));
+  fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
+  const { buildInventory } = require("../scripts/report/map-inventory.js");
+  generate(dir, buildInventory(REPO_ROOT));
+  const slugs = new Set(listFindSlugs(dir));
+  assert.ok(slugs.size > 5);
+  const pubs = fs.readFileSync(path.join(dir, "nearby", "pubs", "index.html"), "utf8");
+  const hrefs = [...pubs.matchAll(/<a [^>]*class="rail-(?:ico|chip)[^"]*"[^>]*href="\/nearby\/([^/"]+)\/"|<a [^>]*href="\/nearby\/([^/"]+)\/"[^>]*class="rail-(?:ico|chip)/g)].map((m) => m[1] || m[2]);
+  assert.ok(hrefs.length > 5);
+  for (const slug of hrefs) assert.ok(slugs.has(slug), `/nearby/${slug}/ is linked from the rail but not generated`);
+  assert.ok(!pubs.includes('data-rail-key="walks"'), "no Walks icon in the static rail");
+  // The category count is the groups the page actually offers, so Walks adds nothing to it.
+  const withoutWalks = rules.FILTER_GROUPS.filter((g) => g.key !== "walks").length;
+  assert.equal([...pubs.matchAll(/data-rail-key="/g)].length, withoutWalks);
+});

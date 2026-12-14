@@ -278,8 +278,15 @@ function subfilterByKey(rules, key) {
   return null;
 }
 
+// Walks are a live-only list chip (js/walks.js): no /nearby/walks/ page is generated, so the static no-JS rail
+// leaves the group out of its icons, counts and summary rather than link to a page that does not exist.
+const STATIC_RAIL_EXCLUDED_GROUPS = new Set(["walks"]);
+function staticRailGroups(rules) {
+  return rules.FILTER_GROUPS.filter((group) => !STATIC_RAIL_EXCLUDED_GROUPS.has(group.key));
+}
+
 function allFilterKeys(rules) {
-  return rules.FILTER_GROUPS.flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
+  return staticRailGroups(rules).flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
 }
 
 // Mirrors railSelection(): a set that is empty or covers every category reads as Everything.
@@ -314,7 +321,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
   const current = currentGroupKey;
   const ctx = { chosen, everything, open: displayedGroup, current };
-  const icons = rules.FILTER_GROUPS.map((group) => staticRailIconHtml(rules, group, ctx)).join("");
+  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("");
   let peek;
   let liveCount;
   if (displayedGroup) {
@@ -340,7 +347,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
   let fold = RAIL_PLACEHOLDER_FOLD;
   if (!displayedGroup) {
-    const groups = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
+    const groups = staticRailGroups(rules).filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
     const names = groups.slice(0, 2).map((group) => group.label).join(", ");
     const rest = groups.length - 2;
     const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
