@@ -1296,7 +1296,7 @@ async function railDiagStart(page) {
     const t0 = performance.now();
     const log = [];
     const stats = { first: null, min: Infinity, max: -Infinity, last: null };
-    const push = (entry) => { if (log.length < 400) log.push({ t: Math.round(performance.now() - t0), ...entry }); };
+    const push = (entry) => { if (log.length < 200) log.push({ t: Math.round(performance.now() - t0), ...entry }); };
     const describe = (el) => (el && el.tagName ? el.tagName + (el.className && typeof el.className === "string" ? "." + el.className.trim().replace(/\s+/g, ".") : "") : String(el && el.nodeName));
     const on = (type) => document.addEventListener(type, (e) => push({ ev: type, target: describe(e.target), scrollTop: e.target && e.target.scrollTop }), true);
     ["scroll", "click", "pointerdown", "pointerup", "focusout", "keydown"].forEach(on);
@@ -1314,36 +1314,6 @@ async function railDiagStart(page) {
       }
     });
     observer.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rail-peek", "hidden"] });
-    const restore = [];
-    const stack = () => (new Error().stack || "").split("\n").slice(2, 8).map((l) => l.trim().replace(/^at /, "")).join(" | ");
-    for (const name of ["selectOverview", "patchOverviewBody", "patchRail", "syncRailPeek", "syncRailFold", "followRailMove"]) {
-      const original = window[name];
-      if (typeof original !== "function") continue;
-      window[name] = function (...args) {
-        push({ call: name, args: args.map((a) => (a && a.nodeType ? "<" + a.nodeName + ">" : typeof a === "string" ? "str" + a.length : JSON.stringify(a))).join(",").slice(0, 120), stack: stack() });
-        return original.apply(this, args);
-      };
-      restore.push(() => { window[name] = original; });
-    }
-    for (const name of ["finish", "cancel"]) {
-      const original = Animation.prototype[name];
-      Animation.prototype[name] = function (...args) {
-        const target = this.effect && this.effect.target;
-        if (target && target.closest && target.closest("#inspectorBody")) push({ call: "Animation." + name, target: describe(target), state: this.playState, stack: stack() });
-        return original.apply(this, args);
-      };
-      restore.push(() => { Animation.prototype[name] = original; });
-    }
-    const scroller = document.querySelector(".inspector-scroll");
-    const scrollObserver = new MutationObserver(() => push({ mut: "inspector-scroll class", value: scroller.className, scrollTop: scroller.scrollTop }));
-    if (scroller) scrollObserver.observe(scroller, { attributes: true, attributeFilter: ["class"] });
-    let longtasks = null;
-    try {
-      longtasks = new PerformanceObserver((list) => list.getEntries().forEach((e) => push({ longtask: Math.round(e.duration), started: Math.round(e.startTime - t0) })));
-      longtasks.observe({ entryTypes: ["longtask"] });
-    } catch (error) { /* longtask unsupported */ }
-    let frames = 0;
-    const clipMove = () => { const rail = document.querySelector("#inspectorBody .filter-rail"); return rail && rail.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((k) => k.clipPath)); };
     let previous = "";
     const frame = () => {
       const list = document.querySelector("#inspectorBody .nearest-list");
@@ -1356,17 +1326,12 @@ async function railDiagStart(page) {
         stats.last = top;
       }
       const group = typeof state !== "undefined" ? state.nearbyRailGroupKey : "n/a";
-      if (frames < 60) {
-        frames += 1;
-        const move = clipMove();
-        push({ raf: frames, top, play: move ? move.playState : "none", at: move ? Math.round(move.currentTime) : null });
-      }
-      const entry = { frame: true, record: typeof _railMotion !== "undefined" && rail ? _railMotion.has(rail) : "n/a", top, peek: Boolean(document.querySelector("#inspectorBody .rail-peek")), rail: rail ? rail.className : null, group };
+      const entry = { frame: true, top, peek: Boolean(document.querySelector("#inspectorBody .rail-peek")), rail: rail ? rail.className : null, group };
       const key = JSON.stringify(entry);
       if (key !== previous) { previous = key; push(entry); }
       if (window.__railDiag && window.__railDiag.on) requestAnimationFrame(frame);
     };
-    window.__railDiag = { on: true, log, stats, observer, scrollObserver, longtasks, restore };
+    window.__railDiag = { on: true, log, stats, observer };
     requestAnimationFrame(frame);
   });
 }
@@ -1376,9 +1341,6 @@ async function railDiagFlush(page) {
     const d = window.__railDiag;
     d.on = false;
     d.observer.disconnect();
-    d.scrollObserver.disconnect();
-    if (d.longtasks) d.longtasks.disconnect();
-    d.restore.forEach((undo) => undo());
     return { log: d.log, stats: d.stats };
   });
   const { first, min, max, last } = diag.stats;
