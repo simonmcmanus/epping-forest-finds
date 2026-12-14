@@ -196,6 +196,183 @@ function walkCardMarkup(walk, progress, summary, escape) {
     `${walkProgressMarkup(progress, escape)}</button></li>`;
 }
 
+// --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
+// Every walk is a quest: it earns coins (the walk's own `coins` in data/walks.json, which publicWalk() strips from every public
+// page) and a progress ring. Coins here are kept on this device with the progress; they are shown in the app only.
+
+/** "10 coins", "1 coin": the points currency's own wording when js/points-currency.js is loaded, else the plain word. */
+function walkCoinsPhrase(n) {
+  return typeof pointsCurrencyPhrase === "function" ? pointsCurrencyPhrase(n) : `${n} ${Number(n) === 1 ? "coin" : "coins"}`;
+}
+
+/** { perStop, completion, total } for a walk that offers coins, else null. */
+function walkCoins(walk) {
+  const coins = walk && walk.coins;
+  if (!coins || !Number.isFinite(coins.perStop) || !Number.isFinite(coins.completion)) return null;
+  return { perStop: coins.perStop, completion: coins.completion, total: coins.perStop * walk.stops.length + coins.completion };
+}
+
+/** Coins earned so far: each stop reached, plus the completion bonus once the walk is complete. */
+function walkCoinsEarned(walk, progress) {
+  const coins = walkCoins(walk);
+  if (!coins || !progress) return 0;
+  return coins.perStop * progress.count + (progress.status === "complete" ? coins.completion : 0);
+}
+
+/** The first stop not yet reached after `fromIndex`, wrapping to the start; null when every stop is reached. */
+function walkNextStopIndex(walk, progress, fromIndex = -1) {
+  const total = walk.stops.length;
+  for (let step = 1; step <= total; step += 1) {
+    const index = (((fromIndex + step) % total) + total) % total;
+    if (!progress.reached.includes(index)) return index;
+  }
+  return null;
+}
+
+/** The next walk to offer once this one is done: an unfinished walk in the same town after it (wrapping), else any unfinished walk, else null. */
+function nextWalkAfter(walks, walk, progressOf) {
+  const others = (walks || []).filter((candidate) => candidate.id !== walk.id && progressOf(candidate).status !== "complete");
+  const here = others.filter((candidate) => candidate.town === walk.town);
+  const position = (walks || []).findIndex((candidate) => candidate.id === walk.id);
+  const after = here.find((candidate) => (walks || []).indexOf(candidate) > position);
+  return after || here[0] || others[0] || null;
+}
+
+/** "Walk · History · Loughton". */
+function walkKickerText(walk, townName) {
+  const tag = walk.tag ? walk.tag.charAt(0).toUpperCase() + walk.tag.slice(1) : "";
+  return ["Walk", tag, townName].filter(Boolean).join(" · ");
+}
+
+function walkLabelMarkup(stop, escape) {
+  const label = walkStopLabel(stop);
+  return label ? `<span class="walk-stop-label">${escape(label)}</span>` : "";
+}
+
+function walkCoinIconMarkup(coinIconHtml) {
+  return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
+}
+
+/**
+ * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
+ * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
+ */
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml }, escape) {
+  const coins = walkCoins(walk);
+  const complete = progress.status === "complete";
+  let badge = "";
+  if (coins) {
+    const earned = walkCoinsEarned(walk, progress);
+    const main = complete ? `${walkCoinsPhrase(coins.total)} earned` : `${walkCoinsPhrase(coins.total)} to earn`;
+    const side = complete ? "Walk complete" : earned ? `${earned} earned so far` : "Reach every stop";
+    badge = `<div class="walk-coins-badge">${walkCoinIconMarkup(coinIconHtml)}<strong>${escape(main)}</strong><span class="walk-coins-note">${escape(side)}</span></div>`;
+  }
+  const stops = walk.stops.map((stop, index) => {
+    const reached = progress.reached.includes(index);
+    return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-stop="${index}">` +
+      `<span class="walk-stop-num" aria-hidden="true">${reached ? "✓" : index + 1}</span>` +
+      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(stop.name)}</span>` +
+      `${stop.fact ? `<span class="walk-stop-fact">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact">${escape(stop.address)}</span>` : ""}` +
+      `${walkLabelMarkup(stop, escape)}</span>` +
+      `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</button></li>`;
+  }).join("");
+  const primary = complete
+    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart>Start again</button>`
+    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start>${progress.count ? "Continue the walk" : "Start the walk"}</button>`;
+  return `<article class="walk-detail"><p class="walk-detail-summary">${escape(summary)}</p>${badge}` +
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    `${startLine ? `<div class="walk-start-line"><strong>Getting to the start</strong><span>${escape(startLine)}</span></div>` : ""}` +
+    `<ol class="walk-stops">${stops}</ol>` +
+    `<div class="walk-actions">${primary}<button class="walk-btn" type="button" data-walk-share>Share</button></div></article>`;
+}
+
+/** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
+function walkStopPanelMarkup({ walk, progress, stopIndex, justReached, iconHtml }, escape) {
+  const stop = walk.stops[stopIndex];
+  const coins = walkCoins(walk);
+  const reached = progress.reached.includes(stopIndex);
+  const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
+  const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
+  let action;
+  if (!reached) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="Mark ${escape(stop.name)} as reached">I'm here</button>`;
+  else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
+  else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
+  const state = justReached && coins
+    ? `<p class="walk-reached" role="status">Stop reached <strong>+${escape(walkCoinsPhrase(coins.perStop))}</strong></p>`
+    : reached ? `<p class="walk-reached" role="status">Stop reached</p>` : "";
+  return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
+    `<div class="walk-stop-heading"><h3 class="walk-stop-title">${escape(stop.name)}</h3>` +
+    `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
+    `<button class="walk-end" type="button" data-walk-end>End</button></div>` +
+    `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
+    `${state}${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}` +
+    `<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${action}</div></article>`;
+}
+
+/** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml }, escape) {
+  const coins = walkCoins(walk);
+  const everyFact = walk.stops.every((stop) => stop.fact);
+  const stopLabel = everyFact ? `${walk.stops.length} ${walk.stops.length === 1 ? "fact" : "facts"} found` : `${walk.stops.length} stops reached`;
+  const tiles = coins
+    ? `<div class="walk-complete-tiles"><div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
+      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div></div>`
+    : "";
+  const nextCard = next
+    ? `<button class="walk-card walk-complete-next" type="button" data-walk-open-next="${escape(next.id)}">${nextIconHtml || ""}` +
+      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${next.stops.length} stops to go</span></span>` +
+      `${walkProgressMarkup(nextProgress, escape)}</button>`
+    : "";
+  const primary = next
+    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-open-next="${escape(next.id)}">Next walk</button>`
+    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-all>All walks</button>`;
+  return `<article class="walk-complete">${iconHtml ? `<div class="walk-complete-icon">${iconHtml}</div>` : ""}` +
+    `<h3 class="walk-complete-title">Walk complete</h3><p class="walk-complete-sub">${escape(walk.title)} · ${escape(summary)}</p>` +
+    `${tiles}${nextCard}<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
+}
+
+/** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
+function walksScoreMarkup(walks, progressOf, escape) {
+  let coins = 0;
+  let started = 0;
+  let done = 0;
+  for (const walk of walks || []) {
+    const progress = progressOf(walk);
+    if (progress.status === "not-started") continue;
+    started += 1;
+    if (progress.status === "complete") done += 1;
+    coins += walkCoinsEarned(walk, progress);
+  }
+  if (!started) return "";
+  return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
+    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} walks done</p>` +
+    `<p class="walk-score-note">Coins show in the app only.</p></section>`;
+}
+
+/** The app address a shared walk opens on (the route the router already speaks: `#walk=<id>`). */
+function walkSharePath(walk) {
+  return `/nearby#walk=${encodeURIComponent(walk.id)}`;
+}
+
+/** The words that go with a shared link: the stop's fact (and its tradition label), or the walk's name. No coins. */
+function walkShareText(walk, stopIndex) {
+  const stop = Number.isInteger(stopIndex) ? walk.stops[stopIndex] : null;
+  if (!stop) return `Take the ${walk.title} walk in Epping Forest Finds.`;
+  const label = walkStopLabel(stop);
+  return `${stop.fact || stop.name}${label ? ` (${label})` : ""} Stop ${stopIndex + 1} of ${walk.stops.length}, ${walk.title}. Epping Forest Finds.`;
+}
+
+/** The card the share sheet previews: the route, the stop's fact (or the walk), and where it is from. */
+function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary }, escape) {
+  const stop = Number.isInteger(stopIndex) ? walk.stops[stopIndex] : null;
+  const kicker = stop ? `Stop ${stopIndex + 1} of ${walk.stops.length} · ${walk.title}` : `Walk · ${walk.title}`;
+  const headline = stop ? stop.fact || stop.name : summary || walk.title;
+  return `<div class="walk-share-card"><div class="walk-share-route">${walkThumbnailSvg(walk)}</div>` +
+    `<div class="walk-share-body"><p class="walk-share-kicker">${escape(kicker)}</p><p class="walk-share-fact">${escape(headline)}</p>` +
+    `${stop ? walkLabelMarkup(stop, escape) : ""}` +
+    `<p class="walk-share-by">${iconHtml || ""}<span>${escape(townName)} · Epping Forest Finds</span></p></div></div>`;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     walksRegistry,
@@ -214,5 +391,17 @@ if (typeof module !== "undefined" && module.exports) {
     walkProgressMarkup,
     walkCardMarkup,
     walkStopRowMarkup,
+    walkCoins,
+    walkCoinsEarned,
+    walkNextStopIndex,
+    nextWalkAfter,
+    walkKickerText,
+    walkDetailMarkup,
+    walkStopPanelMarkup,
+    walkCompleteMarkup,
+    walksScoreMarkup,
+    walkSharePath,
+    walkShareText,
+    walkShareCardMarkup,
   };
 }

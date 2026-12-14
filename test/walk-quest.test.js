@@ -53,7 +53,7 @@ test("the walk screen shows one gold coins badge, the stops, and Start; Continue
   const base = { walk: forest, kicker: "Walk · History · Loughton", summary: "3 stops · 3.1 km · about 1 hr", iconHtml: "<i></i>", startLine: "" };
   const fresh = walksLib.walkDetailMarkup({ ...base, progress: none(forest) }, esc);
   assert.match(fresh, /80 coins to earn/);
-  assert.equal((fresh.match(/coins/g) || []).length, 1, "one badge, not a coin pill per stop");
+  assert.equal((fresh.replace(/<[^>]*>/g, " ").match(/coins/g) || []).length, 1, "one badge in the text a reader sees, not a coin pill per stop");
   assert.equal((fresh.match(/data-walk-stop="/g) || []).length, 3);
   assert.match(fresh, /data-walk-start[^>]*>Start the walk</);
   assert.match(walksLib.walkDetailMarkup({ ...base, progress: partway(forest, [0]) }, esc), />Continue the walk</);
