@@ -188,6 +188,20 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  for (const theme of ["light", "dark"]) {
+    test(`${theme}: an unselected Nearby category chip's outline reads at 3:1 against the rail's band`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page, "/nearby");
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await waitForUiToSettle(page);
+      const look = await page.evaluate(() => {
+        const chip = document.querySelector('#inspectorBody .rail-chip[aria-pressed="false"]');
+        return { edge: getComputedStyle(chip).borderTopColor, band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor };
+      });
+      expect(contrastOver(look.edge, look.band), `chip outline ${look.edge} on the band ${look.band}`).toBeGreaterThanOrEqual(3);
+    });
+  }
+
   test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
