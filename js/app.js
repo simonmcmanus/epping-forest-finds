@@ -7994,6 +7994,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // startCompassSmoothing) before mapPromise resolves, so this must wait for real data.
   if (!state.dataLoaded) return false;
   if (!navigationAnchorActive()) return false;
+  // A town (or the towns map) on the sheet holds the camera on the town: a GPS fix never re-frames it on the reader.
+  if (options.gpsFollow && (townFrameScope() || state.townChoosing)) return false;
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
@@ -9110,6 +9112,7 @@ function centerOverviewOnUserLocation(options = {}) {
 
 function keepOverviewCenteredOnUser(previousPoint) {
   if (state.freePan) return;
+  if (townFrameScope() || state.townChoosing) return; // a town's frame stays until the reader changes it
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;

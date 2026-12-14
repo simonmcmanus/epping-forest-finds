@@ -208,6 +208,29 @@ test.describe("town Nearby list", () => {
   });
 });
 
+test.describe("a town's camera frame", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const urlPath of ["/towns/loughton/", "/towns/loughton/walks/"]) {
+    test(`${urlPath}: later location fixes leave the camera on the town until the reader changes it`, async ({ page, context }) => {
+      await open(page, urlPath);
+      await page.waitForTimeout(2500);
+      const frame = () => page.evaluate(() => {
+        const town = loadedTownBySlug("loughton");
+        const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+        return { scale: Math.round(state.viewport.scale), x: Math.round(at.x), y: Math.round(at.y) };
+      });
+      const before = await frame();
+      // The reader keeps walking: each new fix arrives, as the watch delivers them for as long as the page is open.
+      for (const step of [1, 2, 3]) {
+        await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780 + 0.0007 * step, accuracy: 10 });
+        await page.waitForTimeout(1500);
+      }
+      await waitForUiToSettle(page);
+      expect(await frame(), "the town stays framed; the fixes do not pull the camera to the reader").toEqual(before);
+    });
+  }
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
