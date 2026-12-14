@@ -38,9 +38,11 @@ const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns } = require("./lib/towns.js");
 const { townCategories } = require("./lib/town-categories.js");
+const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
+const walksLib = require("../js/walks.js");
 const {
   townCategoryPlaces, townPlaceAddress, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townCategoryResultsHeading, townCrumbMarkup, townSubfilterMarkup, TOWN_SUBFILTER_CHIP_KEYS,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townSubfilterMarkup, TOWN_SUBFILTER_CHIP_KEYS,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -893,6 +895,72 @@ function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   return written;
 }
 
+// --- Town walks pages: /towns/<town>/walks/ -----------------------------------------------------------------
+// The app page itself for one town's sheet (the Walks chip on, the town framed: js/app.js reads the path at boot). The
+// pre-boot content is the town's walks as cards, the same markup the live list draws (js/walks.js walkCardMarkup),
+// starting in that town and with no progress, plus a plain link to the town page. A town with no walk gets the empty
+// state and `noindex` (and no sitemap entry): nothing to index, but the address still opens the app on the town.
+
+/** One town walks page. `context` is { town, walks, rules } (walks already public: no coins). */
+function renderTownWalksPage(appHtml, context) {
+  const { town, walks, rules } = context;
+  const canonical = `${SITE_ORIGIN}${townWalksPathFor(town.slug)}`;
+  const count = walks.length;
+  const heading = `Walks in ${town.name}`;
+  const countLine = count ? `${count} ${count === 1 ? "walk starts" : "walks start"} in ${town.name}` : `No walks start in ${town.name} yet`;
+  const titleTag = `${heading} | ${SITE_NAME}`;
+  const description = count
+    ? `${count} ${count === 1 ? "walk" : "walks"} starting in ${town.name} near Epping Forest, with stops, distances and walking times.`
+    : `Walks starting in ${town.name} near Epping Forest. None yet: see the town page and what is nearby.`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: heading,
+    description,
+    url: canonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
+    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
+    mainEntity: { "@type": "ItemList", numberOfItems: count },
+  };
+  const pace = rules.walkingDistanceToMetres(1);
+  const cards = walks.map((walk) => walksLib.walkCardMarkup(walk, null, walksLib.walkSummaryText(walk, SHARED_RULES.distanceMetres, pace), escapeHtml)).join("");
+  const townLink = `<a href="${escapeHtml(townPagePathFor(town.slug))}" data-full-nav>${escapeHtml(town.name)} town page</a>`;
+  const body = count
+    ? `<ul class="walk-list">${cards}</ul><p class="walks-empty-links">${townLink}</p>`
+    : `<p class="empty">No walks start in ${escapeHtml(town.name)} yet.</p><p class="walks-empty-links">${townLink}</p>`;
+  const seoContent = staticFilterRailHtml(rules, { activeKeys: [] }) +
+    `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">Walks starting here</h3>${body}</section>`;
+
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  const robots = count ? "" : `  <meta name="robots" content="noindex">\n`;
+  html = replaceOnce(html, "</head>", `${robots}  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
+  html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  html = customizeConsentBannerText(html, `Enable location to see how far each walk starts from you`);
+  return html;
+}
+
+/** Writes towns/<town>/walks/index.html for every town (an empty state for a town with no walks). */
+function generateTownWalksPages(siteRoot = path.join(__dirname, "..")) {
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const walks = loadWalks(siteRoot).map(publicWalk);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  return towns.map((town) => {
+    const here = walksForTown(walks, town.slug);
+    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), renderTownWalksPage(appHtml, { town, walks: here, rules }), "utf8");
+    return { town, count: here.length };
+  });
+}
+
 function generate(siteRoot = path.join(__dirname, ".."), inventory = buildInventory(siteRoot)) {
   const rules = loadAppRules();
   const pages = collectPages(rules, inventory);
@@ -945,6 +1013,8 @@ module.exports = {
   renderNearbyIndexPage,
   generate,
   generateTownCategoryPages,
+  generateTownWalksPages,
+  renderTownWalksPage,
   renderTownCategoryPage,
   townCategoryEntries,
   townSubfilterChips,
@@ -966,4 +1036,6 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${pages.length} category page(s) under nearby/.`);
   const townPages = generateTownCategoryPages();
   console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
+  const walkPages = generateTownWalksPages();
+  console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
 }

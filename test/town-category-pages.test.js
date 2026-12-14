@@ -11,7 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const { generate: generateTownPages, listTownPagePaths } = require("../scripts/generate-town-pages.js");
-const { generateTownCategoryPages } = require("../scripts/generate-find-pages.js");
+const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
 const { collectUrls } = require("../scripts/generate-sitemap.js");
 const { loadTowns, townForPoint } = require("../scripts/lib/towns.js");
 const { townCategories } = require("../scripts/lib/town-categories.js");
@@ -31,6 +31,7 @@ fs.writeFileSync(path.join(SITE, "index.html"), "<html></html>");
 fs.mkdirSync(path.join(SITE, "reports"));
 generateTownPages(SITE);
 const WRITTEN = generateTownCategoryPages(SITE);
+const WALK_PAGES = generateTownWalksPages(SITE);
 
 const pageFile = (town, category) => path.join(SITE, "towns", town.slug, category.slug, "index.html");
 const readPage = (town, category) => fs.readFileSync(pageFile(town, category), "utf8");
@@ -242,12 +243,34 @@ test("empty town category paths are outside the alpha gate, like the generated /
   const { pathToFileURL } = require("node:url");
   const { config } = await import(pathToFileURL(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js")).href);
   const gated = (pathname) => config.path.includes(pathname);
-  for (const pathname of ["/towns/loughton/pubs/", "/towns/theydon-bois/history/", "/nearby/pubs/", "/nearby/pubs", "/find/042/"]) {
+  for (const pathname of ["/towns/loughton/walks/", "/towns/loughton/pubs/", "/towns/theydon-bois/history/", "/nearby/pubs/", "/nearby/pubs", "/find/042/"]) {
     assert.equal(gated(pathname), false, `${pathname} is public`);
   }
   assert.equal(gated("/app.html"), true, "the app shell itself stays gated");
   assert.equal(gated("/nearby"), true);
   const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
   const rewritten = [...toml.matchAll(/from = "(\/towns\/:town\/[a-z]+\/)"\s+to = "\/app\.html"/g)].map((m) => m[1]);
-  assert.equal(rewritten.length, 5, "one app rewrite per town category");
+  assert.equal(rewritten.length, 6, "one app rewrite per town category, and one for the town walks page");
+});
+
+test("every town has a walks page: the app page itself with its walks, or an empty state that is noindex and not in the sitemap", () => {
+  assert.equal(WALK_PAGES.length, TOWNS.length);
+  const walks = require("../data/walks.json").walks;
+  const sitemap = new Set(collectUrls(SITE).map((url) => url.loc));
+  for (const { town, count } of WALK_PAGES) {
+    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "walks", "index.html"), "utf8");
+    assert.match(html, /<script src="js\/app\.js/, `${town.slug}: it is the app page`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://www\\.eppingforestfinds\\.uk/towns/${town.slug}/walks/">`));
+    const own = walks.filter((walk) => walk.town === town.slug);
+    assert.equal(count, own.length);
+    for (const walk of own) assert.ok(html.includes(walk.title), `${town.slug}: lists ${walk.title}`);
+    for (const walk of walks.filter((candidate) => candidate.town !== town.slug)) assert.ok(!html.includes(`>${walk.title}<`), `${town.slug}: not ${walk.title}`);
+    const section = html.slice(html.indexOf('<section class="nearby-walks"'), html.indexOf("</section>", html.indexOf('<section class="nearby-walks"')));
+    assert.ok(section.length > 50);
+    assert.doesNotMatch(section, /\bcoins?\b/i);
+    assert.equal(/<meta name="robots" content="noindex">/.test(html), own.length === 0);
+    assert.equal(sitemap.has(`/towns/${town.slug}/walks/`), own.length > 0, `${town.slug}: sitemap lists a walks page only when it has walks`);
+    if (!own.length) assert.match(html, new RegExp(`No walks start in ${town.name}`));
+  }
+  assert.ok(WALK_PAGES.some((page) => page.count === 0) && WALK_PAGES.some((page) => page.count > 0));
 });

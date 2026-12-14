@@ -93,13 +93,15 @@ test("a place that is a stop of a walk is found by name and position; tradition 
   assert.match(row, new RegExp(`Stop ${traditionIndex + 1} of ${turpin.stops.length}`));
 });
 
-test("?town= resolves to a known town only; unknown and malformed slugs are ignored", () => {
-  assert.equal(townsLib.townFromSearch(TOWNS, "?town=loughton").slug, "loughton");
-  assert.equal(townsLib.townFromSearch(TOWNS, "?town=atlantis"), null);
-  for (const bad of ["?town=", "?town=../etc", "?town=LOUGHTON", `?town=${"a".repeat(80)}`, "?town[]=x", "", null, undefined]) {
-    assert.equal(townsLib.townSlugFromSearch(bad), null, String(bad));
+test("/towns/<slug>/walks/ names the town sheet; other paths, malformed slugs and ?town= name none", () => {
+  assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/walks/"), { townSlug: "loughton" });
+  assert.deepEqual(townsLib.townWalksRoute("/towns/theydon-bois/walks"), { townSlug: "theydon-bois" });
+  assert.equal(townsLib.townWalksPathFor("loughton"), "/towns/loughton/walks/");
+  for (const bad of ["/towns/loughton/", "/towns/loughton/pubs/", "/towns//walks/", "/towns/Loughton/walks/", "/towns/../walks/", "/towns/a/b/walks/", `/towns/${"a".repeat(80)}/walks/`, "/nearby?town=loughton", "/nearby", "", null, undefined]) {
+    assert.equal(townsLib.townWalksRoute(bad), null, String(bad));
   }
-  assert.equal(townsLib.townFromSearch(null, "?town=loughton"), null, "before the towns arrive there is no town");
+  assert.equal(townsLib.townSlugFromSearch, undefined, "?town= is gone: the town is in the path");
+  for (const town of TOWNS) assert.ok(townsLib.townWalksRoute(townsLib.townWalksPathFor(town.slug)), town.slug);
 });
 
 test("Part of: a point inside a town resolves to it, a point outside every town to none", () => {

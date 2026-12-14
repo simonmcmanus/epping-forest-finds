@@ -134,6 +134,13 @@
   to = "/app.html"
   status = 200
 
+# /towns/<town>/walks/ is the town sheet (the Walks chip, the town framed): the app page itself. Every town has a
+# generated one; this answers a town that is not in the generated set, and the app shows the ordinary Nearby.
+[[redirects]]
+  from = "/towns/:town/walks/"
+  to = "/app.html"
+  status = 200
+
 [[redirects]]
   from = "/nearby/search"
   to = "/app.html"

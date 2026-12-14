@@ -451,7 +451,7 @@ test("Open the map, Open this area and Open in the app all lead to the app frame
   for (const [slug, html] of PAGES) {
     const town = TOWNS.find((t) => t.slug === slug);
     const target = appTownUrl(slug);
-    assert.equal(target, `/nearby?town=${slug}`);
+    assert.equal(target, `/towns/${slug}/walks/`);
     const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(`<a${m[1]}>`, "href") === target);
     assert.deepEqual(links.map((m) => visibleText(m[2].replace(/<span aria-hidden="true">[\s\S]*?<\/span>/g, ""))), ["Open the map", "Open this area in the app", "Open in the app"]);
     const names = links.map((m) => attr(`<a${m[1]}>`, "aria-label").replace(/&#39;/g, "'"));

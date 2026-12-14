@@ -211,7 +211,14 @@ function urlPartsForRouteValue(value) {
     const item = findPlaceByHashKey(new URLSearchParams(value).get("place"));
     if (item && item.findSlug) return { pathname: `/find/${item.findSlug}/`, hash: "" };
   }
-  return { pathname: NEARBY_PATH, hash: value ? `#${value}` : "" };
+  // Nearby itself with a town on the sheet is the town sheet's own address; a selection (a place, a tree) stays on /nearby.
+  return { pathname: value ? NEARBY_PATH : nearbyOverviewPath(), hash: value ? `#${value}` : "" };
+}
+
+// Where the Nearby overview lives: /towns/<slug>/walks/ while a town is on the sheet (a known town, once the towns
+// have arrived or while its arrival is pending), else /nearby.
+function nearbyOverviewPath() {
+  return state.townSlug ? townWalksPathFor(state.townSlug) : NEARBY_PATH;
 }
 
 // The live, shareable description of exactly what's showing, as the query string for
@@ -222,7 +229,9 @@ function urlPartsForRouteValue(value) {
 // built by hand rather than with URLSearchParams so a multi-value "show" keeps its plain commas
 // instead of being percent-encoded. Every other path never carries any of this.
 function searchStringForPath(pathname) {
+  const onTownSheet = Boolean(townWalksRoute(pathname));
   const onNearbyFamily = pathname === NEARBY_PATH
+    || onTownSheet
     || pathname === ROUTE_PATHS[ROUTE_FILTERS]
     || pathname === ROUTE_PATHS[ROUTE_SEARCH];
   const parts = [];
@@ -234,8 +243,6 @@ function searchStringForPath(pathname) {
   const realRadius = state.clusterExpanded && state.preClusterWalkingDistanceMinutes != null
     ? state.preClusterWalkingDistanceMinutes
     : state.walkingDistanceMinutes;
-  // The town sheet's town (?town=<slug>) travels on Nearby's own paths, like the radius.
-  if (townSheetPath(pathname) && state.townSlug) parts.push(`town=${encodeURIComponent(state.townSlug)}`);
   if (onNearbyFamily && realRadius !== DEFAULT_WALKING_DISTANCE_MINUTES) {
     parts.push(`radius=${realRadius}`);
   }
@@ -249,7 +256,8 @@ function searchStringForPath(pathname) {
   if (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && railSelection().length === 0) {
     parts.push("filters=false");
   } else if ((pathname === ROUTE_PATHS[ROUTE_FILTERS]
-    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && !townWalksView)) && state.overviewFilters.length) {
+    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && !townWalksView)
+    || (onTownSheet && !townWalksView)) && state.overviewFilters.length) {
     parts.push(`show=${state.overviewFilters.join(",")}`);
   }
   if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchSpecies) {
@@ -871,26 +879,18 @@ function isLandingPageArrival() {
 // top progress bar (the same element, styled via the "inline" class in css/loading.css) while
 // the same data loads behind the map and static content, which stay visible and interactive the
 // whole time.
-// The paths whose ?town= names the town sheet's town: plain Nearby and its map-setup screen.
-function townSheetPath(pathname) {
-  const path = String(pathname || "").replace(/\/+$/, "") || "/";
-  return path === NEARBY_PATH || path === ROUTE_PATHS[ROUTE_FILTERS];
-}
-
 function applyShowFilterFromQuery({ render = true } = {}) {
-  // ?town=<slug> names the town sheet's town on every Nearby path. A town that is new to this entry is an arrival: its
-  // default view (the Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own
-  // ?show=. Re-applying the town already in force (a retraced entry on the same town) changes nothing.
-  // Only the town sheet's own paths (Nearby and its map-setup screen) read it: on a category landing, a place, Search or
-  // Settings a ?town= is ignored, so /nearby/pubs/?town=x stays Pubs and /find/<slug>/?town=x sets no town. Off those paths
-  // the town already in force is left alone (a place opened from the sheet keeps its frame) and the next Nearby entry
-  // re-reads the address.
-  const townPath = townSheetPath(window.location.pathname);
-  if (townPath) {
-    const townSlug = townSlugFromSearch(window.location.search);
-    if (townSlug !== state.townSlug) {
-      state.townSlug = townSlug;
-      state.townArrivalPending = Boolean(townSlug) && filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
+  // /towns/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
+  // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
+  // the town already in force (a retraced entry on the same town) changes nothing. Plain Nearby and its map-setup screen
+  // name no town, so arriving at one clears it; every other path (a place, Search, Settings) leaves the town in force
+  // (the frame follows the screen: townSheetFrameTown, js/app.js).
+  const pathname = window.location.pathname;
+  const walksRoute = townWalksRoute(pathname);
+  if (walksRoute) {
+    if (walksRoute.townSlug !== state.townSlug) {
+      state.townSlug = walksRoute.townSlug;
+      state.townArrivalPending = filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
     }
     if (state.townArrivalPending && loadedTowns()) {
       settleTownArrival();
@@ -899,6 +899,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS]) && state.townSlug) {
+    state.townSlug = null;
+    state.townArrivalPending = false;
   }
   if (showsEverythingFromQuery(window.location.search)) {
     setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render });

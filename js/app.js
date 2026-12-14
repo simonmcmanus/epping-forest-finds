@@ -315,7 +315,7 @@ const state = {
   overviewFilters: loadStoredOverviewFilters(),
   // Set by setOverviewFilters(persist:false) -- see its comment -- never true on first load.
   overviewFiltersEphemeral: false,
-  // The town the reader is looking at from ?town=<slug> (the town sheet), or null. The slug is validated against the loaded
+  // The town the reader is looking at from /towns/<slug>/walks/ (the town sheet), or null. The slug is validated against the loaded
   // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
   townSlug: null,
   townArrivalPending: false,
@@ -3501,7 +3501,7 @@ function activeFiltersShowFullListWithoutLocation() {
 // The generated town category pages (scripts/generate-find-pages.js) are this app page with a real list; booted,
 // the path itself names a town and a category. The town context is read from the URL in one place
 // (townCategoryContext) so every part of the app asks the same question. Pure rules live in js/towns.js; the
-// towns themselves arrive from data/towns.json (js/loader.js). A ?town=<slug> arrival (the town sheet) resolves to the
+// towns themselves arrive from data/towns.json (js/loader.js). A /towns/<slug>/walks/ arrival (the town sheet) resolves to the
 // same { town, def, filterKeys } shape with def null.
 //
 // While the context is in force the list is every place of the category inside the town's border (the rule the
@@ -3534,13 +3534,13 @@ function townCategoryContext() {
   const route = townCategoryRoute(pathname);
   const town = route ? loadedTownBySlug(route.townSlug) : null;
   let context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
-  // The town sheet: ?town=<slug> names a town with no category (def null, no category filter keys). An unknown slug is no context.
+  // The town sheet: /towns/<slug>/walks/ names a town with no category (def null, no category filter keys). An unknown slug is no context.
   if (!context && !route && sheetTown) context = { town: sheetTown, def: null, filterKeys: [] };
   _townContext = { pathname, towns, slug, sheetTown, context };
   return context;
 }
 
-// The town sheet's context ({ town, def: null }): a town named by ?town= or the picker, no category on screen.
+// The town sheet's context ({ town, def: null }): a town named by /towns/<slug>/walks/ or the picker, no category on screen.
 function townSheetContext() {
   const context = townCategoryContext();
   return context && !context.def ? context : null;
@@ -3554,7 +3554,7 @@ function townFrameScope() {
   return context.def ? townCategoryScope() : context;
 }
 
-// A reader's town choice: ?town=<slug> on a fresh arrival, or the picker. Validated against the towns when they have
+// A reader's town choice: /towns/<slug>/walks/ on a fresh arrival, or the picker. Validated against the towns when they have
 // arrived; the Walks chip is the default view of a town (an ephemeral view, like a category landing), and an unknown
 // slug is dropped, leaving the ordinary Nearby.
 function settleTownArrival() {
@@ -3800,7 +3800,7 @@ function showWalkInList(walkId) {
 // --- Town picker (a full-screen sheet over the app) --------------------------------------------------------------------
 // The area map and a chip list of every town. A dialog built on demand: focus goes to its close button, Tab stays inside,
 // Escape, the close button and the device Back close it, and focus returns to what opened it. Choosing a town sets the
-// town context (state.townSlug, the Walks chip, ?town=<slug>) and closes; "Show the whole forest" clears it.
+// town context (state.townSlug, the Walks chip, /towns/<slug>/walks/) and closes; "Show the whole forest" clears it.
 const townPickerState = { overlay: null, opener: null, token: null };
 
 function townPickerIconHtml(town) {
@@ -3892,7 +3892,7 @@ window.addEventListener("popstate", () => {
 // A reload or restored tab lands on a picker entry with no picker: drop the marker so Back and Forward behave plainly.
 if (history.state && history.state.townPicker) history.replaceState({ ...history.state, townPicker: undefined }, "", window.location.href);
 
-// A town chosen: the town sheet with the Walks chip, the camera on the town, and ?town=<slug> in the address (replacing
+// A town chosen: the town sheet with the Walks chip, the camera on the town, and /towns/<slug>/walks/ as the address (replacing
 // the picker's own history entry). "" is the whole forest: no town.
 function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
@@ -3904,7 +3904,8 @@ function chooseTown(slug) {
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
-  const url = `${NEARBY_PATH}${searchStringForPath(NEARBY_PATH)}`;
+  const overviewPath = nearbyOverviewPath();
+  const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
   if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
   else writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
@@ -4192,7 +4193,8 @@ function filterRailHtml() {
 // the current history entry (a tap is a refinement, not a new place to go back to).
 function syncRailUrl() {
   if (routeApplyDepth > 0 || routerBooting) return;
-  const url = `${NEARBY_PATH}${searchStringForPath(NEARBY_PATH)}${window.location.hash}`;
+  const overviewPath = townWalksRoute(window.location.pathname) ? window.location.pathname : NEARBY_PATH;
+  const url = `${overviewPath}${searchStringForPath(overviewPath)}${window.location.hash}`;
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` === url) return;
   writeHistoryEntry("replaceState", history.state, url);
 }

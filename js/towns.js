@@ -174,25 +174,20 @@ function townSubfilterMarkup(town, entries, currentKey, escape) {
   return chips.length ? `<nav class="town-subchips" aria-label="${escape(`Categories in ${town.name}`)}">${chips.join("")}</nav>` : "";
 }
 
-// --- The in-app town context (?town=<slug>, the town sheet, the picker, "Part of") --------------------------------
+// --- The in-app town context (/towns/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)\/walks\/?$/;
 
-/** The slug in a `?town=<slug>` query string, or null for none or anything that is not a plain slug. */
-function townSlugFromSearch(search) {
-  let raw = null;
-  try {
-    raw = new URLSearchParams(String(search || "")).get("town");
-  } catch {
-    return null;
-  }
-  return typeof raw === "string" && raw.length <= 40 && TOWN_SLUG_PATTERN.test(raw) ? raw : null;
+/** { townSlug } for /towns/<town>/walks/ (the town sheet with the Walks chip: the app page itself), else null. */
+function townWalksRoute(pathname) {
+  const match = TOWN_WALKS_PATH_PATTERN.exec(String(pathname || ""));
+  return match && match[1].length <= 40 ? { townSlug: match[1] } : null;
 }
 
-/** The town a query string names among `towns`, or null (an unknown slug is ignored, never guessed). */
-function townFromSearch(towns, search) {
-  const slug = townSlugFromSearch(search);
-  return slug && towns ? towns.find((town) => town.slug === slug) || null : null;
+/** "/towns/<town>/walks/": the town sheet's own address. */
+function townWalksPathFor(townSlug) {
+  return `/towns/${townSlug}/walks/`;
 }
 
 /** "Part of <Town>": the place screen's row to the town page. A full navigation, never an in-app one. */
@@ -331,8 +326,8 @@ if (typeof module !== "undefined" && module.exports) {
     townCrumbMarkup,
     townSubfilterMarkup,
     TOWN_SUBFILTER_CHIP_KEYS,
-    townSlugFromSearch,
-    townFromSearch,
+    townWalksRoute,
+    townWalksPathFor,
     townPartOfMarkup,
     townTagline,
     townSheetLineMarkup,
