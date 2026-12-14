@@ -86,28 +86,28 @@ test.describe("Per-kind map clusters", () => {
         }
         return on;
       };
+      // Well inside the outline, so the hairline never lands on the sampled pixel.
+      const deep = (pts, x, y) => [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([dx, dy]) => inside(pts, x + dx * dpr, y + dy * dpr));
       const probe = () => {
         const markers = buildActiveMapMarkers(worldToScreen);
         const polys = markerFootprints(markers, worldToScreenFlat, project)
-          .flatMap((f) => f.polygons.map((points) => ({ kind: f.marker.kind, points })))
+          .flatMap((f) => f.polygons.map((points) => ({ kind: f.marker.kind, marker: f.marker, points })))
           .filter((f) => f.kind !== "_mixed");
         const clear = (x, y) => x > 8 * dpr && y > 8 * dpr && x < els.canvas.width - 8 * dpr && y < els.canvas.height - 8 * dpr
-          && markers.every((m) => Math.hypot(m.screenPt.x - x, m.screenPt.y - y) > 45 * dpr);
+          && markers.every((m) => Math.hypot(m.screenPt.x - x, m.screenPt.y - y) > 26 * dpr);
         for (const a of polys) for (const b of polys) {
           if (!(a.kind < b.kind)) continue;
           const lens = footprintClipConvex(a.points, b.points);
           if (lens.length < 3) continue;
-          const both = { x: lens.reduce((t, p) => t + p.x, 0) / lens.length, y: lens.reduce((t, p) => t + p.y, 0) / lens.length };
-          if (!clear(both.x, both.y)) continue;
-          const lone = (mine) => {
-            const xs = mine.points.map((p) => p.x), ys = mine.points.map((p) => p.y);
-            for (let y = Math.min(...ys); y <= Math.max(...ys); y += 3 * dpr) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 3 * dpr) {
-              if (inside(mine.points, x, y) && clear(x, y) && polys.every((o) => o === mine || !inside(o.points, x, y))) return { x, y };
+          let both = null;
+          {
+            const xs = lens.map((p) => p.x), ys = lens.map((p) => p.y);
+            for (let y = Math.min(...ys); y <= Math.max(...ys) && !both; y += 3 * dpr) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 3 * dpr) {
+              if (deep(lens, x, y) && clear(x, y)) { both = { x, y }; break; }
             }
-            return null;
-          };
-          const onlyA = lone(a), onlyB = lone(b);
-          if (onlyA && onlyB) return { both, onlyA, onlyB };
+          }
+          if (!both) continue;
+          return { both, a: a.marker, b: b.marker };
         }
         return null;
       };
@@ -115,14 +115,21 @@ test.describe("Per-kind map clusters", () => {
         const found = probe();
         if (found) {
           state.emojiScaleAnimated = zoomEmojiScaleTarget();
-          const read = (pt) => Array.from(els.canvas.getContext("2d").getImageData(Math.round(pt.x), Math.round(pt.y), 1, 1).data);
-          const pixels = () => ({ both: read(found.both), onlyA: read(found.onlyA), onlyB: read(found.onlyB) });
-          draw();
-          const withFootprints = pixels();
-          const real = drawGroupFootprints;
-          drawGroupFootprints = () => {};
-          try { draw(); } finally { drawGroupFootprints = real; }
-          return { withFootprints, bare: pixels() };
+          const read = (pt) => Array.from(els.canvas.getContext("2d").getImageData(Math.round(pt.x), Math.round(pt.y), 1, 1).data.slice(0, 3));
+          // The same pixel with both footprints painted, with only one of them, and with neither.
+          const realFootprints = markerFootprints;
+          const drawWith = (keep) => {
+            markerFootprints = (...args) => realFootprints(...args).filter((f) => keep.some((k) => k.items.length === f.marker.items.length && k.items[0] === f.marker.items[0]));
+            try { draw(); } finally { markerFootprints = realFootprints; }
+            return read(found.both);
+          };
+          const bothPaint = drawWith([found.a, found.b]);
+          const onlyA = drawWith([found.a]);
+          const onlyB = drawWith([found.b]);
+          const bare = drawWith([]);
+          const shift = (px) => px.reduce((t, v, i) => t + Math.abs(v - bare[i]), 0);
+          // Zoomed so far out that the footprints blanket the map, the fill is thinned away: keep zooming in for one that shows.
+          if (shift(onlyA) > 0 && shift(onlyB) > 0) return { both: shift(bothPaint), onlyA: shift(onlyA), onlyB: shift(onlyB) };
         }
         const biggest = buildActiveMapMarkers(worldToScreen).sort((x, y) => y.items.length - x.items.length)[0];
         const target = biggest ? biggest.worldPt : screenToWorld(centre.x, centre.y);
@@ -137,10 +144,9 @@ test.describe("Per-kind map clusters", () => {
       }
       return null;
     });
-    expect(sample, "a view with a clear spot under two kinds and under each alone exists").not.toBeNull();
-    const shift = (name) => sample.withFootprints[name].slice(0, 3).reduce((t, v, i) => t + Math.abs(v - sample.bare[name][i]), 0);
-    expect(Math.max(shift("onlyA"), shift("onlyB")), "one footprint does tint the ground").toBeGreaterThan(0);
-    expect(shift("both"), "two overlapping footprints tint it no more than one").toBeLessThanOrEqual(Math.max(shift("onlyA"), shift("onlyB")) + 1);
+    expect(sample, "a view with a clear spot under two kinds, each of which tints it alone, exists").not.toBeNull();
+    expect(Math.max(sample.onlyA, sample.onlyB), "one footprint does tint the ground").toBeGreaterThan(0);
+    expect(sample.both, "two overlapping footprints tint it no more than the stronger of the two alone").toBeLessThanOrEqual(Math.max(sample.onlyA, sample.onlyB) + 1);
   });
 
   const probeTargets = (page) => page.evaluate(() => {
