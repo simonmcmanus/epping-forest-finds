@@ -12,7 +12,9 @@ test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, pe
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__itemKey = (item) => (item == null ? undefined
-      : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name);
+      : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name
+        // A place with neither (a cow) goes by the key its own route gives it.
+        ?? SELECTION_ROUTES.map((route) => { try { return route.toKey(item); } catch { return undefined; } }).find((key) => key != null));
   });
 });
 
