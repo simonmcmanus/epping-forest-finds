@@ -163,6 +163,8 @@ const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion 
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
+// "1" once the person has turned the Settings "3D view" switch off (map3dPreferenceOn, js/tilt.js); absent means on.
+const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
@@ -257,6 +259,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-
@@ -462,6 +465,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -765,7 +769,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;
@@ -1132,7 +1140,9 @@ async function boot() {
     ]).then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
+    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
+    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1846,9 +1856,9 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
 const VIEWPORT_ANIMATION_SAME_TARGET_SCALE_RATIO = 0.005;
 // How far a camera tween must change the scale before marker grouping pauses for it (see
 // markerGroupingPaused, js/nav.js). Grouping is hysteretic: a group only splits once its members
-// spread beyond MARKER_SPLIT_BOX_FACTOR (1.25x) of the box that merged them, so a remembered group
-// is not split by a scale change well inside that. 1.1x (a tenth, under half the 25% tolerance)
-// leaves that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
+// spread more than MARKER_SPLIT_MARGIN_CSS_PX (6 CSS px) apart, so a remembered group
+// is not split by a small scale change. 1.1x (a tenth, about 5 CSS px on a pin's width)
+// stays inside that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
 // their live pins, while a deliberate zoom (a refit to a new radius, a cluster zoom, an arc) is far over.
 // Below the threshold the pins are rebuilt live as usual. That is not a guarantee nothing regroups:
 // never-grouped pins near the merge boundary can still merge mid-move (with the join animation), and
@@ -2456,7 +2466,7 @@ function zoomChaseFraction(dtMs) {
 // below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
-  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
@@ -2861,11 +2871,14 @@ function zoomToCommunityCluster(cluster) {
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  const ceiling = Math.max(clusterTapScaleCeiling(), state.viewport.scale);
   if (tiltActive() && state.userLocation) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
   }
+  // Frame every member of the group on the visible map (fitToPoints), at no less than the scale where its members stop forming
+  // one marker (clusterSplitScale) and never below the current scale. Framing keeps every mark on screen; it does not promise a
+  // full split, which a small group of marks near each other may need more zoom than framing gives.
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -3142,9 +3155,9 @@ function overviewItemsForActiveFilter() {
   // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
   // browsed spot while the matches inside it were still scanned from wherever the user
   // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
-  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds sampleSpread's
-  // capped tree sample -- a few-metre GPS wobble reordering "nearest 60" was visible as pins
-  // jumping while the phone sat still (see its own comment, js/nav.js).
+  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
+  // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
+  // (see its own comment, js/nav.js).
   const origin = stableNearbyOrigin();
   if (!origin) return [];
   const { latitude, longitude } = origin;
@@ -3892,8 +3905,7 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
-// only when it is on (the static page's links carry it too).
+// A chip is a pill: icon, label and the tick circle (RAIL_CHIP_CHECK, js/categories.js), hollow off and ticked on, so its width never changes.
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
@@ -3925,8 +3937,7 @@ function filterRailHtml() {
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
-    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
@@ -4041,14 +4052,53 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 // keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
+  state.railFoldedByScroll = false;
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
+  // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
+  // chosen, else the first group.
+  else openDefaultRailGroup();
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();
   const button = nav && nav.querySelector(".rail-fold");
   if (button) button.focus({ preventScroll: true });
+}
+
+// The group an unfold opens: the first with something chosen, else the first.
+function openDefaultRailGroup() {
+  if (nearbyRailGroup()) return;
+  const chosen = new Set(railSelection());
+  const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+  if (first) state.nearbyRailGroupKey = first.key;
+}
+
+// Pulling down at the top of the list after a scroll fold unfolds the rail again with a group's chip row, in one move. Like the
+// fold it is not saved to the device.
+function unfoldRailOnScroll() {
+  if (!railIsCollapsed()) return;
+  state.railCollapsed = false;
+  state.railFoldedByScroll = false;
+  state.railVisitUnfold = false;
+  openDefaultRailGroup();
+  repaintRail({ animate: true });
+}
+
+// Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
+// the room. Unlike the fold button this is not remembered on the device: the next visit starts as the reader left it. Focus that was
+// inside the rail goes to the fold button, which is the same node folded or not.
+function foldRailOnScroll() {
+  if (railIsCollapsed()) return;
+  const nav = railNavElement();
+  const hadFocus = Boolean(nav && nav.contains(document.activeElement));
+  state.railCollapsed = true;
+  state.railFoldedByScroll = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
+  const button = railNavElement()?.querySelector(".rail-fold");
+  if (hadFocus && button) button.focus({ preventScroll: true });
 }
 
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
@@ -4637,7 +4687,8 @@ function onDeviceOrientation(event) {
   if (Number.isFinite(rawBeta)) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
-    if (Math.abs(nextBeta - state.tiltBetaTarget) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaTarget = nextBeta;
+    if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
     // calibrating (or when a browser exposes beta but not a north-referenced heading), so the
@@ -6575,8 +6626,7 @@ function nearestFitPointForEntry(entry, originPoint) {
 // nearbyOrigin(), not the raw GPS fix: those screens draw the ring around the browse anchor and
 // scan the matches inside it from there (overviewItemsForActiveFilter), so the reach past the
 // ring has to start from the same place or it measures "nearest" from somewhere else entirely.
-function nearestSelectedFilterEntries() {
-  const origin = nearbyOrigin();
+function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
   if (!origin) return [];
   if (state.overviewFilters.length === 0) return [];
   const entries = [];
@@ -6588,10 +6638,11 @@ function nearestSelectedFilterEntries() {
 }
 
 function nearestSelectedFilterPoints() {
-  const origin = nearbyOrigin();
+  // The same origin the map's highlighted reach set uses, so the camera frames what the map drew.
+  const origin = nearbyScanOrigin();
   if (!origin || !origin.point) return [];
   const points = [];
-  for (const entry of nearestSelectedFilterEntries()) {
+  for (const entry of nearestSelectedFilterEntries(origin)) {
     const point = nearestFitPointForEntry(entry, origin.point);
     if (point) points.push(point);
   }
@@ -6631,28 +6682,41 @@ function nearestSelectedFilterPoints() {
 // tapped: each tap re-narrowed state.clusterExpanded correctly, but the camera kept framing the
 // same floor-sized ring, so the same unsplit badge just redrew in the same spot. Reported as
 // "I get down to a cluster that does not expand". Fitting the group's own points instead lets
-// the camera zoom in exactly as far as separating them needs, capped at the same 220x-of-base
-// ceiling applyBoundsToViewport already enforces for the pinch gesture.
+// the camera zoom in exactly as far as separating them needs, up to clusterTapScaleCeiling (a free-panned
+// map's, far past the 220x-of-base a pinch is held to).
 function expandedClusterFitPoints(group) {
   const items = Object.values(clusterItemsByType(group)).flat();
   return items.map((item) => item.point).filter(Boolean);
 }
 
+// How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
+// (zoomToCommunityCluster), so a group of places metres apart still splits.
+const CLUSTER_TAP_LARGEST_SHARE = 0.6;
+const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
+function clusterTapScaleCeiling() {
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  return base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+}
+
 // The least scale the expanded group's camera may settle at: the one where the group's own
 // members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
 // real sub-clusters rather than the same badge again. Only for an expanded group; undefined
-// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
+// everywhere else and when the group never splits within clusterTapScaleCeiling. The group is
 // a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
 // every heading-up frame.
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
   if (!group || !(state.baseFitScale > 0)) return undefined;
-  const dpr = pixelRatio();
+  const ceiling = clusterTapScaleCeiling();
   const cache = _clusterSplitCache;
-  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
-  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
-  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  // The split scale is in absolute map scale, so it holds across rotation and resize; it is solved again only
+  // when the ceiling it could not reach has moved.
+  if (cache && cache.group === group && (cache.ceiling === ceiling || (cache.scale !== undefined && cache.scale < cache.ceiling))) return cache.scale;
+  // The scale at which the group falls into pieces (none holding most of it), a little past it so the regrouped
+  // layout does not sit on the edge of merging; bounded in cost however large the group is (clusterTapScale).
+  const scale = clusterTapScale(group, state.baseFitScale, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  _clusterSplitCache = { group, ceiling, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
 
@@ -8206,6 +8270,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       minScale: radiusOffSurvey() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and
@@ -8350,6 +8416,7 @@ function arrivalFixAccuracy() {
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
   if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
@@ -9372,9 +9439,11 @@ function updateSelectedDetailFields() {
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
-  if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
+  // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
+  const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
@@ -9406,8 +9475,11 @@ function formatEventWhen(event) {
   const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" });
 
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/London" });
+
   if (!validEnds) return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}`;
-  if (starts.toDateString() === validEnds.toDateString()) {
+  // Same day means the same UK calendar day, not the device's.
+  if (dayFmt.format(starts) === dayFmt.format(validEnds)) {
     return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}–${timeFmt.format(validEnds)}`;
   }
   return `${dateFmt.format(starts)} – ${dateFmt.format(validEnds)}`;
@@ -9484,32 +9556,37 @@ function growthModelForTree(tree) {
   return { cmPerYear: 2.9 };
 }
 
+// The tree register's GPS date arrives as an ISO day ("2006-12-12"), an Excel day serial ("42032"), a bare year ("2004") or junk ("0", "3.7").
+// Each is read by hand, never by new Date(text): engines disagree on those strings (Safari reads "0" as the year 0, which made a young tree
+// ~2000 years old). A date outside 1990 to next year is no GPS date, so the age falls back to the age at measurement.
+const TREE_GPS_FIRST_YEAR = 1990;
 function parseLooseDate(value) {
   if (!value) return null;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-
-  if (typeof value === "number") {
-    const fromNumber = new Date(value);
-    return Number.isNaN(fromNumber.getTime()) ? null : fromNumber;
-  }
+  const lastYear = new Date().getFullYear() + 1;
+  const inRange = (date) => (date && Number.isFinite(date.getTime()) && date.getFullYear() >= TREE_GPS_FIRST_YEAR && date.getFullYear() <= lastYear ? date : null);
+  if (value instanceof Date) return inRange(value);
 
   const text = String(value).trim();
-  if (!text) return null;
-
-  const direct = new Date(text);
-  if (!Number.isNaN(direct.getTime())) return direct;
-
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  if (iso) {
+    const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const parsed = new Date(year, month - 1, day);
+    return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
+  }
+  if (/^\d{4}$/.test(text)) return inRange(new Date(Number(text), 0, 1));
+  if (/^\d{5}$/.test(text)) {
+    // Excel counts days from 1899-12-30.
+    const serial = new Date(Date.UTC(1899, 11, 30 + Number(text)));
+    return inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate()));
+  }
   const dayMonthYear = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (!dayMonthYear) return null;
-
   const day = Number(dayMonthYear[1]);
   const month = Number(dayMonthYear[2]);
   const rawYear = Number(dayMonthYear[3]);
   const year = rawYear < 100 ? 2000 + rawYear : rawYear;
   const parsed = new Date(year, month - 1, day);
-  if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
-  return parsed;
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
 }
 
 // normalizeFolkloreLocations, isGenericFolkloreLocation, parseFolkloreCoordinates → js/normalize.js

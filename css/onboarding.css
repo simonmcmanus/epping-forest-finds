@@ -800,7 +800,56 @@
   background: var(--c-reward-tint); color: var(--c-reward-ink); box-shadow: inset 0 0 0 3px var(--c-reward-ring), var(--c-lift);
 }
 .badge-moment-icon { width: 46px; height: 46px; }
-.badge-moment-visual .community-medal { transform: scale(1.7); margin: 20px 0; }
+.badge-moment-art, .badge-look-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 6px var(--badge-art-shadow)); -webkit-user-drag: none; }
+.badge-moment-visual .community-badge-art { width: 80px; height: 80px; }
+
+/* The close look at a badge (js/community.js, communityOpenBadgeLook): the onboarding overlay and card, the artwork large. */
+.badge-look-overlay { overscroll-behavior: contain; }
+.badge-look-card { align-items: center; text-align: center; gap: 12px; max-width: 380px; /* the card scrolls where the screen is too short or the text too large */ overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.badge-look-art { margin-top: 28px; display: grid; place-items: center; flex: none; --look-size: min(72vw, 320px, 40vh, 40dvh); }
+.badge-look-art .community-badge-art { width: var(--look-size); height: var(--look-size); }
+/* The icon shown when the picture cannot load is the same size as the picture would have been. */
+.badge-look-art .badge-moment-badge { width: var(--look-size); height: var(--look-size); }
+.badge-look-art .badge-moment-icon { width: 48%; height: 48%; }
+.badge-look-text, .badge-look-close { flex: none; }
+.badge-look-text { margin: 0; display: grid; gap: 4px; font-size: 0.98rem; line-height: 1.45; color: var(--muted); }
+.badge-look-text strong { font-size: 1.25rem; line-height: 1.25; color: var(--ink); }
+.badge-look-close { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; }
+
+/* The glint: the picture stays still and a soft diagonal band of light sweeps once across it, clipped to the picture's own
+   shape by a mask of the same file. Only where motion is welcome; otherwise nothing is painted. Moments of delight only. */
+.community-badge-art { position: relative; display: block; isolation: isolate; --badge-art-shadow: rgba(23, 34, 30, 0.3); }
+/* On the dark card the lift needs a deeper shadow to show. */
+:root[data-theme="dark"] .community-badge-art { --badge-art-shadow: rgba(0, 0, 0, 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+  .community-badge-art--sheen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: plus-lighter;
+    background: linear-gradient(115deg, transparent 41%, rgba(255, 236, 190, 0.35) 46%, rgba(255, 255, 255, 0.65) 50%, rgba(255, 236, 190, 0.35) 54%, transparent 59%) 100% 0 / 250% 100% no-repeat;
+    -webkit-mask: var(--badge-mask) center / contain no-repeat; mask: var(--badge-mask) center / contain no-repeat;
+    animation: community-badge-sheen 1100ms ease-in-out 200ms 2 both;
+  }
+  /* The picture itself lifts a little as the band crosses it, so the glint reads on cream as well as on gold. */
+  .community-badge-art--sheen img { animation: community-badge-lift 1100ms ease-in-out 200ms 2 both; }
+  /* On the new-badge card it waits for the badge to finish popping in. */
+  .badge-moment-visual .community-badge-art--sheen::after, .badge-moment-visual .community-badge-art--sheen img { animation-delay: 750ms; }
+}
+@keyframes community-badge-sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+/* The same drop-shadow as the picture's own (.badge-moment-art, .badge-look-image), so only the brightness changes and the shadow never jumps. */
+@keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1.05); } }
+/* The rank-up card's level coin (the 256px file shown at 160px). Its sheen is the coin's own picture, brightened, shown
+   through a moving diagonal band (a gradient mask), so it can only ever glint on the coin itself. Reduced motion: no sheen. */
+.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: 6px 0; }
+.badge-moment-coin img { display: block; width: 160px; height: 160px; }
+.badge-moment-coin .badge-moment-coin-sheen { position: absolute; inset: 0; pointer-events: none; display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .badge-moment-coin .badge-moment-coin-sheen {
+    display: block;
+    -webkit-mask: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
+    mask: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
+    animation: badge-moment-coin-sheen 1100ms cubic-bezier(0.3, 0.1, 0.3, 1) 650ms both;
+  }
+}
+@keyframes badge-moment-coin-sheen { from { -webkit-mask-position: 130% 0; mask-position: 130% 0; } to { -webkit-mask-position: -30% 0; mask-position: -30% 0; } }
 .badge-moment-title { margin: 4px 0 0; font-size: 1.4rem; line-height: 1.25; color: var(--ink); }
 .badge-moment-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
 .badge-moment-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 12px; }

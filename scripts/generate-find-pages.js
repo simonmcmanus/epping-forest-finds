@@ -293,7 +293,6 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). There is no Everything link: plain
 // /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
 // same one js/app.js writes (railPeekCountText).
-const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
 const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 // Same key as RAIL_COLLAPSED_KEY in js/app.js ("0" = the reader unfolded the rail); test/find-pages.test.js checks they agree.
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
@@ -316,12 +315,12 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
       `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}${rules.RAIL_CHIP_CHECK}</a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+      `<span class="rail-peek-title" id="railPeekTitle"></span><div class="rail-peek-chips"></div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
   }
   // No card open (plain /nearby): the booted rail starts folded to its slim bar unless the reader unfolded it

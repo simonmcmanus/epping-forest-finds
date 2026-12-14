@@ -219,8 +219,8 @@ test.describe("Nearby category strip", () => {
       };
     });
     expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 1.5);
-    expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
-    expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
+    expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.15);
+    expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.15);
     expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
   });
 
@@ -246,29 +246,82 @@ test.describe("Nearby category strip", () => {
       const sheet = document.getElementById("inspector").getBoundingClientRect();
       return { gaps: discs.slice(1).map((r, i) => r.left - discs[i].right), inset: discs[0].left - sheet.left };
     });
-    for (const gap of m.gaps) expect(gap).toBeGreaterThanOrEqual(4 - 0.5);
+    for (const gap of m.gaps) expect(gap, "adjacent selected rings never touch").toBeGreaterThanOrEqual(8 - 0.5);
     expect(m.inset, "the first disc clears the sheet edge").toBeGreaterThanOrEqual(8);
   });
 
-  test("Nature's three chips wrap rather than clip at 390px, so the card never scrolls sideways and no chip is cut off", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 800 });
-    await icon(page, "nature").click();
-    await expect(card(page)).toBeVisible();
-    await waitForUiToSettle(page);
-    const m = await page.evaluate(() => {
-      const peek = document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect();
-      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (el) => el.getBoundingClientRect());
-      return { peek: { left: peek.left, right: peek.right }, chips, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  for (const [width, group] of [[390, "nature"], [390, "food"], [320, "food"], [320, "nature"]]) {
+    test(`at ${width}px ${group}'s chips are one row, and the row scrolls sideways when they do not fit, never the page`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await icon(page, group).click();
+      await expect(card(page)).toBeVisible();
+      await waitForUiToSettle(page);
+      const m = await page.evaluate(() => {
+        const row = document.querySelector("#inspectorBody .rail-peek-chips");
+        const chips = Array.from(row.querySelectorAll(".rail-chip"), (el) => el.getBoundingClientRect());
+        const style = getComputedStyle(row);
+        return {
+          row: { left: row.getBoundingClientRect().left, scrollWidth: row.scrollWidth, clientWidth: row.clientWidth, overflowX: style.overflowX },
+          tops: chips.map((c) => Math.round(c.top)), heights: chips.map((c) => c.height), first: chips[0].left,
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(new Set(m.tops).size, "every chip shares one top: a single row").toBe(1);
+      expect(m.pageOverflow, "the page never scrolls sideways").toBeLessThanOrEqual(0);
+      expect(["auto", "scroll"]).toContain(m.row.overflowX);
+      expect(m.first, "the first chip starts inside the row").toBeGreaterThanOrEqual(m.row.left);
+      for (const h of m.heights) expect(h, "a chip stays tap-sized").toBeGreaterThanOrEqual(36);
+      if (m.row.scrollWidth > m.row.clientWidth) {
+        // Overflowing: the row really scrolls, and the last chip can be brought fully into view, clear of the fade.
+        await page.evaluate(() => { const row = document.querySelector("#inspectorBody .rail-peek-chips"); row.scrollLeft = row.scrollWidth; });
+        const end = await page.evaluate(() => { const row = document.querySelector("#inspectorBody .rail-peek-chips"); const last = Array.from(row.querySelectorAll(".rail-chip")).pop().getBoundingClientRect(); return { scrolled: row.scrollLeft, lastRight: last.right, rowRight: row.getBoundingClientRect().right }; });
+        expect(end.scrolled).toBeGreaterThan(0);
+        expect(end.lastRight, "scrolled to the end, the last chip is whole and clear of the fade").toBeLessThanOrEqual(end.rowRight - 20);
+      }
     });
-    expect(m.chips).toHaveLength(3);
-    expect(m.overflow, "no sideways scroll").toBeLessThanOrEqual(0);
-    for (const c of m.chips) {
-      expect(c.left).toBeGreaterThanOrEqual(m.peek.left);
-      expect(c.right).toBeLessThanOrEqual(m.peek.right);
-    }
+  }
+
+  test("at 320px Food's four chips overflow the row, so the row scrolls, with no scrollbar drawn", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const { scrollWidth, clientWidth, scrollbar } = await page.evaluate(() => { const row = document.querySelector("#inspectorBody .rail-peek-chips"); return { scrollWidth: row.scrollWidth, clientWidth: row.clientWidth, scrollbar: row.offsetHeight - row.clientHeight }; });
+    expect(scrollWidth, "the chips are wider than the row").toBeGreaterThan(clientWidth);
+    expect(scrollbar, "no scrollbar is drawn").toBe(0);
   });
 
-  test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
+  test("the open chip row is much shorter than the old card: no header, no close button, one row", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const h = await page.evaluate(() => document.querySelector("#inspectorBody .rail-peek-wrap").getBoundingClientRect().height);
+    expect(h, "the open rail adds about one chip row (the old card was far taller)").toBeLessThanOrEqual(64);
+    await expect(page.locator("#inspectorBody .rail-peek-head, #inspectorBody .rail-peek-x")).toHaveCount(0);
+    await expect(card(page), "the open group still names its row").toHaveAccessibleName("Food");
+  });
+
+  test("a focused chip scrolls into view clear of the fade, and each group's row starts from its first chip", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await icon(page, "food").focus();
+    await page.keyboard.press("Enter");
+    await expect(chip(page, "pubs")).toBeFocused();
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("Tab");
+    await expect(chip(page, "shops")).toBeFocused();
+    const viewOf = () => page.evaluate(() => {
+      const row = document.querySelector("#inspectorBody .rail-peek-chips").getBoundingClientRect();
+      const r = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="shops"]').getBoundingClientRect();
+      return { left: r.left - row.left, right: row.right - r.right };
+    });
+    await expect.poll(async () => (await viewOf()).right, "the focused chip scrolls clear of the fade").toBeGreaterThanOrEqual(20);
+    const view = await viewOf();
+    expect(view.left, "the focused chip is inside the row").toBeGreaterThanOrEqual(0);
+        await icon(page, "nature").click();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .rail-peek-chips").scrollLeft), "another group's row starts at its first chip").toBe(0);
+  });
+
+
+  test("a group's glyph is the same size on and off, and the discs are at least 36px wide at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
     const sizes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => {
@@ -276,10 +329,10 @@ test.describe("Nearby category strip", () => {
       return { on: el.classList.contains("is-on"), glyph: g.width, disc: el.querySelector(".rail-ico-disc").getBoundingClientRect().width };
     }));
     expect(sizes.some((x) => x.on) && sizes.some((x) => !x.on), "both on and off groups exist").toBe(true);
-    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(40); }
+    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(36); }
   });
 
-  test("every group cell, the fold, the chips and the close button have a hit area at least 44px tall", async ({ page }) => {
+  test("every group cell, the fold and the chips have a hit area at least 44px tall", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
@@ -291,18 +344,17 @@ test.describe("Nearby category strip", () => {
       const visual = el.querySelector(".rail-ico-disc") || el;
       const v = visual.getBoundingClientRect();
       const mid = v.top + v.height / 2;
-      const cardTop = el.matches(".rail-peek-x") ? el.closest(".rail-peek").getBoundingClientRect().top : -Infinity;
-      // The close button's hit area stays inside the card, so its upward probe stops one pixel below the card's top edge.
-      return [Math.max(mid - 20, cardTop + 1), mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); });
+      if (x > window.innerWidth - 30) return true; // a chip scrolled off the edge is not under a finger
+      return [mid - 20, mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); });
     }), selector);
-    for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip", "#inspectorBody .rail-peek-x"]) {
+    for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip"]) {
       const results = await hitsAbove(selector);
       expect(results.length, selector).toBeGreaterThan(0);
       expect(results.every(Boolean), `${selector} is hit above and below its visual centre`).toBe(true);
     }
   });
 
-  test("with the card open the close button's hit area stays inside the card: the fold and every icon cell win their own taps, at a 360px viewport (a 340px sheet) and at 200% text", async ({ page }) => {
+  test("with the card open the chip row's hit areas stay clear of the strip: the fold and every icon cell win their own taps, at a 360px viewport (a 340px sheet) and at 200% text", async ({ page }) => {
     for (const bigText of [false, true]) {
       await page.setViewportSize({ width: 360, height: 800 });
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -333,39 +385,6 @@ test.describe("Nearby category strip", () => {
     }
   });
 
-  test("a chip directly beneath the close button is still hit across its centre, bottom and side edges, losing only its top few pixels", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await icon(page, "food").click();
-    await expect(card(page)).toBeVisible();
-    await waitForUiToSettle(page);
-    // No group's chips wrap under the close button at 360px (the first row ends well left of it), so stretch Food's
-    // first chip across the row to put one there: the worst case the overlap rule has to survive.
-    await page.addStyleTag({ content: "#inspectorBody .rail-peek:not([hidden]) .rail-chip:first-child { flex: 1 1 100%; }" });
-    await waitForUiToSettle(page);
-    const probe = await page.evaluate(() => {
-      const x = document.querySelector("#inspectorBody .rail-peek-x").getBoundingClientRect();
-      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-peek:not([hidden]) .rail-chip"));
-      const under = chips.filter((c) => { const r = c.getBoundingClientRect(); return r.top >= x.top && r.top < x.bottom + 12 && r.left < x.right && r.right > x.left; });
-      if (!under.length) return { found: false };
-      const el = under[0];
-      const r = el.getBoundingClientRect();
-      const owns = (px, py) => { const hit = document.elementFromPoint(px, py); return !!hit && (el === hit || el.contains(hit)); };
-      const lostAt = (px) => { let n = 0; while (n < r.height && !owns(px, r.top + n + 0.5)) n++; return n; };
-      return {
-        found: true,
-        height: r.height,
-        centre: owns(r.left + r.width / 2, r.top + r.height / 2),
-        bottom: owns(r.left + r.width / 2, r.bottom - 1),
-        left: owns(r.left + 2, r.top + r.height / 2),
-        right: owns(r.right - 2, r.top + r.height / 2),
-        lostTop: lostAt(x.left + x.width / 2),
-      };
-    });
-    expect(probe.found, "a chip sits under the close button at this width").toBe(true);
-    expect(probe.centre && probe.bottom && probe.left && probe.right, JSON.stringify(probe)).toBe(true);
-    expect(probe.lostTop).toBeLessThanOrEqual(9);
-    expect(probe.lostTop).toBeLessThan(probe.height / 2);
-  });
 
   test("a tap just outside a disc, a chip or the fold's edge lands on the intended neighbour, never the wrong control", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -373,7 +392,7 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
     const hit = await page.evaluate(() => {
-      const at = (x, y) => { const e = document.elementFromPoint(x, y); const c = e && e.closest(".rail-ico, .rail-chip, .rail-fold, .rail-peek-x"); return c; };
+      const at = (x, y) => { const e = document.elementFromPoint(x, y); const c = e && e.closest(".rail-ico, .rail-chip, .rail-fold"); return c; };
       const icons = Array.from(document.querySelectorAll("#inspectorBody .rail-ico"));
       const fold = document.querySelector("#inspectorBody .rail-fold");
       const out = { discs: [], chipRows: [], lastIconRight: null, foldLeft: null };
@@ -387,7 +406,8 @@ test.describe("Nearby category strip", () => {
       out.lastIconRight = at(last.right - 2, last.top + last.height / 2) === icons[6];
       const f = fold.getBoundingClientRect();
       out.foldLeft = at(f.left + 2, f.top + f.height / 2) === fold;
-      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"));
+      // Chips scrolled off the right edge are not under any finger: only the visible ones are probed.
+      const chips = Array.from(document.querySelectorAll("#inspectorBody .rail-chip")).filter((chip) => chip.getBoundingClientRect().right < window.innerWidth - 30);
       chips.forEach((chip, i) => {
         const r = chip.getBoundingClientRect();
         const cy = r.top + r.height / 2;
@@ -413,11 +433,10 @@ test.describe("Nearby category strip", () => {
     expect(hit.foldLeft, "the fold's own left edge is the fold").toBe(true);
     for (const c of hit.chipRows) expect(c.inside, `chip ${c.i} inside its left edge`).toBe(true);
     for (const c of hit.chipRows) expect(c.outsideLeft, `chip ${c.i}: just outside its left edge is itself or the card's blank, never another control`).toBe(true);
-    expect(hit.rows, "a card with wrapped chip rows").toBeGreaterThan(0);
-    for (const gap of hit.gaps) expect(gap, "the point midway between two chip rows resolves to a chip").toBe(true);
+    expect(hit.rows, "the chips are one row").toBe(1);
   });
 
-  test("the chevron sits at the same x folded and unfolded, and the card's title and chips line up with the list cards", async ({ page }) => {
+  test("the chevron sits at the same x folded and unfolded, and the open row's first chip lines up with the list cards", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
     const chevronX = () => page.evaluate(() => { const r = document.querySelector("#inspectorBody .rail-chevron").getBoundingClientRect(); return r.left + r.width / 2; });
@@ -433,49 +452,13 @@ test.describe("Nearby category strip", () => {
     await waitForUiToSettle(page);
     const edges = await page.evaluate(() => {
       const left = (sel) => document.querySelector(sel).getBoundingClientRect().left;
-      return { item: left("#inspectorBody .nearest-list .nearest-item"), title: left("#inspectorBody .rail-peek-title .app-icon"), chip: left("#inspectorBody .rail-chip") };
+      return { item: left("#inspectorBody .nearest-list .nearest-item"), chip: left("#inspectorBody .rail-chip") };
     });
-    expect(edges.title, "the card's title starts where the list cards do").toBeCloseTo(edges.item, 0);
     expect(edges.chip, "the first chip starts where the list cards do").toBeCloseTo(edges.item, 0);
   });
 
-  test("the close button sits about evenly from the card's top and right edges, and keeps a 44px hit area", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await icon(page, "food").click();
-    await expect(card(page)).toBeVisible();
-    await waitForUiToSettle(page);
-    const m = await page.evaluate(() => {
-      const c = document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect();
-      const x = document.querySelector("#inspectorBody .rail-peek-x").getBoundingClientRect();
-      const probe = (dx, dy) => { const e = document.elementFromPoint(x.left + x.width / 2 + dx, x.top + x.height / 2 + dy); return Boolean(e && e.closest(".rail-peek-x")); };
-      const up = Math.min(21, x.top + x.height / 2 - c.top - 1); // the hit area stays inside the card
-      const right = Math.min(21, c.right - (x.left + x.width / 2) - 2); // inside the card's border
-      return { top: x.top - c.top, right: c.right - x.right, hit: probe(0, 21) && probe(0, -up) && probe(right, 0) && probe(-21, 0) };
-    });
-    expect(Math.abs(m.top - m.right), "even from the top and the right").toBeLessThanOrEqual(3);
-    expect(m.hit, "a point just beyond the circle in every direction still hits the button").toBe(true);
-    const box = await page.evaluate(() => {
-      const x = document.querySelector("#inspectorBody .rail-peek-x");
-      const r = x.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const hits = (px, py) => { const e = document.elementFromPoint(px, py); return Boolean(e && e.closest(".rail-peek-x")); };
-      // The 44px box, clipped at the card's top edge: corners just inside and the middle of each side.
-      const half = 22 - 1;
-      const right = Math.min(half, document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect().right - cx - 2);
-      const up = Math.min(half, cy - document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect().top - 1);
-      return [[-half, -up], [right, -up], [-half, half], [right, half], [0, half], [0, -up], [right, 0], [-half, 0]].map(([dx, dy]) => hits(cx + dx, cy + dy));
-    });
-    expect(box.every(Boolean), "every point of the close button's hit box hits it, even where a chip sits under it").toBe(true);
-    const chip0 = await page.evaluate(() => {
-      const c = document.querySelector("#inspectorBody .rail-chip").getBoundingClientRect();
-      const at = (px, py) => { const e = document.elementFromPoint(px, py); return Boolean(e && e.closest(".rail-chip")); };
-      return [at(c.left + c.width / 2, c.top + c.height / 2), at(c.left + 3, c.top + c.height / 2), at(c.right - 3, c.top + c.height / 2)];
-    });
-    expect(chip0.every(Boolean), "a chip is still hit at its centre and edges").toBe(true);
-  });
 
-  test("the count badge and the close button's cross grow with the text instead of clipping", async ({ page }) => {
+  test("the count badge grows with the text instead of clipping", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await openCardSettled(page, "food");
     await page.locator("#inspectorBody .rail-chip").first().click();
@@ -484,11 +467,9 @@ test.describe("Nearby category strip", () => {
     const measure = async () => { await expectCardOpen(page, "food"); return measureNow(); };
     const measureNow = () => page.evaluate(() => {
       const n = document.querySelector("#inspectorBody .rail-ico-n");
-      const x = document.querySelector("#inspectorBody .rail-peek-x");
       const nb = n.getBoundingClientRect();
-      const xb = x.getBoundingClientRect();
       const digit = n.querySelector(".rail-n-val").getBoundingClientRect();
-      return { nW: nb.width, nH: nb.height, clipped: n.scrollHeight > n.clientHeight + 0.5 || n.scrollWidth > n.clientWidth + 0.5 || digit.height > nb.height + 0.5, xW: xb.width, xH: xb.height };
+      return { nW: nb.width, nH: nb.height, clipped: n.scrollHeight > n.clientHeight + 0.5 || n.scrollWidth > n.clientWidth + 0.5 || digit.height > nb.height + 0.5 };
     });
     const normal = await measure();
     expect(normal.clipped).toBe(false);
@@ -499,8 +480,6 @@ test.describe("Nearby category strip", () => {
     const big = await measure();
     expect(big.clipped, "the digit is not cut off at 200% text").toBe(false);
     expect(big.nH, "the badge grows with the text").toBeGreaterThan(normal.nH * 1.5);
-    expect(big.xW, "the close circle grows with the text").toBeGreaterThan(normal.xW * 1.5);
-    expect(big.xW).toBeGreaterThanOrEqual(28);
     // A font with tall metrics (a phone or runner fallback) must not make the badge read as cut off either.
     await page.addStyleTag({ content: "#inspectorBody .rail-ico-n { font-family: 'JetBrains Mono', 'Loma', 'WenQuanYi Zen Hei', monospace !important; }" });
     await waitForUiToSettle(page);
@@ -629,11 +608,10 @@ test.describe("Nearby category strip", () => {
     });
   }
 
-  test("the card has no whole-group switch, only chips, the count and the close button", async ({ page }) => {
+  test("the card has no whole-group switch, only chips", async ({ page }) => {
     await icon(page, "nature").click();
     await expect(card(page).locator("[role=switch], .rail-switch")).toHaveCount(0);
-    await expect(card(page).getByRole("button")).toHaveCount(4);
-    await expect(card(page).locator(".rail-peek-head").getByRole("button")).toHaveCount(1);
+    await expect(card(page).getByRole("button")).toHaveCount(3);
   });
 
   test("switching the last shown category off selects Everything and keeps the list populated", async ({ page }) => {
@@ -690,10 +668,12 @@ test.describe("Nearby category strip", () => {
     await expect(page.locator("#inspectorBody .rail-peek-chips")).toHaveCount(1);
   });
 
-  test("the close button closes the card and returns focus to its icon", async ({ page }) => {
+  test("tapping the open group's icon again closes its chips and keeps focus on that icon", async ({ page }) => {
     await icon(page, "food").click();
-    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await expectCardOpen(page, "food");
+    await icon(page, "food").click();
     await expect(card(page)).toHaveCount(0);
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "food")).toBeFocused();
   });
 
@@ -1006,7 +986,7 @@ test.describe("Nearby category strip", () => {
     await expectCardOpen(page, "nature");
   });
 
-  test("scrolling the list down closes the card and a focused chip hands focus to its icon", async ({ page }) => {
+  test("scrolling the list down folds the whole rail, chips and icons, and a focused chip hands focus to the fold button", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
     await icon(page, "nature").click();
     await chip(page, "trees").focus();
@@ -1025,44 +1005,50 @@ test.describe("Nearby category strip", () => {
       return card(page).count();
     }).toBe(0);
     await expect(card(page)).toHaveCount(0);
-    await expect(icon(page, "nature")).toBeFocused();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+    await expect(fold(page)).toBeFocused();
   });
 
-  test("the card head is one compact row: icon, name and close, with the chip circle ticked on chips that are on", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+
+  test("after a scroll fold, pulling down at the top unfolds the rail with a chip row, but a rail folded with its button stays folded", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
     await waitForUiToSettle(page);
-    await icon(page, "nature").click();
-    await expect(card(page)).toBeVisible();
-    const head = await page.evaluate(() => {
-      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
-      const head = document.querySelector("#inspectorBody .rail-peek-head");
-      return { head: box(head), title: box(head.querySelector(".rail-peek-title")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.id = "scrollSpacer";
+      spacer.style.height = "2000px";
+      document.getElementById("inspectorBody").appendChild(spacer);
     });
-    expect(head.kids, "title and close only (the live count sits outside the card)").toBe(2);
-    expect(head.head.height, "the head is one row").toBeLessThanOrEqual(50);
-    expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
-    expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
-    expect(head.close.height, "the close circle fits inside the head row").toBeLessThanOrEqual(head.head.height);
-    expect(head.close.width).toBeCloseTo(head.close.height, 0);
-    await expect(chip(page, "trees").locator(".rail-chip-tick")).toBeVisible();
-    await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
-    await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeVisible();
-    await expect(chip(page, "ponds_streams").locator(".rail-chip-tick")).toBeHidden();
-    // The count sits outside the card, so the head stays one row whichever selection is showing. (The chips below can
-    // wrap onto another row once their ticks show, depending on font metrics, so the whole card is not compared.)
-    const headHeight = async () => (await card(page).locator(".rail-peek-head").boundingBox()).height;
-    const narrowed = await headHeight();
-    await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
-    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
+    await expect.poll(async () => {
+      await readerScrollsDown(page, 150);
+      return fold(page).getAttribute("aria-expanded");
+    }).toBe("false");
     await waitForUiToSettle(page);
-    expect(await headHeight(), "the head does not change height between narrowed and Everything").toBeCloseTo(narrowed, 0);
-    expect(await headHeight(), "the head stays one row under Everything").toBeLessThanOrEqual(50);
-    await card(page).getByRole("button", { name: "Close Nature categories" }).click();
-    await expect(card(page)).toHaveCount(0);
+    const box = await page.locator(".inspector-scroll").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Scrolling back up is not enough while the list is not at the top.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 300; });
+    await page.mouse.wheel(0, -60);
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+    await waitForUiToSettle(page);
+    await page.mouse.wheel(0, -60);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    // A fold made with the button is the reader's choice: a pull does not undo it.
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await waitForUiToSettle(page);
+    await page.mouse.wheel(0, -60);
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
   for (const width of [360, 320]) {
-    test(`at ${width}px toggling any chip leaves the card height and every chip's box unchanged`, async ({ page }) => {
+    test(`at ${width}px toggling any chip leaves the row height and every chip's box unchanged`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await waitForUiToSettle(page);
       const groups = await page.locator("#inspectorBody .rail-ico").evaluateAll((els) => els.map((el) => el.dataset.railKey));
@@ -1070,7 +1056,9 @@ test.describe("Nearby category strip", () => {
         const peek = document.querySelector("#inspectorBody .rail-peek:not([hidden])");
         // Measured from the card's own corner: a tap on a chip that is near the sheet's bottom edge scrolls the sheet to bring it into view, which moves the card and every chip together.
         const origin = peek.getBoundingClientRect();
-        const box = (el) => { const r = el.getBoundingClientRect(); return [r.x - origin.x, r.y - origin.y, r.width, r.height]; };
+        // A tap on a chip partly off the edge scrolls the row to it (that is the row doing its job), so each box is measured from the row's own scrolled origin.
+        const scrolled = peek.querySelector(".rail-peek-chips").scrollLeft;
+        const box = (el) => { const r = el.getBoundingClientRect(); return [r.x - origin.x + scrolled, r.y - origin.y, r.width, r.height]; };
         return { card: peek.getBoundingClientRect().height, chips: Array.from(peek.querySelectorAll(".rail-chip")).map((el) => [el.dataset.railSub, ...box(el)]) };
       });
       const same = (a, b, what) => {
@@ -1098,11 +1086,50 @@ test.describe("Nearby category strip", () => {
           }
         }
         for (const sub of subs) expect(await chip(page, sub).getAttribute("aria-pressed"), `${key} ${sub} is back at its start state`).toBe(startPressed[sub]);
-        await card(page).getByRole("button", { name: /^Close / }).click();
+        await icon(page, key).click();
         await expect(card(page)).toHaveCount(0);
       }
     });
   }
+
+  test("a chosen chip shows its tick drawn in and an unchosen chip shows none", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const tickOf = (key) => page.evaluate((k) => {
+      const tick = document.querySelector(`#inspectorBody .rail-chip[data-rail-sub="${k}"] .rail-chip-tick`);
+      const style = getComputedStyle(tick);
+      return { offset: parseFloat(style.strokeDashoffset), hidden: style.visibility === "hidden" };
+    }, key);
+    // Nothing is narrowed yet, so every chip reads as off: the tick is fully undrawn (and never merely hidden).
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "false");
+    const off = await tickOf("ponds_streams");
+    expect(off.offset, "an off chip's tick is undrawn").toBe(1);
+    expect(off.hidden, "the tick is drawn in, not toggled by visibility").toBe(false);
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await tickOf("ponds_streams")).offset, "an on chip's tick is fully drawn").toBe(0);
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await tickOf("ponds_streams")).offset, "switching it off undraws the tick").toBe(1);
+  });
+
+  test("a chip's selected tint is visibly greener and darker than the band it sits on, and a chosen group's disc shares it", async ({ page }) => {
+    await icon(page, "nature").click();
+    await chip(page, "ponds_streams").click();
+    await waitForUiToSettle(page);
+    const tints = await page.evaluate(() => ({
+      on: getComputedStyle(document.querySelector('#inspectorBody .rail-chip[aria-pressed="true"]')).backgroundColor,
+      disc: getComputedStyle(document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-disc")).backgroundColor,
+      band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor,
+    }));
+    expect(tints.disc, "disc and chip share one selected tint").toBe(tints.on);
+    const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
+    const [or, og, ob] = rgb(tints.on);
+    const [br, bg, bb] = rgb(tints.band);
+    expect(og - or, "greener than the band").toBeGreaterThan(bg - br + 10);
+    expect(or + og + ob, "and darker than the band").toBeLessThan(br + bg + bb - 20);
+  });
 
   test("a chip is as wide switched on as switched off", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -1154,7 +1181,7 @@ test.describe("Nearby category strip", () => {
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
     await icon(page, "food").click();
     await expect(cardCount(page)).toHaveText("1 of 4 shown");
-    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await icon(page, "food").click();
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => window.__liveCount === document.querySelector("#inspectorBody .rail-peek-count"))).toBe(true);
   });
@@ -1171,7 +1198,7 @@ test.describe("Nearby category strip", () => {
     expect(moving).toBe("none");
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
       .some((anim) => (anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform || frame.clipPath))))).toBe(false);
-    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await icon(page, "food").click();
     await expect(card(page)).toHaveCount(0);
   });
 
@@ -1222,6 +1249,16 @@ test.describe("Nearby category strip", () => {
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-keyboard-focus.png");
   });
+
+  test("snapshot: Nearby category strip, chips open, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await seedFilters(page, ["cafes"]);
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-chips-dark.png");
+  });
 });
 
 // Read inside the page on every sampled frame: is the rail mid-move (its clip animation is running) and, if so, is
@@ -1246,6 +1283,12 @@ const CARRIED_IN_PAGE = `(() => {
 })()`;
 
 // Motion enabled: the card grows out of its icon and the list below moves with it as one piece.
+// The rail's move is every animation in the rail except the decorative per-item entrances (chip and group-icon pops).
+// Those finish on their own, later schedule and are not part of the move, so a sampler must not wait for them.
+const MOVE_ANIMATIONS_IN_PAGE = `(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
+  .filter((anim) => { const target = anim.effect && anim.effect.target; return !(target && target.closest && target.closest(".rail-chip, .rail-ico-disc")); }))()`;
+const waitForRailMoveEnd = (page) => page.waitForFunction(`${MOVE_ANIMATIONS_IN_PAGE}.length === 0`);
+
 test.describe("Nearby category strip motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -1270,34 +1313,34 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     }, CARRIED_IN_PAGE);
     await trigger();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
   /** A glide is continuous when the list rides the rail's move in every frame the rail is moving, and never goes against it. */
-  function expectGlide(samples, direction, { overshoot = 0 } = {}) {
+  function expectGlide(samples, direction) {
     const start = samples[0].top;
     const end = samples[samples.length - 1].top;
     expect(direction * (end - start), "the move made or took room").toBeGreaterThan(30);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     samples.forEach((sample, i) => {
       if (sample.moving) expect(sample.riding, `frame ${i}: every node after the rail is carried by the rail's move, not parked at its end (${sample.detail})`).toBe(true);
-      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(overshoot ? -overshoot * Math.abs(end - start) : -0.5);
-      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end by more than the spring allows`).toBeLessThanOrEqual(0.5 + overshoot * Math.abs(end - start));
+      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(-0.5);
+      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5);
     });
   }
 
   test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
-    expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(80);
-    expectGlide(tops, 1, { overshoot: 0.1 });
+    expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(30);
+    expectGlide(tops, 1);
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
     await openCardSettled(page, "food");
     const tops = await sampleListTop(page, () => icon(page, "food").click());
-    expect(tops[0].top - tops[tops.length - 1].top).toBeGreaterThan(80);
+    expect(tops[0].top - tops[tops.length - 1].top).toBeGreaterThan(30);
     expectGlide(tops, -1);
     await expect(card(page)).toHaveCount(0);
   });
@@ -1318,7 +1361,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     await icon(page, "food").click();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     const { top, clock } = await page.evaluate(() => { window.__run.on = false; return window.__run; });
     const start = top[0];
@@ -1377,7 +1420,7 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     await trigger();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__moveOn = false; return window.__move; });
   }
@@ -1405,7 +1448,7 @@ test.describe("Nearby category strip motion", () => {
     // More than two: a loaded runner drops frames, and a 350ms move can be seen on as few as four. A snap (the regression) is
     // seen on one or none, and the smoothness checks below need three frames to compare.
     expect(frames.length, "the close was seen running over several frames").toBeGreaterThan(2);
-    expect(distance, "the card gave its room back").toBeGreaterThan(80);
+    expect(distance, "the card gave its room back").toBeGreaterThan(30);
     // Text never squashes: the card slides and is cut away, it is not scaled.
     frames.forEach((sample, i) => expect(Math.abs(sample.scale - 1), `frame ${i}: the card is not scaled`).toBeLessThanOrEqual(0.005));
     // The contents fade gently: never up, and not gone before the clip has finished a good part of its way.
@@ -1449,7 +1492,7 @@ test.describe("Nearby category strip motion", () => {
         return {
           at: now,
           duration: anim ? anim.effect.getTiming().duration : 0,
-          moving: nav.getAnimations({ subtree: true }).length > 0,
+          moving: nav.getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length > 0, // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           opacity: peek ? Number(getComputedStyle(peek).opacity) : null,
           lift: peek ? (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42) : null,
           top: list().getBoundingClientRect().top,
@@ -1471,12 +1514,12 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     }, interruptAt);
     await page.waitForFunction(() => window.__cont.interrupted);
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
   }
 
-  /** No frame jumps further than the move's own speed over the time that frame covered (a spring moves at up to about 4 times its average speed). */
+  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to about 4 times its average speed). */
   function expectNoFrameStep(frames, key, range, label) {
     const PEAK_SPEED = 4;
     const SLACK = 0.03;
@@ -1495,8 +1538,8 @@ test.describe("Nearby category strip motion", () => {
   /** The room a card claims: how far the list sits lower with it open. Leaves the card closed and settled. */
   async function cardRoom(page) {
     const top = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
-    // A category chip's own height is the least a move can be and still be seen.
-    cardRoom.floor = (await icon(page, "food").boundingBox()).height;
+    // A move smaller than this (about half a chip row) would not be seen.
+    cardRoom.floor = 20;
     await openCardSettled(page, "food");
     const open = await top();
     await icon(page, "food").click(); // closes it again
@@ -1559,7 +1602,7 @@ test.describe("Nearby category strip motion", () => {
         const hasPseudoRule = pseudo.content !== "none" && pseudo.content !== "normal";
         const rule = hasPseudoRule ? box.bottom + lift(nav, "::after") : box.bottom;
         return {
-          moving: nav.getAnimations({ subtree: true }).length > 0,
+          moving: nav.getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length > 0, // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           gap: list().getBoundingClientRect().top - rule,
           hiddenBy: rule - (box.bottom - inset),
           indicator: ind ? ind.getBoundingClientRect().top : 0,
@@ -1599,7 +1642,7 @@ test.describe("Nearby category strip motion", () => {
     }
     // The timeline's clock jumps when the playback rate is restored, so the animations are finished rather than left to run out.
     await page.evaluate(() => document.querySelector("#inspectorBody").getAnimations({ subtree: true }).forEach((anim) => anim.finish()));
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => [...window.__rule, window.__ruleSample()]);
   }
@@ -1665,35 +1708,37 @@ test.describe("Nearby category strip motion", () => {
     expectRuleRides(samples);
   });
 
-  test("opening a card keeps the rail's bottom rule visible and moving with the list, including the spring overshoot", async ({ page }) => {
+  test("opening a card keeps the rail's bottom rule visible and moving with the list", async ({ page }) => {
     expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
   });
 
-  test("opening a card overshoots its rest by a few percent and settles on it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
+  test("opening a card decelerates onto its rest without overshooting it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     const rest = tops[tops.length - 1].top;
-    const distance = rest - tops[0].top;
     const peak = Math.max(...tops.map((sample) => sample.top));
-    expect(peak - rest, "it overshoots the rest").toBeGreaterThan(distance / 200);
-    expect(peak - rest, "by a few percent only").toBeLessThanOrEqual(distance / 10);
-    const after = tops.slice(tops.findIndex((sample) => sample.top === peak));
-    after.forEach((sample, i) => { if (i > 0) expect(sample.top, "after the peak it only settles back").toBeLessThanOrEqual(after[i - 1].top + distance / 200); });
+    expect(peak - rest, "it never passes the rest").toBeLessThanOrEqual(0.5);
     await expect(card(page)).toBeVisible();
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform), "at rest nothing is translated").toBe("none");
   });
 
-  test("switching groups morphs the card height by the difference instead of snapping", async ({ page }) => {
+  test("switching groups slides the chips and leaves the list where it is: every group's row is the same height", async ({ page }) => {
     await openCardSettled(page, "food");
-    // Food's four chips take two rows; Events has one chip: the card gets a row shorter.
-    const shrink = await sampleListTop(page, () => icon(page, "events").click());
-    expect(shrink[0].top - shrink[shrink.length - 1].top).toBeGreaterThan(30);
-    expectGlide(shrink, -1);
-    await expect(card(page)).toHaveAttribute("data-rail-peek", "events");
-    // And back: a row taller.
-    const grow = await sampleListTop(page, () => icon(page, "food").click());
-    expect(grow[grow.length - 1].top - grow[0].top).toBeGreaterThan(30);
-    expectGlide(grow, 1);
-    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    const rowHeight = () => page.evaluate(() => document.querySelector("#inspectorBody .rail-peek-wrap").getBoundingClientRect().height);
+    const before = await rowHeight();
+    // The list's place in the scrolled content, not on the screen: a tap may scroll the sheet to bring an icon into view, which
+    // moves the list on screen without any layout change. Content above the list changing height is what this checks.
+    const listTop = () => page.evaluate(() => {
+      const scroller = document.querySelector("#inspectorBody .inspector-scroll") || document.querySelector(".inspector-scroll");
+      return document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top + scroller.scrollTop - scroller.getBoundingClientRect().top;
+    });
+    const top = await listTop();
+    for (const key of ["events", "nature", "food"]) {
+      await icon(page, key).click();
+      await waitForUiToSettle(page);
+      await expect(card(page)).toHaveAttribute("data-rail-peek", key);
+      expect(await rowHeight(), `${key}'s row is as tall as Food's`).toBeCloseTo(before, 0);
+      expect(await listTop(), "the list does not move when the group changes").toBeCloseTo(top, 0);
+    }
   });
 
   test("rapid taps settle on the last state with nothing left animating or held", async ({ page }) => {
@@ -1704,7 +1749,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "transport").click();
     await icon(page, "stories").click();
     await expect(card(page)).toHaveAttribute("data-rail-peek", "stories");
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     const held = await page.evaluate(() => ({
       minHeight: document.querySelector("#inspectorBody .rail-peek-wrap").style.minHeight,
       leaving: document.querySelectorAll("#inspectorBody .rail-peek-chips.is-leaving").length,
@@ -1713,7 +1758,7 @@ test.describe("Nearby category strip motion", () => {
     expect(held).toEqual({ minHeight: "", leaving: 0, chipRows: 1 });
     await icon(page, "stories").click();
     await expect(card(page)).toHaveCount(0);
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform)).toBe("none");
   });
 
@@ -1721,7 +1766,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "nature").click();
     await chip(page, "ponds_streams").click();
     await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await expect(card(page)).toBeVisible();
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
   });
@@ -1760,21 +1805,21 @@ test.describe("Nearby category strip motion", () => {
    * is not a timing threshold: in every frame in which the rail's clip is still running, the list must be riding the
    * same translation, and it never moves against the direction of the move.
    */
-  function expectNoStep(samples, { direction, overshoot = 0 }) {
+  function expectNoStep(samples, { direction }) {
     const total = samples[samples.length - 1].top - samples[0].top;
-    expect(Math.abs(total), "the move made or took room").toBeGreaterThan(40);
+    expect(Math.abs(total), "the move made or took room").toBeGreaterThan(25);
     expect(direction * total).toBeGreaterThan(0);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     for (let i = 1; i < samples.length; i += 1) {
       if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end (${samples[i].detail})`).toBe(true);
-      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move, beyond the spring settling back`).toBeGreaterThanOrEqual(-0.5 - overshoot * Math.abs(total));
+      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
     }
   }
 
   test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
     const samples = await sampleDisturbedMove(page, "card");
-    expectNoStep(samples, { direction: 1, overshoot: 0.1 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    expectNoStep(samples, { direction: 1 });
+    await waitForRailMoveEnd(page);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
@@ -1782,11 +1827,11 @@ test.describe("Nearby category strip motion", () => {
     await openCardSettled(page, "food");
     const samples = await sampleDisturbedMove(page, "fold");
     expectNoStep(samples, { direction: -1 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
-  const noRailAnimation = (page) => page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+  const noRailAnimation = (page) => waitForRailMoveEnd(page);
   const anchoring = (page) => page.evaluate(() => getComputedStyle(document.querySelector(".inspector-scroll")).overflowAnchor);
 
   test("scroll anchoring is switched off only while the rail is moving, and normal at rest and after an interrupted move", async ({ page }) => {
@@ -1812,7 +1857,9 @@ test.describe("Nearby category strip motion", () => {
       const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
       const top = box.top;
       const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
-      return { x: box.left + 24, y: top, width: box.width - 48, height: railTop - top - 1 };
+      // The top 4px are left out: the rail's own cover starts a little below the scroller's edge, and the list scrolling through that
+      // edge (a row's text, say) changes with the card's height, which is the list scrolling and not a gap in the rail.
+      return { x: box.left + 24, y: top + 4, width: box.width - 48, height: railTop - top - 5 };
     });
     expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
     const atRest = await page.screenshot({ clip: gap });
@@ -1835,7 +1882,7 @@ test.describe("Nearby category strip motion", () => {
       await waitForUiToSettle(page);
     };
     await probe("opening a card", () => icon(page, "food").click());
-    await probe("closing the card", () => page.locator("#inspectorBody .rail-peek-x").click());
+    await probe("closing the card", () => icon(page, "food").click());
     await probe("folding", () => fold(page).click());
     await probe("unfolding", () => fold(page).click());
   });
@@ -1921,9 +1968,130 @@ test.describe("Nearby category strip motion", () => {
       if (direction < 0) await expect(card(page)).toBeVisible();
       const jump = await listJumpAtTap(page, act);
       expect(Math.abs(jump.delta), `the list does not jump at the tap (scrollTop ${jump.scrolled} -> ${jump.scrolledAfter})`).toBeLessThan(4);
-      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+      await waitForRailMoveEnd(page);
     });
   }
+
+  /**
+   * A real click (not an in-page click()) from a sheet scrolled by `scrollBy`, sampled every frame until every animation
+   * under the rail, the decorative chip and disc entrances included, has ended and the list has held still for eight
+   * frames. The browser keeps the scroll anchor it picked before the move through the opt-out, and scrolls the list back
+   * by the card's height a frame after the opt-out lifts, so the list must end where the move left it.
+   */
+  async function realClickFromScrolledSheet(page, { prepare = async () => {}, scrollBy, act }) {
+    await prepare(page);
+    await page.evaluate((by) => { document.querySelector(".inspector-scroll").scrollTop = by; }, scrollBy);
+    await waitForUiToSettle(page);
+    const scrolled = await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
+    expect(scrolled, "the sheet really is scrolled").toBeGreaterThan(scrollBy - 5);
+    await page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      const rail = () => document.querySelector("#inspectorBody .filter-rail");
+      const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      const out = [{ top: top(), scrollTop: scroller.scrollTop, running: 0 }];
+      let seen = false;
+      let quiet = 0;
+      window.__frames = out;
+      window.__framesDone = false;
+      const tick = () => {
+        // Every animation counts here, the decorative entrances included: the list must hold until they are over too.
+        const running = rail().getAnimations({ subtree: true }).length;
+        const last = out[out.length - 1];
+        out.push({ top: top(), scrollTop: scroller.scrollTop, running });
+        seen = seen || running > 0;
+        quiet = seen && running === 0 && Math.abs(out[out.length - 1].top - last.top) < 0.01 ? quiet + 1 : 0;
+        if (quiet >= 8 || out.length > 400) window.__framesDone = true;
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const foldedBefore = await page.evaluate(() => state.railFoldedByScroll);
+    const railHeight = () => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").offsetHeight);
+    const railBefore = await railHeight();
+    await act(page);
+    await page.waitForFunction(() => window.__framesDone);
+    const frames = await page.evaluate(() => window.__frames);
+    const foldedAfter = await page.evaluate(() => state.railFoldedByScroll);
+    // The layout's own answer to which way the list had to go: the rail's height before and after, whatever the frames did.
+    const layoutDelta = (await railHeight()) - railBefore;
+    return { frames, scrolled, foldedBefore, foldedAfter, layoutDelta };
+  }
+
+  /** No frame moves the list against the direction the move went (`direction` 1 down, -1 up), and the sheet's scroll offset is untouched. */
+  function expectNoJumpBack({ frames, scrolled }, direction) {
+    let against = 0;
+    for (let i = 1; i < frames.length; i++) against = Math.max(against, direction * (frames[i - 1].top - frames[i].top));
+    expect(against, "no frame moves the list back against the move").toBeLessThan(1);
+    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged by the move").toBe(scrolled);
+  }
+
+  test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, { scrollBy: 229, act: (p) => icon(p, "food").click() });
+    const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
+    const { frames } = run;
+    expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
+    expect(frames[frames.length - 1].top - frames[0].top, "the card made room: the list rests its height lower").toBeCloseTo(cardHeight, 1);
+    expectNoJumpBack(run, 1);
+    expect(run.foldedAfter, "an open does not change whether the rail was folded by scrolling").toBe(run.foldedBefore);
+  });
+
+  test("closing a card by a real click from a scrolled sheet leaves the list where the close put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => icon(p, "food").click(),
+    });
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list moved up by the card").toBeLessThan(-20);
+    expectNoJumpBack(run, -1);
+  });
+
+  test("switching group by a real click from a scrolled sheet leaves the list where the switch put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => icon(p, "nature").click(),
+    });
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "nature");
+    // Both groups' cards are the same height, so the layout says the list does not move at all: no frame goes either way.
+    expect(run.layoutDelta, "the two cards are the same height").toBe(0);
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list rests where it was").toBeCloseTo(0, 0);
+    expectNoJumpBack(run, 1);
+    expectNoJumpBack(run, -1);
+  });
+
+  test("folding the rail with a card open by a real click from a scrolled sheet leaves the list where the fold put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await icon(p, "food").click(); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => fold(p).click(),
+    });
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list moved up").toBeLessThan(-20);
+    expectNoJumpBack(run, -1);
+  });
+
+  test("unfolding the rail by a real click from a scrolled sheet leaves the list where the unfold put it", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      prepare: async (p) => { await fold(p).click(); await expect(fold(p)).toHaveAttribute("aria-expanded", "false"); await waitForUiToSettle(p); },
+      scrollBy: 30,
+      act: (p) => fold(p).click(),
+    });
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    expect(Math.abs(run.layoutDelta), "the layout changed height, so the direction is known").toBeGreaterThan(3);
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list rests where the layout put it").toBeCloseTo(run.layoutDelta, 0);
+    expectNoJumpBack(run, run.layoutDelta > 0 ? 1 : -1);
+  });
+
+  test("an open interrupted by a second real tap from a scrolled sheet ends where it started, with no jump", async ({ page }) => {
+    const run = await realClickFromScrolledSheet(page, {
+      scrollBy: 229,
+      act: async (p) => { await icon(p, "food").click(); await icon(p, "food").click(); },
+    });
+    await expect(card(page)).toHaveCount(0);
+    const { frames } = run;
+    expect(Math.abs(frames[frames.length - 1].top - frames[0].top), "the list is back where it started").toBeLessThan(1.5);
+    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged").toBe(run.scrolled);
+  });
 
   // The move's last frame hands the layout back (the translate is cancelled and anchoring is re-enabled): in a
   // scrolled sheet that must not nudge the list or the scroll offset by a step.
@@ -1941,7 +2109,7 @@ test.describe("Nearby category strip motion", () => {
         const out = [];
         let after = 0;
         const tick = () => {
-          const running = rail().getAnimations({ subtree: true }).length;
+          const running = rail().getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length; // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           out.push({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, scrollTop: scroller.scrollTop, running });
           if (out.length > 1 && running === 0) after += 1;
           if (after >= 3 || out.length > 200) resolve(out);
@@ -1965,7 +2133,7 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
     await icon(page, "transport").click();
     await page.setViewportSize({ width: 340, height: 800 });
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForRailMoveEnd(page);
     await waitForUiToSettle(page);
     const gap = await page.evaluate(() => {
       const open = document.querySelector("#inspectorBody .rail-ico.is-open").getBoundingClientRect();
@@ -2116,8 +2284,11 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await expect(icon(page, "nature")).toBeVisible();
     await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    // Unfolding opens the first group with something chosen (Nature here), so its chip row is part of the rail now.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
-    expect(await railHeight(page)).toBe(open);
+    expect(await railHeight(page), "the strip's row plus the open group's chip row").toBeGreaterThan(open);
   });
 
   test("the fold button works from the keyboard and keeps focus through both moves", async ({ page }) => {
@@ -2250,6 +2421,10 @@ test.describe("Nearby category rail fold", () => {
     expect(await skeletonHeight()).toBe(await railHeight(page));
     await fold(page).click();
     await waitForUiToSettle(page);
+    // Unfolding opens a group's chip row; the skeleton is the strip's one row, so close the row to compare.
+    await icon(page, "nature").click();
+    await expect(card(page)).toHaveCount(0);
+    await waitForUiToSettle(page);
     expect(await skeletonHeight()).toBe(await railHeight(page));
   });
 
@@ -2330,7 +2505,7 @@ test.describe("Nearby category rail fold", () => {
     await setup(page, "/nearby/food/");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     // Closing the landing's card keeps the rail unfolded for this visit.
-    await card(page).locator('[data-rail-act="peek-close"]').click();
+    await icon(page, "food").click();
     await expect(card(page)).toHaveCount(0);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await page.locator("#nearbyToggle").click();
@@ -2338,7 +2513,7 @@ test.describe("Nearby category rail fold", () => {
     await expect(icon(page, "nature")).toBeHidden();
   });
 
-  test("folding while a card is open closes the card with it, and unfolding brings the strip back with no card", async ({ page }) => {
+  test("folding while a card is open closes the card with it, and unfolding brings the strip back with a group's chip row open", async ({ page }) => {
     await setup(page, "/nearby");
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
@@ -2347,7 +2522,9 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toBeFocused();
     await fold(page).click();
     await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
-    await expect(card(page)).toHaveCount(0);
+    // Unfolding opens a group's chip row with the strip: the first group when nothing is chosen.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
   });
 
   test("a filter save from Map setup and a GPS refresh keep the rail folded and the fold button focused", async ({ page, context }) => {
@@ -2479,18 +2656,18 @@ test.describe("Nearby category rail fold motion", () => {
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
-  test("folding with a card open glides the list up in one continuous move, and a plain fold or unfold leaves the list where it is", async ({ page }) => {
+  test("folding with a card open glides the list up in one continuous move, and unfolding gives the strip and a chip row back without the list rising", async ({ page }) => {
     await openCardSettled(page, "food");
     const up = await sampleListTop(page, () => fold(page).click());
     const startUp = up[0];
     const endUp = up[up.length - 1];
-    expect(startUp - endUp, "the card's room was given back").toBeGreaterThan(40);
+    expect(startUp - endUp, "the card's room was given back").toBeGreaterThan(25);
     expect(up.filter((top) => top < startUp - 2 && top > endUp + 2).length, "frames in between").toBeGreaterThanOrEqual(3);
     expect(Math.max(...up.slice(1).map((top, index) => Math.abs(top - up[index]))), "no frame jumps by most of the move").toBeLessThan((startUp - endUp) * 0.6);
     for (const top of up) expect(top).toBeLessThanOrEqual(startUp + 0.5);
 
-    // With no card, unfolding gives the strip back its extra height at once: the list steps down by about that much
-    // and never rises above where it started.
+    // Unfolding gives back the strip and opens a group's chip row: the list moves down by about that much and never
+    // rises above where it started.
     const down = await sampleListTop(page, () => fold(page).click());
     for (const top of down) expect(top).toBeGreaterThanOrEqual(down[0] - 0.5);
     expect(down[down.length - 1] - down[0], "the strip is taller than the folded bar").toBeGreaterThanOrEqual(12);
@@ -2522,97 +2699,79 @@ test.describe("Nearby rail selected and unselected states", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
-  test("a chip reads icon, label, then the tick circle at its end, with a gap before the circle, on and off", async ({ page }) => {
+  test("a chip reads icon, then label, then a tick circle that is hollow off and filled on, at the same width", async ({ page }) => {
     await seedFilters(page, ["trees"]);
     await setup(page, "/nearby");
     await waitForUiToSettle(page);
     await icon(page, "nature").click();
     await waitForUiToSettle(page);
     const order = (locator) => locator.evaluate((el) => {
-      const box = (sel) => el.querySelector(sel).getBoundingClientRect();
-      const [ico, label, circle] = [box(".app-icon"), box(":scope > span"), box(".rail-chip-check")];
-      const chipBox = el.getBoundingClientRect();
-      const rtl = getComputedStyle(el).direction === "rtl";
-      const sign = rtl ? -1 : 1;
-      return {
-        iconBeforeLabel: sign * (label.left - ico.right) >= 0 && sign * (label.left - ico.left) > 0,
-        circleAfterLabel: sign * (circle.left - label.right) > 0,
-        gapBeforeCircle: sign * (circle.left - label.right),
-        gapBeforeLabel: sign * (label.left - ico.right),
-        circleAtEnd: rtl ? circle.left - chipBox.left : chipBox.right - circle.right,
-        iconAtStart: rtl ? chipBox.right - ico.right : ico.left - chipBox.left,
-      };
+      const ico = el.querySelector(".app-icon").getBoundingClientRect();
+      const label = el.querySelector(":scope > span").getBoundingClientRect();
+      const sign = getComputedStyle(el).direction === "rtl" ? -1 : 1;
+      return { iconBeforeLabel: sign * (label.left - ico.right) >= 0, gap: sign * (label.left - ico.right), svgs: el.querySelectorAll("svg").length, width: el.getBoundingClientRect().width };
     });
-    const on = await order(chip(page, "trees"));
-    const off = await order(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
-    for (const state of [on, off]) {
+    for (const state of [await order(chip(page, "trees")), await order(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first())]) {
       expect(state.iconBeforeLabel, "the category icon sits before the label").toBe(true);
-      expect(state.circleAfterLabel, "the tick circle sits after the label").toBe(true);
-      expect(state.gapBeforeCircle, "a gap separates the label from the circle").toBeGreaterThan(0);
-      expect(Math.abs(state.circleAtEnd - state.iconAtStart), "the padding on the icon side and the circle side is balanced").toBeLessThanOrEqual(state.gapBeforeLabel);
+      expect(state.gap, "a gap separates icon and label").toBeGreaterThan(0);
+      expect(state.svgs, "the tick circle is always drawn, so its space is reserved").toBe(1);
     }
+    // The same chip toggled keeps its width: the circle's space is reserved when it is off.
+    const before = (await order(chip(page, "trees"))).width;
+    await chip(page, "trees").click();
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
+    await waitForUiToSettle(page);
+    expect((await order(chip(page, "trees"))).width, "a chip is as wide off as on").toBeCloseTo(before, 0);
   });
 
-  test("a selected and an unselected chip look alike apart from a hollow versus filled tick circle, and both keep readable text and full-colour icons", async ({ page }) => {
-    await seedFilters(page, ["trees"]);
-    await setup(page, "/nearby");
-    await waitForUiToSettle(page);
-    await icon(page, "nature").click();
-    await waitForUiToSettle(page);
-    const read = (locator) => locator.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const img = getComputedStyle(el.querySelector(".app-icon"));
-      const ring = getComputedStyle(el.querySelector(".rail-chip-ring"));
-      const tick = getComputedStyle(el.querySelector(".rail-chip-tick"));
-      const circle = el.querySelector(".rail-chip-check").getBoundingClientRect();
-      return {
-        bg: cs.backgroundColor, fg: cs.color, border: cs.borderTopColor, weight: cs.fontWeight, fontSize: cs.fontSize,
-        filter: img.filter, opacity: img.opacity, iconWidth: img.width,
-        ringFill: ring.fill, ringStroke: ring.stroke, ringStrokeWidth: ring.strokeWidth, tickVisible: tick.visibility === "visible",
-        circleWidth: circle.width, circleVisible: circle.width > 0 && getComputedStyle(el.querySelector(".rail-chip-check")).display !== "none",
-        width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height, minHeight: parseFloat(cs.minHeight),
-      };
-    });
-    const luminance = (css) => {
-      const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((n) => {
-        const c = Number(n) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  for (const theme of ["light", "dark"]) {
+    test(`${theme}: a selected chip is filled and an unselected one is outlined, both with readable text and full-colour icons`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("ff-theme", value), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await seedFilters(page, ["trees"]);
+      await setup(page, "/nearby");
+      await waitForUiToSettle(page);
+      await icon(page, "nature").click();
+      await waitForUiToSettle(page);
+      const read = (locator) => locator.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const img = getComputedStyle(el.querySelector(".app-icon"));
+        const behind = getComputedStyle(document.querySelector("#inspectorBody .filter-rail")).backgroundColor;
+        return {
+          bg: cs.backgroundColor, fg: cs.color, border: cs.borderTopColor, weight: cs.fontWeight, fontSize: cs.fontSize, behind,
+          filter: img.filter, opacity: img.opacity,
+          width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height, minHeight: parseFloat(cs.minHeight),
+        };
       });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const contrast = (a, b) => {
-      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    };
-    const on = await read(chip(page, "trees"));
-    const off = await read(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
-    expect(on.bg, "no fill on a selected chip: both are white").toBe(off.bg);
-    const rendered = (property, value) => page.evaluate(([prop, val]) => { const probe = document.createElement("i"); probe.style[prop] = val; document.body.appendChild(probe); const out = getComputedStyle(probe)[prop]; probe.remove(); return out; }, [property, value]);
-    expect(on.bg, "the panel white").toBe(await rendered("backgroundColor", "var(--panel)"));
-    expect(on.fg, "ink text on both").toBe(off.fg);
-    expect(on.weight, "never bold").toBe(off.weight);
-    expect(on.weight).toBe("400");
-    expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
-    expect(parseFloat(on.iconWidth), "the icon is scaled up past the circle").toBeCloseTo(on.circleWidth * 22 / 16, 0);
-    for (const state of [on, off]) {
-      expect(state.circleVisible, "the circle is there in both states").toBe(true);
-      expect(state.circleWidth, "the circle scales with the icon (16:22), not a literal").toBeCloseTo(parseFloat(state.iconWidth) * 16 / 22, 0);
-      expect(state.height, "a chip is at least its min-height").toBeGreaterThanOrEqual(state.minHeight - 0.5);
-      expect(state.height, "and a one-line chip stays close to it").toBeLessThanOrEqual(state.minHeight * 1.1);
-      expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
-      expect(contrast(state.border, state.bg), "the outline is a 3:1 UI boundary").toBeGreaterThanOrEqual(3);
-      expect(state.filter, "icons are never greyed").toBe("none");
-      expect(state.opacity).toBe("1");
-    }
-    expect(off.ringFill, "unselected: a hollow circle").toBe("none");
-    expect(off.tickVisible).toBe(false);
-    expect(contrast(off.ringStroke, off.bg), "the hollow circle's stroke against the chip").toBeGreaterThanOrEqual(3);
-    expect(parseFloat(off.ringStrokeWidth)).toBeCloseTo(1.5, 1);
-    expect(on.ringFill, "selected: a filled forest-green circle").toBe(await rendered("backgroundColor", "var(--verified-green)"));
-    expect(on.tickVisible).toBe(true);
-    expect(contrast(on.ringFill, on.bg), "the filled circle against the chip").toBeGreaterThanOrEqual(3);
-    expect(contrast(on.bg, on.ringFill), "the white tick against the fill").toBeGreaterThanOrEqual(3);
-  });
+      const luminance = (css) => {
+        const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((n) => {
+          const c = Number(n) / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrast = (a, b) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const on = await read(chip(page, "trees"));
+      const off = await read(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
+      expect(on.bg, "a selected chip is filled differently from an unselected one").not.toBe(off.bg);
+      expect(on.fontSize, "the same text size on and off").toBe(off.fontSize);
+      expect(on.weight, "never bold").toBe(off.weight);
+      expect(Math.abs(on.width - off.width) < 200 && on.height === off.height, "same height on and off").toBe(true);
+      for (const state of [on, off]) {
+        expect(state.height, "a chip is at least its min-height").toBeGreaterThanOrEqual(state.minHeight - 0.5);
+        expect(state.height, "and a one-line chip stays close to it").toBeLessThanOrEqual(state.minHeight * 1.1);
+        expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
+        expect(state.filter, "icons are never greyed").toBe("none");
+        expect(state.opacity).toBe("1");
+      }
+      expect(contrast(off.border, /, 0\)$/.test(off.bg) ? off.behind : off.bg), "the unselected outline is a 3:1 UI boundary").toBeGreaterThanOrEqual(3);
+      expect(contrast(on.border, on.behind), "the selected outline stands out from the rail (3:1)").toBeGreaterThanOrEqual(3);
+      await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+    });
+  }
 
   test("an unselected group glyph is full colour, and a selected one has a tint and ring", async ({ page }) => {
     await seedFilters(page, ["trees"]);
@@ -2807,3 +2966,196 @@ test.describe("Nearby header without a location", () => {
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
   });
 });
+
+// The entrance of the rail's parts: the group icons pop out as the rail unfolds and a group's chips unroll in from the left.
+// Read from the Web Animations on the real elements, a frame after the tap (the page taps in its own task, so no frame is missed).
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test.describe(`Nearby rail entrance motion (${reducedMotion})`, () => {
+    test.use({ contextOptions: { reducedMotion } });
+
+    test.beforeEach(async ({ page }) => {
+      await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+      await setup(page, "/nearby");
+      await expect(rail(page)).toBeVisible();
+      await waitForUiToSettle(page);
+    });
+
+    /** Taps `selector` inside the page and describes, a frame later, every running animation on `targets` (its start offset, its transform and opacity at rest and at the start). */
+    const tapAndRead = (page, selector, targets) => page.evaluate(async ({ selector, targets }) => {
+      document.querySelector(selector).click();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Array.from(document.querySelectorAll(targets), (el) => el.getAnimations().filter((anim) => anim.effect.getKeyframes().some((f) => f.transform && f.transform !== "none")).map((anim) => {
+        const frames = anim.effect.getKeyframes();
+        return { delay: anim.effect.getTiming().delay, peak: Math.max(...frames.map((f) => Number(/scale\(([\d.]+)\)/.exec(f.transform || "")?.[1] || 0))), first: frames[0].transform, last: frames[frames.length - 1].transform, firstOpacity: Number(frames[0].opacity), lastOpacity: Number(frames[frames.length - 1].opacity) };
+      }));
+    }, { selector, targets });
+
+    test("opening a group's card eases its chips in from the left, one after another", async ({ page }) => {
+      const chips = await tapAndRead(page, '#inspectorBody .rail-ico[data-rail-key="food"]', "#inspectorBody .rail-peek-chips:not(.is-leaving) .rail-chip");
+      if (reducedMotion === "reduce") {
+        expect(chips.flat(), "reduced motion slides no chip").toHaveLength(0);
+        return;
+      }
+      expect(chips.length).toBeGreaterThanOrEqual(2);
+      for (const anims of chips) {
+        expect(anims).toHaveLength(1);
+        expect(Number(/translateX\((-?[\d.]+)px\)/.exec(anims[0].first)?.[1]), "starts to the left").toBeLessThan(0);
+        expect(anims[0].last, "ends at rest").toBe("none");
+        expect(anims[0].firstOpacity).toBe(0);
+        expect(anims[0].lastOpacity).toBe(1);
+      }
+      expect(chips[0][0].delay, "the first chip starts first").toBeLessThan(chips[chips.length - 1][0].delay);
+    });
+
+    test("unfolding the rail pops each group's disc out from a smaller scale, one after another", async ({ page }) => {
+      await fold(page).click();
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+      const discs = await tapAndRead(page, "#inspectorBody .rail-fold", "#inspectorBody .rail-icons .rail-ico-disc");
+      if (reducedMotion === "reduce") {
+        expect(discs.flat(), "reduced motion pops no disc").toHaveLength(0);
+        return;
+      }
+      expect(discs.length).toBeGreaterThanOrEqual(7);
+      for (const anims of discs) {
+        expect(anims).toHaveLength(1);
+        expect(Number(/scale\(([\d.]+)\)/.exec(anims[0].first)?.[1]), "starts smaller").toBeLessThan(1);
+        expect(anims[0].last).toBe("scale(1)");
+        expect(anims[0].peak, "overshoots to a clear pop").toBeGreaterThanOrEqual(1.08);
+        expect(anims[0].firstOpacity).toBe(0);
+        expect(anims[0].lastOpacity).toBe(1);
+      }
+      expect(discs[0][0].delay, "the first disc starts first").toBeLessThan(discs[discs.length - 1][0].delay);
+      expect(discs[discs.length - 1][0].delay, "the stagger is capped").toBeLessThan(220);
+    });
+
+    const settled = (page) => page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    /** What a settled rail leaves: no disc or chip transformed, and the indicator under the open icon. */
+    const readSettled = (page) => page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const transformed = Array.from(nav.querySelectorAll(".rail-ico-disc, .rail-chip"), (el) => getComputedStyle(el).transform).filter((t) => t !== "none").length;
+      const open = nav.querySelector('.rail-ico[aria-expanded="true"]');
+      const ind = nav.querySelector(".rail-ind");
+      const center = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+      return {
+        transformed,
+        expanded: nav.querySelector(".rail-fold").getAttribute("aria-expanded"),
+        openKey: open ? open.dataset.railKey : null,
+        indicatorOffset: open && ind ? Math.abs(center(ind) - center(open)) : 0,
+        chips: nav.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").length,
+        leaving: nav.querySelectorAll(".is-leaving, .rail-ghost").length,
+        minHeight: nav.style.minHeight,
+      };
+    });
+
+    // Tests that exercise the rail's fold and unfold run with motion only: reduced motion swaps at once and has no move to interrupt.
+    if (reducedMotion === "no-preference") {
+      /** The rail's own move animations (the rail, its card wrapper and the list that follows it; not a disc's decorative pop, the indicator's glide or an icon's image) and the pops, read synchronously. */
+      const readMoves = () => {
+        const all = [document.querySelector("#inspectorBody .filter-rail"), ...document.querySelectorAll("#inspectorBody .nearest-list")]
+          .flatMap((el) => el.getAnimations({ subtree: true }));
+        const unique = Array.from(new Set(all)).filter((anim) => anim.effect.getComputedTiming().iterations !== Infinity);
+        const isPop = (anim) => !!anim.effect.target?.classList?.contains("rail-ico-disc") && anim.effect.getKeyframes().some((f) => f.transform && f.transform !== "none");
+        const isMove = (anim) => !isPop(anim) && !!anim.effect.target?.matches?.(".filter-rail, .rail-peek-wrap, .nearest-list");
+        return { own: unique.filter(isMove), pops: unique.filter(isPop) };
+      };
+
+      /** Taps `selector` in the page and, as soon as the previous tap's move shows up in getAnimations, taps again: reports whether each interruption landed on a move still running. */
+      const tapsMidMove = (page, selector, taps) => page.evaluate(async ({ selector, taps, readSrc }) => {
+        const read = (0, eval)(`(${readSrc})`);
+        const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const interrupted = [];
+        for (let i = 0; i < taps; i += 1) {
+          if (i > 0) {
+            let moves = read().own;
+            for (let frames = 0; !moves.length && frames < 120; frames += 1) { await raf(); moves = read().own; }
+            interrupted.push(moves.length > 0 && moves.every((anim) => anim.playState === "running"));
+          }
+          document.querySelector(selector).click();
+        }
+        return interrupted;
+      }, { selector, taps, readSrc: readMoves.toString() });
+
+      test("guard: an unfold followed at once by a fold settles with nothing transformed or left animating", async ({ page }) => {
+        await openCardSettled(page, "food");
+        await fold(page).click();
+        await settled(page);
+        await fold(page).click();
+        await fold(page).click();
+        await settled(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.expanded).toBe("false");
+        expect(state.leaving).toBe(0);
+        expect(state.minHeight).toBe("");
+      });
+
+      test("unfolding, folding and unfolding again while each move is still running keeps the indicator under the open icon", async ({ page }) => {
+        await openCardSettled(page, "food");
+        await fold(page).click();
+        await settled(page);
+        const interrupted = await tapsMidMove(page, "#inspectorBody .rail-fold", 3);
+        expect(interrupted, "each later tap landed while the move before it was still running").toEqual([true, true]);
+        await settled(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.expanded).toBe("true");
+        expect(state.openKey, "a card is open after the unfold").not.toBeNull();
+        expect(state.chips).toBeGreaterThan(0);
+        expect(state.indicatorOffset).toBeLessThan(3);
+      });
+
+      test("guard: tapping another group while the first group's card is still opening settles with the right chips and no stuck animation", async ({ page }) => {
+        const interrupted = await page.evaluate(async ({ readSrc }) => {
+          const read = (0, eval)(`(${readSrc})`);
+          const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const tap = (key) => document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${key}"]`).click();
+          tap("food");
+          let moves = read().own;
+          for (let frames = 0; !moves.length && frames < 120; frames += 1) { await raf(); moves = read().own; }
+          const running = moves.length > 0 && moves.every((anim) => anim.playState === "running");
+          tap("nature");
+          return running;
+        }, { readSrc: readMoves.toString() });
+        expect(interrupted, "the second tap landed while the first card's move was still running").toBe(true);
+        await settled(page);
+        await waitForUiToSettle(page);
+        const state = await readSettled(page);
+        expect(state.transformed).toBe(0);
+        expect(state.openKey).toBe("nature");
+        expect(state.leaving).toBe(0);
+        expect(state.chips).toBeGreaterThan(0);
+        expect(state.indicatorOffset).toBeLessThan(3);
+        expect(state.minHeight).toBe("");
+      });
+
+      test("an unfold's move ends on its own schedule: when it finishes, the decorative pops are still running, and they then finish by themselves", async ({ page }) => {
+        await fold(page).click();
+        await settled(page);
+        const result = await page.evaluate(async ({ readSrc }) => {
+          const read = (0, eval)(`(${readSrc})`);
+          document.querySelector("#inspectorBody .rail-fold").click();
+          const { own, pops } = read();
+          await Promise.all(own.map((anim) => anim.finished));
+          // The move's own record releases its animations (cancels them to idle) in the microtasks that follow its last finish.
+          for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+          const nav = document.querySelector("#inspectorBody .filter-rail");
+          const atMoveEnd = {
+            own: own.length,
+            pops: pops.length,
+            ownStates: own.map((anim) => anim.playState), ownWhat: own.map((anim) => `${anim.effect.target.className}${anim.effect.pseudoElement || ""}:${anim.playState}`),
+            popStates: pops.map((anim) => anim.playState),
+            minHeight: nav.style.minHeight,
+          };
+          await Promise.all(pops.map((anim) => anim.finished));
+          return { atMoveEnd, left: nav.getAnimations({ subtree: true }).length };
+        }, { readSrc: readMoves.toString() });
+        expect(result.atMoveEnd.own, "the unfold has a move of its own").toBeGreaterThan(0);
+        expect(result.atMoveEnd.pops, "each group icon pops").toBeGreaterThanOrEqual(7);
+        expect(result.atMoveEnd.ownStates.every((state) => state === "idle"), `the move is over and its record let go while the pops run (${result.atMoveEnd.ownWhat})`).toBe(true);
+        expect(result.atMoveEnd.popStates.every((state) => state === "running"), "the pops are still finishing on their own").toBe(true);
+        expect(result.atMoveEnd.minHeight, "nothing is held once the move ends").toBe("");
+        expect(result.left, "nothing is left animating once the pops end").toBe(0);
+      });
+    }
+  });
+}

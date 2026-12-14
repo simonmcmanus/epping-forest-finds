@@ -22,6 +22,22 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -31,6 +47,9 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  const userLabelWasVisible = state.userLabelVisible;
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -63,11 +82,19 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
@@ -435,19 +462,23 @@ const TREE_HISTORY_EVENTS = [
   { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
+// `icon` is the registry name of the illustration for that reign's history card.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I"], [1087, "William II"], [1100, "Henry I"], [1135, "Stephen"], [1154, "Henry II"],
-  [1189, "Richard I"], [1199, "King John"], [1216, "Henry III"], [1272, "Edward I"], [1307, "Edward II"],
-  [1327, "Edward III"], [1377, "Richard II"], [1399, "Henry IV"], [1413, "Henry V"], [1422, "Henry VI"],
-  [1461, "Edward IV"], [1483, "Richard III"], [1485, "Henry VII"], [1509, "Henry VIII"], [1547, "Edward VI"],
-  [1553, "Mary I"], [1558, "Elizabeth I"], [1603, "James I"], [1625, "Charles I"],
-  [1649, null, "during the Commonwealth, when England had no monarch"],
-  [1660, "Charles II"], [1685, "James II"],
-  [1689, "William III and Mary II", "in the reign of William III and Mary II"],
-  [1702, "Queen Anne"], [1714, "George I"], [1727, "George II"], [1760, "George III"], [1820, "George IV"],
-  [1830, "William IV"], [1837, "Queen Victoria"], [1901, "Edward VII"], [1910, "George V"], [1936, "George VI"],
-  [1952, "Elizabeth II"], [2022, "Charles III"],
-].map(([year, monarch, phrase]) => ({ year, monarch, phrase: phrase || `in ${monarch}'s reign` }));
+  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "monarch-william-ii"], [1100, "Henry I", null, "monarch-henry-i"], [1135, "Stephen", null, "monarch-stephen"],
+  [1154, "Henry II", null, "monarch-henry-ii"], [1189, "Richard I", null, "monarch-richard-i"], [1199, "King John", null, "monarch-king-john"], [1216, "Henry III", null, "monarch-henry-iii"],
+  [1272, "Edward I", null, "monarch-edward-i"], [1307, "Edward II", null, "monarch-edward-ii"], [1327, "Edward III", null, "monarch-edward-iii"], [1377, "Richard II", null, "monarch-richard-ii"],
+  [1399, "Henry IV", null, "monarch-henry-iv"], [1413, "Henry V", null, "monarch-henry-v"], [1422, "Henry VI", null, "monarch-henry-vi"], [1461, "Edward IV", null, "monarch-edward-iv"],
+  [1483, "Richard III", null, "monarch-richard-iii"], [1485, "Henry VII", null, "monarch-henry-vii"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "monarch-edward-vi"],
+  [1553, "Mary I", null, "monarch-mary-i"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "monarch-james-i"], [1625, "Charles I", null, "monarch-charles-i"],
+  [1649, null, "during the Commonwealth, when England had no monarch", "monarch-oliver-cromwell"], [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "monarch-james-ii"], [1689, "William III and Mary II", "in the reign of William III and Mary II", "monarch-william-iii-mary-ii"],
+  [1702, "Queen Anne", null, "monarch-anne"], [1714, "George I", null, "monarch-george-i"], [1727, "George II", null, "monarch-george-ii"], [1760, "George III", null, "monarch-george-iii"],
+  [1820, "George IV", null, "monarch-george-iv"], [1830, "William IV", null, "monarch-william-iv"], [1837, "Queen Victoria", null, "monarch-queen-victoria"], [1901, "Edward VII", null, "monarch-edward-vii"],
+  [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "monarch-george-vi"], [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
+].reduce((rows, [year, monarch, phrase, icon]) => {
+  rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon });
+  return rows;
+}, []);
+const TREE_HISTORY_EVENT_ONLY_ICON = "history";
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -458,23 +489,43 @@ function treeHistoryStartYear(ageText) {
 
 // One sentence for a tree's estimated first year: who reigned then ("Probably took root in Queen Victoria's reign")
 // and the nearest event at least TREE_HISTORY_MARGIN_YEARS after it (", and was already growing when ...").
-// Before the reign table starts it is the event alone ("Probably already growing when ..."); "" when there is no
-// estimate or nothing to say.
-function treeHistoryLine(startYear) {
-  if (startYear == null || !Number.isFinite(Number(startYear))) return "";
+// Before the reign table starts it is the event alone ("Probably already growing when ..."). Returns the sentence and
+// the icon registry name for that same reign, or null when there is no estimate or nothing to say, so the picture
+// and the sentence can never disagree.
+function treeHistory(startYear) {
+  if (startYear == null || !Number.isFinite(Number(startYear))) return null;
   const year = Number(startYear);
   const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
   const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
-  if (!reign) return event ? `Probably already growing when ${event.text}.` : "";
+  if (!reign) return event ? { line: `Probably already growing when ${event.text}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON } : null;
   const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
-  return `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`;
+  return { line: `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`, icon: reign.icon };
+}
+
+function treeHistoryLine(startYear) {
+  const history = treeHistory(startYear);
+  return history ? history.line : "";
+}
+
+// The history card's picture: a monarch's portrait sits in a badge (the wrapper draws the disc and ring, the image is masked to it).
+function treeHistoryPictureHtml(icon) {
+  if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
+  return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
+}
+
+// The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
+// and "V_ Multistem_pollard", so underscores read as spaces, the Veteran prefix goes (the subtitle already says "Veteran tree")
+// and the first letter is capitalised. Empty when nothing is left.
+function treeFormLabel(treeForm) {
+  const text = String(treeForm || "").replace(/_/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:veteran|v)\b\s*/i, "").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = String(tree.treeForm || "").trim().replace(/^veteran\s+/i, "");
+  const form = treeFormLabel(tree.treeForm);
   els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
@@ -499,8 +550,12 @@ function showTreeDetails(tree, distance, label) {
     return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>` : "";
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const historyLine = ageRow ? treeHistoryLine(treeHistoryStartYear(ageRow[1])) : "";
-  const historyHtml = historyLine ? `<p class="tree-history">${escapeHtml(historyLine)}</p>` : "";
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  const measurementStoryHtml = measurementRows.length
+    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
+    : "";
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -510,7 +565,8 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const arrivedPill = arrivedPillHtml();
+  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
@@ -522,7 +578,7 @@ function showTreeDetails(tree, distance, label) {
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${historyHtml}${commentsHtml}</section>`;
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
 }
 
@@ -554,7 +610,7 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? walkChipPendingHtml() : ""}</span>`;
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : ""}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -1241,16 +1297,29 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
-// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+// Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
+// curve and one duration per move. The chips unroll in from the left, staggered, and the group icons pop (peak 1.1) as
+// independent decorative animations that the move never waits for. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
-const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
-const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 300;
-const RAIL_SWITCH_MS = 280;
-const RAIL_FOLD_MS = 320;
-const RAIL_STAGGER_MS = 25;
+const RAIL_OPEN_EASE = RAIL_EASE;
+const RAIL_OPEN_MS = 240;
+const RAIL_CLOSE_MS = 180;
+const RAIL_SWITCH_MS = 220;
+const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The group icons pop out as the rail unfolds: a small spring (the only overshoot in the rail; the card, clip, list and followers never overshoot),
+// each icon a step after the one on its left, the delay capped so the last one is not left waiting.
+const RAIL_POP_PEAK_AT = 0.6;
+const RAIL_POP_MS = 300;
+const RAIL_POP_STAGGER_MS = 28;
+const RAIL_POP_MAX_STEPS = 4;
+// A group's chips unroll in from the left like a strip scrolling into view, one a step after the one before (index capped).
+const RAIL_CHIP_FROM = -28;
+const RAIL_CHIP_MS = 260;
+const RAIL_CHIP_STAGGER_MS = 24;
+const RAIL_CHIP_MAX_STEPS = 6;
+// The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
+const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
 const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
@@ -1264,7 +1333,7 @@ let _railResizeObserver = null;
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
 // Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
-// may lift the opt-out.
+// may lift the opt-out (and drops the browser's stale anchor first, see below).
 const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
@@ -1277,7 +1346,19 @@ function suspendScrollAnchoring(nav) {
     released = true;
     const left = (_anchoringHolds.get(scroller) || 1) - 1;
     _anchoringHolds.set(scroller, left);
-    if (left === 0) scroller.classList.remove("is-rail-moving");
+    if (left === 0) {
+      // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
+      // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
+      // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
+      // The write cancels a fling that is live at this instant (the move ends 250-400ms after a tap, so that is rare;
+      // tracked in issue #1216). Nothing to drop on a sheet that cannot scroll.
+      if (scroller.scrollHeight > scroller.clientHeight) {
+        const at = scroller.scrollTop;
+        scroller.scrollTop = at > 0 ? at - 1 : at + 1;
+        scroller.scrollTop = at;
+      }
+      scroller.classList.remove("is-rail-moving");
+    }
   };
 }
 
@@ -1392,14 +1473,14 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
     if (motion) {
       const ghost = oldBadge.cloneNode(true);
       disc.appendChild(ghost);
-      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
         .finished.then(() => ghost.remove(), () => ghost.remove());
     }
     oldBadge.remove();
@@ -1412,9 +1493,9 @@ function syncRailBadge(icon, next, motion) {
     const ghost = value.cloneNode(true);
     ghost.classList.add("is-ghost");
     oldBadge.appendChild(ghost);
-    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1448,8 +1529,9 @@ function applyRailPeekState(card, next) {
   card.hidden = next.hidden;
   card.dataset.railPeek = next.dataset.railPeek;
   card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
-  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
-  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  const chips = card.querySelector(".rail-peek-chips");
+  chips.innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  chips.scrollLeft = 0; // a different group's row starts from its first chip
   syncRailPeekContents(card, next);
 }
 
@@ -1557,13 +1639,12 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+      // The row unrolls from the left: each chip eases in a step after the one before it.
+      card.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").forEach((chip, index) => {
+        // Decorative: on its own element, transform and opacity only, never in `anims`, so the move ends on its own schedule.
+        chip.animate([{ transform: `translateX(${RAIL_CHIP_FROM}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_CHIP_MS, delay: Math.min(index, RAIL_CHIP_MAX_STEPS) * RAIL_CHIP_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" });
+      });
     }
-  }
-  if (opening) {
-    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
-    });
   }
   if (switching) {
     anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
@@ -1648,8 +1729,9 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
 // and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
-// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
-// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+// icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
+// that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once
+// and only fades the unfolded icons in.
 function syncRailFold(nav, fresh, { animate }) {
   const folding = fresh.classList.contains("is-collapsed");
   const strip = nav.querySelector(".rail-strip");
@@ -1726,8 +1808,13 @@ function syncRailFold(nav, fresh, { animate }) {
     const summary = fold.querySelector(".rail-summary");
     if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
   } else {
-    icons.querySelectorAll(".rail-ico").forEach((icon) => {
-      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    icons.querySelectorAll(".rail-ico-disc").forEach((disc, index) => {
+      // Decorative, like the chips: never in `anims`, so the fold's record ends at RAIL_FOLD_MS and the pop finishes on its own.
+      disc.animate([
+        { transform: "scale(0.6)", opacity: 0, easing: RAIL_EASE },
+        { transform: "scale(1.1)", opacity: 1, offset: RAIL_POP_PEAK_AT, easing: "ease-in-out" },
+        { transform: "scale(1)", opacity: 1 },
+      ], { duration: RAIL_POP_MS, delay: RAIL_FOLD_MS / 3 + Math.min(index, RAIL_POP_MAX_STEPS) * RAIL_POP_STAGGER_MS, fill: "backwards" });
     });
   }
   railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;
@@ -2468,6 +2555,18 @@ function walkInfoHtml(distance) {
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
   return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could
+// disagree with the line (the pill's figure follows the walking route, the line the straight distance).
+function walkHereHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
+// starts consistent with the line instead of waiting for the next fix. Empty otherwise.
+function arrivedPillHtml() {
+  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {

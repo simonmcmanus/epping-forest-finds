@@ -234,6 +234,47 @@ const ICON_PATHS = {
   theatre: "data/icons/theatre.png",
   tree: "data/icons/tree.png",
   "tree-dead": "data/icons/tree-dead.png",
+  // Tree detail history card, one per era
+  "monarch-william-i": "data/icons/monarchs/william-i.png",
+  "monarch-henry-viii": "data/icons/monarchs/henry-viii.png",
+  "monarch-elizabeth-i": "data/icons/monarchs/elizabeth-i.png",
+  "monarch-charles-i": "data/icons/monarchs/charles-i.png",
+  "monarch-oliver-cromwell": "data/icons/monarchs/oliver-cromwell.png",
+  "monarch-charles-ii": "data/icons/monarchs/charles-ii.png",
+  "monarch-george-iii": "data/icons/monarchs/george-iii.png",
+  "monarch-queen-victoria": "data/icons/monarchs/queen-victoria.png",
+  "monarch-edward-vii": "data/icons/monarchs/edward-vii.png",
+  "monarch-george-v": "data/icons/monarchs/george-v.png",
+  "monarch-elizabeth-ii": "data/icons/monarchs/elizabeth-ii.png",
+  "monarch-charles-iii": "data/icons/monarchs/charles-iii.png",
+  "monarch-william-ii": "data/icons/monarchs/william-ii.png",
+  "monarch-henry-i": "data/icons/monarchs/henry-i.png",
+  "monarch-henry-ii": "data/icons/monarchs/henry-ii.png",
+  "monarch-henry-iii": "data/icons/monarchs/henry-iii.png",
+  "monarch-henry-iv": "data/icons/monarchs/henry-iv.png",
+  "monarch-henry-v": "data/icons/monarchs/henry-v.png",
+  "monarch-henry-vi": "data/icons/monarchs/henry-vi.png",
+  "monarch-henry-vii": "data/icons/monarchs/henry-vii.png",
+  "monarch-stephen": "data/icons/monarchs/stephen.png",
+  "monarch-richard-i": "data/icons/monarchs/richard-i.png",
+  "monarch-richard-ii": "data/icons/monarchs/richard-ii.png",
+  "monarch-richard-iii": "data/icons/monarchs/richard-iii.png",
+  "monarch-king-john": "data/icons/monarchs/king-john.png",
+  "monarch-edward-i": "data/icons/monarchs/edward-i.png",
+  "monarch-edward-ii": "data/icons/monarchs/edward-ii.png",
+  "monarch-edward-iii": "data/icons/monarchs/edward-iii.png",
+  "monarch-edward-iv": "data/icons/monarchs/edward-iv.png",
+  "monarch-edward-vi": "data/icons/monarchs/edward-vi.png",
+  "monarch-george-i": "data/icons/monarchs/george-i.png",
+  "monarch-george-ii": "data/icons/monarchs/george-ii.png",
+  "monarch-george-iv": "data/icons/monarchs/george-iv.png",
+  "monarch-george-vi": "data/icons/monarchs/george-vi.png",
+  "monarch-william-iv": "data/icons/monarchs/william-iv.png",
+  "monarch-james-i": "data/icons/monarchs/james-i.png",
+  "monarch-james-ii": "data/icons/monarchs/james-ii.png",
+  "monarch-william-iii-mary-ii": "data/icons/monarchs/william-iii-mary-ii.png",
+  "monarch-anne": "data/icons/monarchs/anne.png",
+  "monarch-mary-i": "data/icons/monarchs/mary-i.png",
   underground: "data/icons/underground.png",
   waymarked: "data/icons/waymarked.png",
   wwII: "data/icons/wwII.png",
@@ -523,10 +564,8 @@ function landmarkIconSlug(place) {
   return null;
 }
 
-// The checkbox-like circle drawn at the end of a Nearby rail chip's label, after its text (hollow off, filled with a white tick on), so on and off differ by more than colour. The one
-// definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the
-// generator reads it through loadAppRules). It is styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
-const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-hidden="true"><circle class="rail-chip-ring" cx="8" cy="8" r="7.25"/><path class="rail-chip-tick" d="m4.6 8.3 2.3 2.3 4.5-4.9"/></svg>`;
+// The checkbox-like circle at a Nearby rail chip's end, after its label: always drawn so a chip is the same width on or off (hollow ring off, filled disc with a tick on). The one definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the generator reads it through loadAppRules). Styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
+const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-hidden="true"><circle class="rail-chip-ring" cx="8" cy="8" r="7.25"/><path class="rail-chip-tick" pathLength="1" d="m4.6 8.3 2.3 2.3 4.5-4.9"/></svg>`;
 
 function appIconHtml(name, className = "app-icon") {
   const src = iconPath(name);

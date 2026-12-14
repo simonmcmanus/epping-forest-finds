@@ -174,16 +174,33 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
       const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
       return {
-        tick: getComputedStyle(chip.querySelector(".rail-chip-tick")).stroke,
-        disc: getComputedStyle(chip.querySelector(".rail-chip-ring")).fill,
+        text: getComputedStyle(chip).color,
+        fill: getComputedStyle(chip).backgroundColor,
+        edge: getComputedStyle(chip).borderTopColor,
+        page: getComputedStyle(document.querySelector("#inspectorBody .filter-rail")).backgroundColor,
         badgeInk: badge && getComputedStyle(badge).color,
         badgeFill: badge && getComputedStyle(badge).backgroundColor,
       };
     });
-    expect(contrastOver(look.tick, look.disc), `chip tick ${look.tick} on disc ${look.disc}`).toBeGreaterThanOrEqual(3);
+    expect(contrastOver(look.text, look.fill), `selected chip text ${look.text} on fill ${look.fill}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.edge, look.page), `selected chip outline ${look.edge} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
     expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
     expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
   });
+
+  for (const theme of ["light", "dark"]) {
+    test(`${theme}: an unselected Nearby category chip's outline reads at 3:1 against the rail's band`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page, "/nearby");
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await waitForUiToSettle(page);
+      const look = await page.evaluate(() => {
+        const chip = document.querySelector('#inspectorBody .rail-chip[aria-pressed="false"]');
+        return { edge: getComputedStyle(chip).borderTopColor, band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor };
+      });
+      expect(contrastOver(look.edge, look.band), `chip outline ${look.edge} on the band ${look.band}`).toBeGreaterThanOrEqual(3);
+    });
+  }
 
   test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
     await prepare(page, "dark");
@@ -326,7 +343,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
   });
 });
 
-// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Photo credits open)
+// The How to identify card on a tree's detail screen, in dark: closed, open (with the pollard note and its link, and Credits open)
 // and the photo viewer. The page audit above judges the tree inspector only closed, so the open card's rows, links and credits and the
 // viewer (a modal dialog with its own surfaces) are audited here, plus the parts that carry meaning without text: the pill, the photo
 // frames, the viewer buttons and the keyboard focus ring.
@@ -356,7 +373,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
     const look = await guide.evaluate((card) => {
       const pill = card.querySelector(".tree-guide-toggle");
-      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="bark"]');
+      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
       return { card: getComputedStyle(card).backgroundColor, pill: getComputedStyle(pill).backgroundColor, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
     });
     expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
@@ -366,7 +383,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
   });
 
-  test("dark: the open card with its pollard note and link, rows, links and Photo credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+  test("dark: the open card with its pollard note and link, rows, links and Credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
     const guide = await openBeech(page);
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", true);
@@ -375,10 +392,10 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(link).toBeVisible();
     await guide.locator("details.tree-guide-credits > summary").click();
     await expect(guide.locator("details.tree-guide-credits")).toHaveJSProperty("open", true);
-    await expect(guide.locator(".tree-guide-photo-credits")).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from the/)).toBeVisible();
     await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Photo credits", 24);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Credits", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
@@ -397,7 +414,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
       "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
       "a photo thumbnail": [rowBtn(guide, "bark"), null],
       "the pollards link": [link, null],
-      "the Photo credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
+      "the Credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
       "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
       "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
     };
@@ -424,7 +441,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
     await expect.poll(() => viewer.locator("img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-guide-viewer", "photo viewer", 8);
+    await expectClean(page, ".tree-guide-viewer", "photo viewer", 5); // the viewer no longer shows an image credit line, so it judges 6 text items (was 8+)
     const look = await viewer.evaluate((dialog) => {
       const css = (sel, prop) => getComputedStyle(dialog.querySelector(sel))[prop];
       const other = [...dialog.querySelectorAll(".tree-guide-viewer-other")].find((b) => !b.hidden);
