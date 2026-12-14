@@ -62,5 +62,11 @@ class BusinessLinksReachTest(unittest.TestCase):
             importlib.reload(render_report)
 
 
+    def test_an_unreadable_outline_fails_loudly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            slugs = write(tmp, "slugs.json", {"entries": []})
+            with self.assertRaises(RuntimeError):
+                business_links.load(slugs, Path(tmp) / "missing.geojson")
+
 if __name__ == "__main__":
     unittest.main()
