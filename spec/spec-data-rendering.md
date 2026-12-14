@@ -1612,28 +1612,31 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   border (`drawTownBorder`), the camera on the town's bounds above the sheet (the points fit, never the walking ring pinned to the bottom edge), and
   no walking ring. Category headings read "<Category>, nearest the centre first" while the centre stands in (`townCentreStandInInForce`) and
   "nearest you first" with a real location; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first",
-  "Nearest High Beach first" with no town and no location). A fresh arrival applies the Walks chip alone as an ephemeral view; a link with its own
-  `?show=` keeps it.
-- **Town sheet** (design board 02). The header shows the town's icon and name as buttons that open the picker, and, under them, a
-  "Town page" link to `/towns/<slug>/` (a full navigation). A town with a sourced `story` shows its first sentence and a "Read the
-  story" link instead; none has one today. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
+  "Nearest High Beach first" with no town and no location). The town stays the scope whatever the rail says: from `/towns/loughton/pubs/` the ordinary filters
+  toggle pubs, cafes and the rest inside Loughton (the list is that town's places under the active place filters, nearest the centre first, no radius;
+  `townCategoryScope`), and the address becomes `/towns/loughton/`. `/towns/<slug>/` opens the town's places (Everything) with the walks as their own
+  panel under the list; `/towns/<slug>/walks/` opens the walks view (the Walks chip alone); a link with its own `?show=` keeps it.
+- **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
+  tagline when a sourced `story` exists, and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
+  app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by a **Walks** button
+  (`data-action="town-walks"`) that goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
   34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.
   Tapping a filter on the town sheet grows it to 75% (`growTownSheetForFilter`, `js/nav.js`, through the same `--inspector-height` the
-  drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail: **Walks starting here**, a card per walk starting in the town.
+  drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail and the town's places list: **Walks starting here**, a card per walk starting in the town, as its own panel (never above the list).
 - **Walks chip.** The `walks` chip of the one "Events & walks" group (key `events`, icon `walks-waymarked`; its other chip is Events) in the ordinary filter rail and Filters screen. Events and walks each held one thing, so they share one rail icon: seven groups, as before Walks existed. Map setup shows only the group's Events chip and the static no-JS rail links only Events (`/nearby/events/`). It
   is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
   first from the Nearby origin; with no town, every walk nearest start first ("Walks, nearest first"). Origin is the reader's real
   position only while location is on, otherwise the town centre, otherwise the forest default. While `walks.json` is on its way the
   list shows "Finding walks…"; if it cannot be read, "Walks couldn't be loaded." with a Retry button (online), or "Walks aren't available offline. They come back when you're online." (device offline).
-  A town with no walk shows "No walks start in <Town> yet." with the town page link and a "Choose another town" button.
+  A town with no walk shows "No walks start in <Town> yet." and a "Choose another town" button.
 - **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
   title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
   "Done". No coins on the card (the walk's own screen shows them). A card tap opens the walk screen (below). Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
 - **Progress** (`ff-walk-progress-v1` in localStorage, device only): per walk id the reached stop indexes, `startedAt`, `completedAt`.
   `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; unreadable or refused storage reads as nothing reached.
 - **Place screen** (board 05): a place inside a town (`townForPoint`, first town in file order) shows a "Part of <Town>" row above the
-  other rows, linking to `/towns/<slug>/` (full navigation). A place that is a stop of a walk (`walksForPlace`: within 30 m and the
+  other rows, linking to `/towns/<slug>/` (in-app). A place that is a stop of a walk (`walksForPlace`: within 30 m and the
   stop's name, or the same spot sharing a distinctive word of its name) shows "On the <walk>" with "Stop N of M · X.X km · about N min", the stop's tradition label and a "See this walk ›" action; it
   opens that walk's screen, and Back returns to the place. Directions stay as the Open in Maps action; the place screen has no Save button.
 - **Walks as quests** (boards 08-12). A walk is a quest: one concept, no separate Quests feature. A walk opens as its own screen,
@@ -1663,15 +1666,16 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   - **Everything** (the Nearby rail) is every point category: the Walks chip is a list and never counts towards it, so a device's saved full list from
     before Walks existed still reads as Everything (`everythingFilterKeys`, `js/filter-state.js`).
   Tests: `test/walk-quest.test.js`, `test/e2e/78-walk-quest.spec.js` (`snapshot: walk screen ...`, `at a stop`, `stop reached`, `share sheet`, `walk complete`, `walk progress view`).
-- **Town picker** (board 06). A full-screen dialog (`role="dialog"`, labelled "Choose a town") over the app: an inline-SVG area map of
-  every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
-  town over it (icon and name), "Tap a town on the map, or pick from the list.", the legend "Dashed outline = approximate boundary" (when any town is approximate) and a chip per town (colours from theme tokens); the current town is marked and
-  "Show the whole forest" clears it. Opened from the town sheet's icon or name, or from "Choose a town" at the foot of Nearby when no
-  town is set. Choosing sets the town, the Walks chip, `/towns/<slug>/walks/` (replacing the picker's own history entry) and frames the
-  town. Escape, ×, or Back closes it, the page behind is inert while it is open, Tab stays inside, Forward onto its history entry opens it again, and focus returns to the opener. Map setup (onboarding) and the static no-JS rail leave the Walks chip out.
+- **Choosing a town** (board 06) is a map view, not a list. Opened from the town sheet's icon or name, or "Choose a town" at the foot of Nearby
+  when no town is set: a slim bar (`role="region"`, "Choose a town", "Tap a town on the map", Cancel, and "Show the whole forest" when a town is set)
+  over the map, `state.townChoosing`. The camera frames every town and each town's area is drawn and named on the map (`drawTownChoiceAreas`:
+  solid for an OpenStreetMap polygon, dashed for an approximate one, the current town bolder); on a phone the sheet steps down meanwhile. A tap inside
+  a town's area chooses it (`townAtScreenPoint`, `handleMapClick`): the town, Everything, `/towns/<slug>/` (replacing the choosing entry's history
+  entry) and the camera on the town. Escape, Cancel or Back cancels, Forward onto its history entry opens it again, and focus returns to the opener.
+  Map setup (onboarding) and the static no-JS rail leave the Walks chip out.
 
 Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin, the town path, Part of, sheet line, picker), `test/e2e/68-town-sheet-walks.spec.js`
-(`snapshot: app on load with a town`, `walks list with progress`, `walks list empty`, `town picker`, `place screen, part of town`, and the behaviour specs).
+(`snapshot: app on load with a town`, `walks list with progress`, `walks list empty`, `town picker` (the map view), `place screen, part of town`, and the behaviour specs).
 
 ---
 
