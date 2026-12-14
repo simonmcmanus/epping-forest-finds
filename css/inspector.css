@@ -5111,11 +5111,29 @@ body.nearby-missing-open { overflow: hidden; }
   .points-hud-flight-glint { animation: none; display: none; }
 }
 
-/* Forced colours replace the dark fill that marks a turned-on chip: Highlight and a thicker border keep it set apart. */
+/* Forced colours replace the tint that marks a turned-on chip: Highlight and a thicker border keep it set apart, the tick circle
+   is drawn in system colours so it stays visible on either fill, and the edge fade (a background) is dropped. */
 @media (forced-colors: active) {
   .rail-chip.is-on {
     border-width: 3px;
     background: Highlight;
     color: HighlightText;
+  }
+
+  .rail-chip .rail-chip-ring {
+    stroke: CanvasText;
+  }
+
+  .rail-chip.is-on .rail-chip-ring {
+    fill: HighlightText;
+    stroke: HighlightText;
+  }
+
+  .rail-chip.is-on .rail-chip-tick {
+    stroke: Highlight;
+  }
+
+  .rail-peek::after {
+    display: none;
   }
 }

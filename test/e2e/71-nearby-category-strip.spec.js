@@ -2454,7 +2454,7 @@ test.describe("Nearby category rail fold motion", () => {
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
-  test("folding with a card open glides the list up in one continuous move, and a plain fold or unfold leaves the list where it is", async ({ page }) => {
+  test("folding with a card open glides the list up in one continuous move, and unfolding gives the strip and a chip row back without the list rising", async ({ page }) => {
     await openCardSettled(page, "food");
     const up = await sampleListTop(page, () => fold(page).click());
     const startUp = up[0];
@@ -2464,8 +2464,8 @@ test.describe("Nearby category rail fold motion", () => {
     expect(Math.max(...up.slice(1).map((top, index) => Math.abs(top - up[index]))), "no frame jumps by most of the move").toBeLessThan((startUp - endUp) * 0.6);
     for (const top of up) expect(top).toBeLessThanOrEqual(startUp + 0.5);
 
-    // With no card, unfolding gives the strip back its extra height at once: the list steps down by about that much
-    // and never rises above where it started.
+    // Unfolding gives back the strip and opens a group's chip row: the list moves down by about that much and never
+    // rises above where it started.
     const down = await sampleListTop(page, () => fold(page).click());
     for (const top of down) expect(top).toBeGreaterThanOrEqual(down[0] - 0.5);
     expect(down[down.length - 1] - down[0], "the strip is taller than the folded bar").toBeGreaterThanOrEqual(12);
