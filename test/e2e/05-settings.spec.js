@@ -990,6 +990,30 @@ test.describe("?nuke=true URL parameter", () => {
     expect(left).toEqual({ storage: null, cookie: false });
   });
 
+  test("returns to the page that was opened, not always Nearby", async ({ page }) => {
+    await page.goto("/settings?nuke=true&x=1");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings\/?$/);
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturn")).toBe(false);
+
+    await page.goto("/find/the-plume-of-feathers/?nuke=true&x=1#top");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/find/the-plume-of-feathers/");
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturn")).toBe(false);
+  });
+
+  test("ignores a return path that leaves the site and falls back to Nearby", async ({ page }) => {
+    await page.goto("/nuke.html?nuke=true&nukeReturn=//evil.example/steal&x=1");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    const url = new URL(page.url());
+    expect(url.hostname).not.toBe("evil.example");
+    expect(url.pathname).toBe("/nearby");
+    expect(url.searchParams.get("x")).toBe("1");
+    expect(url.searchParams.has("nukeReturn")).toBe(false);
+  });
+
   test("a page without the flag clears nothing", async ({ page }) => {
     await page.goto("/nearby");
     await expect(page.locator("#settingsToggle")).toBeVisible();

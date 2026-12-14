@@ -101,8 +101,14 @@
       // Keep the reader's selected filter/radius query intact while removing only this recovery
       // flag, so the refreshed page returns to the view they actually opened.
       const current = new URL(window.location.href);
-      current.pathname = "/nearby";
+      // Return to the page that was opened. Only a same-site absolute path is honoured (one
+      // leading "/", never "//" or "/" plus a backslash); anything else falls back to Nearby.
+      const requested = current.searchParams.get("nukeReturn") || "";
+      const safe = /^\/(?![/\\])/.test(requested) && !/[\u0000-\u001f]/.test(requested)
+        && new URL(requested, current.origin).origin === current.origin;
+      current.pathname = safe ? new URL(requested, current.origin).pathname : "/nearby";
       current.searchParams.delete("nuke");
+      current.searchParams.delete("nukeReturn");
       window.location.replace(current.href);
     })();
   </script>
