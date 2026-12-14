@@ -622,7 +622,7 @@ test.describe("Nearby category strip", () => {
     await chip(page, "cafes").click();
     await isEverything(page);
     await expect(peekCount(page)).toHaveText("Everything shown · tap one to narrow");
-    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => Array.from(ALL_OVERVIEW_FILTER_KEYS).filter((key) => !WALK_FILTER_KEYS.has(key)).length));
     await expect(card(page), "the card stays open under Everything").toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });

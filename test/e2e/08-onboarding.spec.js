@@ -162,7 +162,7 @@ test.describe("Onboarding", () => {
       await expect(dialog.locator('.onboarding-selection-item[data-group-key="nature"]')).toBeVisible();
       await expect(dialog.locator('.onboarding-selection-item[data-group-key="walks"]')).toHaveCount(0);
       await expect(dialog.getByText(/^Walks\b/)).toHaveCount(0);
-      const placeCategories = await page.evaluate(() => FILTER_GROUPS.filter((group) => group.key !== "walks").reduce((n, group) => n + group.subfilters.length, 0));
+      const placeCategories = await page.evaluate(() => FILTER_GROUPS.reduce((n, group) => n + group.subfilters.filter((s) => !WALK_FILTER_KEYS.has(s.key)).length, 0));
       await expect(dialog.getByText(new RegExp(`Showing \\d+ of ${placeCategories}\\.`))).toBeVisible();
     });
 
