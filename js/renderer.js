@@ -645,7 +645,7 @@ function drawOverlay() {
     drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
-  drawFilterTransitionPins(ctx, toScreen);
+  if (!state.townChoosing) drawFilterTransitionPins(ctx, toScreen);
   // The label is placed after the pins so it remains readable; its collision check uses the
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
@@ -1094,6 +1094,8 @@ function townBorderWorld(border) {
 }
 
 // While a town is being chosen every town's area is drawn and named (an approximate boundary dashed), the current one bolder.
+// The signpost beside each town's name on the towns map, in CSS px (about 1.7x what it was, so the towns are the map's subject).
+const TOWN_MARKER_ICON_CSS_PX = 52;
 function drawTownChoiceAreas(ctx) {
   if (!state.townChoosing) return;
   const towns = loadedTowns();
@@ -1103,7 +1105,7 @@ function drawTownChoiceAreas(ctx) {
   ctx.lineJoin = "round";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `800 ${13 * dpr}px system-ui, sans-serif`;
+  ctx.font = `800 ${15 * dpr}px system-ui, sans-serif`;
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
     const ring = townBorderWorld(town.border);
@@ -1129,7 +1131,7 @@ function drawTownChoiceAreas(ctx) {
     const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
     const image = iconSrc ? getMapImage(iconSrc) : null;
     const hasIcon = Boolean(image && image.complete && image.naturalWidth);
-    const iconSize = 30 * dpr;
+    const iconSize = TOWN_MARKER_ICON_CSS_PX * dpr;
     const gap = 4 * dpr;
     const textWidth = ctx.measureText(town.name).width;
     const total = textWidth + (hasIcon ? iconSize + gap : 0);
@@ -2894,6 +2896,8 @@ function revealMapPinsAfterZoom() {
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
 // frozen last build re-projected through the live camera while it fades out, then nothing.
 function mapMarkersToPaint(toScreen, tilted) {
+  // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
+  if (state.townChoosing) return [];
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
   if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {

@@ -264,6 +264,27 @@ test.describe("the town About tab's royal box", () => {
   }
 });
 
+test.describe("the forest-wide towns map", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const scheme of ["light", "dark"]) {
+    test(`shows only the towns: no place markers, and the map stays flat when the phone is tilted, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, "/towns/");
+      await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
+      await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; startCompassSmoothing(); });
+      await expect.poll(() => page.evaluate(() => tiltActive()), "no 3D on the forest-wide map").toBe(false);
+      expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
+    });
+  }
+  test("snapshot: the forest-wide towns map, dark, towns with their signposts", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("towns-map-forest-wide-dark.png");
+  });
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {

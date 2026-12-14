@@ -34,6 +34,7 @@ function tiltActive() {
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
+  if (typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive()) return false; // a walk and the forest-wide towns map are always flat
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
