@@ -60,6 +60,28 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
   });
 
+  test("a #walk link on a first visit whose feature answer is still unknown opens the walk once the beta answer arrives", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await page.goto("/nearby#walk=save-the-forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest", { timeout: 20000 });
+    await expect(page).toHaveURL(/#walk=save-the-forest$/);
+  });
+
+  test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
+    await open(page, "/nearby#walk=save-the-forest", { beta: true });
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await page.evaluate(() => { communityFeaturesMemory = { community: false, at: Date.now(), v: 2 }; applyFeatureGates(); });
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+    await expect(page).not.toHaveURL(/walk=/);
+  });
+
   test("a visitor the server answers 'not in the beta' ends on the town page", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

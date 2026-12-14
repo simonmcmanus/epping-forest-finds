@@ -598,7 +598,8 @@ function applyRouteToScreen(raw, announceMissing) {
       openWalk(params.get("walk"));
       return true;
     }
-    if (walksEnabled() && !walksRegistry.settled) return true;
+    // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
+    if (!communityFeaturesKnown() || (walksEnabled() && !walksRegistry.settled)) return true;
   }
 
   for (const route of SELECTION_ROUTES) {

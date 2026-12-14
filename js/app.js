@@ -2809,8 +2809,16 @@ function applyFeatureGates() {
   // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
   const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
-  if (!on && walkScreen()) { state.selected = null; }
+  const walkScreenClosed = !on && Boolean(walkScreen());
   if (walksChanged && typeof walksFeatureChanged === "function") walksFeatureChanged();
+  // The walk screen is gone with the beta: back to Nearby, with the address saying so.
+  if (walkScreenClosed) {
+    goToInitialView(false);
+    replaceHashInPlace("");
+  } else if (!on && communityFeaturesKnown() && !state.selected && launchRouteStillToApply()) {
+    // A #walk=<id> launch link waited for this answer: without the beta it is not found.
+    applySelectionFromHash(false);
+  }
   // A /towns/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
   if (!on && communityFeaturesKnown() && state.townTab === "walks") applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
