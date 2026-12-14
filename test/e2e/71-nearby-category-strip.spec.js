@@ -321,7 +321,7 @@ test.describe("Nearby category strip", () => {
   });
 
 
-  test("a group's glyph is the same size on and off, and the discs are at least 36px wide at 390px", async ({ page }) => {
+  test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
     const sizes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => {
@@ -329,7 +329,7 @@ test.describe("Nearby category strip", () => {
       return { on: el.classList.contains("is-on"), glyph: g.width, disc: el.querySelector(".rail-ico-disc").getBoundingClientRect().width };
     }));
     expect(sizes.some((x) => x.on) && sizes.some((x) => !x.on), "both on and off groups exist").toBe(true);
-    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(36); }
+    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(40); }
   });
 
   test("every group cell, the fold and the chips have a hit area at least 44px tall", async ({ page }) => {
@@ -1313,22 +1313,22 @@ test.describe("Nearby category strip motion", () => {
   }
 
   /** A glide is continuous when the list rides the rail's move in every frame the rail is moving, and never goes against it. */
-  function expectGlide(samples, direction, { overshoot = 0 } = {}) {
+  function expectGlide(samples, direction) {
     const start = samples[0].top;
     const end = samples[samples.length - 1].top;
     expect(direction * (end - start), "the move made or took room").toBeGreaterThan(30);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     samples.forEach((sample, i) => {
       if (sample.moving) expect(sample.riding, `frame ${i}: every node after the rail is carried by the rail's move, not parked at its end (${sample.detail})`).toBe(true);
-      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(overshoot ? -overshoot * Math.abs(end - start) : -0.5);
-      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5 + overshoot * Math.abs(end - start));
+      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(-0.5);
+      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5);
     });
   }
 
   test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(30);
-    expectGlide(tops, 1, {});
+    expectGlide(tops, 1);
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
@@ -1513,7 +1513,7 @@ test.describe("Nearby category strip motion", () => {
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
   }
 
-  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to about 3 times its average speed). */
+  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to up to about 4 times its average speed). */
   function expectNoFrameStep(frames, key, range, label) {
     const PEAK_SPEED = 4;
     const SLACK = 0.03;
@@ -1799,14 +1799,14 @@ test.describe("Nearby category strip motion", () => {
    * is not a timing threshold: in every frame in which the rail's clip is still running, the list must be riding the
    * same translation, and it never moves against the direction of the move.
    */
-  function expectNoStep(samples, { direction, overshoot = 0 }) {
+  function expectNoStep(samples, { direction }) {
     const total = samples[samples.length - 1].top - samples[0].top;
     expect(Math.abs(total), "the move made or took room").toBeGreaterThan(25);
     expect(direction * total).toBeGreaterThan(0);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     for (let i = 1; i < samples.length; i += 1) {
       if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end (${samples[i].detail})`).toBe(true);
-      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move, `).toBeGreaterThanOrEqual(-0.5 - overshoot * Math.abs(total));
+      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
     }
   }
 

@@ -2120,7 +2120,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
 /* The tick is drawn (pathLength 1 in RAIL_CHIP_CHECK): hidden by a full dash offset off, drawn in over 150ms on. */
 .rail-chip-tick {
-  stroke-dasharray: 1;
+  /* Dash 1, gap 2 (not a lone 1): at offset 1 the dash sits wholly before the path, so even a round cap cannot leave a speck. */
+  stroke-dasharray: 1 2;
   stroke-dashoffset: 1;
   transition: stroke-dashoffset 150ms ease-out;
   fill: none;
@@ -2278,6 +2279,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
   .rail-chip:not(.is-on):hover {
     background: var(--hover-surface);
+  }
+
+  /* Dark: --hover-surface is the band's own colour, so the fill would vanish; use the lighter tint. */
+  :root[data-theme="dark"] .rail-chip:not(.is-on):hover {
+    background: var(--surface-tint);
   }
 
   .rail-chip.is-on:hover {
@@ -5084,7 +5090,7 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Dark counterparts for the newer light-only rules: the tree guide thumbnail glyph (the rest of the guide is themed in the block above), the category rail chip outline and the
    Nearby skeleton chevron. --forest-deep is a text green in light; in dark it is a light green, so its filled uses take a dark fill. */
-:root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; }
+:root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; --rail-on-bg: #1f3a2b; }
 :root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
