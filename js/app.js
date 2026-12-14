@@ -3457,6 +3457,9 @@ function updateDocumentTitle() {
       title = "Community";
     } else if (selected.type === "report") {
       title = "Feedback";
+    } else if (selected.type === "walk") {
+      const walk = loadedWalkById(selected.walkId);
+      title = walk ? `${walk.title} walk in Epping Forest` : "Walk";
     } else {
       const name = selected.type === "tree"
         ? treeDisplayName(item)
@@ -3740,7 +3743,7 @@ function walksSectionHtml() {
     return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><a href="${escapeHtml(townPagePathFor(sheet.town.slug))}" data-full-nav>${name} town page</a> <button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
   }
   const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
-  return wrap(`<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
 }
 
 // The town sheet's header: the town's icon and name open the picker; the line under it is the tagline and "Read the story"
@@ -3775,26 +3778,246 @@ function placeWalkRowsHtml(place) {
     }).join("");
 }
 
-// A walk card tapped in the list: frame the walk's route on the map (the next stage opens the walk's own screen here).
-function openWalkCard(walkId) {
-  const walk = loadedWalkById(walkId);
-  if (!walk) return;
-  fitToPoints(walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)), false, { animate: true });
+// --- The walk screen (a walk is a quest) -------------------------------------------------------------------------------
+// A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
+// the pins' selection code (which reads `selected.item`) never sees it; its address is `#walk=<id>` (the router's hash form, like a
+// place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
+// at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
+// device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).
+
+function walkScreen() {
+  const selected = state.selected;
+  return selected && selected.type === "walk" ? selected : null;
 }
 
-// "On the <walk>" on a place: shows the walk's card in the Walks list (the next stage links it to the walk's screen).
-function showWalkInList(walkId) {
-  const walk = loadedWalkById(walkId);
-  if (!walk) return;
-  if (state.townSlug && state.townSlug !== walk.town) state.townSlug = walk.town;
-  goToInitialView();
-  setOverviewFilters([WALKS_FILTER_KEY], { persist: false });
-  const card = els.inspectorBody && els.inspectorBody.querySelector(`.walk-card[data-walk-id="${CSS.escape(walkId)}"]`);
-  if (card) {
-    card.scrollIntoView({ block: "nearest" });
-    card.classList.add("is-highlighted");
-    card.focus({ preventScroll: true });
+function walkProgressOf(walk) {
+  return progressFor(walk.id, walk.stops.length);
+}
+
+function walkCoinIconHtml() {
+  try { return `<img class="walk-coin-img" src="${pointsCurrencyImageSrc("front", 32)}" alt="" width="22" height="22">`; } catch { return ""; }
+}
+
+function walkTownName(walk) {
+  const town = loadedTownBySlug(walk.town);
+  return town ? town.name : "";
+}
+
+// "Loughton station · 0.6 km · 8 min walk" from where the reader really is; nothing without a real location (the town centre is
+// not "from you").
+function walkStartLineText(walk) {
+  if (!hasRealLocation()) return "";
+  const metres = distanceMetres(state.userLocation.latitude, state.userLocation.longitude, walk.start.lat, walk.start.lon);
+  if (!Number.isFinite(metres)) return "";
+  return `${walk.start.name} · ${formatDistance(metres)} · ${formatWalkTime(metres).replace(/^~/, "")}`;
+}
+
+function walkScreenHtml(walk, screen) {
+  const progress = walkProgressOf(walk);
+  const pace = walkingDistanceToMetres(1);
+  const summary = walkSummaryText(walk, distanceMetres, pace);
+  const iconHtml = appIconHtml(walk.icon, "app-icon walk-panel-icon");
+  if (screen.complete) {
+    const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
+    return walkCompleteMarkup({
+      walk, progress, summary, iconHtml, next,
+      nextProgress: next ? walkProgressOf(next) : null,
+      nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
+    }, escapeHtml);
   }
+  if (Number.isInteger(screen.stopIndex)) {
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon") }, escapeHtml);
+  }
+  return walkDetailMarkup({ walk, progress, summary, startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
+}
+
+function renderWalkScreen() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon"), showBack: true });
+  els.inspectorTools.hidden = true;
+  els.inspectorTitle.textContent = walk.title;
+  els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
+  // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
+  els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
+  transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
+  springInspectorBack();
+}
+
+// The camera: the whole route above the sheet, or the stop being looked at.
+function frameWalk(walk, stopIndex) {
+  const points = Number.isInteger(stopIndex)
+    ? [projectLonLat(walk.stops[stopIndex].lon, walk.stops[stopIndex].lat)]
+    : walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat));
+  fitToPoints(points, false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+}
+
+function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
+  const walk = loadedWalkById(walkId);
+  if (!walk) return false;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walk");
+  exitClusterExpansion();
+  clearSelectionClusterRecord();
+  const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete) };
+  renderWalkScreen();
+  updateCompassOverlay();
+  syncHashFromSelection();
+  updateDocumentTitle();
+  frameWalk(walk, validStop);
+  requestDraw();
+  return true;
+}
+
+// Moving inside the open walk (a stop, back to the walk, the complete card) is one screen: same address, no history entry.
+function setWalkView({ stopIndex = null, complete = false }) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
+  screen.complete = Boolean(complete);
+  clearWalkBanner();
+  renderWalkScreen();
+  frameWalk(walk, screen.stopIndex);
+  requestDraw();
+}
+
+let walkBannerTimer = null;
+function clearWalkBanner() {
+  clearTimeout(walkBannerTimer);
+  walkBannerTimer = null;
+  document.querySelectorAll(".walk-banner").forEach((node) => node.remove());
+}
+
+// "Stop reached +10 coins" over the top of the map.
+function showWalkBanner(walk) {
+  clearWalkBanner();
+  const banner = walkReachedBannerText(walk);
+  const node = document.createElement("div");
+  node.className = "walk-banner";
+  node.setAttribute("role", "status");
+  node.innerHTML = `<span>${escapeHtml(banner.text)}</span>${banner.coins ? `<strong>${escapeHtml(banner.coins)}</strong>` : ""}`;
+  (els.mapStage || document.body).appendChild(node);
+  walkBannerTimer = setTimeout(clearWalkBanner, 4000);
+}
+
+function walkReachCurrentStop() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(screen.stopIndex)) return;
+  const wasComplete = walkProgressOf(walk).status === "complete";
+  let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
+  if (progress.count >= walk.stops.length && !progress.completedAt) progress = markWalkComplete(walk.id, walk.stops.length);
+  if (typeof appHaptic === "function") appHaptic("reward");
+  const finished = progress.status === "complete" && !wasComplete;
+  setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });
+  showWalkBanner(walk);
+}
+
+function walkNextStop() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  const next = walkNextStopIndex(walk, walkProgressOf(walk), Number.isInteger(screen.stopIndex) ? screen.stopIndex : -1);
+  setWalkView(next == null ? { complete: walkProgressOf(walk).status === "complete" } : { stopIndex: next });
+}
+
+// "Start the walk" / "Continue the walk": the first stop not yet reached.
+function walkStartOrContinue() {
+  walkNextStop();
+}
+
+function walkRestart() {
+  const screen = walkScreen();
+  if (!screen) return;
+  resetWalk(screen.walkId);
+  setWalkView({});
+}
+
+// --- Sharing a walk or a stop's fact ------------------------------------------------------------------------------------
+// A small sheet over the app: the card (route, fact, where it is from), then Messages, WhatsApp, Copy link and, where the device
+// has a share sheet of its own, More. The link is the walk's address; the card and the words carry no coins.
+const walkShareState = { overlay: null, opener: null };
+
+function walkShareUrl(walk) {
+  return Native.websiteUrl(walkSharePath(walk));
+}
+
+function closeWalkShare() {
+  const { overlay, opener } = walkShareState;
+  if (!overlay) return;
+  overlay.remove();
+  walkShareState.overlay = null;
+  walkShareState.opener = null;
+  if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+}
+
+function openWalkShare(opener) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || walkShareState.overlay) return;
+  const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
+  const title = stopIndex == null ? "Share this walk" : "Share this fact";
+  const url = walkShareUrl(walk);
+  const text = walkShareText(walk, stopIndex);
+  const message = encodeURIComponent(`${text} ${url}`);
+  const overlay = document.createElement("div");
+  overlay.className = "walk-share";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "walkShareTitle");
+  const canMore = typeof navigator !== "undefined" && (typeof navigator.share === "function" || Native.isNative);
+  overlay.innerHTML = `<div class="walk-share-backdrop" data-walk-share-close></div><div class="walk-share-panel">` +
+    walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)) }, escapeHtml) +
+    `<div class="walk-share-sheet"><h2 id="walkShareTitle">${escapeHtml(title)}</h2><div class="walk-share-actions">` +
+    `<a class="walk-share-action" href="sms:?&body=${message}">Messages</a>` +
+    `<a class="walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
+    `<button class="walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
+    `${canMore ? `<button class="walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
+    `<button class="walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
+  document.body.appendChild(overlay);
+  walkShareState.overlay = overlay;
+  walkShareState.opener = opener || document.activeElement;
+  overlay.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-walk-share-close]")) { closeWalkShare(); return; }
+    const copy = event.target.closest("[data-walk-share-copy]");
+    if (copy) {
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch { copied = false; }
+      copy.textContent = copied ? "Copied" : "Couldn't copy";
+      return;
+    }
+    if (event.target.closest("[data-walk-share-more]")) await Native.share({ title: walk.title, text, url });
+  });
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { event.preventDefault(); closeWalkShare(); return; }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(overlay.querySelectorAll("a[href], button:not([disabled])"));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  overlay.querySelector(".walk-share-action").focus({ preventScroll: true });
+}
+
+// The clicks inside the walk screen (the inspector body's own listener in js/nav.js hands them here).
+function handleWalkScreenClick(event) {
+  const target = event.target;
+  const open = (selector) => target.closest(selector);
+  const stop = open("[data-walk-stop]");
+  if (stop) { setWalkView({ stopIndex: Number(stop.dataset.walkStop) }); return true; }
+  if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
+  if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
+  if (open("[data-walk-end]")) { setWalkView({}); return true; }
+  if (open("[data-walk-finish]")) { setWalkView({ complete: true }); return true; }
+  if (open("[data-walk-restart]")) { walkRestart(); return true; }
+  if (open("[data-walk-share]")) { openWalkShare(open("[data-walk-share]")); return true; }
+  const next = open("[data-walk-open-next]");
+  if (next) { openWalk(next.dataset.walkOpenNext); return true; }
+  if (open("[data-walk-all]")) { navigateBack(); return true; }
+  return false;
 }
 
 // --- Town picker (a full-screen sheet over the app) --------------------------------------------------------------------

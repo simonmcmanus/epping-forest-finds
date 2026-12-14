@@ -168,6 +168,8 @@ function currentScreenRoute() {
   if (selection.type === "settings") return ROUTE_SETTINGS;
   if (selection.type === "report") return ROUTE_REPORT;
   if (selection.type === "community") return ROUTE_COMMUNITY;
+  // A walk is a screen with no map item of its own: its address is the walk's id (`#walk=<id>`), whichever view of it is open.
+  if (selection.type === "walk") return selection.walkId ? routeParam("walk", selection.walkId) : "";
   if (!selection.item) return "";
   const route = SELECTION_ROUTES.find((entry) => entry.type === selection.type);
   if (!route) return "";
@@ -582,6 +584,16 @@ function applyRouteToScreen(raw, announceMissing) {
       detailsInput.value = `${prefill}: `;
     }
     return true;
+  }
+
+  // `#walk=<id>`: a walk's screen. While the walks file is still arriving the link waits (the arrival re-applies the launch route);
+  // once it has settled, a walk it does not know falls through to "not found" below.
+  if (params.has("walk")) {
+    if (loadedWalkById(params.get("walk"))) {
+      openWalk(params.get("walk"));
+      return true;
+    }
+    if (!walksRegistry.settled) return true;
   }
 
   for (const route of SELECTION_ROUTES) {

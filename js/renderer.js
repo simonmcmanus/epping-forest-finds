@@ -635,6 +635,7 @@ function drawOverlay() {
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
+  drawWalkRoute(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
     _selectedIconMotionTimer = setTimeout(drawOverlay, SELECTED_ICON_FRAME_MS);
@@ -854,6 +855,68 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
 // nearbyOrigin/focusNearbyOnMapPoint) distinctly from the real "You" dot drawn just above, so
 // it's clear the radius/list have pivoted away from the user's actual GPS position without
 // moving it.
+// The open walk's route and numbered stops (js/app.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
+// once reached, the stop being looked at drawn larger. The world points are worked out once per walk.
+const _walkWorldPoints = new WeakMap();
+function walkWorldPoints(walk) {
+  let cached = _walkWorldPoints.get(walk);
+  if (!cached) {
+    cached = {
+      route: walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)),
+      stops: walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat)),
+    };
+    _walkWorldPoints.set(walk, cached);
+  }
+  return cached;
+}
+
+function drawWalkRoute(ctx, toScreen) {
+  const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
+  if (!walk) return;
+  const dpr = pixelRatio();
+  const { route, stops } = walkWorldPoints(walk);
+  const reached = progressFor(walk.id, walk.stops.length).reached;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const line = () => {
+    ctx.beginPath();
+    route.forEach((world, index) => {
+      const point = toScreen(world);
+      if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
+    });
+  };
+  line();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 8 * dpr;
+  ctx.stroke();
+  line();
+  ctx.strokeStyle = "#1f5f8b";
+  ctx.lineWidth = 5 * dpr;
+  ctx.stroke();
+  ctx.font = `800 ${13 * dpr}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  stops.forEach((world, index) => {
+    const point = toScreen(world);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const here = index === screen.stopIndex;
+    const radius = (here ? 17 : 13) * dpr;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius + 2.5 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = reached.includes(index) ? "#1f6b43" : "#806100";
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(reached.includes(index) ? "✓" : String(index + 1), point.x, point.y + 0.5 * dpr);
+  });
+  ctx.restore();
+}
+
 function drawNearbyAnchorMarker(ctx, toScreen) {
   if (!state.nearbyAnchor || hasRealSelection()) return;
   if (!toScreen) toScreen = worldToScreen;

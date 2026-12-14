@@ -5252,3 +5252,80 @@ body.nearby-missing-open { overflow: hidden; }
 .walks-caption { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
 .town-picker-legend { color: var(--muted); margin: 0 0 8px; font-size: 0.85rem; }
 .town-picker-clear { margin-top: 12px; }
+
+/* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
+   (spec-data-rendering.md "Walks as quests"). One gold coins badge per walk; coins show in the app only. */
+.walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: 10px; }
+.walk-detail-summary { margin: 0; color: var(--muted); }
+.walk-coins-badge { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #d9a21b; border-radius: 14px; background: var(--gold-tint); color: var(--gold-ink); }
+.walk-coins-badge strong { font-size: 1.05rem; }
+.walk-coins-note { margin-left: auto; color: var(--muted); font-size: 0.9rem; text-align: right; }
+.walk-coin-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
+.walk-coin-img { width: 24px; height: 24px; display: block; }
+.walk-coin-dot { border-radius: 50%; background: #d9a21b; border: 2px solid var(--gold-ink); box-sizing: border-box; }
+.walk-detail-note { margin: 0; color: var(--muted); }
+.walk-start-line { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid #e3d28a; border-radius: 14px; background: #f5ecd0; color: #3d3410; }
+.walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
+.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #806100; color: #fff; font-weight: 800; box-shadow: 0 0 0 2px #fff; }
+.walk-stop-row.is-reached .walk-stop-num { background: #1f6b43; }
+.walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.walk-stop-name { font-weight: 800; }
+.walk-stop-fact { color: var(--muted); font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
+.walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
+.walk-actions { display: flex; gap: 10px; align-items: stretch; }
+.walk-btn { min-height: 44px; padding: 6px 18px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface, #fff); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+.walk-btn-primary { flex: 1; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; }
+.walk-stop-head { display: flex; align-items: center; gap: 10px; }
+.walk-stop-head .app-icon { width: 32px; height: 32px; flex: none; }
+.walk-stop-heading { flex: 1; min-width: 0; }
+.walk-stop-title { margin: 0; font-size: 1.05rem; line-height: 1.2; }
+.walk-stop-sub { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.walk-end { min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--gold-ink); font: inherit; font-weight: 800; cursor: pointer; }
+.walk-segments { display: flex; gap: 6px; }
+.walk-segment { flex: 1; height: 5px; border-radius: 3px; background: #dedbd2; }
+.walk-segment.is-reached { background: #806100; }
+.walk-segment.is-here:not(.is-reached) { background: #c9b46a; }
+.walk-fact { margin: 0; padding: 8px 12px; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.95rem; }
+.walk-fact-label { display: block; color: #806100; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.walk-complete { text-align: center; justify-items: center; }
+.walk-complete-icon .app-icon { width: 56px; height: 56px; }
+.walk-complete-title { margin: 0; font-size: 1.6rem; }
+.walk-complete-sub { margin: 0; color: var(--muted); }
+.walk-complete-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: 14px; background: var(--surface-soft, #fff); }
+.walk-complete-tile strong { color: var(--gold-ink); font-size: 1.6rem; }
+.walk-complete-tile span { color: var(--muted); }
+.walk-complete .walk-actions, .walk-complete .walk-complete-next { width: 100%; }
+.walk-next-icon { width: 40px; height: 40px; flex: none; }
+.walk-score { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid #d9a21b; border-radius: 14px; background: var(--gold-tint); color: var(--gold-ink); }
+.walk-score h3 { margin: 0 0 2px; }
+.walk-score-line, .walk-score-note { margin: 0; }
+.walk-score-note { color: var(--muted); font-size: 0.85rem; }
+.walk-banner { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 30; display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-radius: 16px; background: #206a45; color: #fff; font-weight: 800; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.walk-share { position: fixed; inset: 0; z-index: 2100; display: flex; flex-direction: column; justify-content: flex-end; }
+.walk-share-backdrop { position: absolute; inset: 0; background: #2e3a46; }
+.walk-share-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; min-height: 0; flex: 1; justify-content: flex-end; }
+.walk-share-card { width: min(320px, calc(100% - 48px)); border-radius: 22px; overflow: hidden; background: #fff; color: #24382f; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
+.walk-share-route { background: #e6efe0; padding: 10px; }
+.walk-share-route .walk-thumb-svg { width: 100%; height: 160px; }
+.walk-share-body { display: grid; gap: 8px; padding: 16px 18px 18px; }
+.walk-share-kicker { margin: 0; color: #806100; font-weight: 800; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.walk-share-fact { margin: 0; font-weight: 800; font-size: 1.15rem; line-height: 1.3; }
+.walk-share-by { margin: 0; display: flex; align-items: center; gap: 8px; color: #5a5f66; font-size: 0.9rem; }
+.walk-share-icon { width: 28px; height: 28px; }
+.walk-share-sheet { position: relative; width: 100%; box-sizing: border-box; padding: 18px 20px calc(18px + var(--safe-bottom, 0px)); border-radius: 24px 24px 0 0; background: var(--surface-soft, #f5f3ee); color: inherit; }
+.walk-share-sheet h2 { margin: 0 0 12px; font-size: 1.1rem; }
+.walk-share-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.walk-share-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 18px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface, #fff); color: inherit; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+@media (min-width: 761px) {
+  .walk-share { align-items: center; justify-content: center; }
+  .walk-share-panel { flex: none; }
+  .walk-share-sheet { max-width: 420px; border-radius: 24px; }
+}
+/* The compact panel at a stop: no title block, about 190px on a phone (the sheet's own 20px grip strip included). */
+.inspector.is-walk-stop .inspector-title-section { display: none; }
+@media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .inspector.is-walk-stop { height: min(190px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
+}
