@@ -350,11 +350,10 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await settleMapIconsAndDraw(page);
-    const gold = await checkpointPixel(page, 0);
-    expect(near(gold, [128, 97, 0]), `stop 1 is a gold pin, got ${gold}`).toBe(true);
+    await expect.poll(async () => near(await checkpointPixel(page, 0), [128, 97, 0]), "stop 1 is a gold pin").toBe(true);
     await reachStop(page);
     await settleMapIconsAndDraw(page);
-    expect(near(await checkpointPixel(page, 0), [31, 107, 67]), "stop 1 turns green once reached").toBe(true);
+    await expect.poll(async () => near(await checkpointPixel(page, 0), [31, 107, 67]), "stop 1 turns green once reached").toBe(true);
   });
 
   test("with reduced motion a check-in announces itself and draws no confetti", async ({ page }) => {
