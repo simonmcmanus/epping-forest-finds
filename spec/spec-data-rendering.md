@@ -1648,7 +1648,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
     "80 coins earned" once done; no coin pill per stop), the walk's note, "Getting to the start" (only with a real location), the stops (each a
     button; its fact, or address, and its tradition label), and Start the walk / Continue the walk (the first stop not yet reached) or Start again (which asks first: "Start again? This clears the stops you have reached and the coins this walk earned." with "Keep my progress" focused and "Yes, start again"), plus Share.
   - **At a stop**: a compact panel, about 190px on a phone (`.is-walk-stop`; the title block is hidden, a normal sidebar card on desktop): stop
-    name, "Stop N of M · <walk>", End (back to the walk screen), progress segments, "Did you know" with the fact, the label, Share and **I'm here**.
+    name, "Stop N of M · <walk>", "All stops" (back to the walk screen's stop list; it ends nothing), progress segments, "Did you know" with the fact, the label, Share and **I'm here**. If Copy link cannot reach the clipboard the share sheet shows the address in a selected field to copy by hand.
     Reaching a stop is the reader's own tap (no location needed, nothing leaves the device): it stores progress, plays the reward tick and
     shows a banner over the map "Stop reached +10 coins"; the button becomes "Next: <stop>".
   - **Walk complete**: when the last stop is reached, "Walk complete" with "+50 walk coins", "+30 N facts found" (or "N stops reached" when a
