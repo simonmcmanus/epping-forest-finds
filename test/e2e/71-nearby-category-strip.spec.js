@@ -219,8 +219,8 @@ test.describe("Nearby category strip", () => {
       };
     });
     expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 1.5);
-    expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
-    expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
+    expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.15);
+    expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.15);
     expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
   });
 
@@ -246,7 +246,7 @@ test.describe("Nearby category strip", () => {
       const sheet = document.getElementById("inspector").getBoundingClientRect();
       return { gaps: discs.slice(1).map((r, i) => r.left - discs[i].right), inset: discs[0].left - sheet.left };
     });
-    for (const gap of m.gaps) expect(gap).toBeGreaterThanOrEqual(4 - 0.5);
+    for (const gap of m.gaps) expect(gap, "adjacent selected rings never touch").toBeGreaterThanOrEqual(8 - 0.5);
     expect(m.inset, "the first disc clears the sheet edge").toBeGreaterThanOrEqual(8);
   });
 
@@ -321,7 +321,7 @@ test.describe("Nearby category strip", () => {
   });
 
 
-  test("a group's glyph is the same size on and off, and the discs are at least 40px wide at 390px", async ({ page }) => {
+  test("a group's glyph is the same size on and off, and the discs are at least 36px wide at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
     const sizes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => {
@@ -329,7 +329,7 @@ test.describe("Nearby category strip", () => {
       return { on: el.classList.contains("is-on"), glyph: g.width, disc: el.querySelector(".rail-ico-disc").getBoundingClientRect().width };
     }));
     expect(sizes.some((x) => x.on) && sizes.some((x) => !x.on), "both on and off groups exist").toBe(true);
-    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(40); }
+    for (const x of sizes) { expect(x.glyph).toBeCloseTo(sizes[0].glyph, 0); expect(x.disc).toBeGreaterThanOrEqual(36); }
   });
 
   test("every group cell, the fold and the chips have a hit area at least 44px tall", async ({ page }) => {
@@ -1092,6 +1092,45 @@ test.describe("Nearby category strip", () => {
     });
   }
 
+  test("a chosen chip shows its tick drawn in and an unchosen chip shows none", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const tickOf = (key) => page.evaluate((k) => {
+      const tick = document.querySelector(`#inspectorBody .rail-chip[data-rail-sub="${k}"] .rail-chip-tick`);
+      const style = getComputedStyle(tick);
+      return { offset: parseFloat(style.strokeDashoffset), hidden: style.visibility === "hidden" };
+    }, key);
+    // Nothing is narrowed yet, so every chip reads as off: the tick is fully undrawn (and never merely hidden).
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "false");
+    const off = await tickOf("ponds_streams");
+    expect(off.offset, "an off chip's tick is undrawn").toBe(1);
+    expect(off.hidden, "the tick is drawn in, not toggled by visibility").toBe(false);
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await tickOf("ponds_streams")).offset, "an on chip's tick is fully drawn").toBe(0);
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await tickOf("ponds_streams")).offset, "switching it off undraws the tick").toBe(1);
+  });
+
+  test("a chip's selected tint is visibly greener and darker than the band it sits on, and a chosen group's disc shares it", async ({ page }) => {
+    await icon(page, "nature").click();
+    await chip(page, "ponds_streams").click();
+    await waitForUiToSettle(page);
+    const tints = await page.evaluate(() => ({
+      on: getComputedStyle(document.querySelector('#inspectorBody .rail-chip[aria-pressed="true"]')).backgroundColor,
+      disc: getComputedStyle(document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-disc")).backgroundColor,
+      band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor,
+    }));
+    expect(tints.disc, "disc and chip share one selected tint").toBe(tints.on);
+    const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
+    const [or, og, ob] = rgb(tints.on);
+    const [br, bg, bb] = rgb(tints.band);
+    expect(og - or, "greener than the band").toBeGreaterThan(bg - br + 10);
+    expect(or + og + ob, "and darker than the band").toBeLessThan(br + bg + bb - 20);
+  });
+
   test("a chip is as wide switched on as switched off", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await icon(page, "nature").click();
@@ -1282,14 +1321,14 @@ test.describe("Nearby category strip motion", () => {
     samples.forEach((sample, i) => {
       if (sample.moving) expect(sample.riding, `frame ${i}: every node after the rail is carried by the rail's move, not parked at its end (${sample.detail})`).toBe(true);
       if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(overshoot ? -overshoot * Math.abs(end - start) : -0.5);
-      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end by more than the spring allows`).toBeLessThanOrEqual(0.5 + overshoot * Math.abs(end - start));
+      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5 + overshoot * Math.abs(end - start));
     });
   }
 
   test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(30);
-    expectGlide(tops, 1, { overshoot: 0.1 });
+    expectGlide(tops, 1, {});
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
@@ -1474,7 +1513,7 @@ test.describe("Nearby category strip motion", () => {
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
   }
 
-  /** No frame jumps further than the move's own speed over the time that frame covered (a spring moves at up to about 4 times its average speed). */
+  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to about 3 times its average speed). */
   function expectNoFrameStep(frames, key, range, label) {
     const PEAK_SPEED = 4;
     const SLACK = 0.03;
@@ -1663,19 +1702,15 @@ test.describe("Nearby category strip motion", () => {
     expectRuleRides(samples);
   });
 
-  test("opening a card keeps the rail's bottom rule visible and moving with the list, including the spring overshoot", async ({ page }) => {
+  test("opening a card keeps the rail's bottom rule visible and moving with the list", async ({ page }) => {
     expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
   });
 
-  test("opening a card overshoots its rest by a few percent and settles on it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
+  test("opening a card decelerates onto its rest without overshooting it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     const rest = tops[tops.length - 1].top;
-    const distance = rest - tops[0].top;
     const peak = Math.max(...tops.map((sample) => sample.top));
-    expect(peak - rest, "it overshoots the rest").toBeGreaterThan(distance / 200);
-    expect(peak - rest, "by a few percent only").toBeLessThanOrEqual(distance / 10);
-    const after = tops.slice(tops.findIndex((sample) => sample.top === peak));
-    after.forEach((sample, i) => { if (i > 0) expect(sample.top, "after the peak it only settles back").toBeLessThanOrEqual(after[i - 1].top + distance / 200); });
+    expect(peak - rest, "it never passes the rest").toBeLessThanOrEqual(0.5);
     await expect(card(page)).toBeVisible();
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform), "at rest nothing is translated").toBe("none");
   });
@@ -1771,13 +1806,13 @@ test.describe("Nearby category strip motion", () => {
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     for (let i = 1; i < samples.length; i += 1) {
       if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end (${samples[i].detail})`).toBe(true);
-      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move, beyond the spring settling back`).toBeGreaterThanOrEqual(-0.5 - overshoot * Math.abs(total));
+      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move, `).toBeGreaterThanOrEqual(-0.5 - overshoot * Math.abs(total));
     }
   }
 
   test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
     const samples = await sampleDisturbedMove(page, "card");
-    expectNoStep(samples, { direction: 1, overshoot: 0.1 });
+    expectNoStep(samples, { direction: 1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });

@@ -1242,16 +1242,17 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
+// Opening uses the same decelerating curve as a switch (no overshoot, no per-chip stagger). The card, the list and the rule share one
 // curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
-const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
-const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 300;
-const RAIL_SWITCH_MS = 280;
-const RAIL_FOLD_MS = 320;
-const RAIL_STAGGER_MS = 25;
+const RAIL_OPEN_EASE = RAIL_EASE;
+const RAIL_OPEN_MS = 240;
+const RAIL_CLOSE_MS = 180;
+const RAIL_SWITCH_MS = 220;
+const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
+const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
 const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
@@ -1393,14 +1394,14 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
     if (motion) {
       const ghost = oldBadge.cloneNode(true);
       disc.appendChild(ghost);
-      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
         .finished.then(() => ghost.remove(), () => ghost.remove());
     }
     oldBadge.remove();
@@ -1413,9 +1414,9 @@ function syncRailBadge(icon, next, motion) {
     const ghost = value.cloneNode(true);
     ghost.classList.add("is-ghost");
     oldBadge.appendChild(ghost);
-    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1560,13 +1561,6 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
     }
-  }
-  if (opening) {
-    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      // Each chip slides in from the right (the way the row scrolls) a few frames after the last, so the row unrolls.
-      anims.push(chip.animate([{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 40 + Math.min(index, 6) * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
-    });
   }
   if (switching) {
     anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
