@@ -36,8 +36,9 @@ const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
-const { loadTowns } = require("./lib/towns.js");
-const { townCategories } = require("./lib/town-categories.js");
+const { loadTowns, placesByTown } = require("./lib/towns.js");
+const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
+const { gettingThere } = require("./lib/town-transport.js");
 const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
 const walksLib = require("../js/walks.js");
 const {
@@ -964,6 +965,125 @@ function generateTownWalksPages(siteRoot = path.join(__dirname, "..")) {
   });
 }
 
+// --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
+// The app page itself under the town's address. The static content is for search engines and the moment before boot:
+// the town's story (when it has a sourced one), a count per category as in-app links, the walks starting here, how to
+// get there and links to the other towns. The live app replaces all of it at boot with the town panel. Every link
+// stays inside the app; none leads to a separate page.
+
+function formatMetres(metres) {
+  return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 10) * 10} m`;
+}
+
+function townHubStoryHtml(town) {
+  if (!town.story) return "";
+  const sources = town.story.sources.map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`).join(", ");
+  return `<section class="town-hub-story" aria-labelledby="townStoryHeading"><h3 id="townStoryHeading">The story of ${escapeHtml(town.name)}</h3><p>${escapeHtml(town.story.text)}</p><p>Sources: ${sources}</p></section>`;
+}
+
+function townHubGettingThereHtml(town, transport) {
+  const { origin, stations, bus, parking, taxis, bicycle } = transport;
+  const from = origin.kind === "station" ? `${origin.name} station` : `the centre of ${town.name}`;
+  const rows = [
+    ...stations.map((item) => `${item.name} (${item.kind}, ${formatMetres(item.metres)})`),
+    ...bus.map((item) => `${item.name} bus stop, ${formatMetres(item.metres)}`),
+    ...parking.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
+    ...taxis.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
+    ...bicycle.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
+  ];
+  if (!rows.length) return "";
+  return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h3 id="townTransportHeading">Getting there</h3><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
+}
+
+/** One town hub page. `context` is { town, links, walks, transport, otherTowns, rules }; walks are already public. */
+function renderTownHubPage(appHtml, context) {
+  const { town, links, walks, transport, otherTowns, rules } = context;
+  const canonical = `${SITE_ORIGIN}${townPagePathFor(town.slug)}`;
+  const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
+  const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
+  const heading = town.name;
+  const titleTag = `${town.name}: ${walks.length ? "places and walks" : "places and getting there"} | ${SITE_NAME}`;
+  const list = counts.length ? counts.join(", ") : "the map";
+  const description = `${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""} and how to get there.`.slice(0, 160);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: titleTag,
+    description,
+    url: canonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
+    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
+  };
+  const countLinks = links.length
+    ? `<section class="town-hub-counts" aria-labelledby="townCountsHeading"><h3 id="townCountsHeading">Nearby in ${escapeHtml(town.name)}</h3><ul>${links.map(({ category, count, href }) =>
+      `<li><a href="${escapeHtml(href)}">${escapeHtml(category.label)}: ${count}</a></li>`).join("")}</ul></section>`
+    : "";
+  const walkLinks = walks.length
+    ? `<section class="town-hub-walks" aria-labelledby="townWalksHeading"><h3 id="townWalksHeading">Walks starting here</h3><p><a href="${escapeHtml(townWalksPathFor(town.slug))}">${walkText} in ${escapeHtml(town.name)}</a></p><ul>${walks.map((walk) => `<li>${escapeHtml(walk.title)}</li>`).join("")}</ul></section>`
+    : "";
+  const others = `<nav aria-labelledby="otherTownsHeading"><h3 id="otherTownsHeading">Other towns around the forest</h3><ul>${otherTowns.map((other) =>
+    `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
+  const seoContent = staticFilterRailHtml(rules, { activeKeys: [] }) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
+
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
+  html = inspectorHeadingHtml(html, rules, heading, `${counts.length ? counts.join(", ") : "Map"} near Epping Forest`, heading);
+  html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
+  return html;
+}
+
+/** Writes towns/<town>/index.html for every town. Returns the slugs written. */
+function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const grouped = placesByTown(towns, places, (place) => rules.placeLabelFilterKey(place));
+  const categories = townCategories(rules);
+  const walks = loadWalks(siteRoot).map(publicWalk);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  return towns.map((town) => {
+    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), renderTownHubPage(appHtml, {
+      town, rules,
+      links: townCategoryLinks(town.slug, grouped[town.slug], categories),
+      walks: walksForTown(walks, town.slug),
+      transport: gettingThere(town, places, rules),
+      otherTowns: towns.filter((other) => other.slug !== town.slug).map(({ slug, name }) => ({ slug, name })),
+    }), "utf8");
+    return town.slug;
+  });
+}
+
+/**
+ * The public paths of every generated town page on disk: /towns/<slug>/ and /towns/<slug>/<category>/. The sitemap
+ * lists exactly these, so a page is listed if and only if its file exists. A page that says noindex (a town with no
+ * walks) is not listed.
+ */
+function listTownPagePaths(siteRoot) {
+  const base = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME);
+  if (!fs.existsSync(base)) return [];
+  const dirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const paths = [];
+  for (const town of dirs(base)) {
+    if (!fs.existsSync(path.join(base, town, "index.html"))) continue;
+    paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/`);
+    for (const category of dirs(path.join(base, town))) {
+      const file = path.join(base, town, category, "index.html");
+      if (fs.existsSync(file) && !/<meta name="robots" content="noindex">/.test(fs.readFileSync(file, "utf8"))) paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/${category}/`);
+    }
+  }
+  return paths;
+}
+
 function generate(siteRoot = path.join(__dirname, ".."), inventory = buildInventory(siteRoot)) {
   const rules = loadAppRules();
   const pages = collectPages(rules, inventory);
@@ -1017,6 +1137,9 @@ module.exports = {
   generate,
   generateTownCategoryPages,
   generateTownWalksPages,
+  generateTownHubPages,
+  renderTownHubPage,
+  listTownPagePaths,
   jsonLdText,
   renderTownWalksPage,
   renderTownCategoryPage,
@@ -1042,4 +1165,6 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
   const walkPages = generateTownWalksPages();
   console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
+  const hubPages = generateTownHubPages();
+  console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under towns/.`);
 }
