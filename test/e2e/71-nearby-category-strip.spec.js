@@ -2859,7 +2859,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return Array.from(document.querySelectorAll(targets), (el) => el.getAnimations().filter((anim) => anim.effect.getKeyframes().some((f) => f.transform && f.transform !== "none")).map((anim) => {
         const frames = anim.effect.getKeyframes();
-        return { delay: anim.effect.getTiming().delay, first: frames[0].transform, last: frames[frames.length - 1].transform, firstOpacity: Number(frames[0].opacity), lastOpacity: Number(frames[frames.length - 1].opacity) };
+        return { delay: anim.effect.getTiming().delay, peak: Math.max(...frames.map((f) => Number(/scale\(([\d.]+)\)/.exec(f.transform || "")?.[1] || 0))), first: frames[0].transform, last: frames[frames.length - 1].transform, firstOpacity: Number(frames[0].opacity), lastOpacity: Number(frames[frames.length - 1].opacity) };
       }));
     }, { selector, targets });
 
@@ -2893,11 +2893,102 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
         expect(anims).toHaveLength(1);
         expect(Number(/scale\(([\d.]+)\)/.exec(anims[0].first)?.[1]), "starts smaller").toBeLessThan(1);
         expect(anims[0].last).toBe("scale(1)");
+        expect(anims[0].peak, "overshoots to a clear pop").toBeGreaterThanOrEqual(1.08);
         expect(anims[0].firstOpacity).toBe(0);
         expect(anims[0].lastOpacity).toBe(1);
       }
       expect(discs[0][0].delay, "the first disc starts first").toBeLessThan(discs[discs.length - 1][0].delay);
       expect(discs[discs.length - 1][0].delay, "the stagger is capped").toBeLessThan(220);
+    });
+
+    const settled = (page) => page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    /** What a settled rail leaves: no disc or chip transformed, and the indicator under the open icon. */
+    const readSettled = (page) => page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const transformed = Array.from(nav.querySelectorAll(".rail-ico-disc, .rail-chip"), (el) => getComputedStyle(el).transform).filter((t) => t !== "none").length;
+      const open = nav.querySelector('.rail-ico[aria-expanded="true"]');
+      const ind = nav.querySelector(".rail-ind");
+      const center = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+      return {
+        transformed,
+        expanded: nav.querySelector(".rail-fold").getAttribute("aria-expanded"),
+        openKey: open ? open.dataset.railKey : null,
+        indicatorOffset: open && ind ? Math.abs(center(ind) - center(open)) : 0,
+        chips: nav.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").length,
+        leaving: nav.querySelectorAll(".is-leaving, .rail-ghost").length,
+        minHeight: nav.style.minHeight,
+      };
+    });
+
+    test("an unfold followed at once by a fold settles with nothing transformed or left animating", async ({ page }) => {
+      test.skip(reducedMotion === "reduce", "reduced motion runs no pop");
+      await openCardSettled(page, "food");
+      await fold(page).click();
+      await settled(page);
+      await fold(page).click();
+      await fold(page).click();
+      await settled(page);
+      const state = await readSettled(page);
+      expect(state.transformed).toBe(0);
+      expect(state.expanded).toBe("false");
+      expect(state.leaving).toBe(0);
+      expect(state.minHeight).toBe("");
+    });
+
+    test("an unfold with a card open then a fold at once keeps the indicator under the open icon", async ({ page }) => {
+      test.skip(reducedMotion === "reduce", "reduced motion runs no pop");
+      await openCardSettled(page, "food");
+      await fold(page).click();
+      await settled(page);
+      await fold(page).click();
+      await page.waitForTimeout(40);
+      await fold(page).click();
+      await page.waitForTimeout(40);
+      await fold(page).click();
+      await settled(page);
+      const state = await readSettled(page);
+      expect(state.transformed).toBe(0);
+      expect(state.expanded).toBe("true");
+      expect(state.openKey, "a card is open after the unfold").not.toBeNull();
+      expect(state.chips).toBeGreaterThan(0);
+      expect(state.indicatorOffset).toBeLessThan(3);
+    });
+
+    test("switching to another group within 100ms of opening one settles with the right chips and no stuck animation", async ({ page }) => {
+      test.skip(reducedMotion === "reduce", "reduced motion runs no chip slide");
+      await icon(page, "food").click();
+      await page.waitForTimeout(80);
+      await icon(page, "nature").click();
+      await settled(page);
+      await waitForUiToSettle(page);
+      const state = await readSettled(page);
+      expect(state.transformed).toBe(0);
+      expect(state.openKey).toBe("nature");
+      expect(state.leaving).toBe(0);
+      expect(state.chips).toBeGreaterThan(0);
+      expect(state.indicatorOffset).toBeLessThan(3);
+      expect(state.minHeight).toBe("");
+    });
+
+    test("an unfold's move ends on its own schedule: after 300ms only the decorative pop may still run", async ({ page }) => {
+      test.skip(reducedMotion === "reduce", "reduced motion runs no move");
+      await fold(page).click();
+      await settled(page);
+      await page.evaluate(() => { window.__tapAt = performance.now(); document.querySelector("#inspectorBody .rail-fold").click(); });
+      await page.waitForFunction(() => performance.now() - window.__tapAt > 330);
+      const left = await page.evaluate(() => {
+        const nav = document.querySelector("#inspectorBody .filter-rail");
+        const own = nav.getAnimations().length;
+        const followers = Array.from(document.querySelectorAll("#inspectorBody .nearest-list")).reduce((n, el) => n + el.getAnimations().length, 0);
+        const pops = nav.querySelectorAll(".rail-ico-disc");
+        const running = Array.from(pops).reduce((n, el) => n + el.getAnimations().length, 0);
+        return { own, followers, running, minHeight: nav.style.minHeight };
+      });
+      expect(left.own, "the rail's own move is over").toBe(0);
+      expect(left.followers, "the list's follow is over").toBe(0);
+      expect(left.minHeight, "nothing is held").toBe("");
+      expect(left.running, "the pop is still finishing on its own").toBeGreaterThan(0);
+      await settled(page);
     });
   });
 }
