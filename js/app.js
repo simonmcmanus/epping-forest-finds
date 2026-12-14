@@ -381,6 +381,7 @@ const state = {
   panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
+  panOutsideAllowance: 0,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
@@ -2376,6 +2377,7 @@ function zoomAtNow(factor, screenPoint) {
   if (!state.bounds) return;
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
+  if (!priorChase) beginPanLimitGesture();
   stopViewportAnimation();
   // Heading-up mode (nearby or selected-navigation) locks pan/zoom to the fitted
   // target -- see alignHeadingUpNavigationViewport() and the pointermove handler in
@@ -2503,12 +2505,41 @@ function panBoundsBoxes() {
   return boxes;
 }
 
-// Holds the screen centre inside panBoundsBoxes(): the one limit that a drag, a pinch and a wheel zoom all end with
-// (after the scale is set, because a zoom moves the centre too). Called from the user's own gestures only, never
-// from a camera animation, so a fly-to or recentre is not fought. It moves the translation just far enough to
-// stop at the edge, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
-// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view
-// is anchored to the walker and is left to its own reach.
+// How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.
+function panOutsideDistance() {
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  const boxes = panBoundsBoxes();
+  if (!boxes.length || !(width > 0 && height > 0) || !(state.viewport.scale > 0)) return 0;
+  const centre = rawScreenToWorld(width / 2, height / 2);
+  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return 0;
+  const near = nearestPointInBoxes(centre, boxes);
+  return Math.hypot(centre.x - near.x, centre.y - near.y);
+}
+
+// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already off the pan areas (Community for
+// a far walker, a fly-to on a place far from both) may stay that far out, and the limit only stops it going further.
+function beginPanLimitGesture() {
+  state.panOutsideAllowance = panOutsideDistance();
+}
+
+// The point `centre` is held to: inside the nearest pan area, or, when the gesture began further out than that,
+// no further out than it began (on the line to that area, so nothing jumps). Pure.
+function panLimitedCentre(centre, boxes, allowance) {
+  const near = nearestPointInBoxes(centre, boxes);
+  const distance = Math.hypot(centre.x - near.x, centre.y - near.y);
+  const limit = Math.max(0, Number(allowance) || 0);
+  if (distance <= limit) return { x: centre.x, y: centre.y };
+  const keep = limit / distance;
+  return { x: near.x + (centre.x - near.x) * keep, y: near.y + (centre.y - near.y) * keep };
+}
+
+// Holds the screen centre inside panBoundsBoxes() (or no further out than a gesture began, beginPanLimitGesture): the
+// one limit that a drag, a pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the
+// centre too). Called from the user's own gestures only, never from a camera animation, so a fly-to or recentre is
+// not fought. It moves the translation just far enough to stop at the edge, so a drag past it simply stops and comes
+// back as soon as the finger does. A heading-up rotation turns the map about the camera, so a translation is no
+// longer a plain shift of the ground: that view is anchored to the walker and is left to its own reach.
 function clampViewportToPanBounds() {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
@@ -2518,9 +2549,9 @@ function clampViewportToPanBounds() {
   if (!boxes.length) return;
   const centre = rawScreenToWorld(width / 2, height / 2);
   if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return;
-  const inside = nearestPointInBoxes(centre, boxes);
-  state.viewport.tx += (centre.x - inside.x) * state.viewport.scale;
-  state.viewport.ty += (centre.y - inside.y) * state.viewport.scale;
+  const held = panLimitedCentre(centre, boxes, state.panOutsideAllowance);
+  state.viewport.tx += (centre.x - held.x) * state.viewport.scale;
+  state.viewport.ty += (centre.y - held.y) * state.viewport.scale;
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map

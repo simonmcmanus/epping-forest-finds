@@ -2987,6 +2987,7 @@ function startFreePanPinch(kind, point, distance) {
   if (freePanEligible()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
+  beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
   state.freePanPinch = {
     kind,
@@ -3103,6 +3104,7 @@ function beginMapDrag(clientX, clientY) {
   // threshold (see pointermove), so a press that never becomes a drag leaves refits untouched.
   state.anchoredDragHold = Boolean(state.moved) && navigationAnchorActive();
   state.dragApplied = null;
+  beginPanLimitGesture();
   state.dragStart = {
     x: clientX,
     y: clientY,
@@ -3629,8 +3631,8 @@ function setupMapCanvasHandlers() {
     const ratio = pixelRatio();
     state.viewport.tx = state.dragStart.tx + dx * ratio;
     state.viewport.ty = state.dragStart.ty + dy * ratio;
-    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
     clampViewportToPanBounds();
+    state.dragApplied = { dx: state.viewport.tx - state.dragStart.tx, dy: state.viewport.ty - state.dragStart.ty };
     requestDraw();
   });
 

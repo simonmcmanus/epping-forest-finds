@@ -2765,4 +2765,34 @@ test.describe("Free pan, limits", () => {
     await waitForFrames(page, 20);
     expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(floor - 1e-6);
   });
+
+  test("a map already far outside the pan areas does not jump when zoomed or dragged, and cannot be taken further out", async ({ page }) => {
+    const box = await openNearby(page);
+    // A view that landed far out (a fly-to on a place well away from the forest and the walker).
+    await page.evaluate(() => {
+      const dpr = pixelRatio();
+      const centre = { x: state.bounds.maxX + 15000 / metresPerWorldUnit(51.66), y: (state.bounds.minY + state.bounds.maxY) / 2 };
+      state.viewport.tx = state.canvasLogicalWidth / 2 - centre.x * state.viewport.scale;
+      state.viewport.ty = state.canvasLogicalHeight / 2 - centre.y * state.viewport.scale;
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    const centreX = () => page.evaluate(() => rawScreenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2).x);
+    const start = await centreX();
+    const metres = await page.evaluate(() => metresPerWorldUnit(51.66));
+
+    // Zooming about the middle of the screen keeps the middle where it is.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
+    expect(Math.abs((await centreX()) - start) * metres, "the wheel did not move the centre").toBeLessThan(2);
+
+    const tx0 = await page.evaluate(() => state.viewport.tx);
+    const dpr = await page.evaluate(() => pixelRatio());
+    await dragMap(page, box, 30, 0);
+    expect(await page.evaluate(() => state.viewport.tx) - tx0, "a drag towards the forest follows the finger").toBeCloseTo(30 * dpr, 0);
+    const tx1 = await page.evaluate(() => state.viewport.tx);
+    await dragMap(page, box, -60, 0);
+    expect(await page.evaluate(() => state.viewport.tx), "a drag further out stops where the map already was").toBeCloseTo(tx1, 0);
+  });
 });

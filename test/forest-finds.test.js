@@ -721,6 +721,8 @@ globalThis.__forestFindsTest = {
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
   nearestPointInBoxes,
+  panBoundsBoxes,
+  panLimitedCentre,
   metresToWorldUnits,
   projectCanvasPoint,
   rawWorldToScreen,
@@ -25708,6 +25710,43 @@ test("a map centre past every pan area is held at the nearest edge of one, and o
   assert.deepEqual({ ...app.nearestPointInBoxes({ x: 40, y: -3 }, [forest]) }, { x: 10, y: 0 }, "past a corner: the corner");
   assert.deepEqual({ ...app.nearestPointInBoxes({ x: 99, y: 101 }, [forest, walker]) }, { x: 100, y: 101 }, "nearer the walker's area: held there, not pulled back to the forest");
   assert.deepEqual({ ...app.nearestPointInBoxes({ x: 50, y: 50 }, [forest, walker]) }, { x: 10, y: 10 }, "between the two: the closer one");
+});
+
+test("a walker far from the forest gets their own pan area beside the forest's, with nothing open between", () => {
+  const savedBounds = app.state.bounds;
+  const savedLocation = app.state.userLocation;
+  try {
+    const sw = app.projectLonLat(0, 51.6);
+    const ne = app.projectLonLat(0.2, 51.75);
+    app.state.bounds = { minX: sw.x, minY: Math.min(sw.y, ne.y), maxX: ne.x, maxY: Math.max(sw.y, ne.y) };
+    app.state.userLocation = null;
+    assert.equal(app.panBoundsBoxes().length, 1, "no position: the forest only");
+    app.state.userLocation = { latitude: 52.2, longitude: 0.12, point: app.projectLonLat(0.12, 52.2) };
+    const boxes = app.panBoundsBoxes();
+    assert.equal(boxes.length, 2, "a position adds its own area");
+    const [forest, walker] = boxes;
+    assert.ok(walker.minX < app.state.userLocation.point.x && walker.maxX > app.state.userLocation.point.x, "the walker is inside their area");
+    assert.ok(forest.minX < app.state.bounds.minX && forest.maxX > app.state.bounds.maxX, "the forest area is its bounds grown");
+    const midY = (forest.minY + walker.minY) / 2;
+    const between = { x: (forest.minX + forest.maxX) / 2, y: midY };
+    const held = app.nearestPointInBoxes(between, boxes);
+    assert.ok(Math.abs(held.y - between.y) > 1e-9, "the ground between the two is not restful: a centre there is moved to an edge");
+  } finally {
+    app.state.bounds = savedBounds;
+    app.state.userLocation = savedLocation;
+  }
+});
+
+test("a centre already outside every pan area may stay that far out but not go further", () => {
+  const boxes = [{ minX: 0, minY: 0, maxX: 10, maxY: 10 }];
+  const kept = { ...app.panLimitedCentre({ x: 30, y: 5 }, boxes, 20) };
+  assert.deepEqual(kept, { x: 30, y: 5 }, "as far out as it began: not moved");
+  const nearer = { ...app.panLimitedCentre({ x: 15, y: 5 }, boxes, 20) };
+  assert.deepEqual(nearer, { x: 15, y: 5 }, "closer than it began: not moved");
+  const further = { ...app.panLimitedCentre({ x: 50, y: 5 }, boxes, 20) };
+  assert.deepEqual(further, { x: 30, y: 5 }, "further than it began: held at where it began");
+  const inside = { ...app.panLimitedCentre({ x: 50, y: 5 }, boxes, 0) };
+  assert.deepEqual(inside, { x: 10, y: 5 }, "began inside: the edge");
 });
 
 runRegisteredTests().catch((error) => {
