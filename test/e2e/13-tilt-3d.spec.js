@@ -612,7 +612,7 @@ test.describe("3D tilt view", () => {
             if (gap > widest) { widest = gap; target = tree; }
           }
           const spot = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight * 0.4 };
-          for (let step = 0; step < 60 && target && !found; step++) {
+          for (let step = 0; step < 40 && target && !found; step++) {
             stopViewportAnimation();
             if (step) state.viewport.scale *= 1.2;
             for (let i = 0; i < 5; i++) {
