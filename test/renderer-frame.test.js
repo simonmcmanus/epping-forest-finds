@@ -34,6 +34,8 @@ function loadRenderer({ matchMedia } = {}) {
     COMMUNITY_MOVED_COPY: { reportedHere: "Reported here" },
   };
   vm.createContext(context);
+  // js/categories.js loads before js/renderer.js in app.html (filterKindColor gives the cluster kinds their hues).
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "categories.js"), "utf8"), context, { filename: "js/categories.js" });
   const file = path.join(__dirname, "..", "js", "renderer.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: "js/renderer.js" });
   return { context, calls, viewport, ctx, lineWidths, state };

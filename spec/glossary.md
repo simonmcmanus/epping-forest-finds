@@ -106,8 +106,14 @@ The dashed circle drawn on the map centred on the user, showing the walking radi
 **Radar cone**
 The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.
 
+**Kind (cluster kind)**
+One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
+
+**Footprint layer**
+The single offscreen layer all cluster footprints are painted on at one capped alpha, so overlapping kinds are never darker than one footprint; each footprint is a very faint kind-tinted fill with a hairline outline on its own hull only (never along a cut edge), stronger for the opened cluster and fill-thinned (outline only) when the footprints on screen blanket the map.
+
 **Cluster**
-Nearby pins of any category whose collision boxes overlap, grouped into one compact pin anchored at the densest member's own point. Shows a count chip when more than one item. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
 
 **Plaque collection**
 A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
@@ -116,7 +122,7 @@ A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by
 The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
 
 **Cluster badge**
-The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.
+The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) drawn in the top-right of a cluster pin.
 
 **Nearest area**
 The walking-radius ring on the Nearby screen, and everything inside it — the nearby list and the highlighted locations. On the Nearby screen a tap beyond it on open ground, a street, or a trail, water or environment hit moves the nearest area to the tapped spot (`isOutsideNearestArea`), but a tap on a location pin beyond it selects that pin and opens its detail without moving the area to the tapped spot (selecting clears any browse anchor, as for in-ring pins); path, water and environment hits beyond it also select when far from the forest (every location is selectable there) or when the hit is a pan-reach pin the visitor has panned to.
