@@ -337,6 +337,23 @@
     Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache"
 
+# A place beyond the map's reach (3.5 km from the forest outline) is off the map and gets no page, so its old
+# /find/<slug>/ address goes to Nearby. test/find-redirects.test.js checks every such place has one.
+[[redirects]]
+  from = "/find/greensted-church-chipping-ongar/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/high-laver-and-the-favourite-connection/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/john-locke-at-high-laver/"
+  to = "/nearby/"
+  status = 301
+
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.
 # Each block names the old record (id and position) so test/find-redirects.test.js can check

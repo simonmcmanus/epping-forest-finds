@@ -2970,6 +2970,8 @@ function freePanZoomFocus(point) {
 function startFreePanPinch(kind, point, distance) {
   if (state.freePanPinch) {
     // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
+    // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
@@ -2985,6 +2987,7 @@ function startFreePanPinch(kind, point, distance) {
   if (freePanEligible()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
+  beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
   state.freePanPinch = {
     kind,
@@ -3008,6 +3011,7 @@ function applyFreePanPinch(ratio, point) {
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
 }
 
@@ -3100,6 +3104,7 @@ function beginMapDrag(clientX, clientY) {
   // threshold (see pointermove), so a press that never becomes a drag leaves refits untouched.
   state.anchoredDragHold = Boolean(state.moved) && navigationAnchorActive();
   state.dragApplied = null;
+  beginPanLimitGesture();
   state.dragStart = {
     x: clientX,
     y: clientY,
@@ -3592,6 +3597,8 @@ function setupMapCanvasHandlers() {
         // where the press began nor loses the distance the finger has travelled.
         stopViewportAnimation();
         state.anchoredDragHold = true;
+        // The view the refit left is where this drag begins, so the limit is judged from there.
+        beginPanLimitGesture();
         const applied = state.dragApplied || { dx: 0, dy: 0 };
         state.dragStart = {
           x: state.dragStart.x,
@@ -3627,7 +3634,8 @@ function setupMapCanvasHandlers() {
     const ratio = pixelRatio();
     state.viewport.tx = state.dragStart.tx + dx * ratio;
     state.viewport.ty = state.dragStart.ty + dy * ratio;
-    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
+    clampViewportToPanBounds();
+    state.dragApplied = { dx: state.viewport.tx - state.dragStart.tx, dy: state.viewport.ty - state.dragStart.ty };
     requestDraw();
   });
 

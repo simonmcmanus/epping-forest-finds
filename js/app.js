@@ -383,6 +383,7 @@ const state = {
   panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
+  panOutsideAllowance: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
@@ -980,6 +981,7 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     // A fix that landed before the bounds existed was judged off the map; judge it again now.
     if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
@@ -2406,6 +2408,7 @@ function zoomAtNow(factor, screenPoint) {
   markSurveyCameraMoved();
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
+  if (!priorChase) beginPanLimitGesture();
   stopViewportAnimation();
   // Heading-up mode (nearby or selected-navigation) locks pan/zoom to the fitted
   // target -- see alignHeadingUpNavigationViewport() and the pointermove handler in
@@ -2442,7 +2445,7 @@ function zoomAtNow(factor, screenPoint) {
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
   if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : Math.min(Math.max(state.fitScale * 0.65, panExtentFitScale()), heading), ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
@@ -2479,7 +2482,8 @@ function freePanScaleCeiling(current) {
 // the view in.
 // `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
 function freePanScaleFloor(current, latitude) {
-  const base = state.fitScale * 0.65;
+  // Never so far out that the drawn extent (with its pan margin) stops filling the visible map: that only shows blank canvas.
+  const base = Math.max(state.fitScale * 0.65, panExtentFitScale());
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
@@ -2495,6 +2499,407 @@ function freePanScaleFloor(current, latitude) {
   }
   const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
+}
+
+// The pan limit keeps the visible map from running off the edge of what is drawn (state.bounds: the trees, places and
+// layers left after the reach prune). Per side the visible map may extend past that extent by a margin of this share
+// of its own size, so the same share of the screen is always left at any zoom. See clampViewportToPanBounds().
+const PAN_MARGIN_FRACTION = 0.08;
+// Only so a zero-sized view never divides by zero; far below anything a screen shows (world units are degrees).
+const PAN_MARGIN_FLOOR = 1e-9;
+
+// One axis of the limit, in world units. `view0..view1` is the visible range, and `ext0..ext1` the drawn extent. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
+// inside the view (then it is centred, with no free pan on this axis) and the view's offset from that centre.
+// Pure, so the shape of the limit can be checked without a map.
+function panAxisLimits(view0, view1, ext0, ext1) {
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const margin = PAN_MARGIN_FRACTION * size;
+  const lo = ext0 - margin;
+  const hi = ext1 + margin;
+  return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
+}
+
+// How far a gesture that begins already past the limit may stay past it: per side, how far the view's edge is beyond
+// the margin line, as a share of the view's size (so zooming out, which widens the view, does not pull it back). It is
+// never moved back, only stopped from going further out. The same two numbers are kept whether or not the extent plus
+// margin fits inside the view, so the limit stays continuous as a zoom carries the view across that threshold.
+function panAxisAllowance(view0, view1, ext0, ext1) {
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size };
+}
+
+// The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
+// The start of the view may lie between `limits.lo - allowance.lo` and `limits.hi - size + allowance.hi`; when the
+// extent plus margin fits in the view (no free pan) that range is empty or tiny and the view goes to its middle, which
+// is the extent centred when there is no allowance. The centre is always reachable, so a view past the limit can
+// come back to it. Every part is continuous in the view's size, so a zoom across the fit threshold moves the allowed
+// range gradually.
+function panAxisShift(view0, view1, ext0, ext1, allowance) {
+  const allow = allowance || { lo: 0, hi: 0 };
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const low = limits.lo - Math.max(0, Number(allow.lo) || 0) * size;
+  const high = limits.hi - size + Math.max(0, Number(allow.hi) || 0) * size;
+  const centre = (limits.lo + limits.hi) / 2 - size / 2;
+  let from = low;
+  let to = high;
+  if (low > high) from = to = (low + high) / 2;
+  from = Math.min(from, centre);
+  to = Math.max(to, centre);
+  if (view0 < from) return from - view0;
+  if (view0 > to) return to - view0;
+  return 0;
+}
+
+// A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
+function growWorldBox(box, by) {
+  return { minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by };
+}
+
+// Nothing farther than this from the forest outline itself is part of the map: not drawn, not selectable, not found by
+// Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
+// forest, a mis-geocoded place, a road running on for miles) from stretching the map or turning up in results.
+// Separate from the pan margin above. The shape is the outline (every vertex and edge) grown by this distance, not its
+// bounding box, so the corners of the box, far from any forest, are not on the map. 3.5 km keeps everything shipped that
+// lies near the forest (the farthest of it, a folklore site, is about 3.1 km from the outline) and drops everything
+// 5.7 km or more away.
+const MAP_REACH_MARGIN_METRES = 3500;
+// The shape is held as a grid of cells this wide (the margin is a whole number of them): a cell is in reach when it lies
+// within the margin of a cell the outline passes through, so the edge of the reach is exact to about one cell.
+const MAP_REACH_CELL_METRES = 250;
+
+// The reach shape, from the forest outline layer alone (state.bounds also takes in every place, so it would always
+// contain them): { box, originX, originY, cell, width, height, mask }. null until that layer has loaded, when
+// nothing is judged. Built once per outline.
+let _mapReachCache = { data: null, shape: null };
+function mapReachShape() {
+  const layer = (state.layers || []).find((entry) => entry.key === "forest");
+  const data = layer && layer.data;
+  if (!data) return null;
+  if (_mapReachCache.data === data) return _mapReachCache.shape;
+  _mapReachCache = { data, shape: buildMapReachShape(data) };
+  return _mapReachCache.shape;
+}
+
+function buildMapReachShape(data) {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const lines = [];
+  const collect = (coordinates) => {
+    if (!Array.isArray(coordinates)) return;
+    if (typeof coordinates[0] === "number") return;
+    if (Array.isArray(coordinates[0]) && typeof coordinates[0][0] === "number") {
+      const line = [];
+      for (const [longitude, latitude] of coordinates) {
+        const point = projectLonLat(longitude, latitude);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        line.push(point);
+        box.minX = Math.min(box.minX, point.x);
+        box.maxX = Math.max(box.maxX, point.x);
+        box.minY = Math.min(box.minY, point.y);
+        box.maxY = Math.max(box.maxY, point.y);
+      }
+      lines.push(line);
+      return;
+    }
+    for (const part of coordinates) collect(part);
+  };
+  for (const feature of data.features || []) collect(feature.geometry && feature.geometry.coordinates);
+  if (!Number.isFinite(box.minX)) return null;
+  const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+  const cell = metresToWorldUnits(MAP_REACH_CELL_METRES, middle.latitude);
+  const radius = Math.round(MAP_REACH_MARGIN_METRES / MAP_REACH_CELL_METRES);
+  const originX = box.minX - (radius + 1) * cell;
+  const originY = box.minY - (radius + 1) * cell;
+  const width = Math.ceil((box.maxX - box.minX) / cell) + 2 * radius + 3;
+  const height = Math.ceil((box.maxY - box.minY) / cell) + 2 * radius + 3;
+  // The cells the outline passes through: each edge is sampled every half cell.
+  const marked = new Uint8Array(width * height);
+  const mark = (x, y) => { marked[Math.floor((y - originY) / cell) * width + Math.floor((x - originX) / cell)] = 1; };
+  for (const line of lines) {
+    if (line.length === 1) mark(line[0].x, line[0].y);
+    for (let i = 1; i < line.length; i += 1) {
+      const from = line[i - 1];
+      const to = line[i];
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / (cell / 2)));
+      for (let step = 0; step <= steps; step += 1) mark(from.x + ((to.x - from.x) * step) / steps, from.y + ((to.y - from.y) * step) / steps);
+    }
+  }
+  // Grow them by the margin: each marked cell turns on a disc of cells, kept as one run per row (a difference array).
+  const half = [];
+  for (let dy = -radius; dy <= radius; dy += 1) half.push(Math.floor(Math.sqrt(radius * radius - dy * dy)));
+  const stride = width + 1;
+  const diff = new Int32Array(stride * height);
+  for (let cy = 0; cy < height; cy += 1) {
+    for (let cx = 0; cx < width; cx += 1) {
+      if (!marked[cy * width + cx]) continue;
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        const row = cy + dy;
+        if (row < 0 || row >= height) continue;
+        diff[row * stride + Math.max(0, cx - half[dy + radius])] += 1;
+        diff[row * stride + Math.min(width, cx + half[dy + radius] + 1)] -= 1;
+      }
+    }
+  }
+  const mask = new Uint8Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    let open = 0;
+    for (let cx = 0; cx < width; cx += 1) {
+      open += diff[row * stride + cx];
+      if (open > 0) mask[row * width + cx] = 1;
+    }
+  }
+  return { box: growWorldBox(box, radius * cell), originX, originY, cell, width, height, mask };
+}
+
+// The outer bounds of the reach shape (the outline's box grown by the margin), or null before the outline has loaded.
+// Everything in reach lies inside it; the shape itself is much smaller at the corners.
+function mapReachBox() {
+  const shape = mapReachShape();
+  return shape ? shape.box : null;
+}
+
+// Whether a world point lies within the reach `shape` (true for no shape, or no point). The shape is resolved once by a
+// caller that judges many points (mapReachShape()), not looked up per point.
+function pointWithinReachShape(shape, point) {
+  if (!shape || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
+  const column = Math.floor((point.x - shape.originX) / shape.cell);
+  const row = Math.floor((point.y - shape.originY) / shape.cell);
+  if (column < 0 || row < 0 || column >= shape.width || row >= shape.height) return false;
+  return shape.mask[row * shape.width + column] === 1;
+}
+
+// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
+function withinMapReach(point) {
+  return pointWithinReachShape(mapReachShape(), point);
+}
+
+// Whether any vertex of a GeoJSON geometry (a grazing paddock, a building, a river) lies within the reach: only one
+// lying wholly beyond it is dropped, so a long one that runs out of the reach is kept whole. Stops at the first vertex
+// in reach, and does not project vertices outside the shape's outer box.
+function geometryWithinMapReach(geometry, shape = mapReachShape()) {
+  if (!shape || !geometry || !geometry.coordinates) return true;
+  let seen = false;
+  const found = (value) => {
+    if (!Array.isArray(value)) return false;
+    if (typeof value[0] === "number" && typeof value[1] === "number") {
+      seen = true;
+      const point = projectLonLat(value[0], value[1]);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      if (point.x < shape.box.minX || point.x > shape.box.maxX || point.y < shape.box.minY || point.y > shape.box.maxY) return false;
+      return pointWithinReachShape(shape, point);
+    }
+    for (const part of value) if (found(part)) return true;
+    return false;
+  };
+  return found(geometry.coordinates) || !seen;
+}
+
+// A road or path (js/normalize.js: .segments of projected points, .bbox, and for paths .totalLength and a label anchor)
+// cut at the reach: only the runs of its points within it stay. The item itself when none is cut, null when nothing is
+// left. A road's address key is made from its bounds, so the cut copy keeps the one it had before (an old #road link
+// and a selected road still find it). Cheap enough to run on every road as it loads (one grid lookup per point).
+function clipLineItemToMapReach(item, shape = mapReachShape()) {
+  if (!item || !Array.isArray(item.segments) || !shape) return item;
+  const runs = [];
+  let cut = false;
+  for (const segment of item.segments) {
+    let run = [];
+    for (const point of segment) {
+      if (pointWithinReachShape(shape, point)) {
+        run.push(point);
+      } else {
+        cut = true;
+        if (run.length >= 2) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+    else if (run.length) cut = true;
+  }
+  if (!cut) return item;
+  if (!runs.length) return null;
+  const bbox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  let totalLength = 0;
+  for (const run of runs) {
+    for (let i = 0; i < run.length; i += 1) {
+      bbox.minX = Math.min(bbox.minX, run[i].x);
+      bbox.maxX = Math.max(bbox.maxX, run[i].x);
+      bbox.minY = Math.min(bbox.minY, run[i].y);
+      bbox.maxY = Math.max(bbox.maxY, run[i].y);
+      if (i > 0) totalLength += Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y);
+    }
+  }
+  const next = { ...item, segments: runs, bbox };
+  if (!next.key && typeof roadHashKey === "function") next.key = roadHashKey(item);
+  if ("totalLength" in item) {
+    next.totalLength = totalLength;
+    const anchor = typeof pathLabelAnchor === "function" ? pathLabelAnchor(next) : null;
+    if (anchor) {
+      const lonLat = unprojectPoint(anchor);
+      next.point = anchor;
+      next.latitude = lonLat.latitude;
+      next.longitude = lonLat.longitude;
+    }
+  }
+  return next;
+}
+
+// A list of roads or paths cut at the reach; the same array when nothing is cut.
+function clipLineItemsToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  let changed = false;
+  const next = [];
+  for (const item of list) {
+    const clipped = clipLineItemToMapReach(item, shape);
+    if (clipped !== item) changed = true;
+    if (clipped) next.push(clipped);
+  }
+  return changed ? next : list;
+}
+
+// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach (one with any
+// vertex inside stays whole, so a long river can still draw past it); the same array when none goes.
+function clipFeaturesToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry, shape));
+  return next.length === list.length ? list : next;
+}
+
+// Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
+// keyed on it stay valid). Run as each source lands and once the forest outline arrives.
+function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
+  const shape = mapReachShape();
+  if (!shape) return false;
+  let changed = false;
+  const keep = (list, keepOne) => {
+    if (!Array.isArray(list)) return list;
+    const next = list.filter(keepOne);
+    if (next.length === list.length) return list;
+    changed = true;
+    return next;
+  };
+  if (trees) state.trees = keep(state.trees, (tree) => pointWithinReachShape(shape, tree.point));
+  if (landmarks) state.landmarks = keep(state.landmarks, (place) => pointWithinReachShape(shape, place.point));
+  if (cows) {
+    state.cows = keep(state.cows, (cow) => pointWithinReachShape(shape, cow.point));
+    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry, shape));
+    if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
+  }
+  if (lines) {
+    // Roads, paths and the rest of the drawn ground are cut at the reach too, so little is drawn beyond what the pan
+    // limit lets the view reach (a river or building with any vertex in reach stays whole). They are not counted in
+    // `changed`: a road is only ever selected by a tap. Water features are, since one can be the open selection (it
+    // has a point, like a place; leaveSelectionBeyondMapReach handles it) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
+    state.roads = clipLineItemsToMapReach(state.roads);
+    state.paths = clipLineItemsToMapReach(state.paths);
+    state.waterFeatures = keep(state.waterFeatures, (water) => pointWithinReachShape(shape, water.point));
+    state.environmentFeatures = clipFeaturesToMapReach(state.environmentFeatures);
+    state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
+  }
+  if (changed) leaveSelectionBeyondMapReach();
+  return changed;
+}
+
+// A selection (and its panel and route) whose place was just dropped has nothing left to show: go back to Nearby,
+// as a link to a place that is not in the data does, rather than leave a panel for something that is off the map.
+function leaveSelectionBeyondMapReach() {
+  const selected = state.selected;
+  if (!selected || !selected.item || !selected.item.point) return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow" && selected.type !== "water") return;
+  if (withinMapReach(selected.item.point)) return;
+  if (typeof applyRoute !== "function") return;
+  if (mapSetupModalActive()) {
+    // First-run setup is open over the map: applyRoute would dismiss it, which a place going missing must not do.
+    // Clear the selection and show Nearby behind the dialog, writing no history.
+    routeApplyDepth += 1;
+    try {
+      clearSelectionForNearby();
+      state.clusterZoomed = false;
+      exitClusterExpansion();
+      selectOverview(false);
+    } finally {
+      routeApplyDepth -= 1;
+    }
+  } else {
+    // Leave as a link to Nearby does (applyRoute writes no history).
+    applyRoute("");
+  }
+  // Then rewrite the address bar in place, also while booting when the router writes nothing, so Back never returns
+  // to the place that is no longer on the map.
+  if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
+}
+
+// The visible map the limit is judged on, for all four sides: the canvas less what the inspector covers (the right of a
+// desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
+// and not behind the panel.
+function panVisibleRect() {
+  return bestVisibleCanvasRect();
+}
+
+// The visible map's range on each axis in world units, with the drawn extent (flat map, no
+// rotation); null when it cannot be judged.
+function panLimitGeometry() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX) || !Number.isFinite(extent.maxX)) return null;
+  if (!(state.canvasLogicalWidth > 0 && state.canvasLogicalHeight > 0) || !(state.viewport.scale > 0)) return null;
+  const rect = panVisibleRect();
+  const topLeft = rawScreenToWorld(rect.x, rect.y);
+  const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+  if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y] };
+}
+
+// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
+// fitted to something near the edge) may stay that far out, and the limit only stops it going further.
+function beginPanLimitGesture() {
+  const g = panLimitGeometry();
+  state.panOutsideAllowance = g
+    ? {
+      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX),
+      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY),
+    }
+    : null;
+}
+
+// The drawn extent (state.bounds) is recomputed as sources land; a gesture in progress judged the old one, so it judges
+// the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
+function refreshPanLimitAfterBoundsChange() {
+  if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+}
+
+// The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
+// out further only shrinks it into blank canvas on both axes. (The other axis may show blank beyond the margin by then:
+// the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
+// cannot be judged.
+function panExtentFitScale() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX)) return 0;
+  const rect = panVisibleRect();
+  const width = extent.maxX - extent.minX;
+  const height = extent.maxY - extent.minY;
+  if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
+  const share = 1 - 2 * PAN_MARGIN_FRACTION;
+  return Math.min((rect.width * share) / width, (rect.height * share) / height);
+}
+
+// Holds the visible map inside the drawn extent plus its margin, per axis (panAxisShift): the one limit that a drag, a
+// pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the edges too). Called from the
+// user's own gestures only, never from a camera animation, so a fly-to or recentre is not fought. It moves the
+// translation just far enough, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
+// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view is
+// anchored to the walker and is left to its own reach.
+function clampViewportToPanBounds() {
+  if (state.userLocation && navigationMapRotationDegrees()) return;
+  const g = panLimitGeometry();
+  if (!g) return;
+  const allowance = state.panOutsideAllowance || {};
+  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
+  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);
+  state.viewport.tx -= dx * state.viewport.scale;
+  state.viewport.ty -= dy * state.viewport.scale;
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
@@ -2531,6 +2936,7 @@ function stepZoomChase(dtMs) {
   const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
   if (done) {
     state.zoomChase = null;
@@ -8613,6 +9019,15 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
+  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
+  // moved out of reach is seen as such (and one still in reach shows its new position).
+  if (state.selected && state.selected.type === "cow" && state.selected.item) {
+    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    if (current) state.selected.item = current;
+  }
+  pruneBeyondMapReach({ trees: false, landmarks: false });
+  cows = state.cows;
+  pastures = state.cowPastures;
   state.cowLastUpdatedAt = updatedAt;
 
   if (state.userLocation) {

@@ -255,6 +255,7 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
+    pruneBeyondMapReach({ landmarks: false, cows: false });
     state.namedTreeStoriesByName = applyNamedTreeRegistry(
       state.trees,
       namedTrees,
@@ -277,6 +278,7 @@ async function loadMapData() {
 
     if (state.dataLoaded) {
       state.bounds = calculateBounds();
+      refreshPanLimitAfterBoundsChange();
       // A /find/ landing's place is resolvable now that the data is in: select it rather than
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
@@ -298,6 +300,7 @@ async function loadMapData() {
     refreshOpenSearchResults();
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
       else selectOverview();
@@ -337,6 +340,7 @@ async function loadMapData() {
     if (!places.length) return;
     landmarkSources.push(...places);
     state.landmarks = reconcileLinkedLandmarks(landmarkSources);
+    pruneBeyondMapReach({ trees: false, cows: false });
     attachBusinessMetadata();
     const selected = state.selected;
     if (selected?.type === "landmark" && selected.item.linkedOsmId
@@ -418,7 +422,7 @@ async function loadMapData() {
     .then(async (r) => {
       if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);
       const data = await r.json();
-      state.paths = (data.features || []).map(toPathFeature).filter(Boolean);
+      state.paths = clipLineItemsToMapReach((data.features || []).map(toPathFeature).filter(Boolean));
       setLoadStep("paths", "done", state.paths.length);
       notifyInteractiveDataChange();
       return data;
@@ -442,6 +446,8 @@ async function loadMapData() {
         }
         if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
       }
+      // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
+      state.roads = clipLineItemsToMapReach(state.roads);
       setLoadStep("roads", "done", state.roads.length);
       notifyInteractiveDataChange();
       return data;
@@ -455,8 +461,8 @@ async function loadMapData() {
     .then(async (r) => {
       if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
       const data = await r.json();
-      state.environmentFeatures = (data.features || []).filter((feature) => feature && feature.geometry && feature.properties);
-      state.waterFeatures = extractWaterFeatures(data.features || []);
+      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
+      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
       // Buildings follow straight after the environment file rather than waiting for a draw.
@@ -479,6 +485,7 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
+      if (resolved.key === "forest") pruneBeyondMapReach({ lines: true });
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }
@@ -512,6 +519,7 @@ async function loadMapData() {
   // service-worker cache; it also meant a filtered landing page could not show its own category
   // while unrelated layers were still downloading.
   state.bounds = calculateBounds();
+  refreshPanLimitAfterBoundsChange();
   initialMapDownloads = backgroundPromise;
   return {
     treePromise: treesAppliedPromise,
@@ -538,8 +546,8 @@ function loadBuildingsIfNeeded() {
       return r.json();
     })
     .then((data) => {
-      state.buildingFeatures = (data.features || [])
-        .filter((f) => f && f.geometry && f.properties);
+      state.buildingFeatures = clipFeaturesToMapReach((data.features || [])
+        .filter((f) => f && f.geometry && f.properties));
       state.buildingsLoaded = true;
       state.buildingsLoading = false;
       state.buildingsRetryAt = 0;
