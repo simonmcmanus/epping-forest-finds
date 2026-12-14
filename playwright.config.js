@@ -188,6 +188,7 @@ module.exports = defineConfig({
         "**/90-progressive-enhancement-handoff.spec.js",
         "**/73-appearance.spec.js",
         "**/74-contrast-audit.spec.js",
+        "**/78-walk-quest.spec.js",
       ],
     },
   ],

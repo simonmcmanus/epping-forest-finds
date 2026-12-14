@@ -70,15 +70,16 @@ test("a stop that is a tradition carries its label on the walk screen and the st
   assert.match(panel, /tradition, location approximate/);
 });
 
-test("the stop panel offers Mark stop reached until it is reached, then +10 coins and Next: <stop>; the last stop finishes the walk", () => {
+test("the stop panel offers I'm here until it is reached, then Next: <stop>; the last stop finishes the walk", () => {
   const forest = walk("save-the-forest");
   const before = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), justReached: false, iconHtml: "" }, esc);
   assert.match(before, /Stop 2 of 3 · Save the forest/);
   assert.match(before, /Did you know/);
   assert.match(before, /data-walk-reach[^>]*>I'm here/);
-  assert.doesNotMatch(before, /\+10 coins/);
+  assert.doesNotMatch(before, /Next:/);
+  assert.deepEqual(walksLib.walkReachedBannerText(forest), { text: "Stop reached", coins: "+10 coins" });
+  assert.deepEqual(walksLib.walkReachedBannerText({ ...forest, coins: undefined }), { text: "Stop reached", coins: "" }, "no coins, none shown");
   const after = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), justReached: true, iconHtml: "" }, esc);
-  assert.match(after, /\+10 coins/);
   assert.match(after, /data-walk-next[^>]*>Next: Loughton Camp</);
   const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "" }, esc);
   assert.match(last, /data-walk-reach[^>]*>I'm here/);

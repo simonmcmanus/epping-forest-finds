@@ -286,10 +286,15 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml }, 
     `<div class="walk-actions">${primary}<button class="walk-btn" type="button" data-walk-share>Share</button></div></article>`;
 }
 
-/** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
-function walkStopPanelMarkup({ walk, progress, stopIndex, justReached, iconHtml }, escape) {
-  const stop = walk.stops[stopIndex];
+/** The banner over the map when a stop is marked reached: "Stop reached" and, when the walk offers coins, "+10 coins". */
+function walkReachedBannerText(walk) {
   const coins = walkCoins(walk);
+  return coins ? { text: "Stop reached", coins: `+${walkCoinsPhrase(coins.perStop)}` } : { text: "Stop reached", coins: "" };
+}
+
+/** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
+function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml }, escape) {
+  const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -297,15 +302,12 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, justReached, iconHtml 
   if (!reached) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="Mark ${escape(stop.name)} as reached">I'm here</button>`;
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
-  const state = justReached && coins
-    ? `<p class="walk-reached" role="status">Stop reached <strong>+${escape(walkCoinsPhrase(coins.perStop))}</strong></p>`
-    : reached ? `<p class="walk-reached" role="status">Stop reached</p>` : "";
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
     `<div class="walk-stop-heading"><h3 class="walk-stop-title">${escape(stop.name)}</h3>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end>End</button></div>` +
     `<div class="walk-segments" role="img" aria-label="${progress.count} of ${walk.stops.length} stops reached">${segments}</div>` +
-    `${state}${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}` +
+    `${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}` +
     `<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${action}</div></article>`;
 }
 
@@ -398,6 +400,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkKickerText,
     walkDetailMarkup,
     walkStopPanelMarkup,
+    walkReachedBannerText,
     walkCompleteMarkup,
     walksScoreMarkup,
     walkSharePath,
