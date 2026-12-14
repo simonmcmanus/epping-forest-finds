@@ -23639,7 +23639,9 @@ test("history line: the five-year margin is inclusive and an event inside it is 
 
 test("history card: the picture beside the line follows who reigned when the tree took root", () => {
   const expected = [
-    [1065, "history"],
+    [1041, "history"],
+    [1042, "monarch-edward-the-confessor"],
+    [1065, "monarch-edward-the-confessor"],
     [1066, "monarch-william-i"],
     [1087, "monarch-william-ii"],
     [1100, "monarch-henry-i"],
@@ -23714,6 +23716,8 @@ test("history line: reigns change on the first year of the next monarch", () => 
   assert.match(app.treeHistoryLine(1702), /^Probably took root in Queen Anne's reign, /);
   assert.match(app.treeHistoryLine(1603), /^Probably took root in James I's reign, /);
   assert.match(app.treeHistoryLine(1199), /^Probably took root in King John's reign, /);
+  assert.match(app.treeHistoryLine(1065), /^Probably took root in Edward the Confessor's reign, /);
+  assert.equal(app.treeHistory(1065).icon, "monarch-edward-the-confessor");
   assert.match(app.treeHistoryLine(1066), /^Probably took root in William I's reign, /);
 });
 

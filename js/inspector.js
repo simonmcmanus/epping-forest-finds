@@ -474,7 +474,7 @@ const TREE_HISTORY_EVENTS = [
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the illustration for that reign's history card.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "monarch-william-ii"], [1100, "Henry I", null, "monarch-henry-i"], [1135, "Stephen", null, "monarch-stephen"],
+  [1042, "Edward the Confessor", null, "monarch-edward-the-confessor"], [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "monarch-william-ii"], [1100, "Henry I", null, "monarch-henry-i"], [1135, "Stephen", null, "monarch-stephen"],
   [1154, "Henry II", null, "monarch-henry-ii"], [1189, "Richard I", null, "monarch-richard-i"], [1199, "King John", null, "monarch-king-john"], [1216, "Henry III", null, "monarch-henry-iii"],
   [1272, "Edward I", null, "monarch-edward-i"], [1307, "Edward II", null, "monarch-edward-ii"], [1327, "Edward III", null, "monarch-edward-iii"], [1377, "Richard II", null, "monarch-richard-ii"],
   [1399, "Henry IV", null, "monarch-henry-iv"], [1413, "Henry V", null, "monarch-henry-v"], [1422, "Henry VI", null, "monarch-henry-vi"], [1461, "Edward IV", null, "monarch-edward-iv"],
