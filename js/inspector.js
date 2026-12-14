@@ -22,6 +22,22 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -31,6 +47,9 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  const userLabelWasVisible = state.userLabelVisible;
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -63,11 +82,19 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
@@ -1242,16 +1269,29 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
-// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+// Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
+// curve and one duration per move. The chips unroll in from the left, staggered, and the group icons pop (peak 1.1) as
+// independent decorative animations that the move never waits for. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
-const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
-const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 300;
-const RAIL_SWITCH_MS = 280;
-const RAIL_FOLD_MS = 320;
-const RAIL_STAGGER_MS = 25;
+const RAIL_OPEN_EASE = RAIL_EASE;
+const RAIL_OPEN_MS = 240;
+const RAIL_CLOSE_MS = 180;
+const RAIL_SWITCH_MS = 220;
+const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The group icons pop out as the rail unfolds: a small spring (the only overshoot in the rail; the card, clip, list and followers never overshoot),
+// each icon a step after the one on its left, the delay capped so the last one is not left waiting.
+const RAIL_POP_PEAK_AT = 0.6;
+const RAIL_POP_MS = 300;
+const RAIL_POP_STAGGER_MS = 28;
+const RAIL_POP_MAX_STEPS = 4;
+// A group's chips unroll in from the left like a strip scrolling into view, one a step after the one before (index capped).
+const RAIL_CHIP_FROM = -28;
+const RAIL_CHIP_MS = 260;
+const RAIL_CHIP_STAGGER_MS = 24;
+const RAIL_CHIP_MAX_STEPS = 6;
+// The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
+const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
 const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
@@ -1265,7 +1305,7 @@ let _railResizeObserver = null;
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
 // Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
-// may lift the opt-out.
+// may lift the opt-out (and drops the browser's stale anchor first, see below).
 const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
@@ -1278,7 +1318,19 @@ function suspendScrollAnchoring(nav) {
     released = true;
     const left = (_anchoringHolds.get(scroller) || 1) - 1;
     _anchoringHolds.set(scroller, left);
-    if (left === 0) scroller.classList.remove("is-rail-moving");
+    if (left === 0) {
+      // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
+      // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
+      // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
+      // The write cancels a fling that is live at this instant (the move ends 250-400ms after a tap, so that is rare;
+      // tracked in issue #1216). Nothing to drop on a sheet that cannot scroll.
+      if (scroller.scrollHeight > scroller.clientHeight) {
+        const at = scroller.scrollTop;
+        scroller.scrollTop = at > 0 ? at - 1 : at + 1;
+        scroller.scrollTop = at;
+      }
+      scroller.classList.remove("is-rail-moving");
+    }
   };
 }
 
@@ -1393,14 +1445,14 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
     if (motion) {
       const ghost = oldBadge.cloneNode(true);
       disc.appendChild(ghost);
-      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
         .finished.then(() => ghost.remove(), () => ghost.remove());
     }
     oldBadge.remove();
@@ -1413,9 +1465,9 @@ function syncRailBadge(icon, next, motion) {
     const ghost = value.cloneNode(true);
     ghost.classList.add("is-ghost");
     oldBadge.appendChild(ghost);
-    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1559,14 +1611,12 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+      // The row unrolls from the left: each chip eases in a step after the one before it.
+      card.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").forEach((chip, index) => {
+        // Decorative: on its own element, transform and opacity only, never in `anims`, so the move ends on its own schedule.
+        chip.animate([{ transform: `translateX(${RAIL_CHIP_FROM}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_CHIP_MS, delay: Math.min(index, RAIL_CHIP_MAX_STEPS) * RAIL_CHIP_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" });
+      });
     }
-  }
-  if (opening) {
-    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      // Each chip slides in from the right (the way the row scrolls) a few frames after the last, so the row unrolls.
-      anims.push(chip.animate([{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 40 + Math.min(index, 6) * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
-    });
   }
   if (switching) {
     anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
@@ -1651,8 +1701,9 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
 // and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
-// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
-// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+// icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
+// that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once
+// and only fades the unfolded icons in.
 function syncRailFold(nav, fresh, { animate }) {
   const folding = fresh.classList.contains("is-collapsed");
   const strip = nav.querySelector(".rail-strip");
@@ -1729,8 +1780,13 @@ function syncRailFold(nav, fresh, { animate }) {
     const summary = fold.querySelector(".rail-summary");
     if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
   } else {
-    icons.querySelectorAll(".rail-ico").forEach((icon) => {
-      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    icons.querySelectorAll(".rail-ico-disc").forEach((disc, index) => {
+      // Decorative, like the chips: never in `anims`, so the fold's record ends at RAIL_FOLD_MS and the pop finishes on its own.
+      disc.animate([
+        { transform: "scale(0.6)", opacity: 0, easing: RAIL_EASE },
+        { transform: "scale(1.1)", opacity: 1, offset: RAIL_POP_PEAK_AT, easing: "ease-in-out" },
+        { transform: "scale(1)", opacity: 1 },
+      ], { duration: RAIL_POP_MS, delay: RAIL_FOLD_MS / 3 + Math.min(index, RAIL_POP_MAX_STEPS) * RAIL_POP_STAGGER_MS, fill: "backwards" });
     });
   }
   railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;

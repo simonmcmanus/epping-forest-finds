@@ -198,6 +198,25 @@ async function greenGain(page, keys, before) {
   return (await greenAroundPins(page, keys)).map((value, index) => value - before[index]);
 }
 
+// Which three trees stand alone depends on how the map groups what is on screen, so the trio is read from the layout;
+// what is pinned here is that each pick really is a lone marker (one item, its own pin) drawn on the canvas.
+async function expectPicksAreLoneMarkers(page, picks) {
+  const found = await page.evaluate((keys) => {
+    const markers = buildActiveMapMarkers(worldToScreen);
+    return keys.map((key) => {
+      const hits = markers.filter((m) => m.items.length === 1 && treeHashKey(m.items[0]) === key);
+      const m = hits[0];
+      return { count: hits.length, onCanvas: Boolean(m) && m.screenPt.x >= 0 && m.screenPt.y >= 0
+        && m.screenPt.x <= state.canvasLogicalWidth && m.screenPt.y <= state.canvasLogicalHeight };
+    });
+  }, picks.map((p) => p.key));
+  expect(new Set(picks.map((p) => p.key)).size, "three distinct framed trees").toBe(3);
+  found.forEach((entry, index) => {
+    expect(entry.count, `framed tree ${index + 1} is exactly one lone marker`).toBe(1);
+    expect(entry.onCanvas, `framed tree ${index + 1} is drawn on the canvas`).toBe(true);
+  });
+}
+
 async function openScene(page, { loads = true, entries = () => ({}) } = {}) {
   const overlay = await mockOverlay(page, { loads });
   await setup(page, "/nearby");
@@ -259,6 +278,33 @@ test.describe("High-value trees on the map", () => {
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby");
     await frameThreeLoneTrees(page);
+    // The framing isolates three lone trees, and with clusters per kind none need be in view there. Zoom out a step at a time,
+    // about the middle of the visible map, until a group holding trees has its badge, and the ring round it, on the map.
+    const groupInView = await page.evaluate(() => {
+      stopViewportAnimation();
+      const dpr = pixelRatio();
+      const visible = () => {
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        return buildActiveMapMarkers(worldToScreen).some((m) => {
+          if (m.items.length < 2 || !m.itemsByType.tree) return false;
+          const reach = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr, 1).size * 0.32 * 3.2;
+          return m.screenPt.x - reach > rect.x && m.screenPt.x + reach < rect.x + rect.width && m.screenPt.y - reach * 2 > rect.y && m.screenPt.y < rect.y + rect.height;
+        });
+      };
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      for (let step = 0; step < 60 && !visible(); step += 1) {
+        const about = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 0.92;
+        const now = worldToScreen(about);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+      }
+      return visible();
+    });
+    expect(groupInView, "a group holding trees is on the map").toBe(true);
     await page.evaluate(() => { settleClusterJoinAnimations(); });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -361,8 +407,7 @@ test.describe("High-value trees on the map", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project.
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
@@ -411,7 +456,7 @@ test.describe("High-value trees on the map", () => {
     const { picks, keys, plain } = await openScene(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
@@ -1086,7 +1131,7 @@ test.describe("High-value trees in the Nearby list", () => {
   test("snapshot: map, high-value cluster glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks } = await openScene(page, { entries: roles });
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -1101,7 +1146,7 @@ test.describe("High-value trees in the Nearby list", () => {
     });
     const expectFramed = async (page, picks) => {
       expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
-      expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+      await expectPicksAreLoneMarkers(page, picks);
     };
 
     test("snapshot: dark, map, high-value and confirmed tree pins", async ({ page }) => {
@@ -1532,7 +1577,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
     expect((await goldGain(page, keys, plain))[1]).toBeGreaterThan(GLOW_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-unchecked-out-of-reach-plain.png", { fullPage: false });

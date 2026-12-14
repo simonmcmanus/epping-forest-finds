@@ -115,7 +115,24 @@ test.describe("Location and GPS — happy path", () => {
       // pulsing halo just outside the disc.
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
-        const p = toScreen(treeAdventureTargetItem.point);
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
+        const holder = mapMarkersToPaint(toScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+        const p = holder ? holder.screenPt : toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
       });
@@ -156,10 +173,11 @@ test.describe("Location and GPS — happy path", () => {
         for (let i = 0; i < 6; i += 1) {
           for (const marker of mapMarkersToPaint(worldToScreen, false)) {
             if (marker.items.length < 2) continue;
-            const tree = marker.items.find((item) => item.point && activeIconLookup().tree.has(item));
+            // Any member far enough from the group's pointer will do (a big group has many).
+            const tree = marker.items.find((item) => item.point && activeIconLookup().tree.has(item)
+              && Math.hypot(worldToScreen(item.point).x - marker.screenPt.x, worldToScreen(item.point).y - marker.screenPt.y) >= 30 * dpr);
             if (!tree) continue;
             const raw = worldToScreen(tree.point);
-            if (Math.hypot(raw.x - marker.screenPt.x, raw.y - marker.screenPt.y) < 30 * dpr) continue;
             treeAdventureTargetItem = tree;
             treeAdventureHighlightStart();
             return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y), dpr };
@@ -195,9 +213,32 @@ test.describe("Location and GPS — happy path", () => {
         // Name a tree the map draws as a lone pin, well inside the canvas.
         const spot = await page.evaluate(() => {
           const dpr = pixelRatio();
-          const marker = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
-            && m.items[0].point && m.screenPt.y > 80 * dpr && m.screenPt.y < state.canvasLogicalHeight * 0.5
-            && m.screenPt.x > 60 * dpr && m.screenPt.x < state.canvasLogicalWidth - 60 * dpr);
+          // Inside the part of the map the sheet leaves open, clear of its edges.
+          const findLone = () => {
+            const open = bestVisibleCanvasRect();
+            return mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
+              && m.items[0].point && m.screenPt.y > open.y + 80 * dpr && m.screenPt.y < open.y + open.height - 40 * dpr
+              && m.screenPt.x > open.x + 60 * dpr && m.screenPt.x < open.x + open.width - 60 * dpr);
+          };
+          // Pointers merge only where they overlap, so the first view may hold no lone pin: zoom in about the
+          // centre, step by step as a user pinching would, until one stands alone.
+          let marker = findLone();
+          for (let step = 0; step < 24 && !marker; step++) {
+            stopViewportAnimation();
+            const open = bestVisibleCanvasRect();
+            const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+            const world = screenToWorld(centre.x, centre.y);
+            state.viewport.scale *= 1.3;
+            for (let i = 0; i < 2; i++) {
+              const now = worldToScreen(world);
+              state.viewport.tx += centre.x - now.x;
+              state.viewport.ty += centre.y - now.y;
+            }
+            state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            settleClusterJoinAnimations();
+            draw();
+            marker = findLone();
+          }
           if (!marker) return null;
           treeAdventureTargetItem = marker.items[0];
           treeAdventureHighlightStart();
@@ -235,6 +276,22 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
         const p = toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
@@ -467,6 +524,7 @@ test.describe("Location and GPS — happy path", () => {
       // handler's own hit test. Nothing tappable on screen would be a broken precondition, so the
       // test fails rather than skipping. The outside-the-ring case is covered in forest-finds.test.js.
       const pin = await page.evaluate(() => {
+        const find = () => {
         const canvas = els.canvas;
         const rect = canvas.getBoundingClientRect();
         const origin = nearbyOrigin();
@@ -491,8 +549,29 @@ test.describe("Location and GPS — happy path", () => {
           return { x, y };
         }
         return null;
+        };
+        // Pointers merge only where they overlap, so the framed view may hold groups only: zoom in about the
+        // centre, a step at a time as a user pinching would, until a tree stands where a tap reaches it.
+        let found = find();
+        for (let step = 0; step < 24 && !found; step++) {
+          stopViewportAnimation();
+          const open = bestVisibleCanvasRect();
+          const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+          const world = screenToWorld(centre.x, centre.y);
+          state.viewport.scale *= 1.3;
+          for (let i = 0; i < 2; i++) {
+            const now = worldToScreen(world);
+            state.viewport.tx += centre.x - now.x;
+            state.viewport.ty += centre.y - now.y;
+          }
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+          found = find();
+        }
+        return found;
       });
-      expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
+expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
       await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);

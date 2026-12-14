@@ -134,7 +134,7 @@
   min-width: max(38px, calc(38px * var(--icon-scale)));
   padding: 8px 0;
 }
-.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 8px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
@@ -1884,14 +1884,14 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   touch-action: manipulation;
 }
 
-/* The glyph is the hero: no ring. The cell pads the disc 8px above and below (airy at rest; the same padding with a card open, so opening never shifts the strip). A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
+/* The glyph is the hero: no ring. The cell pads the disc 8px above and below (airy at rest; the same padding with a card open, so opening never shifts the strip). A group disc is its cell less 8px (so neighbouring selected rings never touch), kept between 36px and 48px (about 37px at a 340px sheet), always larger
    than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
 .rail-ico-disc {
   position: relative;
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 4px), 48px);
+  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 8px), 48px);
   aspect-ratio: 1;
   border: 0;
   border-radius: 50%;
@@ -1914,12 +1914,12 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 /* Selected: a light green tint and a green inset ring (never colour alone: the count badge says it too). Unselected
    glyphs stay full colour with no fill, so they read as available. */
 .rail-ico.is-on .rail-ico-disc {
-  background: var(--tile-press-bg);
+  background: var(--rail-on-bg);
   box-shadow: inset 0 0 0 1.5px var(--verified-green);
 }
 
 .rail-ico.is-open .rail-ico-disc {
-  background: var(--tile-press-bg);
+  background: var(--rail-on-bg);
 }
 
 .rail-ico:active .rail-ico-disc {
@@ -1930,8 +1930,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
    reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
 .rail-ico-n {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: 0;
+  right: 0;
   display: grid;
   box-sizing: border-box;
   min-width: 16px;
@@ -1969,7 +1969,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   background: var(--tree);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity 120ms ease;
 }
 
 .rail-ind.is-shown {
@@ -1988,12 +1988,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   position: relative;
   margin: 0;
   padding: 0;
-  /* A tinted band set back from the white strip above and the list below: a rule on top (the rail's own bottom rule closes it) and
-     soft inner shadows at both edges, so it reads as a recessed channel the chips run along. */
+  /* A tinted band set back from the white strip above and the list below: a rule on top (the rail's own bottom rule closes it); no inner
+     shadows, so fewer lines stack up around the chips. */
   border: 0;
   border-top: 1px solid var(--border-soft);
   background: var(--accent-soft);
-  box-shadow: inset 0 4px 5px -3px rgba(20, 30, 40, 0.16), inset 0 -4px 5px -3px rgba(20, 30, 40, 0.12);
 }
 
 /* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls. */
@@ -2059,7 +2058,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .rail-chip {
-  /* Off: white, ink text, full-colour icon, a soft outline (3:1 against the page, as a UI boundary). On: the same pill
+  /* Off: white, ink text, full-colour icon, an outline of at least 3:1 against the rail's grey band (--chip-outline, as a UI boundary). On: the same pill
      filled with the ink (see .is-on), with aria-pressed carrying the state for assistive technology. */
   display: inline-flex;
   flex: none;
@@ -2070,7 +2069,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   min-height: 36px;
   margin: 0;
   padding-block: 0;
-  padding-inline: 10px 9px;
+  padding-inline: 12px;
   border: 1px solid var(--chip-outline);
   border-radius: 999px;
   background: var(--panel);
@@ -2080,7 +2079,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, transform 90ms ease-out;
+}
+
+.rail-chip:active {
+  transform: scale(0.97);
 }
 
 .rail-chip::before {
@@ -2094,7 +2097,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
    in both themes (a pale green on white; a deep green on the dark surface, set in the dark block below). The icon keeps its own artwork with nothing behind it. */
 .rail-chip.is-on {
   border-color: var(--verified-green);
-  background: #e2efe6;
+  background: var(--rail-on-bg);
   color: var(--ink);
 }
 
@@ -2103,19 +2106,24 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .rail-chip-check {
   display: block;
   flex: none;
-  width: calc(16px * var(--icon-scale));
-  height: calc(16px * var(--icon-scale));
-  margin-inline-start: 2px;
+  width: calc(14px * var(--icon-scale));
+  height: calc(14px * var(--icon-scale));
+  margin-inline-start: 0;
 }
 
 .rail-chip-ring {
   fill: none;
   stroke: var(--muted);
   stroke-width: 1.5;
+  transition: fill 150ms ease-out, stroke 150ms ease-out;
 }
 
+/* The tick is drawn (pathLength 1 in RAIL_CHIP_CHECK): hidden by a full dash offset off, drawn in over 150ms on. */
 .rail-chip-tick {
-  visibility: hidden;
+  /* Dash 1, gap 2 (not a lone 1): at offset 1 the dash sits wholly before the path, so even a round cap cannot leave a speck. */
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 150ms ease-out;
   fill: none;
   stroke: #fff;
   stroke-width: 2.5;
@@ -2129,7 +2137,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .rail-chip.is-on .rail-chip-tick {
-  visibility: visible;
+  stroke-dashoffset: 0;
 }
 
 /* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
@@ -2269,6 +2277,15 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
     border-color: var(--chip-outline-hover);
   }
 
+  .rail-chip:not(.is-on):hover {
+    background: var(--hover-surface);
+  }
+
+  /* Dark: --hover-surface is the band's own colour, so the fill would vanish; use the lighter tint. */
+  :root[data-theme="dark"] .rail-chip:not(.is-on):hover {
+    background: var(--surface-tint);
+  }
+
   .rail-chip.is-on:hover {
     border-color: var(--ink);
   }
@@ -2276,8 +2293,14 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
 @media (prefers-reduced-motion: reduce) {
   .rail-ico-disc,
-  .rail-chip {
+  .rail-chip,
+  .rail-chip-ring,
+  .rail-chip-tick {
     transition: none;
+  }
+
+  .rail-chip:active {
+    transform: none;
   }
 
   .rail-ind {
@@ -5067,12 +5090,10 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Dark counterparts for the newer light-only rules: the tree guide thumbnail glyph (the rest of the guide is themed in the block above), the category rail chip outline and the
    Nearby skeleton chevron. --forest-deep is a text green in light; in dark it is a light green, so its filled uses take a dark fill. */
-:root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; }
+:root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; --rail-on-bg: #1f3a2b; }
 :root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
-:root[data-theme="dark"] .rail-chip.is-on { background: #1f3a2b; }
-:root[data-theme="dark"] .rail-peek { box-shadow: inset 0 4px 5px -3px rgba(0, 0, 0, 0.45), inset 0 -4px 5px -3px rgba(0, 0, 0, 0.35); }
 :root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; } /* white on the dark theme's light --verified-green disc is ~2.4:1 */
 /* The current Nearby link's hover keeps the dark palette (the light #245d3e is ~2:1 on the dark surface). */
 @media (hover: hover) {

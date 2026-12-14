@@ -583,16 +583,62 @@ test.describe("3D tilt view", () => {
         && p.y > 80 * dpr && p.y < state.canvasLogicalHeight - 80 * dpr;
       // A tagged tree (alone or grouped) clear of the edges, kept for the next measurement so both name the same one.
       if (!window.__highlightTree) {
-        const found = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
-          .find((m) => m.itemType === "tree" && inView(m.screenPt) && tiltPinScale(m.worldPt) > 0.9
-            && m.items.some((item) => item.point && treeAdventureTag(item)));
-        if (found) found.items = found.items.filter((item) => item.point && treeAdventureTag(item));
+        const markers = () => mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0);
+        const lone = () => markers().find((m) => m.items.length === 1 && m.itemType === "tree" && inView(m.screenPt)
+          && tiltPinScale(m.worldPt) > 0.9 && m.items[0].point && treeAdventureTag(m.items[0]));
+        let found = lone();
+        if (!found) {
+          // Pointers merge only where they overlap, and the tilt crowds the far ground together, so the tagged trees in
+          // view may all sit inside groups: take the most isolated tagged tree among the 40 nearest the walker that the tilt
+          // draws at full size (one with the widest gap to any other tree, so it parts from its group at the least zoom
+          // whatever the face metrics of the machine), hold it a little up the map, and zoom in on it, step by step as a user
+          // pinching would, until it stands alone.
+          const origin = cameraOriginPoint();
+          const near = [];
+          for (const tree of state.trees) {
+            if (!tree.point || !treeAdventureTag(tree) || !(tiltPinScale(tree.point) > 0.95)) continue;
+            near.push({ tree, d: Math.hypot(tree.point.x - origin.x, tree.point.y - origin.y) });
+          }
+          near.sort((x, y) => x.d - y.d);
+          let target = null;
+          let widest = -1;
+          for (const { tree } of near.slice(0, 40)) {
+            let gap = Infinity;
+            for (const other of state.trees) {
+              if (other === tree || !other.point) continue;
+              const g = Math.hypot(other.point.x - tree.point.x, other.point.y - tree.point.y);
+              if (g < gap) gap = g;
+            }
+            if (gap > widest) { widest = gap; target = tree; }
+          }
+          const spot = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight * 0.4 };
+          for (let step = 0; step < 40 && target && !found; step++) {
+            stopViewportAnimation();
+            if (step) state.viewport.scale *= 1.2;
+            for (let i = 0; i < 5; i++) {
+              const now = toScreen(target.point);
+              state.viewport.tx += spot.x - now.x;
+              state.viewport.ty += spot.y - now.y;
+            }
+            state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            // Grouping is rebuilt at most once per MARKER_REBUILD_MIN_MS, and this loop runs faster than that on a quick machine
+            // (and remembers the last grouping): forget it each step so every zoom is grouped afresh, whatever the machine's speed.
+            resetMarkerGroupMemory();
+            settleClusterJoinAnimations();
+            draw();
+            found = lone();
+            if (found && found.items[0] !== target) found = null;
+          }
+        }
         if (!found) return null;
         window.__highlightTree = found.items[0];
       }
       const tree = window.__highlightTree;
       treeAdventureTargetItem = tree;
       treeAdventureHighlightStart();
+      draw();
+      // A map the camera has just been moved on is drawn at a reduced bitmap size until it settles: read the full-size one.
+      for (let wait = 0; wait < 100 && state.canvasMotion && state.canvasMotion.scale !== 1; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
       draw();
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
       const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
