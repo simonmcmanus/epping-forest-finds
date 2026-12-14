@@ -90,8 +90,9 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
     if (testInfo.project.name === "mobile") {
+      // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
-      expect(await page.locator("#inspector").evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(230);
+      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(230);
     }
   });
 
