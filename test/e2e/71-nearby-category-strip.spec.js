@@ -1513,7 +1513,7 @@ test.describe("Nearby category strip motion", () => {
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
   }
 
-  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to up to about 4 times its average speed). */
+  /** No frame jumps further than the move's own speed over the time that frame covered (an ease-out moves at up to about 4 times its average speed). */
   function expectNoFrameStep(frames, key, range, label) {
     const PEAK_SPEED = 4;
     const SLACK = 0.03;
