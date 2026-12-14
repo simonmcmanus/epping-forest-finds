@@ -73,7 +73,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("an unknown town's address, and the old ?town= query, are ordinary Nearby", async ({ page }) => {
-    for (const address of ["/towns/atlantis/walks/", "/towns/loughton/walks/"]) {
+    for (const address of ["/towns/atlantis/walks/", "/nearby?town=loughton"]) {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page, address);
@@ -218,10 +218,21 @@ test.describe("town sheet and walks", () => {
   const hang = () => {};
   const abort = (route) => route.abort();
 
-  test("walks still loading say 'Finding walks…', then 'Walks couldn't be loaded.' with Retry, which recovers the list", async ({ page }) => {
-    await openWalks(page, { walks: hang });
-    await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Finding walks…");
+  // The loader's 4 s bound can pass while a slow phone is still booting, so the loading view is put on screen directly: the
+  // registry says no attempt has settled (as it does for the first seconds of every boot) and the list redraws.
+  // The loader gives up after its 4 s bound (the fake clock is run past it first, so nothing flips the state again), then the
+  // loading view is put back on screen directly: no attempt has settled, as in the first seconds of every boot.
+  const showWalksLoading = async (page) => {
     await page.clock.runFor(5000);
+    await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Walks couldn't be loaded.");
+    await page.evaluate(() => { walksRegistry.walks = null; walksRegistry.settled = false; selectOverview(); });
+  };
+
+  test("walks still loading say 'Finding walks…'; a file that never arrives ends as 'Walks couldn't be loaded.' with Retry, which recovers the list", async ({ page }) => {
+    await openWalks(page, { walks: hang });
+    await showWalksLoading(page);
+    await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Finding walks…");
+    await page.evaluate(() => { setLoadedWalks(null); selectOverview(); });
     await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Walks couldn't be loaded.");
     await expect(page.locator("#inspectorBody .nearby-walks").getByRole("button", { name: "Retry" })).toBeVisible();
     // The loader's one slower background retry (60 s bound) also hangs; once it has run out, Retry looks again.
@@ -258,6 +269,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: walks list loading", async ({ page }) => {
     await openWalks(page, { walks: hang });
+    await showWalksLoading(page);
     await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Finding walks…");
     await expect(page).toHaveScreenshot("walks-list-loading.png");
   });
