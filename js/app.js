@@ -163,6 +163,8 @@ const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion 
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
+// "1" once the person has turned the Settings "3D view" switch off (map3dPreferenceOn, js/tilt.js); absent means on.
+const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
@@ -461,6 +463,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -1124,7 +1127,9 @@ async function boot() {
     ]).then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
+    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
+    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -4431,7 +4436,8 @@ function onDeviceOrientation(event) {
   if (Number.isFinite(rawBeta)) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
-    if (Math.abs(nextBeta - state.tiltBetaTarget) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaTarget = nextBeta;
+    if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
     // calibrating (or when a browser exposes beta but not a north-referenced heading), so the

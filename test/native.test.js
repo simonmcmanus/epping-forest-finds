@@ -363,7 +363,7 @@ test("on the web there are no data updates to make: the service worker keeps dat
 
 // --- What ships inside the binary ------------------------------------------------------------
 
-const { sync, compactJson } = require("../native/scripts/sync-www.js");
+const { sync, compactJson, FORBIDDEN } = require("../native/scripts/sync-www.js");
 let built;
 function builtWww() {
   if (!built) {
@@ -398,6 +398,12 @@ test("the app binary carries no admin dashboard, server code or source artwork",
   for (const forbidden of ["admin.html", "js/admin.js", "css/admin.css", "netlify", "server.js", "scripts", "spec", "test", "data/icons/src", "data/tracking"]) {
     assert.equal(fs.existsSync(path.join(out, forbidden)), false, forbidden);
   }
+});
+
+test("the site's root app-links.json is refused by the binary's never-ship list, and absent from the built app", () => {
+  assert.equal(FORBIDDEN.some((re) => re.test("app-links.json")), true);
+  assert.equal(FORBIDDEN.some((re) => re.test("js/app.js")), false);
+  assert.equal(fs.existsSync(path.join(builtWww().out, "app-links.json")), false);
 });
 
 test("every script, stylesheet and icon the app page links is in the app binary (cross-file invariant)", () => {
@@ -1006,4 +1012,113 @@ test("a late keystore answer about an expired sign-in never overwrites a sign-in
   await settle();
   assert.equal(Native.auth.status, "inProgress", "the attempt in progress is left alone");
   assert.equal(Native.auth.endedNotice, true, "the expired sign-in is still reported once the attempt ends");
+});
+
+// --- iOS sign-in through the in-app ASWebAuthenticationSession plugin (spec/spec-native.md "Native sign-in (client)") ---
+
+// A ForestAuthSession whose open() stays pending until the test ends the "system sheet".
+function withAuthSession(options = {}) {
+  const sheet = { urls: [], schemes: [], cancels: 0, finish: null, fail: null };
+  const ForestAuthSession = {
+    open: ({ url, callbackScheme }) => new Promise((resolve, reject) => {
+      sheet.urls.push(url); sheet.schemes.push(callbackScheme);
+      sheet.finish = (callbackUrl) => resolve({ url: callbackUrl });
+      sheet.fail = (code) => reject(Object.assign(new Error(code), { code }));
+    }),
+    cancel: async () => { sheet.cancels += 1; },
+  };
+  const fake = authPlugins({ stored: options.stored });
+  fake.plugins.ForestAuthSession = ForestAuthSession;
+  const loaded = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }), routes: options.routes || {} });
+  return { ...loaded, fake, sheet, stateOf: () => new URL(sheet.urls[sheet.urls.length - 1]).searchParams.get("nstate") };
+}
+const tokenRoute = (posts) => ({ [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts.push(1); return jsonResponse(200, SIGNED_IN); } });
+
+test("on iOS the callback link from the system sign-in sheet signs the person in, without the browser plugin", async () => {
+  const posts = [];
+  const { Native, fake, sheet, stateOf } = withAuthSession({ routes: tokenRoute(posts) });
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, 0, "SFSafariViewController is not used");
+  assert.equal(sheet.schemes[0], "eppingforestfinds");
+  assert.equal(new URL(sheet.urls[0]).pathname, "/api/auth/login");
+  assert.equal(Native.auth.status, "inProgress");
+  sheet.finish(`eppingforestfinds://auth?code=CODE1&state=${stateOf()}`);
+  await settle(); await settle();
+  assert.equal(posts.length, 1);
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.token(), "tok.en");
+});
+
+test("cancelling the iOS system sheet ends signed out with no failure note", async () => {
+  const { Native, sheet } = withAuthSession();
+  await Native.auth.start();
+  sheet.fail("cancelled");
+  await settle();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(Native.auth.failure, null);
+});
+
+test("an iOS sheet callback with the wrong state is a failed attempt that Try again can restart", async () => {
+  const posts = [];
+  const { Native, sheet, stateOf } = withAuthSession({ routes: tokenRoute(posts) });
+  await Native.auth.start();
+  sheet.finish("eppingforestfinds://auth?code=C&state=not-the-state-not-the-state");
+  await settle(); await settle();
+  assert.equal(posts.length, 0);
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "failed");
+  await Native.auth.start();
+  assert.equal(Native.auth.status, "inProgress");
+  assert.equal(sheet.urls.length, 2);
+  assert.equal(stateOf().length > 0, true);
+});
+
+test("any other iOS sheet error is the failed state, and Cancel closes a live sheet", async () => {
+  const { Native, sheet } = withAuthSession();
+  await Native.auth.start();
+  sheet.fail("failed");
+  await settle();
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "failed");
+  await Native.auth.start();
+  Native.auth.cancel();
+  await settle();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(sheet.cancels > 0, true, "the system sheet is dismissed");
+});
+
+test("without the iOS plugin, sign-in still uses the browser and deep link", async () => {
+  const { Native, fake, link } = withAuth({ routes: tokenRoute([]) });
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, 1);
+  await link(`eppingforestfinds://auth?code=C&state=${loginParams(fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(Native.auth.status, "signedIn");
+});
+
+test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fails; one finished in time never shows failure", async () => {
+  const stale = withAuthSession();
+  await stale.Native.auth.start();
+  stale.runTimers();
+  await settle();
+  assert.equal(stale.Native.auth.status, "failed");
+  assert.equal(stale.Native.auth.failure, "failed");
+  assert.equal(stale.sheet.cancels > 0, true, "the system sheet is dismissed");
+
+  const posts = [];
+  const timely = withAuthSession({ routes: tokenRoute(posts) });
+  await timely.Native.auth.start();
+  timely.sheet.finish(`eppingforestfinds://auth?code=C&state=${timely.stateOf()}`);
+  await settle(); await settle();
+  timely.runTimers();
+  await settle();
+  assert.equal(timely.Native.auth.status, "signedIn");
+
+  const cancelled = withAuthSession();
+  await cancelled.Native.auth.start();
+  cancelled.sheet.fail("cancelled");
+  await settle();
+  cancelled.runTimers();
+  await settle();
+  assert.equal(cancelled.Native.auth.status, "signedOut");
 });

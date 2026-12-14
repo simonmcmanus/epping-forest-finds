@@ -109,7 +109,7 @@ function betaWelcomeAfterFirstRun() {
   // The card slot is free again, so the 3D offer that waited for it may take it (it guards its own
   // preconditions). It goes after the beta welcome has decided whether to show, so the two never overlap.
   if (typeof betaWelcomeAfterOnboarding === "function") {
-    betaWelcomeAfterOnboarding().catch((error) => console.error(error)).then(() => showMotionPrompt());
+    betaWelcomeAfterOnboarding().catch((error) => console.error(error)).then(() => nativeSigninCardOffer(showMotionPrompt));
   } else {
     showMotionPrompt();
   }
@@ -165,7 +165,10 @@ function hideNoticeCard(banner) {
     if (refitAtHide) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
     // Whichever card just left the map (first-run, location invite, an OK notice), the 3D offer that was
     // waiting for the slot may now take it. It guards its own preconditions.
-    if (!replaced && typeof showMotionPrompt === "function") showMotionPrompt();
+    // The native sign-in card (once per install) has first call on the slot, then the 3D offer.
+    if (!replaced && typeof nativeSigninCardOffer === "function") {
+      nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
+    } else if (!replaced && typeof showMotionPrompt === "function") showMotionPrompt();
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -321,6 +324,8 @@ function showMotionPrompt() {
   if (!banner || !banner.hidden) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
   if (compassRequestInFlight) return;
+  // Someone who switched the Settings "3D view" off is not offered it again.
+  if (!map3dPreferenceOn()) return;
   try { if (localStorage.getItem(MOTION_CHOICE_KEY) === "declined") return; } catch {}
   if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return;
   // The beta welcome is a modal: the 3D offer waits until it has been shown and closed (its teardown calls back here).
