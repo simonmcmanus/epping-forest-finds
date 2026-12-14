@@ -2862,7 +2862,8 @@ function markerCellKey(cx, cy) {
 // never share a key (the grouping and the footprints test cell ownership for every member, and a template string per
 // member was the main cost of that at 25k places). A cell outside the range, a kind this table does not list or a
 // non-finite index falls back to the string the packing replaces, which never equals a number.
-const CLUSTER_KIND_INDEX = { tree: 0, food: 1, shop: 2, transport: 3, history: 4, nature: 5, other: 6, community: 7, _mixed: 8 };
+// (A null-prototype table: a kind named like an inherited property, such as "constructor", is not in it.)
+const CLUSTER_KIND_INDEX = Object.assign(Object.create(null), { tree: 0, food: 1, shop: 2, transport: 3, history: 4, nature: 5, other: 6, community: 7, _mixed: 8 });
 const CLUSTER_CELL_HALF_RANGE = 1048576;
 function clusterCellKey(cx, cy) {
   if (!(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${cx},${cy}`;

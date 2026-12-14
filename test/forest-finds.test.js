@@ -2277,6 +2277,48 @@ test("the map groups places into exactly the same clusters as before its cost wa
   assert.deepEqual(seen, GROUPING_GOLDEN);
 });
 
+const FOOTPRINT_GOLDEN = {
+  "town@0.4": "9:56792ca3e857f196 9:55e5b912c47ae126 9:b2c1ab7c95276588",
+  "town@1": "61:c6013f9d0669dab3 61:63a560a7e6f2edf3 61:e01fcfb24f4f2fbb",
+  "town@2.5": "201:a9b0912c4895f7f6 201:2beb065b0e87b80a 201:2fb7290bd5340b65",
+  "mixed@0.4": "2:2c13265b56253b4f 2:9d54e8f3dfa29e09 2:7a64af83dd78234a",
+  "mixed@1": "4:5c7300505a5b0436 4:cf1ae50c853fdd91 4:955993bc3dca3700",
+  "mixed@2.5": "35:f1dc0a45faf0d792 35:f99f51a7ee13c400 35:f7b2b043a945e9e2",
+  "heaps@0.4": "1:1ad7e5a08f7fefd3 1:7ac389890f0f0dfe 1:2e13de1cf8ff5bb3",
+  "heaps@1": "1:4b96e7990442cb0c 1:cdf8501b2932743c 1:f14c94c88ce72fc2",
+  "heaps@2.5": "1:0eccde00396ca1ab 1:c34fbaa7adef0d5b 1:22a72c7d747d47a9",
+};
+test("cluster footprints outline exactly the same ground as before, for several layouts, scales and pan steps", () => {
+  const previous = app.state.emojiScaleAnimated;
+  const seen = {};
+  const hash = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16);
+  try {
+    app.state.emojiScaleAnimated = 1;
+    for (const [name, count, spread, types] of [["town", 2500, 900, ["tree", "landmark"]], ["mixed", 1200, 300, ["tree", "landmark", "cow", "water"]], ["heaps", 600, 40, ["tree"]]]) {
+      const items = markerScatter(count, spread, types);
+      const categories = ["pub", "cafe", "shop", "bus", "plaque", "history", "other"];
+      items.forEach(({ type, item }, i) => { if (type === "landmark") item.category = categories[i % categories.length]; });
+      const lookup = markerLookup(items);
+      for (const scale of [0.4, 1, 2.5]) {
+        app.resetMarkerGroupMemory();
+        const markers = app.groupMapMarkers(lookup, (p) => ({ x: p.x * scale, y: p.y * scale }), "fp-golden", false);
+        const steps = [0, 1, 2].map((step) => {
+          const at = (p) => ({ x: p.x * scale + step * 13, y: p.y * scale + step * 5 });
+          const out = app.markerFootprints(markers, at, (p) => p, null, false);
+          const text = out.map(({ marker, polygons }) => `${marker.items.length}:` + polygons.map((poly) => poly.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(" ") + `/${(poly.cuts || []).map(Number).join("")}`).join(";")).join("|");
+          return `${out.length}:${hash(text)}`;
+        });
+        seen[`${name}@${scale}`] = steps.join(" ");
+      }
+    }
+  } finally {
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(seen, null, 2));
+  assert.deepEqual(seen, FOOTPRINT_GOLDEN);
+});
+
 test("probing how far a group must zoom to fall apart answers exactly as before, and leaves the live map's grouping memory alone", () => {
   const answers = {};
   for (const [name, count, spread, types] of [["trees", 300, 400, ["tree"]], ["mixed", 600, 300, ["tree", "landmark", "cow"]], ["spread", 100, 25, ["tree"]]]) {
@@ -20305,6 +20347,23 @@ test("a map group's glow is not worked out again for every tree on every frame, 
       app.swapGlobalFunction("communityTreeHighValue", real);
       app.communityWriteLocal({});
     }
+  });
+});
+
+test("a map group's remembered glow follows the walker moving past the reach margin and a changed walking radius", () => {
+  const far = hvTree("961000", 2000);
+  const marker = { itemsByType: { tree: [far] } };
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.clusterHasHighValueTree(marker), false, "a never-checked tree far beyond the walking radius carries no cue");
+    assert.equal(app.clusterHasHighValueTree(marker), false, "asked again, the same");
+    app.state.walkingDistanceMinutes = 60;
+    assert.equal(app.clusterHasHighValueTree(marker), true, "a longer walk brings it into reach");
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.clusterHasHighValueTree(marker), false, "and a shorter one takes it out again");
+    app.state.userLocation = makePoint(app, HV_HERE.latitude + 2000 / 111320, HV_HERE.longitude);
+    assert.equal(app.clusterHasHighValueTree(marker), true, "the walker arriving beside it brings the cue");
   });
 });
 
