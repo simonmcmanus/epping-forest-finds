@@ -5357,3 +5357,6 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .place-part-of, .place-walk-row { animation: place-card-rise 0.35s ease-out both; }
   .place-walk-row { animation-delay: 0.06s; }
 }
+.walk-here { flex: 1; display: flex; }
+.walk-here > .walk-btn { flex: 1; }
+.walk-away { align-self: center; color: var(--muted); font-size: 0.92rem; font-weight: 700; line-height: 1.3; }

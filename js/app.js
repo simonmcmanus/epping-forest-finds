@@ -1291,6 +1291,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
+  refreshWalkReachZone({ latitude, longitude });
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
@@ -3909,9 +3910,29 @@ function walkScreenHtml(walk, screen) {
     }, escapeHtml);
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, iconHtml: appIconHtml("waymarked", "app-icon walk-panel-icon"), distanceMetres: walkStopDistance(walk, screen.stopIndex) }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
+}
+
+// Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
+function walkStopDistance(walk, stopIndex, from = null) {
+  const point = from || (hasRealLocation() ? state.userLocation : null);
+  const stop = walk.stops[stopIndex];
+  if (!point || !stop) return null;
+  const metres = distanceMetres(point.latitude, point.longitude, stop.lat, stop.lon);
+  return Number.isFinite(metres) ? metres : null;
+}
+
+// A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range).
+function refreshWalkReachZone(from = null) {
+  const screen = walkScreen();
+  if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
+  const walk = loadedWalkById(screen.walkId);
+  const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
+  if (!walk || !zone) return;
+  const html = walkReachZoneMarkup(walk.stops[screen.stopIndex], walkStopDistance(walk, screen.stopIndex, from), escapeHtml);
+  if (zone.outerHTML !== html) zone.outerHTML = html;
 }
 
 function renderWalkScreen() {

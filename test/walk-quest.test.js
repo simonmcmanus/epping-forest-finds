@@ -72,7 +72,7 @@ test("a stop that is a tradition carries its label on the walk screen and the st
 
 test("the stop panel offers I'm here until it is reached, then Next: <stop>; the last stop finishes the walk", () => {
   const forest = walk("save-the-forest");
-  const before = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), justReached: false, iconHtml: "" }, esc);
+  const before = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), justReached: false, iconHtml: "", distanceMetres: 12 }, esc);
   assert.match(before, /Stop 2 of 3 · Save the forest/);
   assert.match(before, /Did you know/);
   assert.match(before, /data-walk-reach[^>]*>I'm here/);
@@ -81,10 +81,22 @@ test("the stop panel offers I'm here until it is reached, then Next: <stop>; the
   assert.deepEqual(walksLib.walkReachedBannerText({ ...forest, coins: undefined }), { text: "Stop reached", coins: "" }, "no coins, none shown");
   const after = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), justReached: true, iconHtml: "" }, esc);
   assert.match(after, /data-walk-next[^>]*>Next: Loughton Camp</);
-  const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "" }, esc);
+  const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "", distanceMetres: 30 }, esc);
   assert.match(last, /data-walk-reach[^>]*>I'm here/);
   assert.match(last, /data-walk-share/);
   assert.match(last, /data-walk-end/);
+});
+
+test("away from a stop the panel says how far instead of offering I'm here; with no location it asks for it", () => {
+  const forest = walk("save-the-forest");
+  const panel = (distanceMetres) => walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), iconHtml: "", distanceMetres }, esc);
+  assert.match(panel(420), /You're 420 m away/);
+  assert.match(panel(1830), /You're 1\.8 km away/);
+  assert.doesNotMatch(panel(420), /data-walk-reach/);
+  assert.match(panel(null), /Share your location to check in/);
+  assert.doesNotMatch(panel(null), /data-walk-reach/);
+  assert.match(panel(walksLib.WALK_STOP_RANGE_METRES), /data-walk-reach/, "exactly at the range still checks in");
+  assert.doesNotMatch(panel(walksLib.WALK_STOP_RANGE_METRES + 1), /data-walk-reach/);
 });
 
 test("the completion screen shows walk coins, facts found, a next walk and Share", () => {

@@ -292,14 +292,32 @@ function walkReachedBannerText(walk) {
   return coins ? { text: "Stop reached", coins: `+${walkCoinsPhrase(coins.perStop)}` } : { text: "Stop reached", coins: "" };
 }
 
+/** How close the reader must be to a stop to check in, in metres. */
+const WALK_STOP_RANGE_METRES = 75;
+
+/**
+ * The check-in control at a stop that is not yet reached: "I'm here" only when `metres` (the reader's straight-line distance to
+ * the stop; null with no real location) is within range, otherwise what is stopping it, in words.
+ */
+function walkReachZoneMarkup(stop, metres, escape) {
+  const name = escape(stop.name);
+  if (Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES) {
+    return `<span class="walk-here" data-walk-here><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
+  }
+  const text = Number.isFinite(metres)
+    ? `You're ${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(metres))} m`} away. Get within ${WALK_STOP_RANGE_METRES} m of ${stop.name} to check in.`
+    : `Share your location to check in at ${stop.name}.`;
+  return `<span class="walk-here walk-away" data-walk-here role="status">${escape(text)}</span>`;
+}
+
 /** The compact panel at a stop (about 190px on a phone): the stop, progress segments, its fact, Share, and the reach / next action. */
-function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml, distanceMetres = null }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
-  if (!reached) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${escape(stop.name)} as reached">I'm here</button>`;
+  if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape);
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
@@ -400,6 +418,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkKickerText,
     walkDetailMarkup,
     walkStopPanelMarkup,
+    walkReachZoneMarkup,
+    WALK_STOP_RANGE_METRES,
     walkReachedBannerText,
     walkCompleteMarkup,
     walksScoreMarkup,

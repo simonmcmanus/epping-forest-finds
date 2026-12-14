@@ -29,6 +29,24 @@ async function openForestWalk(page, options) {
   await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
 }
 
+// Checking in needs the reader at the stop: put the device there (geolocation) and wait for the control to follow.
+async function standAtStop(page, { offsetMetres = 0 } = {}) {
+  const at = await page.evaluate(() => {
+    const screen = walkScreen();
+    const stop = loadedWalkById(screen.walkId).stops[screen.stopIndex];
+    return { latitude: stop.lat, longitude: stop.lon };
+  });
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: at.latitude + offsetMetres / 111320, longitude: at.longitude, accuracy: 5 });
+  // The app reads the position when it asks for it; ask again so the new fix lands.
+  await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
+  return at;
+}
+async function reachStop(page) {
+  await standAtStop(page);
+  await reachStop(page);
+}
+
 const storedProgress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), PROGRESS_KEY);
 
 test.describe("walks as quests", () => {
@@ -88,6 +106,7 @@ test.describe("walks as quests", () => {
     await expect(panel).toContainText("Stop 1 of 3 · Save the forest");
     await expect(panel).toContainText("Did you know");
     await expect(panel.getByRole("button", { name: "Share" })).toBeVisible();
+    await standAtStop(page);
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
     if (testInfo.project.name === "mobile") {
@@ -103,6 +122,7 @@ test.describe("walks as quests", () => {
     await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
     const panel = page.locator("#inspector");
     const button = page.getByRole("button", { name: /I'm here/ });
+    await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
       await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(230);
@@ -123,10 +143,23 @@ test.describe("walks as quests", () => {
     }).toBe(true);
   });
 
+  test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+    await expect(page.locator(".walk-away")).toContainText("Share your location");
+    await standAtStop(page, { offsetMetres: 420 });
+    await expect(page.locator(".walk-away")).toContainText(/You're (4\d\d|3\d\d) m away/);
+    await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+    await standAtStop(page, { offsetMetres: 20 });
+    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await expect(page.locator(".walk-away")).toHaveCount(0);
+  });
+
   test("marking a stop reached shows 'Stop reached +10 coins', remembers it on this device, and Next moves to the next stop", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     await expect(page.locator(".walk-banner")).toContainText("Stop reached");
     await expect(page.locator(".walk-banner")).toContainText("+10 coins");
     expect((await storedProgress(page))[FOREST].reached).toEqual([0]);
@@ -149,7 +182,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1], startedAt: 1, completedAt: null } } });
     await page.getByRole("button", { name: "Continue the walk" }).click();
     await expect(page.locator(".walk-stop-title")).toHaveText("Loughton Camp");
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     const complete = page.locator(".walk-complete");
     await expect(complete).toBeVisible();
     await expect(complete.locator(".walk-complete-title")).toHaveText("Walk complete");
@@ -248,12 +281,14 @@ test.describe("walks as quests", () => {
     await page.getByRole("button", { name: "Start the walk" }).focus();
     await page.keyboard.press("Enter");
     await focusInside("Start");
+    await standAtStop(page);
     await page.getByRole("button", { name: /I'm here/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("I'm here");
     await page.getByRole("button", { name: /^Next:/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("Next");
+    await standAtStop(page);
     await page.getByRole("button", { name: /I'm here/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("I'm here on the second stop");
@@ -263,6 +298,7 @@ test.describe("walks as quests", () => {
     await page.locator('.walk-stop-row[data-walk-stop="2"]').focus();
     await page.keyboard.press("Enter");
     await focusInside("a stop row");
+    await standAtStop(page);
     await page.getByRole("button", { name: /I'm here/ }).focus();
     await page.keyboard.press("Enter");
     await focusInside("the last stop");
@@ -301,7 +337,7 @@ test.describe("walks as quests", () => {
     await expect(live).toHaveAttribute("role", "status");
     await expect(live).toBeEmpty();
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     await expect(live).toContainText("Stop reached +10 coins");
   });
 
@@ -378,7 +414,7 @@ test.describe("walks as quests", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     await expect(page.locator(".walk-banner")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-stop-reached.png");
@@ -428,7 +464,7 @@ test.describe("walks as quests", () => {
     progress[FOREST] = { reached: [0, 1], startedAt: 1, completedAt: null };
     await openForestWalk(page, { progress });
     await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     await expect(page.getByRole("button", { name: "All walks" })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-complete-all-walks.png");
@@ -438,7 +474,7 @@ test.describe("walks as quests", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
-    await page.getByRole("button", { name: /I'm here/ }).click();
+    await reachStop(page);
     await expect(page.locator(".walk-complete")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-complete.png");
