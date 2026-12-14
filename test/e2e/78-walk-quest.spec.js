@@ -44,7 +44,7 @@ async function standAtStop(page, { offsetMetres = 0 } = {}) {
 }
 async function reachStop(page) {
   await standAtStop(page);
-  await reachStop(page);
+  await page.getByRole("button", { name: /I'm here/ }).click();
 }
 
 const storedProgress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), PROGRESS_KEY);
@@ -157,11 +157,13 @@ test.describe("walks as quests", () => {
   });
 
   test("marking a stop reached shows 'Stop reached +10 coins', remembers it on this device, and Next moves to the next stop", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await reachStop(page);
-    await expect(page.locator(".walk-banner")).toContainText("Stop reached");
-    await expect(page.locator(".walk-banner")).toContainText("+10 coins");
+    await expect(page.locator("#walkLive")).toContainText("Stop reached +10 coins");
+    await expect(page.locator(".walk-banner")).toHaveCount(0);
+    await expect(page.locator("canvas.walk-confetti")).toHaveCount(1);
     expect((await storedProgress(page))[FOREST].reached).toEqual([0]);
     await page.getByRole("button", { name: "Next: St John's churchyard: Willingale plaque" }).click();
     await expect(page.locator(".walk-stop-title")).toHaveText("St John's churchyard: Willingale plaque");
@@ -331,6 +333,15 @@ test.describe("walks as quests", () => {
     expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("#inspector, .inspector-actions")))).toBe(true);
   });
 
+  test("with reduced motion a check-in announces itself and draws no confetti", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await reachStop(page);
+    await expect(page.locator("#walkLive")).toContainText("Stop reached");
+    await expect(page.locator("canvas.walk-confetti")).toHaveCount(0);
+  });
+
   test("'Stop reached' is announced through one live region that is on the page, empty, before anything happens", async ({ page }) => {
     await openForestWalk(page);
     const live = page.locator("#walkLive");
@@ -415,7 +426,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await reachStop(page);
-    await expect(page.locator(".walk-banner")).toBeVisible();
+    await expect(page.locator("#walkLive")).toContainText("Stop reached");
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-stop-reached.png");
   });
