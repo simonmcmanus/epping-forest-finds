@@ -1037,7 +1037,7 @@ function renderTownHubPage(appHtml, context) {
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.
-  html = replaceOnce(html, rules.appIconHtml("nearby", "app-icon title-icon"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
+  html = replaceOnce(html, rules.appIconHtml("nearby", "app-icon title-icon"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(town.signpost || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
   html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);

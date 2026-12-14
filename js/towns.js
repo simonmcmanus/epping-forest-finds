@@ -232,7 +232,18 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml) {
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
   const links = `<p class="town-about-links"><a class="town-about-link" href="${escape(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townRoyalMarkup(town, escape, iconHtml)}${links}</section>`;
+  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townFigureMarkup(town, escape, iconHtml)}${townRoyalMarkup(town, escape, iconHtml)}${links}</section>`;
+}
+
+/**
+ * The town's landmark picture (its `icon`, the artwork that used to head the sheet; the header now shows the signpost), as a figure
+ * in the About body: fixed square size so nothing shifts, lazy, no extra request beyond the icon's own file. Omitted when the town has no
+ * picture of its own, or it is the same file as the signpost.
+ */
+function townFigureMarkup(town, escape, iconHtml) {
+  if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
+  const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
+  return image ? `<figure class="town-about-figure" data-town-figure>${image}<figcaption>${escape(town.name)}</figcaption></figure>` : "";
 }
 
 /**

@@ -3970,7 +3970,7 @@ function openWalksPage() {
 // The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
 // (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
-  return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;

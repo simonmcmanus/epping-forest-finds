@@ -235,6 +235,26 @@ test.describe("a town's camera frame", () => {
   }
 });
 
+test.describe("the town's landmark picture", () => {
+  test("Loughton's About tab shows its landmark picture in the body, the header shows the signpost, on the generated page and after boot", async ({ page, browser, baseURL }) => {
+    const check = async (target) => {
+      const figure = target.locator("#inspectorBody .town-about [data-town-figure] img");
+      await expect(figure).toBeVisible();
+      await expect.poll(() => figure.evaluate((img) => img.naturalWidth), "the picture loads").toBeGreaterThan(0);
+      expect(await figure.getAttribute("src")).toContain("town-loughton.png");
+      expect(await target.locator("#inspectorBody .town-about-figure").evaluate((el) => !el.closest(".inspector-title-section"))).toBe(true);
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toContain("sign");
+    };
+    const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const staticPage = await noJs.newPage();
+    await staticPage.goto("/towns/loughton/");
+    await check(staticPage);
+    await noJs.close();
+    await open(page, "/towns/loughton/");
+    await check(page);
+  });
+});
+
 test.describe("the town About tab's royal box", () => {
   const TOWNS_WITH_ROYAL = require("../../data/towns.json").towns;
   for (const town of TOWNS_WITH_ROYAL) {
