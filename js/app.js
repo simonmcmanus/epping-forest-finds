@@ -3526,8 +3526,6 @@ function activeFiltersShowFullListWithoutLocation() {
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
-// The generated page's walk cards (see boot): they stand in for the walks panel until walks.json arrives.
-let _serverWalkCardsHtml = "";
 // The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
 // open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
 function townSheetFrameTown(slug) {

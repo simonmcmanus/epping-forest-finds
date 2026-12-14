@@ -880,6 +880,8 @@ function staticNearbyIndexFiltersAreDefault() {
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
+// The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
+let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
   const townsKnown = Boolean(loadedTowns()) || townsRegistry.failed;
   const placesKnown = typeof townPlacesPending === "function" ? !townPlacesPending() : true;
