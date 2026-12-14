@@ -3846,7 +3846,7 @@ function placePartOfHtml(place) {
   const towns = loadedTowns();
   if (!towns || !place) return "";
   const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-  return town ? townPartOfMarkup(town, town.icon ? appIconHtml(town.icon) : "", escapeHtml) : "";
+  return town ? townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml) : "";
 }
 
 // "On the <walk>" rows for a place that is a stop of one or more walks.

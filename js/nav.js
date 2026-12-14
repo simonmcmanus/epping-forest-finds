@@ -2332,9 +2332,11 @@ function updateNearbyAnchorBar() {
   // offering "Use my location", which it never asks for.
   const resetButton = bar.querySelector('[data-action="reset-nearby-anchor"]');
   if (resetButton) {
-    resetButton.hidden = isFarFromForest();
+    // On a town the way back is to the town (the frame is the town, not the reader), wherever the reader is.
+    const townFrame = typeof townFrameScope === "function" ? townFrameScope() : null;
+    resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
-    if (resetLabel) resetLabel.textContent = hasRealLocation() ? "Use my location" : "Back to High Beach";
+    if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
   // Mid-exit the card keeps its old wording; the generic fallback would flash in as it fades out.
   if (bar.classList && bar.classList.contains("is-leaving")) return;
