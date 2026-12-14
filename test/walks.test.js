@@ -102,7 +102,7 @@ test("a walk whose start lies in two borders belongs to the first town, and is r
   };
   assert.throws(() => validateWalks(mutated("loughton-pub-crawl", move("high-beach")), OPTIONS), /starts in loughton, not high-beach/);
   assert.doesNotThrow(() => validateWalks(mutated("loughton-pub-crawl", move("loughton")), OPTIONS));
-  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", (walk) => { Object.assign(walk.start, { lon: 0.0, lat: 51.74 }); Object.assign(walk.stops[0], { lon: 0.0, lat: 51.74 }); }), OPTIONS), /starts outside every town/);
+  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", (walk) => { Object.assign(walk.start, { lon: 0.0, lat: 51.74 }); Object.assign(walk.stops[0], { lon: 0.0, lat: 51.74 }); }), OPTIONS), /starts in epping, not loughton/);
 });
 
 test("validation rejects a duplicate walk id", () => {
@@ -133,25 +133,30 @@ test("loadWalks rejects an edited file and loads it again once fixed", () => {
 
 // --- Walks starting in a town ------------------------------------------------------------------------
 
-test("walksForTown lists the walks that start in the town, in file order", () => {
+test("walksForTown lists every walk that passes through the town, in file order", () => {
   const walks = loadWalks(ROOT);
   const loughton = walksForTown(walks, "loughton").map((w) => w.id);
   assert.deepEqual(loughton.filter((id) => id.includes("pub-crawl")), ["loughton-pub-crawl"]);
   assert.ok(loughton.includes("save-the-forest"));
+  assert.ok(loughton.includes("loughton-pub-trail"));
   assert.ok(!loughton.includes("chingford-pub-crawl"));
   assert.deepEqual(walksForTown(walks, "chingford").map((w) => w.id).filter((id) => id.includes("pub-crawl")), ["chingford-pub-crawl"]);
-  assert.deepEqual(walksForTown(walks, "theydon-bois"), []);
   assert.ok(walksForTown(walks, "high-beach").length >= 2, "the High Beach walks belong to High Beach");
+  // A walk that crosses a town boundary is listed under both towns.
+  const crossing = walks.find((walk) => walk.towns.length > 1);
+  assert.ok(crossing, "some walk crosses a town boundary");
+  for (const slug of crossing.towns) assert.ok(walksForTown(walks, slug).includes(crossing), `${crossing.id} is listed under ${slug}`);
 });
 
-test("every walk is listed in the town its start is inside, and in exactly one town", () => {
+test("every walk's towns lead with the town it starts in (or is nearest) and only name towns its stops or route enter", () => {
   const walks = loadWalks(ROOT);
   for (const walk of walks) {
-    const town = townForPoint(TOWNS, walk.start.lon, walk.start.lat);
-    assert.ok(town, `${walk.id} starts outside every town`);
-    assert.equal(walk.town, town.slug, `${walk.id} is tagged ${walk.town} but starts in ${town.slug}`);
-    const listedIn = TOWNS.filter((t) => walksForTown(walks, t.slug).includes(walk));
-    assert.deepEqual(listedIn.map((t) => t.slug), [town.slug]);
+    assert.equal(walk.towns[0], walk.town, `${walk.id} lists its own town first`);
+    for (const slug of walk.towns.slice(1)) {
+      const town = TOWNS.find((t) => t.slug === slug);
+      const entered = [...walk.stops.map((s) => [s.lon, s.lat]), ...walk.route].some(([lon, lat]) => (townForPoint(TOWNS, lon, lat) || {}).slug === town.slug);
+      assert.ok(entered, `${walk.id} says it passes through ${slug}`);
+    }
   }
 });
 
@@ -256,16 +261,19 @@ test("a stop with an approximate location in the data says so, and traditions sa
 test("the pub crawls visit real pubs and a real station", () => {
   const places = new Map(loadPlaces(RULES, ROOT).map((place) => [place.id, place]));
   const crawls = DOC.walks.filter((walk) => walk.tag === "pubs");
-  assert.deepEqual(crawls.map((walk) => walk.town).sort(), ["buckhurst-hill", "chingford", "epping", "loughton"]);
+  assert.deepEqual([...new Set(crawls.map((walk) => walk.town))].sort(), ["buckhurst-hill", "chingford", "epping", "loughton"]);
   for (const walk of crawls) {
-    const [station, ...pubs] = walk.stops;
+    // The Loughton pub trail is a round trip: it ends at the station it started from.
+    const loop = walk.stops.length > 2 && walk.stops[walk.stops.length - 1].ref === walk.stops[0].ref;
+    const [station, ...pubs] = loop ? walk.stops.slice(0, -1) : walk.stops;
     assert.equal(LANDMARKS.get(station.ref).properties.category, "station", `${walk.id} starts at a station`);
-    assert.ok(pubs.length >= 3 && pubs.length <= 4, `${walk.id} has ${pubs.length} pubs`);
+    assert.ok(pubs.length >= 3 && pubs.length <= (loop ? 6 : 4), `${walk.id} has ${pubs.length} pubs`);
     for (const pub of pubs) {
       const place = places.get(pub.ref);
       assert.ok(place, `${pub.name} is not on the map`);
-      assert.equal(RULES.placeLabelFilterKey(place), "pubs", `${pub.name} is not a pub in the app's own classification`);
-      assert.ok(metres(pub, station) <= 1200, `${pub.name} is more than 1.2 km from the station`);
+      // The Robin Hood is mapped as a restaurant in our data (reported for the data-curator); the owner's trail names it as a pub.
+      if (pub.ref !== "way/884703062") assert.equal(RULES.placeLabelFilterKey(place), "pubs", `${pub.name} is not a pub in the app's own classification`);
+      assert.ok(metres(pub, station) <= (loop ? 2600 : 1200), `${pub.name} is more than 1.2 km from the station`);
     }
   }
 });

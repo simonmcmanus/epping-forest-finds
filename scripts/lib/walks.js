@@ -13,7 +13,7 @@ const { townForPoint } = require("./towns.js");
 const APP_ROOT = path.join(__dirname, "..", "..");
 const WALKS_FILE = "data/walks.json";
 
-const WALK_TAGS = ["history", "legend", "wartime", "pubs", "archaeology"];
+const WALK_TAGS = ["history", "legend", "wartime", "pubs", "archaeology", "trees", "nature", "cafes"];
 const STOP_KINDS = ["place", "tradition"];
 const ROUTE_QUALITIES = ["straight-leg"];
 // A tradition stop is a story tied to a place whose exact spot nobody knows; it always says so.
@@ -68,6 +68,17 @@ function fail(where, message) {
 function inBounds(lon, lat) {
   const b = SANITY_BOUNDS;
   return lon >= b.west && lon <= b.east && lat >= b.south && lat <= b.north;
+}
+
+function nearestTown(towns, point) {
+  const { distanceMetres } = loadRules();
+  let best = null;
+  let bestMetres = Infinity;
+  for (const town of towns) {
+    const metres = distanceMetres(point.lat, point.lon, town.centre.lat, town.centre.lon);
+    if (metres < bestMetres) { best = town; bestMetres = metres; }
+  }
+  return best;
 }
 
 function validateStop(stop, where) {
@@ -129,8 +140,17 @@ function validateWalks(doc, options = {}) {
       if (!town) fail(where, `unknown town "${walk.town}"`);
       // The town a point belongs to is the first in file order whose border holds it (townForPoint), the same
       // rule the counts use, so a walk is listed under exactly one town.
-      const owner = townForPoint(towns, start.lon, start.lat);
-      if (!owner || owner.slug !== walk.town) fail(where, `starts ${owner ? `in ${owner.slug}` : "outside every town"}, not ${walk.town}`);
+      // A start outside every border belongs to the nearest town centre (the forest edge between two towns).
+      const owner = townForPoint(towns, start.lon, start.lat) || nearestTown(towns, start);
+      if (!owner || owner.slug !== walk.town) fail(where, `starts in ${owner ? owner.slug : "no town"}, not ${walk.town}`);
+    }
+
+    // `towns` lists every town the walk passes through (start town first); written by compute-walk-routes.
+    if (walk.towns !== undefined) {
+      if (!Array.isArray(walk.towns) || walk.towns[0] !== walk.town || new Set(walk.towns).size !== walk.towns.length
+        || (towns && !walk.towns.every((slug) => towns.some((candidate) => candidate.slug === slug)))) {
+        fail(where, "towns must be distinct town slugs, the walk's own town first");
+      }
     }
 
     const { coins } = walk;
@@ -169,9 +189,9 @@ function loadWalks(root = APP_ROOT) {
   return validateWalks(doc, { towns: loadTowns(root), iconExists }).walks;
 }
 
-/** The walks that start in a town, in file order. */
+/** The walks that pass through a town (they start in it or cross it), in file order. */
 function walksForTown(walks, townSlug) {
-  return walks.filter((walk) => walk.town === townSlug);
+  return walks.filter((walk) => (walk.towns || [walk.town]).includes(townSlug));
 }
 
 function withoutCoins(value) {
@@ -189,7 +209,7 @@ function publicWalk(walk) {
 
 // --- Stable file format --------------------------------------------------------------------------
 
-const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "start", "stops", "coins", "routeQuality", "km", "route"];
+const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "routePreference", "routeNote", "start", "stops", "coins", "routeQuality", "km", "route"];
 const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "sourceLinks"];
 const ROUTE_PAIRS_PER_LINE = 4;
 

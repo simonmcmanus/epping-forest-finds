@@ -16,11 +16,14 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { loadAppRules } = require("./report/map-inventory.js");
 const { WALKS_FILE, walkDistanceKm, serializeWalks } = require("./lib/walks.js");
+const { loadTowns, townForPoint } = require("./lib/towns.js");
 
 const APP_ROOT = path.join(__dirname, "..");
 const COORDINATE_DECIMALS = 5;
 // How far a stop may be from the network and still be joined to it (js/routing.js default is 250).
 const MAX_SNAP_METRES = 250;
+// A walk that prefers forest paths may join them from further away (a town stop to the nearest forest track).
+const PATH_SNAP_METRES = 600;
 
 // Web Mercator, as the app projects the map: conformal, so "nearest" means nearest on the ground.
 const toWorld = ([lon, lat]) => ({
@@ -74,7 +77,10 @@ function buildNetwork(roadsGeojson, pathsGeojson) {
 
 function loadNetwork(root = APP_ROOT) {
   const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
-  return buildNetwork(read("data/local-roads.geojson"), read("data/local-paths.geojson"));
+  const roads = read("data/local-roads.geojson");
+  const paths = read("data/local-paths.geojson");
+  // `pathsOnly` is the forest tracks and paths with no road in it: a walk that prefers them tries it first, leg by leg.
+  return { ...buildNetwork(roads, paths), pathsOnly: buildNetwork({ features: [] }, paths).graph, towns: loadTowns(root) };
 }
 
 const round = (value) => Number(value.toFixed(COORDINATE_DECIMALS));
@@ -84,18 +90,19 @@ const round = (value) => Number(value.toFixed(COORDINATE_DECIMALS));
  * "straight-leg" if any leg had no walk on the network and undefined otherwise.
  */
 function routeWalk(walk, network) {
-  const { graph, distanceMetresFn } = network;
+  const { graph, distanceMetresFn, pathsOnly } = network;
+  const preferPaths = walk.routePreference === "forest-paths" && pathsOnly;
+  let pathLegs = 0;
   const { findRoutePoints } = loadRouting();
   const route = [];
   let straightLeg = false;
   for (let i = 1; i < walk.stops.length; i += 1) {
     const from = [walk.stops[i - 1].lon, walk.stops[i - 1].lat];
     const to = [walk.stops[i].lon, walk.stops[i].lat];
-    const points = findRoutePoints(graph, toWorld(from), toWorld(to), {
-      toLatLon: fromWorld,
-      distanceMetresFn,
-      maxSnapMetres: MAX_SNAP_METRES,
-    });
+    const options = { toLatLon: fromWorld, distanceMetresFn, maxSnapMetres: MAX_SNAP_METRES };
+    let points = preferPaths ? findRoutePoints(pathsOnly, toWorld(from), toWorld(to), { ...options, maxSnapMetres: PATH_SNAP_METRES }) : null;
+    if (points) pathLegs += 1;
+    else points = findRoutePoints(graph, toWorld(from), toWorld(to), options);
     let leg;
     if (points) {
       leg = points.map((point) => {
@@ -113,7 +120,22 @@ function routeWalk(walk, network) {
     route,
     km: Number(walkDistanceKm(route).toFixed(2)),
     routeQuality: straightLeg ? "straight-leg" : undefined,
+    routeNote: preferPaths
+      ? (pathLegs === walk.stops.length - 1 ? "Follows forest paths and tracks between every stop."
+        : pathLegs ? "Follows forest paths and tracks where they join the stops; the rest follows roads." : "No forest path joins these stops, so the route follows roads.")
+      : undefined,
   };
+}
+
+/** Every town the walk passes through: its own town first, then the towns its stops and route enter, in order. */
+function townsAlongRoute(towns, walk, route) {
+  const order = [walk.town];
+  const points = [...walk.stops.map((stop) => [stop.lon, stop.lat]), ...route];
+  for (const [lon, lat] of points) {
+    const town = townForPoint(towns, lon, lat);
+    if (town && !order.includes(town.slug)) order.push(town.slug);
+  }
+  return order;
 }
 
 /** The walks document with every route, km and routeQuality recomputed. */
@@ -121,9 +143,10 @@ function computeWalkRoutes(doc, network) {
   return {
     ...doc,
     walks: doc.walks.map((walk) => {
-      const { routeQuality, ...rest } = walk;
-      const { route, km, routeQuality: quality } = routeWalk(walk, network);
-      return { ...rest, ...(quality ? { routeQuality: quality } : {}), km, route };
+      const { routeQuality, routeNote: _oldNote, towns: _oldTowns, ...rest } = walk;
+      const { route, km, routeQuality: quality, routeNote } = routeWalk(walk, network);
+      const towns = network.towns ? townsAlongRoute(network.towns, walk, route) : undefined;
+      return { ...rest, ...(towns ? { towns } : {}), ...(routeNote ? { routeNote } : {}), ...(quality ? { routeQuality: quality } : {}), km, route };
     }),
   };
 }

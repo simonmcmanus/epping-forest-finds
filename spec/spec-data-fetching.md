@@ -85,14 +85,18 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 
 ### Walks (data)
 
+`data/walks-trails.json` (same document shape, `walks` array) holds the walks that are not stop-by-stop quests: the ten official City of London Corporation trails with their real route line (the public COMPASS_Epping GIS layer, simplified to about 6 m and rounded to 5 decimals) and the start-marker-only walks (Countrycare, Big Walk, London LOOP and similar). Each has one stop (its start), no coins, `routeKind` (`official` or `start-only`), `geometryStatus` (`Route approximate / see source` for start-only walks, which never carry a route line), `difficulty`, `terrain`, `km` where the source states a distance, and an `attribution` (credit text plus `sourceLinks`) shown in the walk detail. Official routes credit the City of London Corporation and OpenStreetMap contributors. `town` and `towns` are assigned by proximity (a route's towns by the borders it crosses, a start-only walk's by the nearest town centre). Only the beta walks feature loads it (see spec.md "Walks beta"). Further walks are added to either file and need no code change.
+
 `data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages read it at build time, and the app fetches it at every boot (`WALKS_URL`, js/loader.js) into `walksRegistry` (js/walks.js `setLoadedWalks`): one bounded 4 s attempt, not part of `placesPromise`, one slower background retry (60 s bound, started as soon as the first attempt fails, like the towns) and another when the browser comes back `online`, each applied the moment the file lands, and in the service worker's `DATA_SHELL`. `setLoadedWalks` drops any malformed walk (no usable start, fewer than two well-formed stops, or a `route` that is not an array of at least two `[lon, lat]` pairs) rather than letting the list throw. Without the file the Walks chip says walks could not be loaded and offers Retry (`retryWalksNow`). A walk is also a quest in the app, so it carries its rewards. Each walk has:
 
 | Field | Meaning |
 |-------|---------|
 | `id` | Unique, lowercase words joined by hyphens |
 | `title` | Display name |
-| `town` | A slug from `data/towns.json`; must be the town the walk starts in (`townForPoint` on `start`), so "Walks starting here" lists it once |
-| `tag` | `history`, `legend`, `wartime`, `pubs` or `archaeology` |
+| `town` | A slug from `data/towns.json`: the town the walk starts in (`townForPoint` on `start`), or, when the start is outside every border, the town whose centre is nearest |
+| `towns` | Every town the walk passes through, its own `town` first, then the towns its stops and route enter in order. Written by `scripts/compute-walk-routes.js`; a walk is listed under each of them (`walksForTown`) |
+| `routePreference` | Optional `forest-paths`: `compute-walk-routes.js` routes each leg over the forest paths and tracks alone (joining them from up to 600 m away) and only falls back to the road network for a leg no path joins; `routeNote` records what happened |
+| `tag` | `history`, `legend`, `wartime`, `pubs`, `archaeology`, `trees`, `nature` or `cafes` |
 | `icon` | Icon registry name (`ICON_PATHS`) with a file behind it |
 | `note` | Optional line shown with the walk (for example that a link is a legend) |
 | `start` | `{name, lat, lon}`; the first stop |
