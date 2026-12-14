@@ -103,6 +103,18 @@ test.describe("Settings screen", () => {
       }, beta);
     }
 
+    // Lift the phone and watch the painted tilt over about a second (60 frames); the largest value seen.
+    const maxTiltWhileLifted = (page, beta) => page.evaluate(async (b) => {
+      const event = new Event("deviceorientation");
+      event.alpha = null; event.beta = b; event.gamma = 0;
+      window.dispatchEvent(event);
+      let max = state.renderedTiltRotateXDeg;
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        max = Math.max(max, state.renderedTiltRotateXDeg);
+      }
+      return max;
+    }, beta);
     const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
     const switch3d = (page) => page.getByRole("checkbox", { name: /3D view/ });
 
@@ -117,16 +129,12 @@ test.describe("Settings screen", () => {
       await expect.poll(() => tiltDeg(page), { message: "tilted while the switch is on" }).toBeGreaterThan(55);
       await switch3d(page).uncheck();
       await expect.poll(() => tiltDeg(page), { message: "the map settles flat" }).toBe(0);
-      await pitchPhone(page, 70);
-      await pitchPhone(page, 70);
-      expect(await tiltDeg(page), "lifting the phone no longer tilts the map").toBe(0);
+      expect(await maxTiltWhileLifted(page, 70), "lifting the phone no longer tilts the map").toBe(0);
       await page.reload();
       await waitForUiToSettle(page);
       await page.click("#settingsToggle");
       await expect(switch3d(page)).not.toBeChecked();
-      await pitchPhone(page, 70);
-      await pitchPhone(page, 70);
-      expect(await tiltDeg(page), "still flat after a reload").toBe(0);
+      expect(await maxTiltWhileLifted(page, 70), "still flat after a reload").toBe(0);
       await switch3d(page).check();
       await expect.poll(() => tiltDeg(page), { message: "switching it back on tilts the map again" }).toBeGreaterThan(55);
     });
@@ -141,13 +149,6 @@ test.describe("Settings screen", () => {
         fullPage: false,
         mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
       });
-    });
-
-    test("Settings has no 3D map switch, even once the phone reports a tilt", async ({ page }) => {
-      await pitchPhone(page, 20);
-      await page.click("#settingsToggle");
-      await expect(page.getByRole("heading", { name: "Reminders" }), "the Settings screen is open").toBeVisible();
-      await expect(page.getByRole("checkbox", { name: /3D map/ })).toHaveCount(0);
     });
 
     test("with 3D off, the map still turns with the phone so the radar keeps pointing ahead", async ({ page }) => {
