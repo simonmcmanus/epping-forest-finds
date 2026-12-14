@@ -55,3 +55,23 @@ test("listTownPagePaths lists the hub, category and indexable walks pages on dis
   assert.ok(paths.includes("/towns/loughton/"));
   assert.equal(paths.filter((p) => /^\/towns\/[^/]+\/$/.test(p)).length, TOWNS.length);
 });
+
+test("every generated town page has exactly one h1, its panel title, and a title of at most 60 characters", () => {
+  const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
+  const root = siteRoot();
+  generateTownHubPages(root);
+  generateTownCategoryPages(root);
+  generateTownWalksPages(root);
+  const files = [];
+  const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "index.html") files.push(full); } };
+  walk(path.join(root, "towns"));
+  assert.ok(files.length >= 60, `${files.length} town pages`);
+  for (const file of files) {
+    const html = fs.readFileSync(file, "utf8");
+    const h1s = html.match(/<h1[ >]/g) || [];
+    assert.equal(h1s.length, 1, `${file}: one h1`);
+    assert.match(html, /<h1 id="inspectorTitle">[^<]+<\/h1>/, file);
+    const title = /<title>([^<]*)<\/title>/.exec(html)[1];
+    assert.ok(title.length <= 60, `${file}: title is ${title.length} characters: ${title}`);
+  }
+});

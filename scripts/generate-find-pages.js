@@ -812,7 +812,8 @@ function renderTownCategoryPage(appHtml, context) {
   const canonical = `${SITE_ORIGIN}${townCategoryPathFor(town.slug, category)}`;
   const heading = townCategoryHeading(category, town);
   const countLine = townCategoryCountLine(category, count, town);
-  const titleTag = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} | ${SITE_NAME}`;
+  // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
+  const titleTag = `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
   const description = `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with addresses and distances from the centre.`;
   const jsonLd = {
     "@context": "https://schema.org",
@@ -859,7 +860,7 @@ function renderTownCategoryPage(appHtml, context) {
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
   html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${townCrumbHtml(town, rules)}`, "inspector title section");
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -942,7 +943,7 @@ function renderTownWalksPage(appHtml, context) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   html = customizeConsentBannerText(html, `Enable location to see how far each walk starts from you`);
-  return html;
+  return titleAsH1(html);
 }
 
 /** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
@@ -995,6 +996,13 @@ function townHubGettingThereHtml(town, transport) {
   return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h3 id="townTransportHeading">Getting there</h3><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
 }
 
+/** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
+function titleAsH1(html) {
+  const pattern = /<h2 id="inspectorTitle">([^]*?)<\/h2>/g;
+  if ((html.match(pattern) || []).length !== 1) throw new Error("[generate-find-pages] expected exactly one inspector title to make the page's h1");
+  return html.replace(pattern, (_match, text) => `<h1 id="inspectorTitle">${text}</h1>`);
+}
+
 /** One town hub page. `context` is { town, links, walks, transport, otherTowns, rules }; walks are already public. */
 function renderTownHubPage(appHtml, context) {
   const { town, links, walks, transport, otherTowns, rules } = context;
@@ -1036,7 +1044,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, `${counts.length ? counts.join(", ") : "Map"} near Epping Forest`, heading);
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
-  return html;
+  return titleAsH1(html);
 }
 
 /** Writes towns/<town>/index.html for every town. Returns the slugs written. */

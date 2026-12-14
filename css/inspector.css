@@ -461,7 +461,8 @@
   display: none;
 }
 
-.inspector h2 {
+.inspector h2,
+.inspector h1#inspectorTitle {
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.08;
@@ -2349,7 +2350,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   background: linear-gradient(180deg, rgba(247, 251, 246, 0.88), rgba(255, 255, 255, 0));
 }
 
-.inspector h2 {
+.inspector h2,
+.inspector h1#inspectorTitle {
   font-weight: 750;
   letter-spacing: -0.035em;
 }

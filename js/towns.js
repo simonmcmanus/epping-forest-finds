@@ -15,7 +15,7 @@ const TOWN_CATEGORY_DEFS = [
   { kind: "subfilter", key: "cafes", label: "Cafés", noun: "cafés", singular: "café" },
   { kind: "subfilter", key: "restaurants", label: "Restaurants", noun: "restaurants", singular: "restaurant" },
   { kind: "subfilter", key: "shops", label: "Shops", noun: "shops", singular: "shop" },
-  { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques", singular: "historic place or plaque" },
+  { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques", singular: "historic place or plaque", titleNoun: "history sites", titleSingular: "history site" },
 ];
 
 const TOWN_CATEGORY_PATH_PATTERN = /^\/towns\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/;

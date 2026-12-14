@@ -134,7 +134,7 @@ test("the page's count equals the town page's button and the heading says it", (
     assert.equal(Number(button[1]), count);
     const html = readPage(town, category);
     assert.equal(cards(html).length, count);
-    assert.match(html, new RegExp(`<h2 id="inspectorTitle">${category.label} in ${town.name}</h2>`));
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle">${category.label} in ${town.name}</h1>`));
     assert.match(html, new RegExp(`<p id="inspectorType" class="type">${count} ${count === 1 ? category.singular : category.noun} in the (?:parish|area)</p>`));
   }
 });

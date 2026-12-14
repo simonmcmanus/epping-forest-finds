@@ -30,14 +30,14 @@ function townCategories(rules, defs = TOWN_CATEGORY_DEFS) {
       const group = rules.FILTER_GROUPS.find((candidate) => candidate.key === def.key);
       if (!group) throw new Error(`[town-categories] no filter group "${def.key}" in js/categories.js`);
       return {
-        key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, icon: group.icon,
+        key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, titleNoun: def.titleNoun, titleSingular: def.titleSingular, icon: group.icon,
         filterKeys: group.subfilters.map((subfilter) => subfilter.key), isGroup: true,
       };
     }
     const subfilter = rules.FILTER_GROUPS.flatMap((group) => group.subfilters).find((candidate) => candidate.key === def.key);
     if (!subfilter) throw new Error(`[town-categories] no filter "${def.key}" in js/categories.js`);
     return {
-      key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, icon: subfilter.icon,
+      key: def.key, slug: slugFor(def.key), label: def.label, noun: def.noun, singular: def.singular, titleNoun: def.titleNoun, titleSingular: def.titleSingular, icon: subfilter.icon,
       filterKeys: [def.key], isGroup: false,
     };
   });
