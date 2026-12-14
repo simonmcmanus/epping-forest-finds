@@ -172,9 +172,9 @@ test.describe("Nearby filter rail", () => {
     await context.close();
   });
 
-  test("the rail's controls are the seven group icons and the fold chevron, in that order", async ({ page }) => {
+  test("the rail's controls are the seven place group icons, the Walks icon and the fold chevron, in that order", async ({ page }) => {
     const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
-    expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
+    expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "walks", "fold"]);
   });
 
   test("a chip narrows in place without a panel slide and keeps the URL on plain Nearby", async ({ page }) => {

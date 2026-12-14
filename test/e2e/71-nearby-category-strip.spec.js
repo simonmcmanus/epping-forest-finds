@@ -184,7 +184,7 @@ test.describe("Nearby category strip", () => {
         railBox: box(strip.closest(".filter-rail")),
       };
     });
-    expect(layout.icons).toHaveLength(7);
+    expect(layout.icons).toHaveLength(8);
     expect(layout.scrolls, "the strip does not scroll sideways").toBe(false);
     const all = [...layout.icons, layout.fold];
     for (const target of all) {
@@ -229,7 +229,7 @@ test.describe("Nearby category strip", () => {
       await page.setViewportSize({ width, height: 800 });
       await waitForUiToSettle(page);
       const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left }; }));
-      expect(boxes).toHaveLength(8);
+      expect(boxes).toHaveLength(9);
       for (const b of boxes) {
         expect(b.h).toBeGreaterThanOrEqual(48);
         expect(b.w).toBeGreaterThanOrEqual(36);

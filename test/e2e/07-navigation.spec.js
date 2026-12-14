@@ -196,7 +196,7 @@ test.describe("URL navigation", () => {
         if (await page.evaluate(() => document.activeElement?.dataset?.railKey === "nature")) break;
       }
       await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]')).toBeFocused();
-      for (const key of ["food", "transport", "history", "locations", "stories", "events"]) {
+      for (const key of ["food", "transport", "history", "locations", "stories", "events", "walks"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`)).toBeFocused();
       }
