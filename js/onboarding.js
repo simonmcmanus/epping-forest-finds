@@ -4,9 +4,13 @@
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
 
+// The Walks chip lists walks rather than choosing map pins, so map setup leaves it out: no tile, and the
+// "Showing N of total" counts are of the place categories only.
+const ONBOARDING_FILTER_GROUPS = FILTER_GROUPS.filter((group) => group.key !== "walks");
+
 const ONBOARDING_STEPS = [
   { type: "welcome" },
-  ...FILTER_GROUPS.map((g) => ({ type: "group", group: g })),
+  ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g })),
 ];
 
 if (typeof globalThis !== "undefined") {
@@ -45,7 +49,7 @@ function mapSetupIconMarkup() {
 }
 
 function mapSetupSelectionPreviewMarkup(selected) {
-  const groups = FILTER_GROUPS.map((group) => {
+  const groups = ONBOARDING_FILTER_GROUPS.map((group) => {
     const shown = group.subfilters.filter((subfilter) => selected.has(subfilter.key)).length;
     return { ...group, shown, total: group.subfilters.length };
   });
@@ -71,7 +75,7 @@ function mapSetupSelectionPreviewMarkup(selected) {
 }
 
 function mapSetupShownCategoryCopy(selected) {
-  const total = FILTER_GROUPS.reduce((count, group) => count + group.subfilters.length, 0);
+  const total = ONBOARDING_FILTER_GROUPS.reduce((count, group) => count + group.subfilters.length, 0);
   const shown = Math.min(total, selected.size);
   return `Showing ${shown} of ${total}. Tap a group to change it.`;
 }
@@ -117,7 +121,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
     overlay.classList.remove("fading-out", "opening", "filter-intro");
 
     const steps = filterSetupMode
-      ? [{ type: "filter-intro" }, ...FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
+      ? [{ type: "filter-intro" }, ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
       : ONBOARDING_STEPS;
     let stepIndex = 0;
     const total = steps.length;

@@ -154,6 +154,18 @@ test.describe("Onboarding", () => {
       await expect(nature).not.toContainText(/\d+\/\d+/);
     });
 
+    test("Map setup lists place categories only: no Walks tile and the 'Showing N of total' count leaves Walks out", async ({ page }) => {
+      await page.goto("/nearby");
+      await page.locator("#consentBannerDecline").click();
+      await openMapSetup(page);
+      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      await expect(dialog.locator('.onboarding-selection-item[data-group-key="nature"]')).toBeVisible();
+      await expect(dialog.locator('.onboarding-selection-item[data-group-key="walks"]')).toHaveCount(0);
+      await expect(dialog.getByText(/^Walks\b/)).toHaveCount(0);
+      const placeCategories = await page.evaluate(() => FILTER_GROUPS.filter((group) => group.key !== "walks").reduce((n, group) => n + group.subfilters.length, 0));
+      await expect(dialog.getByText(new RegExp(`Showing \\d+ of ${placeCategories}\\.`))).toBeVisible();
+    });
+
     test("selected chips are filled with a visible check and unselected chips are plain", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
