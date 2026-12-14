@@ -72,6 +72,8 @@ const pendingDataHandOvers = new Set();
 let initialMapDownloads = Promise.resolve();
 // Set once the walks fetch exists: the Walks list's Retry button calls it (js/app.js).
 let retryWalksNow = null;
+// Likewise for the towns: the town notice's Retry (js/app.js).
+let retryTownsNow = null;
 
 function shareWithDataCache(url, response) {
   if (!response.ok || !/^data\//.test(url)) return;
@@ -273,6 +275,17 @@ async function loadMapData() {
     fetchTowns(timeoutMs).then((doc) => {
       townsRetryPending = false;
       if (doc && !loadedTowns()) applyTowns(doc);
+    });
+  };
+  retryTownsNow = () => {
+    if (loadedTowns() || townsRetryPending) return;
+    townsRegistry.failed = false;
+    notifyInteractiveDataChange();
+    townsRetryPending = true;
+    fetchTowns(8000).then((doc) => {
+      townsRetryPending = false;
+      if (doc) applyTowns(doc);
+      else { townsRegistry.failed = true; notifyInteractiveDataChange(); }
     });
   };
   fetchTowns(4000).then((doc) => {

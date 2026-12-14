@@ -5319,3 +5319,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-confirm { flex: 1 1 100%; display: grid; gap: 8px; }
 .walk-confirm-text { margin: 0; color: var(--muted); }
 .walk-share-url { width: 100%; box-sizing: border-box; min-height: 44px; padding: 4px 12px; border: 1px solid var(--tile-border); border-radius: 12px; font: inherit; }
+
+/* Choosing a town: the cards that float over the map's bottom edge step aside until it is done. */
+body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { display: none !important; }
+.town-notice { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface-soft, #f1efe9); }
+.town-notice p { margin: 0 0 6px; font-weight: 700; }
+.town-notice p:last-child { margin: 0; }

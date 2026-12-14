@@ -1616,6 +1616,13 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   toggle pubs, cafes and the rest inside Loughton (the list is that town's places under the active place filters, nearest the centre first, no radius;
   `townCategoryScope`), and the address becomes `/towns/loughton/`. `/towns/<slug>/` opens the town's places (Everything) with the walks as their own
   panel under the list; `/towns/<slug>/walks/` opens the walks view (the Walks chip alone); a link with its own `?show=` keeps it.
+- **Town notice.** A town address whose towns file cannot be read shows "Couldn't load town details. Showing the whole forest." with a Retry button
+  (`data-towns-retry`, `retryTownsNow`, `js/loader.js`) above the rail, and Retry brings the town back; an address naming no town shows "We don't have a town called that.
+  Showing the whole forest." (`state.townNotFound`, cleared by choosing a town or a rail choice). The notice never replaces silently with plain Nearby. While a
+  generated town hub or walks page is on screen its server content (and, on the walks page, its walk cards) stays until the towns, places and walks have
+  arrived or failed (`townSheetReadyToRender`); no loading skeleton replaces it. The first-run consent card and the location invite step aside while a town
+  is being chosen on the map (`body.town-choosing`) and return after. The choosing bar also lists the towns as buttons under "Pick by name": the keyboard route,
+  the map tap staying the main one.
 - **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
   tagline when a sourced `story` exists, and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
   app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by a **Walks** button

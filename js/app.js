@@ -395,6 +395,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  townNotFound: false,
   compassHeading: null,
   compassHeadingTarget: null,
   compassTargetMovedAt: 0,
@@ -3579,6 +3580,7 @@ function settleTownArrival() {
   state.townArrivalPending = false;
   if (!loadedTownBySlug(state.townSlug)) {
     state.townSlug = null;
+    state.townNotFound = true;
     return;
   }
   // /towns/<slug>/walks/ opens the walks view; the town's own address opens its places (everything), the walks below them.
@@ -3752,6 +3754,23 @@ function walksUnavailableHtml() {
     return `<p class="empty">Walks aren't available offline. They come back when you're online.</p>`;
   }
   return `<p class="empty">Walks couldn't be loaded.</p><p class="walks-empty-links"><button class="walks-retry" type="button" data-walks-retry>Retry</button></p>`;
+}
+
+// A town address whose town cannot be shown says so, instead of silently showing plain Nearby: the towns file could not be
+// read (with Retry) or the address names no town we have.
+function townNoticeHtml() {
+  // The address named a town we do not have (the path has already been rewritten to plain Nearby by now).
+  if (state.townNotFound) return `<div class="town-notice" role="status"><p>We don't have a town called that. Showing the whole forest.</p></div>`;
+  const pathname = window.location.pathname;
+  const route = townWalksRoute(pathname) || townCategoryRoute(pathname);
+  const slug = route && route.townSlug;
+  if (!slug) return "";
+  if (!loadedTowns()) {
+    if (!townsRegistry.failed) return "";
+    return `<div class="town-notice" role="status"><p>Couldn't load town details. Showing the whole forest.</p><button class="walks-retry" type="button" data-towns-retry>Retry</button></div>`;
+  }
+  if (loadedTownBySlug(slug)) return "";
+  return `<div class="town-notice" role="status"><p>We don't have a town called that. Showing the whole forest.</p></div>`;
 }
 
 function walksSectionHtml() {
@@ -4154,6 +4173,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   townPickerState.opener = opener || document.activeElement;
   townPickerState.token = restoreToken || `tp${Date.now()}`;
   state.townChoosing = true;
+  // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
+  document.body.classList.add("town-choosing");
   // On a phone the sheet would cover most of the towns: it steps down while the map is the thing being chosen from.
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
   if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(true, { reframe: false });
@@ -4186,6 +4207,7 @@ function dismissTownPicker() {
   restorePageBehind();
   if (state.townChoosing) {
     state.townChoosing = false;
+    document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
     requestDraw();
@@ -4206,6 +4228,7 @@ function closeTownPicker({ viaHistory = false } = {}) {
 
 // The header's icon and name sit outside the inspector body the list's click handler (js/nav.js) listens on.
 document.addEventListener("click", (event) => {
+  if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
@@ -4227,6 +4250,7 @@ function chooseTown(slug) {
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   dismissTownPicker();
   state.townSlug = next;
+  state.townNotFound = false;
   state.townArrivalPending = false;
   if (next) setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
@@ -4560,6 +4584,7 @@ function syncRailUrl() {
 // Saves a filter set: the reader's own choice, which persists and moves a view (a landing or an old ?show=
 // link) to plain /nearby.
 function saveFilterSet(nextFilters, { railTap = false } = {}) {
+  state.townNotFound = false;
   setOverviewFilters(nextFilters, { persist: true, railTap });
   syncRailUrl();
 }
@@ -4771,8 +4796,8 @@ function overviewPlacesListHtml() {
   // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
   const navigationHtml = categoryScope
-    ? `${placeDataNoteHtml()}${lastOverviewRailHtml}${townSubchipsHtml(categoryScope)}`
-    : `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
+    ? `${placeDataNoteHtml()}${townNoticeHtml()}${lastOverviewRailHtml}${townSubchipsHtml(categoryScope)}`
+    : `${placeDataNoteHtml()}${townNoticeHtml()}${lastOverviewRailHtml}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   if (walksListActive() && !getActivePointFilterKeys().length) return navigationHtml;
   // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the

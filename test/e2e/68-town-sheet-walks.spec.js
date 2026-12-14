@@ -390,6 +390,44 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/towns\/epping\/$/);
   });
 
+  test("the first-run consent card steps aside while a town is being chosen on the map, and comes back after", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
+    await mockCowApi(page);
+    await page.goto("/towns/loughton/");
+    const accept = page.locator("#consentBannerAccept");
+    await expect(accept).toBeVisible();
+    await page.waitForFunction(() => loadedTowns() && typeof openTownPicker === "function");
+    await page.evaluate(() => openTownPicker(document.body));
+    await expect(page.getByRole("region", dialogName)).toBeVisible();
+    await expect(accept, "the bar is not covered by the card").toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("region", dialogName)).toHaveCount(0);
+    await expect(accept).toBeVisible();
+  });
+
+  test("a town address whose towns file cannot be read says so with Retry, and Retry brings the town back", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.clock.install();
+    await page.route("**/data/towns.json", (route) => route.abort());
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && state.dataLoaded);
+    await page.clock.runFor(5000);
+    const notice = page.locator("#inspectorBody .town-notice");
+    await expect(notice).toContainText("Couldn't load town details. Showing the whole forest.");
+    await page.unroute("**/data/towns.json");
+    await notice.getByRole("button", { name: "Retry" }).click();
+    await page.clock.runFor(500);
+    await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
+    await expect(page.locator("#inspectorBody .town-notice")).toHaveCount(0);
+  });
+
+  test("an address naming no town says so rather than showing plain Nearby silently", async ({ page }) => {
+    await open(page, "/towns/nowhere/walks/");
+    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a town called that. Showing the whole forest.");
+  });
+
   test("Back and Forward move between the towns chosen on the map", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
