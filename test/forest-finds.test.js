@@ -26951,6 +26951,34 @@ test("a footprint's outline skips the edges cut along a cell seam or a neighbour
   assert.deepEqual(Array.from(app.footprintCutEdges(piece, [])), [false, false, false, false], "nothing cut leaves every edge outlined");
 });
 
+test("once the selection-exit reveal is over its grouping is let go, so a later reveal at the same camera groups afresh", () => {
+  const items = markerScatter(30, 300, ["tree"]);
+  const lookup = markerLookup(items);
+  let builds = 0;
+  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
+  const near = app.swapGlobalFunction("isNearCanvas", () => false);
+  let revealing = true;
+  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => revealing);
+  const view = app.state.viewport;
+  try {
+    app.state.selectionTransition.outgoingIconLookup = lookup;
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
+    frame(); frame();
+    const during = builds;
+    assert.ok(during >= 1);
+    revealing = false; frame();
+    revealing = true; frame();
+    assert.ok(builds > during, "the reveal groups again rather than reusing the finished one");
+  } finally {
+    app.swapGlobalFunction("buildMapMarkers", realBuild);
+    app.swapGlobalFunction("isNearCanvas", near);
+    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.resetMarkerGroupMemory();
+  }
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
@@ -27088,34 +27116,6 @@ test("the selection-exit grouping is reused while the camera rests and rebuilt a
     app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
     Object.assign(view, { tx: saved.tx, ty: saved.ty, scale: saved.scale });
     app.state.canvasLogicalWidth = saved.width;
-    app.state.selectionTransition.outgoingIconLookup = null;
-    app.resetMarkerGroupMemory();
-  }
-});
-
-test("once the selection-exit reveal is over its grouping is let go, so a later reveal at the same camera groups afresh", () => {
-  const items = markerScatter(30, 300, ["tree"]);
-  const lookup = markerLookup(items);
-  let builds = 0;
-  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
-  const near = app.swapGlobalFunction("isNearCanvas", () => false);
-  let revealing = true;
-  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => revealing);
-  const view = app.state.viewport;
-  try {
-    app.state.selectionTransition.outgoingIconLookup = lookup;
-    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
-    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
-    frame(); frame();
-    const during = builds;
-    assert.ok(during >= 1);
-    revealing = false; frame();
-    revealing = true; frame();
-    assert.ok(builds > during, "the reveal groups again rather than reusing the finished one");
-  } finally {
-    app.swapGlobalFunction("buildMapMarkers", realBuild);
-    app.swapGlobalFunction("isNearCanvas", near);
-    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
     app.state.selectionTransition.outgoingIconLookup = null;
     app.resetMarkerGroupMemory();
   }
