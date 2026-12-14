@@ -1935,8 +1935,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     not move focus into the card). Escape from anywhere in the rail, or tapping the open group's icon, closes the card and
     returns focus to the group's icon. Closing for any reason while focus is inside the card moves it to the icon,
     never to the page.
-  - **Scroll closes the card.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
-    top) closes the open card. Only the reader's own scrolling counts: a scroll event is read as theirs when reader
+  - **Scroll folds the rail.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
+    top) folds the whole rail, the icon strip and any open chip row, to its slim bar in one move (`foldRailOnScroll`, `js/app.js`); the fold is not saved to the device, so the next visit starts as the reader left it, and focus inside the rail goes to the fold button. It applies whether or not a group is open. Only the reader's own scrolling counts: a scroll event is read as theirs when reader
     input happened within the last 600ms (js/nav.js `setupRailScrollClose`). Reader input is a wheel, a touch, a
     press on the scrollbar (a pointerdown on the scroller itself) or a scroll key (PageDown, PageUp, Space, ArrowDown,
     ArrowUp, End, Home). A touch or scrollbar press holds intent for the whole press, then the 600ms tail; a hold
