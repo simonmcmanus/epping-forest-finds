@@ -31,6 +31,10 @@ function handleMapClick(event) {
     return;
   }
 
+  // The Walks filter's start pins: a tap on one opens that walk.
+  const walkStart = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  if (walkStart) { openWalk(walkStart.id); return; }
+
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
   if (tapLandsOnFrozenPaintedMarker(screen)) return;

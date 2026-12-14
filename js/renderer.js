@@ -648,6 +648,7 @@ function drawOverlay() {
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
+  drawWalkStarts(ctx, toScreen);
   drawWalkRoute(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
@@ -881,6 +882,61 @@ function walkWorldPoints(walk) {
     _walkWorldPoints.set(walk, cached);
   }
   return cached;
+}
+
+// The Walks filter on the map: one start pin per walk (the walks of the town on screen, else every walk), drawn only while
+// the Walks chip is on and no walk is open. A tap on one opens that walk (walkStartAtScreenPoint, js/inspector.js).
+const WALK_START_PIN_RADIUS = 13;
+function walkStartPins() {
+  if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
+  if (state.selected && state.selected.type === "walk") return [];
+  const walks = loadedWalks();
+  if (!walks) return [];
+  const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
+  return walks
+    .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
+    .map((walk) => ({ walk, world: projectLonLat(walk.start.lon, walk.start.lat) }));
+}
+
+function drawWalkStarts(ctx, toScreen) {
+  const pins = walkStartPins();
+  if (!pins.length) return;
+  const dpr = pixelRatio();
+  ctx.save();
+  for (const { world } of pins) {
+    const point = toScreen(world);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const radius = WALK_START_PIN_RADIUS * dpr;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius + 2.5 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1f5f8b";
+    ctx.fill();
+    // A play triangle: where the walk starts.
+    ctx.beginPath();
+    ctx.moveTo(point.x - 3.5 * dpr, point.y - 6 * dpr);
+    ctx.lineTo(point.x + 6.5 * dpr, point.y);
+    ctx.lineTo(point.x - 3.5 * dpr, point.y + 6 * dpr);
+    ctx.closePath();
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// The walk whose start pin is under a tap (canvas pixels), or null.
+function walkStartAtScreenPoint(screen) {
+  const reach = (WALK_START_PIN_RADIUS + 8) * pixelRatio();
+  let best = null;
+  for (const { walk, world } of walkStartPins()) {
+    const point = worldToScreen(world);
+    const distance = Math.hypot(point.x - screen.x, point.y - screen.y);
+    if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+  }
+  return best ? best.walk : null;
 }
 
 function drawWalkRoute(ctx, toScreen) {
