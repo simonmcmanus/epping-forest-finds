@@ -2472,18 +2472,17 @@ function freePanScaleFloor(current, latitude) {
 
 // The pan limit keeps the visible map from running off the edge of what is drawn (state.bounds: the trees, places and
 // layers left after the reach prune). Per side the visible map may extend past that extent by a margin of this share
-// of its own size, never less than the minimum of ground below; the margin follows the zoom, so the same share of the
-// screen is always left. See clampViewportToPanBounds().
+// of its own size, so the same share of the screen is always left at any zoom. See clampViewportToPanBounds().
 const PAN_MARGIN_FRACTION = 0.08;
-const PAN_MARGIN_MIN_METRES = 500;
+// Only so a zero-sized view never divides by zero; far below anything a screen shows (world units are degrees).
+const PAN_MARGIN_FLOOR = 1e-9;
 
-// One axis of the limit, in world units. `view0..view1` is the visible range, `ext0..ext1` the drawn extent and
-// `minMargin` the least margin. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
+// One axis of the limit, in world units. `view0..view1` is the visible range, and `ext0..ext1` the drawn extent. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
 // inside the view (then it is centred, with no free pan on this axis) and the view's offset from that centre.
 // Pure, so the shape of the limit can be checked without a map.
-function panAxisLimits(view0, view1, ext0, ext1, minMargin) {
-  const size = view1 - view0;
-  const margin = Math.max(PAN_MARGIN_FRACTION * size, minMargin);
+function panAxisLimits(view0, view1, ext0, ext1) {
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const margin = PAN_MARGIN_FRACTION * size;
   const lo = ext0 - margin;
   const hi = ext1 + margin;
   return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
@@ -2491,18 +2490,18 @@ function panAxisLimits(view0, view1, ext0, ext1, minMargin) {
 
 // How far a gesture that begins already past the limit may stay past it, as a share of the view's size (so zooming
 // out, which widens the view, does not pull it back): it is never moved back, only stopped from going further out.
-function panAxisAllowance(view0, view1, ext0, ext1, minMargin) {
-  const limits = panAxisLimits(view0, view1, ext0, ext1, minMargin);
-  const size = view1 - view0;
+function panAxisAllowance(view0, view1, ext0, ext1) {
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
   if (limits.fits) return { lo: 0, hi: 0, centre: Math.abs(limits.offset) / size };
   return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size, centre: 0 };
 }
 
 // The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
-function panAxisShift(view0, view1, ext0, ext1, minMargin, allowance) {
+function panAxisShift(view0, view1, ext0, ext1, allowance) {
   const allow = allowance || { lo: 0, hi: 0, centre: 0 };
-  const limits = panAxisLimits(view0, view1, ext0, ext1, minMargin);
-  const size = view1 - view0;
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
   if (limits.fits) {
     const room = Math.max(0, Number(allow.centre) || 0) * size;
     if (Math.abs(limits.offset) <= room) return 0;
@@ -2638,7 +2637,7 @@ function panVisibleRect() {
   return bestVisibleCanvasRect();
 }
 
-// The visible map's range on each axis in world units, with the drawn extent and the least margin (flat map, no
+// The visible map's range on each axis in world units, with the drawn extent (flat map, no
 // rotation); null when it cannot be judged.
 function panLimitGeometry() {
   const extent = state.bounds;
@@ -2648,9 +2647,7 @@ function panLimitGeometry() {
   const topLeft = rawScreenToWorld(rect.x, rect.y);
   const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
   if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
-  const middle = unprojectPoint({ x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 });
-  const minMargin = metresToWorldUnits(PAN_MARGIN_MIN_METRES, middle.latitude);
-  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y], minMargin };
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y] };
 }
 
 // Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
@@ -2659,8 +2656,8 @@ function beginPanLimitGesture() {
   const g = panLimitGeometry();
   state.panOutsideAllowance = g
     ? {
-      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, g.minMargin),
-      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, g.minMargin),
+      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX),
+      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY),
     }
     : null;
 }
@@ -2689,8 +2686,8 @@ function clampViewportToPanBounds() {
   const g = panLimitGeometry();
   if (!g) return;
   const allowance = state.panOutsideAllowance || {};
-  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, g.minMargin, allowance.x);
-  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, g.minMargin, allowance.y);
+  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
+  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);
   state.viewport.tx -= dx * state.viewport.scale;
   state.viewport.ty -= dy * state.viewport.scale;
 }

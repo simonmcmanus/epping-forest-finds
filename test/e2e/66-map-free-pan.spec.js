@@ -2716,16 +2716,15 @@ test.describe("Free pan, screen states", () => {
 test.describe("Free pan, limits", () => {
   // How far the visible map (the canvas less what the sheet covers) runs past the drawn extent (state.bounds) on each
   // side, as a share of its own size (positive = blank canvas), and how far off-centre it is when the extent plus
-  // margin is smaller than the view. The margin is 8% of the view, or 500 m of ground if that is more.
+  // margin is smaller than the view. The margin is 8% of the view, nothing more.
   const viewAgainstExtent = (page) => page.evaluate(() => {
     const rect = bestVisibleCanvasRect();
     const extent = state.bounds;
     const a = rawScreenToWorld(rect.x, rect.y);
     const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
-    const minMargin = metresToWorldUnits(500, unprojectPoint({ x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 }).latitude);
     const axis = (v0, v1, e0, e1) => {
       const size = v1 - v0;
-      const margin = Math.max(0.08 * size, minMargin);
+      const margin = 0.08 * size;
       return { low: (e0 - v0) / size, high: (v1 - e1) / size, allowed: margin / size, fits: e1 - e0 + 2 * margin <= size, centred: ((v0 + v1) / 2 - (e0 + e1) / 2) / size };
     };
     return { x: axis(a.x, b.x, extent.minX, extent.maxX), y: axis(a.y, b.y, extent.minY, extent.maxY), tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
@@ -2735,8 +2734,8 @@ test.describe("Free pan, limits", () => {
       const axis = view[name];
       if (axis.fits) expect(Math.abs(axis.centred), `${label}: the extent is smaller than the view on ${name}, so it stays centred`).toBeLessThan(0.01);
       else {
-        expect(axis.low, `${label}: no blank canvas beyond the margin at the low ${name} side`).toBeLessThan(axis.allowed + 0.01);
-        expect(axis.high, `${label}: no blank canvas beyond the margin at the high ${name} side`).toBeLessThan(axis.allowed + 0.01);
+        expect(axis.low, `${label}: no blank canvas beyond the margin at the low ${name} side`).toBeLessThan(axis.allowed + 0.005);
+        expect(axis.high, `${label}: no blank canvas beyond the margin at the high ${name} side`).toBeLessThan(axis.allowed + 0.005);
       }
     }
   };
@@ -2747,6 +2746,22 @@ test.describe("Free pan, limits", () => {
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
       for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
       expectWithinMargin(await viewAgainstExtent(page), `dragged ${dx},${dy}`);
+    }
+  });
+
+  test("at a close, Nearby-level zoom a very long drag never takes the visible map past the data plus 8% of the view", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    const close = await viewAgainstExtent(page);
+    expect(close.x.fits || close.y.fits, "this is a close zoom, not a zoomed-out one").toBe(false);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, 1], [1, -1]]) {
+      for (let i = 0; i < 60; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.9);
+      const view = await viewAgainstExtent(page);
+      for (const name of ["x", "y"]) {
+        expect(view[name].allowed, "the margin is 8% of the view").toBeCloseTo(0.08, 6);
+        expect(view[name].low, `low ${name} side, dragged ${dx},${dy}`).toBeLessThan(0.08 + 0.005);
+        expect(view[name].high, `high ${name} side, dragged ${dx},${dy}`).toBeLessThan(0.08 + 0.005);
+      }
     }
   });
 

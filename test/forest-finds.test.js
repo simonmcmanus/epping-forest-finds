@@ -25828,30 +25828,33 @@ test("the page build and the app use the same map reach margin, and the build re
   assert.throws(() => generator.loadMapReach(path.join(__dirname, "no-such-root")), /forest outline/);
 });
 
-test("the pan limit lets the visible range run past the drawn extent by 8% of itself (500 m at least) and no further", () => {
+test("the pan limit lets the visible range run past the drawn extent by 8% of itself and no further", () => {
   // extent 0..100 on a view 40 wide: margin 3.2 each side, so the view may span -3.2..103.2
-  const shift = (view0, view1, allow) => app.panAxisShift(view0, view1, 0, 100, 0.5, allow);
+  const shift = (view0, view1, allow) => app.panAxisShift(view0, view1, 0, 100, allow);
   assert.equal(shift(10, 50), 0, "inside: untouched");
   assert.equal(shift(-3, 37), 0, "within the margin: untouched");
   assert.ok(Math.abs(shift(-20, 20) - 16.8) < 1e-9, "past the low side: held at the margin");
   assert.ok(Math.abs(shift(80, 120) - (-16.8)) < 1e-9, "past the high side: held at the margin");
-  assert.ok(Math.abs(app.panAxisLimits(0, 1000, 0, 5000, 0.5).margin - 80) < 1e-9, "8% of the view");
-  assert.equal(app.panAxisLimits(0, 2, 0, 5000, 7).margin, 7, "never less than the least margin");
+  assert.ok(Math.abs(app.panAxisLimits(0, 1000, 0, 5000).margin - 80) < 1e-9, "8% of the view");
+  assert.ok(Math.abs(app.panAxisLimits(0, 2, 0, 5000).margin - 0.16) < 1e-12, "still 8% on a small view: no fixed floor");
+  const empty = app.panAxisLimits(5, 5, 0, 100);
+  assert.ok(Number.isFinite(empty.margin) && Number.isFinite(empty.offset), "a zero-sized view does not divide by zero");
+  assert.ok(Number.isFinite(app.panAxisShift(5, 5, 0, 100, app.panAxisAllowance(5, 5, 0, 100))), "nor does its shift");
 });
 
 test("a zoomed-out view whose extent fits is held centred, and a gesture that begins off-centre or past the edge is never snapped but never goes further out", () => {
   // extent 0..10 on a view 100 wide: fits, so centred on 5
-  assert.equal(app.panAxisShift(-45, 55, 0, 10, 0.5), 0, "already centred");
-  assert.ok(Math.abs(app.panAxisShift(-20, 80, 0, 10, 0.5) - (-25)) < 1e-9, "off-centre: brought to the middle");
-  const allow = app.panAxisAllowance(-20, 80, 0, 10, 0.5);
-  assert.equal(app.panAxisShift(-20, 80, 0, 10, 0.5, allow), 0, "began off-centre: left where it is");
-  assert.ok(Math.abs(app.panAxisShift(0, 100, 0, 10, 0.5, allow) - (-20)) < 1e-9, "further off than it began (centre at 50, began 25 off): held 25 off, not 45");
+  assert.equal(app.panAxisShift(-45, 55, 0, 10), 0, "already centred");
+  assert.ok(Math.abs(app.panAxisShift(-20, 80, 0, 10) - (-25)) < 1e-9, "off-centre: brought to the middle");
+  const allow = app.panAxisAllowance(-20, 80, 0, 10);
+  assert.equal(app.panAxisShift(-20, 80, 0, 10, allow), 0, "began off-centre: left where it is");
+  assert.ok(Math.abs(app.panAxisShift(0, 100, 0, 10, allow) - (-20)) < 1e-9, "further off than it began (centre at 50, began 25 off): held 25 off, not 45");
   // extent 0..100, view 40 wide that begins 20 past the low edge
-  const past = app.panAxisAllowance(-23.2, 16.8, 0, 100, 0.5);
+  const past = app.panAxisAllowance(-23.2, 16.8, 0, 100);
   assert.ok(Math.abs(past.lo - 0.5) < 1e-6, "records how far past it began, as a share of the view");
-  assert.equal(app.panAxisShift(-23.2, 16.8, 0, 100, 0.5, past), 0, "not moved");
-  assert.ok(app.panAxisShift(-30, 10, 0, 100, 0.5, past) > 0, "stopped from going further out");
-  assert.ok(app.panAxisShift(-10, 30, 0, 100, 0.5, past) === 0, "free to come back");
+  assert.equal(app.panAxisShift(-23.2, 16.8, 0, 100, past), 0, "not moved");
+  assert.ok(app.panAxisShift(-30, 10, 0, 100, past) > 0, "stopped from going further out");
+  assert.ok(app.panAxisShift(-10, 30, 0, 100, past) === 0, "free to come back");
 });
 
 test("every category count the homepage and the category pages quote is the number of places the map keeps for it", () => {
