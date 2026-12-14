@@ -11,6 +11,29 @@ test.describe("Map pins", () => {
     await setup(page);
   });
 
+  test("icons recover on their own after one transient load failure", async ({ page }) => {
+    let failures = 0;
+    await page.route("**/data/icons/beer.png*", (route) => {
+      if (failures < 2) { failures++; return route.abort("failed"); }
+      return route.continue();
+    });
+    const result = await page.evaluate(async () => {
+      const row = document.createElement("div");
+      const src = iconPath("beer") + "?transient=1";
+      row.innerHTML = `<img class="app-icon" src="${src}" alt="">`;
+      document.body.appendChild(row);
+      const listImg = row.querySelector("img");
+      getMapImage(src);
+      const deadline = Date.now() + 9000;
+      while (Date.now() < deadline && !(listImg.naturalWidth && getMapImage(src).naturalWidth)) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return { list: listImg.naturalWidth > 0, map: getMapImage(src).naturalWidth > 0 };
+    });
+    expect(failures).toBeGreaterThan(0);
+    expect(result).toEqual({ list: true, map: true });
+  });
+
   test("roads and railway lines use the same illustrated icons in search and details", async ({ page }) => {
     for (const type of ["road", "railway"]) {
       const searchIcon = await page.evaluate(type => {

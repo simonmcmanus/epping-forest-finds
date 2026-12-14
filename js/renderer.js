@@ -208,14 +208,26 @@ function selectedIconMotionFrame() {
   return { elapsed: (now - _selectedIconMotionStartedAt) / 1000 };
 }
 
+// A map icon that fails to load (a dropped request, a 5xx, a worker handing back a bad body) is retried
+// with backoff and the map redrawn when it arrives, so a transient failure never leaves blank pins for the
+// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it.
+const MAP_IMAGE_RETRY_DELAYS_MS = [800, 2500, 7000, 20000];
+function loadMapImage(src, attempt) {
+  const img = new Image();
+  img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
+  img.onerror = () => {
+    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) return;
+    setTimeout(() => {
+      if (mapImageCache.get(src) !== img) return;
+      mapImageCache.set(src, loadMapImage(src, attempt + 1));
+    }, MAP_IMAGE_RETRY_DELAYS_MS[attempt]);
+  };
+  img.src = src;
+  return img;
+}
+
 function getMapImage(src) {
-  if (!mapImageCache.has(src)) {
-    const img = new Image();
-    img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
-    img.onerror = () => { mapImageCache.delete(src); if (typeof requestDraw === "function") requestDraw(); };
-    img.src = src;
-    mapImageCache.set(src, img);
-  }
+  if (!mapImageCache.has(src)) mapImageCache.set(src, loadMapImage(src, 0));
   return mapImageCache.get(src);
 }
 

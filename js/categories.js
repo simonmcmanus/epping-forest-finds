@@ -959,3 +959,25 @@ function getTransportType(place) {
   if (isParkingCategory(place)) return "parking";
   return "other";
 }
+
+// An icon <img> that fails to load (dropped request, 5xx) is retried with backoff so list rows, chips and
+// panels do not stay blank for the whole session after one transient failure. Error events do not bubble,
+// so the listener runs in the capture phase on the document.
+(function installIconRetry() {
+  if (typeof document === "undefined" || !document.addEventListener) return;
+  const DELAYS = [800, 2500, 7000, 20000];
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!img || img.tagName !== "IMG") return;
+    const src = img.getAttribute("src") || "";
+    if (!/(^|\/)data\/icons\//.test(src)) return;
+    const attempt = Number(img.dataset.iconRetry || 0);
+    if (attempt >= DELAYS.length) return;
+    img.dataset.iconRetry = String(attempt + 1);
+    setTimeout(() => {
+      if (!img.isConnected || img.getAttribute("src") !== src) return;
+      img.removeAttribute("src");
+      img.setAttribute("src", src);
+    }, DELAYS[attempt]);
+  }, true);
+})();

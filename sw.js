@@ -961,7 +961,11 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
-        if (response.ok) {
+        // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
+        // path would leave the icon blank on every later visit.
+        const type = response.headers.get("content-type") || "";
+        const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
+        if (response.ok && !badIcon) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
