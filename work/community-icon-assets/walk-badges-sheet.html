@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Epping Forest walk badges</title>
+<style>
+:root { color-scheme: light dark; --ink:#205b3c; --paper:#f6f5f2; --line:#d8dfd8; }
+body { margin:0; padding:28px; background:var(--paper); color:#25342d; font:14px/1.4 system-ui,sans-serif; }
+h1 { margin:0 0 6px; color:var(--ink); font-size:24px; }
+p { margin:0 0 22px; color:#5e6b64; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+.card { min-height:250px; padding:16px 12px 12px; border:1px solid var(--line); border-radius:18px; background:#fff; text-align:center; box-shadow:0 2px 8px #205b3c12; }
+img { width:150px; height:150px; object-fit:contain; }
+.name { margin-top:8px; font-weight:700; font-size:13px; }
+.meta { margin-top:5px; color:#65746b; font-size:11px; }
+@media (prefers-color-scheme:dark) { body { background:#17211c; color:#ecf3ee; } .card { background:#223128; border-color:#3a5042; } p,.meta { color:#b7c6bc; } }
+</style>
+<h1>Epping Forest walk badges</h1>
+<p>39 complete transparent PNG badges. Every badge uses the same silver rounded-hex renderer, with a route-specific forest scene, walking path and plain signpost.</p>
+<div class="grid" id="grid"></div>
+<script>
+const names = [
+["golden-hill-trail","Golden Hill Trail"],["warlies-park-trail","Warlies Trail"],["chestnut-trail","Chestnut Trail"],["gifford-wood-trail","Gifford Wood Trail"],["holly-trail","Holly Trail"],["hornbeam-trail","Hornbeam Trail"],["lime-trail","Lime Trail"],["oak-trail","Oak Trail"],["rowan-trail","Rowan Trail"],["willow-trail","Willow Trail"],["nazeing-country-walk","Nazeing Country Walk"],["roydon-country-walk","Roydon Country Walk"],["sheering-country-walk","Sheering Country Walk"],["moreton-magdalen-laver-country-walk","Moreton–Magdalen Laver"],["ongar-to-moreton-country-walk","Ongar to Moreton"],["discovering-britain-chingford-plain-walk","Chingford Plain Walk"],["green-link-walk-section-1","Green Link Section 1"],["trxo-epping-forest-from-chingford","Epping Forest from Chingford"],["epping-forest-big-walk","Epping Forest Big Walk"],["big-walk-section-1","Big Walk Section 1"],["big-walk-section-2","Big Walk Section 2"],["big-walk-section-3","Big Walk Section 3"],["big-walk-section-4","Big Walk Section 4"],["big-walk-section-5","Big Walk Section 5"],["london-loop-section-19","London LOOP Section 19"],["london-loop-section-20","London LOOP Section 20"],["epping-theydon-country-walk","Epping & Theydon"],["theydon-bois-country-walk","Theydon Bois"],["chigwell-country-walk","Chigwell Country Walk"],["abridge-country-walk","Abridge Country Walk"],["lambourne-country-walk","Lambourne Woods"],["waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows","Waltham Abbey Gardens"],["lee-valley-wild-fowl-walk","Lee Valley Wild Fowl"],["brambly-hedge-trail","Brambly Hedge Trail"],["greensted-country-walk","Greensted Country Walk"],["essex-way-epping-start","Essex Way from Epping"],["forest-way","Forest Way"],["beech-trail-legacy","Beech Trail"],["wanstead-flats-at-war","Wanstead Flats at War"]
+];
+document.querySelector('#grid').innerHTML = names.map(([id,name]) => `<article class="card"><img src="walk-badges/rendered/${id}.png" alt=""><div class="name">${name}</div><div class="meta">${id}</div></article>`).join('');
+</script>

@@ -1,0 +1,647 @@
+{
+  "family": "Epping Forest walk badges",
+  "count": 39,
+  "format": "png",
+  "renderer": "complete rendered non-coin badge",
+  "silhouette": "tall rounded hexagon",
+  "rim": "silver",
+  "transparent": true,
+  "sharedElements": [
+    "walkable path",
+    "plain wooden trail signpost"
+  ],
+  "notes": "Each badge is a complete transparent rendered PNG. The interior is photo-rendered metal-and-enamel artwork; route briefs use the walk metadata below.",
+  "badges": [
+    {
+      "id": "golden-hill-trail",
+      "name": "Golden Hill Trail",
+      "file": "rendered/golden-hill-trail.png",
+      "description": "This trail covers some undulating and uneven ground with its wending route threading amongst the trees. Some magnificent ancient trees are passed along the way as well as the enchanting Lost Pond.",
+      "metadata": {
+        "highlights": [
+          "This trail covers some undulating and uneven ground with its wending route threading amongst the trees. Some magnificent ancient trees are passed along the way as well as the enchanting Lost Pond."
+        ],
+        "landmarks": [
+          "Golding’s Hill Pond"
+        ]
+      }
+    },
+    {
+      "id": "warlies-park-trail",
+      "name": "Warlies Trail",
+      "file": "rendered/warlies-park-trail.png",
+      "description": "The Trail covers a circular route over undulating ground with mainly grass underfoot.",
+      "metadata": {
+        "highlights": [
+          "The Trail covers a circular route over undulating ground with mainly grass underfoot."
+        ],
+        "landmarks": [
+          "Park entrance west of Upshire Village Hall"
+        ]
+      }
+    },
+    {
+      "id": "chestnut-trail",
+      "name": "Chestnut Trail",
+      "file": "rendered/chestnut-trail.png",
+      "description": "This circular route follows the main tracks in the Park with some sections across open grassland. It is mostly flat with a few gentle inclines.",
+      "metadata": {
+        "highlights": [
+          "This circular route follows the main tracks in the Park with some sections across open grassland. It is mostly flat with a few gentle inclines."
+        ],
+        "landmarks": [
+          "Warren Road entrance"
+        ]
+      }
+    },
+    {
+      "id": "gifford-wood-trail",
+      "name": "Gifford Wood Trail",
+      "file": "rendered/gifford-wood-trail.png",
+      "description": "A circular route across uneven ground taking in the newly created Gifford Wood and the ‘buffer lands’ of Oxleys and Potkiln Woods.",
+      "metadata": {
+        "highlights": [
+          "A circular route across uneven ground taking in the newly created Gifford Wood and the ‘buffer lands’ of Oxleys and Potkiln Woods."
+        ],
+        "landmarks": [
+          "Sergeant’s Green Lane"
+        ]
+      }
+    },
+    {
+      "id": "holly-trail",
+      "name": "Holly Trail",
+      "file": "rendered/holly-trail.png",
+      "description": "This circular route follows surfaced Forest paths with short sections across the open grassland of Chingford Plain. The route includes a gentle incline.",
+      "metadata": {
+        "highlights": [
+          "This circular route follows surfaced Forest paths with short sections across the open grassland of Chingford Plain. The route includes a gentle incline."
+        ],
+        "landmarks": [
+          "Chingford Plain"
+        ]
+      }
+    },
+    {
+      "id": "hornbeam-trail",
+      "name": "Hornbeam Trail",
+      "file": "rendered/hornbeam-trail.png",
+      "description": "Mainly flat along Forest tracks across open grassland and wooded areas. There is a short steep incline between Canada Plain and Waterworks Wood.",
+      "metadata": {
+        "highlights": [
+          "Mainly flat along Forest tracks across open grassland and wooded areas. There is a short steep incline between Canada Plain and Waterworks Wood."
+        ],
+        "landmarks": [
+          "Snaresbrook Road"
+        ]
+      }
+    },
+    {
+      "id": "lime-trail",
+      "name": "Lime Trail",
+      "file": "rendered/lime-trail.png",
+      "description": "Mostly level ground across grassland and through woodland.",
+      "metadata": {
+        "highlights": [
+          "Mostly level ground across grassland and through woodland."
+        ],
+        "landmarks": [
+          "Harrow Road Sports Pavilion"
+        ]
+      }
+    },
+    {
+      "id": "oak-trail",
+      "name": "Oak Trail",
+      "file": "rendered/oak-trail.png",
+      "description": "Undulating, uneven and challenging. Some road walking along pavements.",
+      "metadata": {
+        "highlights": [
+          "Undulating, uneven and challenging. Some road walking along pavements."
+        ],
+        "landmarks": [
+          "Theydon Bois Underground Station"
+        ]
+      }
+    },
+    {
+      "id": "rowan-trail",
+      "name": "Rowan Trail",
+      "file": "rendered/rowan-trail.png",
+      "description": "Mainly flat route with a gentle slope through woodland areas over some uneven ground.",
+      "metadata": {
+        "highlights": [
+          "Mainly flat route with a gentle slope through woodland areas over some uneven ground."
+        ],
+        "landmarks": [
+          "Knighton Lane Car Park"
+        ]
+      }
+    },
+    {
+      "id": "willow-trail",
+      "name": "Willow Trail",
+      "file": "rendered/willow-trail.png",
+      "description": "Mostly easy walking over a range of surfaced tracks and grassland. There is one short steep slope up to the lake from Chingford Plain.",
+      "metadata": {
+        "highlights": [
+          "Mostly easy walking over a range of surfaced tracks and grassland. There is one short steep slope up to the lake from Chingford Plain."
+        ],
+        "landmarks": [
+          "Connaught Water"
+        ]
+      }
+    },
+    {
+      "id": "nazeing-country-walk",
+      "name": "Nazeing Country Walk",
+      "file": "rendered/nazeing-country-walk.png",
+      "description": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "metadata": {
+        "highlights": [
+          "Nazeing countryside",
+          "Epping Green",
+          "rural lanes"
+        ],
+        "landmarks": [
+          "Epping Long Green",
+          "Hunting Dragons",
+          "Copy Wood Field",
+          "Copy Wood",
+          "Nazeing Triangle",
+          "Lodge Farm"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/nazeing-country-walk-p1727151"
+    },
+    {
+      "id": "roydon-country-walk",
+      "name": "Roydon Country Walk",
+      "file": "rendered/roydon-country-walk.png",
+      "description": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "metadata": {
+        "highlights": [
+          "Roydon countryside",
+          "River Stort valley",
+          "rural lanes"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/roydon-country-walk-p1727171"
+    },
+    {
+      "id": "sheering-country-walk",
+      "name": "Sheering Country Walk",
+      "file": "rendered/sheering-country-walk.png",
+      "description": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "metadata": {
+        "highlights": [
+          "Sheering village",
+          "Essex countryside",
+          "rural lanes"
+        ],
+        "landmarks": [
+          "St Mary’s Church",
+          "Sheering Copse",
+          "Sheering Mill Lane",
+          "Stort Navigation"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/sheering-country-walk-p1729141"
+    },
+    {
+      "id": "moreton-magdalen-laver-country-walk",
+      "name": "Moreton–Magdalen Laver Country Walk",
+      "file": "rendered/moreton-magdalen-laver-country-walk.png",
+      "description": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "metadata": {
+        "highlights": [
+          "Moreton",
+          "Magdalen Laver",
+          "Bobbingworth Nature Reserve",
+          "Cripsey Brook"
+        ],
+        "landmarks": [
+          "Bobbingworth Nature Reserve",
+          "Moreton village",
+          "Bushes Farm House",
+          "Pole Lane local wildlife site",
+          "St Mary Magdalen Church",
+          "Weald Bridge"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/moreton-magdalen-laver-country-walk-p1718621"
+    },
+    {
+      "id": "ongar-to-moreton-country-walk",
+      "name": "Ongar to Moreton Country Walk",
+      "file": "rendered/ongar-to-moreton-country-walk.png",
+      "description": "Country footpaths and lanes; verify conditions from the current leaflet",
+      "metadata": {
+        "highlights": [
+          "Ongar",
+          "Moreton",
+          "Cripsey Brook",
+          "Epping Ongar Railway"
+        ],
+        "landmarks": [
+          "Cripsey Brook",
+          "Bobbingworth picnic area",
+          "Moreton pubs"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/information/product-catch-all/ongar-to-moreton-country-walk-p1903281"
+    },
+    {
+      "id": "discovering-britain-chingford-plain-walk",
+      "name": "Discovering Britain Chingford Plain Walk",
+      "file": "rendered/discovering-britain-chingford-plain-walk.png",
+      "description": "Forest paths and tracks; check the guide for route conditions",
+      "metadata": {
+        "highlights": [
+          "Bury Wood",
+          "Connaught Water",
+          "Butler’s Retreat",
+          "Queen Elizabeth’s Hunting Lodge",
+          "Dannet’s Hill"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.discoveringbritain.org/content/discoveringbritain/walk%20booklets/Epping%20Forest%20-%20written%20guide.pdf"
+    },
+    {
+      "id": "green-link-walk-section-1",
+      "name": "Green Link Walk Section 1: Epping Forest to Lea Bridge",
+      "file": "rendered/green-link-walk-section-1.png",
+      "description": "Urban edge and forest paths; follow the numbered guide markers",
+      "metadata": {
+        "highlights": [
+          "Epping Forest edge",
+          "A104 / New Road",
+          "Lea Bridge"
+        ],
+        "landmarks": []
+      },
+      "source": "https://cdn.gojauntly.com/walks/pdfguide/e98797ce-dddb-4965-ab30-96f45e5bf48b.pdf"
+    },
+    {
+      "id": "trxo-epping-forest-from-chingford",
+      "name": "Epping Forest from Chingford",
+      "file": "rendered/trxo-epping-forest-from-chingford.png",
+      "description": "Forest paths and tracks; route page provides a GPX download",
+      "metadata": {
+        "highlights": [
+          "Chingford Plain",
+          "Epping Forest woodland",
+          "circular route"
+        ],
+        "landmarks": []
+      },
+      "source": "https://trxo.co.uk/walks/epping-forest-chingford"
+    },
+    {
+      "id": "epping-forest-big-walk",
+      "name": "Epping Forest Big Walk",
+      "file": "rendered/epping-forest-big-walk.png",
+      "description": "",
+      "metadata": {
+        "highlights": [
+          "Wanstead Flats",
+          "Highams Park",
+          "Chingford Plain",
+          "High Beach",
+          "Ambresbury Banks",
+          "Bell Common"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/"
+    },
+    {
+      "id": "big-walk-section-1",
+      "name": "Big Walk Section 1: Manor Park to Leytonstone",
+      "file": "rendered/big-walk-section-1.png",
+      "description": "Flat",
+      "metadata": {
+        "highlights": [
+          "Wanstead Flats",
+          "Bandstand",
+          "Jubilee Ponds",
+          "wildflower meadows"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+    },
+    {
+      "id": "big-walk-section-2",
+      "name": "Big Walk Section 2: Leytonstone to Highams Park",
+      "file": "rendered/big-walk-section-2.png",
+      "description": "Mostly flat",
+      "metadata": {
+        "highlights": [
+          "Hollow Pond",
+          "Gilberts Slade",
+          "Highams Park Lake"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+    },
+    {
+      "id": "big-walk-section-3",
+      "name": "Big Walk Section 3: Highams Park to Chingford",
+      "file": "rendered/big-walk-section-3.png",
+      "description": "Moderately uphill in places",
+      "metadata": {
+        "highlights": [
+          "River Ching",
+          "Barn Hoppitt",
+          "Queen Elizabeth’s Hunting Lodge"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+    },
+    {
+      "id": "big-walk-section-4",
+      "name": "Big Walk Section 4: Chingford to High Beach",
+      "file": "rendered/big-walk-section-4.png",
+      "description": "Wide Forest paths with a climb towards High Beach",
+      "metadata": {
+        "highlights": [
+          "Chingford Plain",
+          "ancient oak pollards",
+          "High Beach viewpoint"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+    },
+    {
+      "id": "big-walk-section-5",
+      "name": "Big Walk Section 5: High Beach to Epping",
+      "file": "rendered/big-walk-section-5.png",
+      "description": "Forest paths with valleys, ponds and occasional heathland",
+      "metadata": {
+        "highlights": [
+          "beech woodland",
+          "ponds",
+          "Ambresbury Banks",
+          "Bell Common"
+        ],
+        "landmarks": []
+      },
+      "source": "https://efht.org.uk/discover-epping-forest/epping-forest-walks-and-maps/epping-forest-big-walk/sections-of-big-walk/"
+    },
+    {
+      "id": "london-loop-section-19",
+      "name": "London LOOP Section 19: Chingford to Chigwell",
+      "file": "rendered/london-loop-section-19.png",
+      "description": "Fairly level; more than half on hard surface; one stile",
+      "metadata": {
+        "highlights": [
+          "Queen Elizabeth’s Hunting Lodge",
+          "Epping Forest",
+          "Roding Valley",
+          "Buckhurst Hill"
+        ],
+        "landmarks": []
+      },
+      "source": "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk"
+    },
+    {
+      "id": "london-loop-section-20",
+      "name": "London LOOP Section 20: Chigwell to Havering-atte-Bower",
+      "file": "rendered/london-loop-section-20.png",
+      "description": "Mostly open country, woodland and undulating farmland; muddy after wet weather",
+      "metadata": {
+        "highlights": [
+          "Chigwell Row",
+          "Hainault Forest Country Park",
+          "open farmland"
+        ],
+        "landmarks": []
+      },
+      "source": "https://tfl.gov.uk/help-with-travel/ways-to-travel/loop-walk"
+    },
+    {
+      "id": "epping-theydon-country-walk",
+      "name": "Epping & Theydon Country Walk",
+      "file": "rendered/epping-theydon-country-walk.png",
+      "description": "Undulating with small hills; some road walking; can be muddy",
+      "metadata": {
+        "highlights": [
+          "Theydon Mount",
+          "Theydon Garnon",
+          "Epping"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/epping-and-theydon-country-walk-p1718611"
+    },
+    {
+      "id": "theydon-bois-country-walk",
+      "name": "Theydon Bois Country Walk",
+      "file": "rendered/theydon-bois-country-walk.png",
+      "description": "Good footpaths but muddy after rain; some road walking",
+      "metadata": {
+        "highlights": [
+          "Earthworks Sculpture and Woodland",
+          "Theydon Bois",
+          "Forest edge"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/theydon-bois-country-walk-p1729181"
+    },
+    {
+      "id": "chigwell-country-walk",
+      "name": "Chigwell Country Walk",
+      "file": "rendered/chigwell-country-walk.png",
+      "description": "Good footpaths; muddy after rain; some main-road walking",
+      "metadata": {
+        "highlights": [
+          "ancient woodlands of Lambourne",
+          "Chigwell"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/chigwell-country-walk-p1729211"
+    },
+    {
+      "id": "abridge-country-walk",
+      "name": "Abridge Country Walk",
+      "file": "rendered/abridge-country-walk.png",
+      "description": "Good footpaths; muddy after rain; some main-road walking",
+      "metadata": {
+        "highlights": [
+          "ancient woodlands of Lambourne",
+          "St Mary and All Saints Church"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/abridge-country-walk-p1729191Abridge"
+    },
+    {
+      "id": "lambourne-country-walk",
+      "name": "Lambourne Woods Country Walk",
+      "file": "rendered/lambourne-country-walk.png",
+      "description": "Good footpaths; muddy after rain; some road walking",
+      "metadata": {
+        "highlights": [
+          "Hainault Forest",
+          "Lambourne",
+          "Squire’s Oak"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/lambourne-country-walk-p1727181"
+    },
+    {
+      "id": "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
+      "name": "Waltham Abbey Gardens, Dragonfly Sanctuary & Cornmill Meadows Walk",
+      "file": "rendered/waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows.png",
+      "description": "Short and flat; grass paths, bridges and potentially muddy sections",
+      "metadata": {
+        "highlights": [
+          "Waltham Abbey Gardens",
+          "Dragonfly Sanctuary",
+          "Cornmill Meadows",
+          "SSSI wetland"
+        ],
+        "landmarks": [
+          "Cornmill Stream",
+          "Calico Ditches",
+          "Royal Gunpowder Mills",
+          "Waltham Abbey print works history"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/waltham-abbey-gardens-dragonfly-sanctuary-and-cornmill-meadows-walk-p1860281"
+    },
+    {
+      "id": "lee-valley-wild-fowl-walk",
+      "name": "Lee Valley Wild Fowl Walk",
+      "file": "rendered/lee-valley-wild-fowl-walk.png",
+      "description": "Wetland route around river, canal and lakes",
+      "metadata": {
+        "highlights": [
+          "Lee Valley wetlands",
+          "river",
+          "canal",
+          "lakes",
+          "winter waterfowl"
+        ],
+        "landmarks": [
+          "Lee Navigation",
+          "Bowyers Water",
+          "Seventy Acre Lake",
+          "Hall Marsh Scrape",
+          "Small River Lee"
+        ]
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/lee-valley-wild-fowl-walk-p1854731"
+    },
+    {
+      "id": "brambly-hedge-trail",
+      "name": "Epping Forest Brambly Hedge Trail",
+      "file": "rendered/brambly-hedge-trail.png",
+      "description": "",
+      "metadata": {
+        "highlights": [
+          "17 carved oak sculptures",
+          "family-friendly trail",
+          "Chingford Forest"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/epping-forest-brambly-hedge-trail-p2693451"
+    },
+    {
+      "id": "greensted-country-walk",
+      "name": "Greensted Country Walk",
+      "file": "rendered/greensted-country-walk.png",
+      "description": "Good footpaths; Penson’s Lane can be very muddy; some road walking",
+      "metadata": {
+        "highlights": [
+          "Greensted Church",
+          "Penson’s Lane",
+          "woodland and countryside"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/greensted-country-walk-p1727161"
+    },
+    {
+      "id": "essex-way-epping-start",
+      "name": "Essex Way from Epping",
+      "file": "rendered/essex-way-epping-start.png",
+      "description": "Long-distance path through woodland, farmland, river valleys and green lanes",
+      "metadata": {
+        "highlights": [
+          "Epping",
+          "Coopersale",
+          "North Weald",
+          "Toot Hill",
+          "Greensted",
+          "Ongar"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.visiteppingforest.org/things-to-do/the-essex-way-p1718611"
+    },
+    {
+      "id": "forest-way",
+      "name": "Forest Way: Epping Forest to Hatfield Forest",
+      "file": "rendered/forest-way.png",
+      "description": "Footpaths and ancient green lanes through rural and urban areas",
+      "metadata": {
+        "highlights": [
+          "Epping Forest",
+          "Hatfield Forest",
+          "long-distance green lanes"
+        ],
+        "landmarks": [
+          "Epping Forest",
+          "Hatfield Forest"
+        ]
+      },
+      "source": "https://www.eppingforestdc.gov.uk/leisure/walking/"
+    },
+    {
+      "id": "beech-trail-legacy",
+      "name": "Beech Trail (legacy source; verify before publishing)",
+      "file": "rendered/beech-trail-legacy.png",
+      "description": "Uneven ground with inclines and surfaced Forest tracks",
+      "metadata": {
+        "highlights": [
+          "High Beach",
+          "Loughton Camp",
+          "beech woodland"
+        ],
+        "landmarks": []
+      },
+      "source": "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/walking-and-running-in-epping-forest"
+    },
+    {
+      "id": "wanstead-flats-at-war",
+      "name": "Wanstead Flats at War",
+      "file": "rendered/wanstead-flats-at-war.png",
+      "description": "A mapped path through Wanstead Flats with a wartime-history theme",
+      "metadata": {
+        "highlights": [
+          "Wanstead Flats",
+          "Perch Pond",
+          "wartime history"
+        ],
+        "landmarks": [
+          "Manor Park station",
+          "Wanstead Flats",
+          "Perch Pond",
+          "Leytonstone station"
+        ]
+      },
+      "source": "data/walks/route-data.json"
+    }
+  ]
+}
