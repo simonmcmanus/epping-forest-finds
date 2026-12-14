@@ -5327,5 +5327,6 @@ body.nearby-missing-open { overflow: hidden; }
 /* The compact panel at a stop: no title block, about 190px on a phone (the sheet's own 20px grip strip included). */
 .inspector.is-walk-stop .inspector-title-section { display: none; }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  .inspector.is-walk-stop { height: min(190px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
+  /* Specific enough to beat the first-run consent card's shorter-sheet rule (css/map-ui.css). */
+  html body #inspector.is-walk-stop.is-walk-stop:not(.minimized) { height: min(190px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
 }
