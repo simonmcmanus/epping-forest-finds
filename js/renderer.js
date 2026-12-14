@@ -2339,11 +2339,30 @@ function clusterKindTint(kind) {
 }
 // The outline colour: the tint on the dark map; on the light map the hue darkened so a hairline holds against the pale ground.
 const _clusterStrokes = {};
+// The light map's ground, and the contrast an outline must hold against it: 3:1 in the ring, 2:1 once dimmed outside it.
+const FOOTPRINT_LIGHT_GROUND = [236, 232, 222];
+const FOOTPRINT_STROKE_CONTRAST_IN_RING = 3;
+const FOOTPRINT_STROKE_CONTRAST_OUT_OF_RING = 2;
+function footprintOutOfRingStrokeAlpha() { return Math.max(OUT_OF_RING_CLUSTER_ALPHA * FOOTPRINT_STROKE_ALPHA, FOOTPRINT_STROKE_MIN_ALPHA); }
 function clusterKindStroke(kind) {
   if (MP === MAP_PALETTE_DARK) return clusterKindTint(kind);
   const hex = CLUSTER_KIND_COLOURS[kind];
   if (!hex) return MP.footprint;
-  return _clusterStrokes[kind] || (_clusterStrokes[kind] = `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * CLUSTER_LIGHT_STROKE_DARKEN)).join(", ")})`);
+  if (_clusterStrokes[kind]) return _clusterStrokes[kind];
+  // The hue darkened until, blended at its own outline alpha over the ground, it holds the contrast (kind by kind: an orange
+  // needs far more darkening than a slate).
+  const channel = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const luminance = (rgb) => 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  const ground = luminance(FOOTPRINT_LIGHT_GROUND);
+  const holds = (rgb, alpha, need) => {
+    const blended = rgb.map((c, i) => c * alpha + FOOTPRINT_LIGHT_GROUND[i] * (1 - alpha));
+    return (ground + 0.05) / (luminance(blended) + 0.05) >= need;
+  };
+  let rgb = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * CLUSTER_LIGHT_STROKE_DARKEN));
+  for (let guard = 0; guard < 40 && !(holds(rgb, FOOTPRINT_STROKE_ALPHA, FOOTPRINT_STROKE_CONTRAST_IN_RING) && holds(rgb, footprintOutOfRingStrokeAlpha(), FOOTPRINT_STROKE_CONTRAST_OUT_OF_RING)); guard++) {
+    rgb = rgb.map((c) => Math.round(c * 0.94));
+  }
+  return (_clusterStrokes[kind] = `rgb(${rgb.join(", ")})`);
 }
 const _clusterKindMemo = new WeakMap();
 // The kind of a place: trees (every species, veteran and added trees included), food and drink (pubs, bars, cafes,
@@ -3839,12 +3858,13 @@ const FOOTPRINT_PADDING_CSS_PX = 6;
 // not stacked); the kind's hue is carried by the hairline outline.
 const FOOTPRINT_FILL_ALPHA = 0.06;
 const FOOTPRINT_FILL_ALPHA_DARK = 0.08;
-const FOOTPRINT_STROKE_ALPHA = 0.8;
+const FOOTPRINT_STROKE_ALPHA = 0.7;
 // A dimmed (out-of-ring) cluster's outline never fades below this share of full, so it stays visible; a cluster fading in or out follows its own alpha down.
 const FOOTPRINT_STROKE_MIN_ALPHA = 0.45;
 const FOOTPRINT_STROKE_CSS_PX = 1.25;
 // The cluster that is open (just tapped) reads a little stronger; every other stays quiet.
 const FOOTPRINT_EMPHASIS_FILL = 1.8;
+// (The opened cluster's outline alpha is this times the base, capped at 1: full strength; its width is FOOTPRINT_EMPHASIS_STROKE_WIDTH times.)
 const FOOTPRINT_EMPHASIS_STROKE = 1.5;
 const FOOTPRINT_EMPHASIS_STROKE_WIDTH = 1.3;
 // Beyond this many footprints the layer is always used (checking every pair for a shared box would cost more than it saves).
@@ -4759,7 +4779,7 @@ function drawClusterMorePlus(ctx, geometry) {
 }
 
 // One artwork fills the head; two (the two most common kinds) sit side by side in it.
-function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false, kind = null) {
+function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false, kind = null, chipAlpha = null) {
   const sources = iconSources.slice(0, 2);
   const b = clusterBadgeGeometry(x, y, count, dpr, scale);
   const u = b.unit;
@@ -4780,8 +4800,9 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
   } else {
     sources.forEach((src, i) => drawClusterIconChip(ctx, cx + (i ? 1 : -1) * R * 0.48, previewCy, src, previewRadius));
   }
-  // The count stays legible on a dimmed (out-of-ring) badge: its chip and white text paint at full strength unless the badge is fading in or out.
-  ctx.globalAlpha = Math.min(1, ctx.globalAlpha / OUT_OF_RING_CLUSTER_ALPHA);
+  // The count stays legible on an out-of-ring badge: its chip and white text paint at the badge's fade alone (reveal, transition
+  // and member opacity), without the ring dimming, so a settled out-of-ring chip is full strength while a fading one still fades.
+  if (chipAlpha !== null) ctx.globalAlpha = chipAlpha;
   ctx.beginPath();
   ctx.roundRect(b.countX - b.countWidth / 2, b.countY - b.countHeight / 2, b.countWidth, b.countHeight, 9 * u);
   ctx.fillStyle = kind ? clusterKindChipColour(kind) : MARKER_COUNT_CHIP_COLOR;
@@ -5084,9 +5105,10 @@ function drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, op
 let _footprintLayer = null;
 function footprintLayerFor(ctx) {
   const canvas = ctx.canvas;
-  if (!canvas || !(canvas.width > 0) || !(canvas.height > 0) || typeof document === "undefined" || typeof ctx.getTransform !== "function") return null;
+  const doc = canvas && (canvas.ownerDocument || (typeof document !== "undefined" ? document : null));
+  if (!doc || !(canvas.width > 0) || !(canvas.height > 0) || typeof ctx.getTransform !== "function") return null;
   if (!_footprintLayer) {
-    const layerCanvas = document.createElement("canvas");
+    const layerCanvas = doc.createElement("canvas");
     _footprintLayer = { canvas: layerCanvas, ctx: layerCanvas.getContext("2d") };
   }
   // Resized in place (which also clears it) rather than replaced, so a change of scale allocates nothing.
@@ -5172,13 +5194,14 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     const joinState = clusterJoinAnimationState(marker);
     const joinScale = joinState ? joinState.badgeScale : 1;
     if (items.length > 1) {
-      ctx.globalAlpha = reveal * transitionOpacity * groupOpacity(marker, outside);
+      const fade = reveal * transitionOpacity * groupMemberOpacity(marker);
+      ctx.globalAlpha = fade * (clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1);
       const groupScale = Math.max(0.65, tiltScale) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
       drawClusterMarker(ctx, screenPt.x, screenPt.y, items.length,
-        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker), marker.kind);
+        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker), marker.kind, fade);
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);

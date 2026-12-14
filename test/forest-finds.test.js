@@ -855,6 +855,13 @@ globalThis.__forestFindsTest = {
   markerFootprints,
   footprintCutEdges,
   footprintFillShare,
+  drawGroupFootprints,
+  FOOTPRINT_FILL_ALPHA,
+  FOOTPRINT_FILL_ALPHA_DARK,
+  FOOTPRINT_STROKE_ALPHA,
+  FOOTPRINT_STROKE_MIN_ALPHA,
+  OUT_OF_RING_CLUSTER_ALPHA,
+  footprintOutOfRingStrokeAlpha,
   footprintClipConvex,
   footprintProjection,
   resetMarkerGroupMemory,
@@ -2031,7 +2038,7 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
   const lookup = { tree: new Set([out1, out2, out3]), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set([out1, out2, out3]) };
   const markers = app.buildMapMarkers(lookup, markerScreen);
   assert.equal(markers.length, 1, "fixture: one cluster");
-  const paint = () => {
+  const paint = (options = {}) => {
     const state = { globalAlpha: 1 };
     const calls = [];
     const note = (name) => () => { calls.push({ name, alpha: state.globalAlpha }); };
@@ -2044,7 +2051,7 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
       },
       set(_, key, value) { if (key === "globalAlpha") state.globalAlpha = value; return true; },
     });
-    app.drawMapMarkers(ctx, markers, markerScreen, false);
+    app.drawMapMarkers(ctx, markers, markerScreen, false, options);
     return calls;
   };
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
@@ -2056,17 +2063,24 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     const footprint = alphas(dimmed, ["fill"]);
     const chip = alphas(dimmed, ["fillText"]);
     assert.ok(footprint.length && chip.length, "fixture: the footprint and the count chip are painted");
-    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * 0.06), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
-    assert.ok(footprint.filter((a) => a >= 0.12).some((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
+    const fillCap = { light: app.FOOTPRINT_FILL_ALPHA, dark: app.FOOTPRINT_FILL_ALPHA_DARK };
+    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * fillCap.light), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
+    assert.ok(footprint.filter((a) => a >= 0.12 && a < 1).every((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
     assert.ok(chip.every((a) => a === 1), `the count's white text stays at full strength so it keeps its contrast on the chip (${chip})`);
     assert.ok(alphas(dimmed, ["drawImage", "stroke"]).some((a) => a > 0.5 && a < 0.7), "and so are the face's own strokes and images");
+    // The count chip follows the badge's fade, never the out-of-ring dimming: settled out of the ring it is full strength,
+    // fading (a transition) it follows the fade alone, and an in-ring badge mid-fade is not boosted.
+    assert.ok(alphas(paint({ markerOpacity: () => 0.5 }), ["fillText"]).every((a) => a === 0.5), "an out-of-ring badge fading follows the fade only");
     lookup.outOfRadius = new Set([out1, out2]);
-    const faint = (calls) => Math.max(...alphas(calls, ["fill"]).filter((a) => a > 0 && a < 0.1));
-    assert.ok(faint(paint()) > 0.05, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
+    assert.ok(alphas(paint({ markerOpacity: () => 0.6 }), ["fillText"]).every((a) => a === 0.6), "an in-ring badge mid-fade at 0.6 is not boosted to full");
+    assert.ok(alphas(paint(), ["fillText"]).every((a) => a === 1), "an in-ring settled badge is full strength");
+    const faint = (calls) => Math.max(...alphas(calls, ["fill"]).filter((a) => a > 0 && a < fillCap.dark * 1.01));
+    const midway = (fillCap.light * 0.6 + fillCap.light) / 2;
+    assert.ok(faint(paint()) > midway, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
     lookup.outOfRadius = new Set([out1, out2, out3]);
-    assert.ok(faint(paint()) < 0.05, "and out again dims it again");
+    assert.ok(faint(paint()) < midway, "and out again dims it again");
     app.state.showAllOutsideRadius = true;
-    assert.ok(faint(paint()) > 0.05, "with All distances nothing is dimmed");
+    assert.ok(faint(paint()) > midway, "with All distances nothing is dimmed");
   } finally {
     app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
@@ -26701,6 +26715,61 @@ test("the fill thinning counts only the footprint area that is on the screen, so
 test("the outline on the light map is a darker shade of the kind's hue than its tint, and the dark map keeps the lifted tint", () => {
   const lum = (css) => { const [r, g, b] = css.startsWith("#") ? [1, 3, 5].map((i) => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   for (const kind of app.CLUSTER_KINDS) assert.ok(lum(app.clusterKindStroke(kind)) < lum(app.CLUSTER_KIND_COLOURS[kind]), `${kind}: the light outline is darker than its hue`);
+});
+
+test("on the light map every kind's outline holds 3:1 against the ground in the ring and 2:1 once dimmed outside it", () => {
+  const ground = [236, 232, 222];
+  const lum = (rgb) => { const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
+  const ratio = (css, alpha) => { const rgb = css.match(/\d+/g).map(Number).map((c, i) => c * alpha + ground[i] * (1 - alpha)); return (lum(ground) + 0.05) / (lum(rgb) + 0.05); };
+  for (const kind of app.CLUSTER_KINDS) {
+    const stroke = app.clusterKindStroke(kind);
+    assert.ok(ratio(stroke, app.FOOTPRINT_STROKE_ALPHA) >= 3, `${kind}: in the ring ${ratio(stroke, app.FOOTPRINT_STROKE_ALPHA).toFixed(2)}:1`);
+    assert.ok(ratio(stroke, app.footprintOutOfRingStrokeAlpha()) >= 2, `${kind}: out of the ring ${ratio(stroke, app.footprintOutOfRingStrokeAlpha()).toFixed(2)}:1`);
+  }
+  assert.ok(app.footprintOutOfRingStrokeAlpha() < app.FOOTPRINT_STROKE_ALPHA, "outside the ring the outlines are still quieter than inside");
+});
+
+test("where two kinds' footprints overlap, the layer cuts the lower one out before painting the upper, so the ground is no darker than under one", () => {
+  const near = (id, x) => markerItem("tree", id, x, 0).item;
+  const make = (ids) => app.buildMapMarkers({ tree: new Set(ids.map((id, i) => near(id, i * 6))), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() }, markerScreen);
+  const lower = make(["l1", "l2", "l3"])[0], upper = make(["u1", "u2", "u3"])[0];
+  assert.ok(lower && upper && lower.items.length > 1 && upper.items.length > 1, "fixture: two clusters");
+  upper.kind = "food";
+  const square = (x, y, size) => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
+  const fakes = [{ marker: lower, points: square(0, 0, 100), polygons: [square(0, 0, 100)] }, { marker: upper, points: square(50, 50, 100), polygons: [square(50, 50, 100)] }];
+  const events = [];
+  const recorder = (name, canvas) => {
+    const state = { globalAlpha: 1, globalCompositeOperation: "source-over" };
+    return new Proxy({}, {
+      get(_, key) {
+        if (key in state) return state[key];
+        if (key === "canvas") return canvas;
+        if (key === "getTransform") return () => ({});
+        return (...args) => { events.push({ where: name, call: String(key), alpha: state.globalAlpha, op: state.globalCompositeOperation, args }); };
+      },
+      set(_, key, value) { state[key] = value; return true; },
+    });
+  };
+  const layerCanvas = { width: 200, height: 200, getContext: () => layerCtx };
+  const layerCtx = recorder("layer", layerCanvas);
+  const mainCanvas = { width: 200, height: 200, ownerDocument: { createElement: () => layerCanvas } };
+  const ctx = recorder("main", mainCanvas);
+  const original = app.swapGlobalFunction("markerFootprints", () => fakes);
+  try {
+    app.drawGroupFootprints(ctx, [lower, upper], [lower, upper], 1, false, markerScreen, {});
+  } finally {
+    app.swapGlobalFunction("markerFootprints", original);
+  }
+  const fills = events.filter((e) => e.where === "layer" && e.call === "fill");
+  assert.deepEqual(fills.map((e) => e.op), ["destination-out", "source-over", "destination-out", "source-over"], "each footprint is cut out of the layer, then painted");
+  assert.equal(events.filter((e) => e.where === "main" && e.call === "fill").length, 0, "nothing is filled straight onto the map (only composited from the layer)");
+  assert.equal(events.filter((e) => e.where === "main" && e.call === "drawImage").length, 1, "the layer is composited once");
+  // Play the fills at a point inside both footprints: the layer's alpha there must be the upper one's alone.
+  let layerAlpha = 0;
+  for (const e of fills) layerAlpha = e.op === "destination-out" ? layerAlpha * (1 - e.alpha) : layerAlpha + (1 - layerAlpha) * e.alpha;
+  const upperAlone = fills[3].alpha;
+  assert.ok(Math.abs(layerAlpha - upperAlone) < 1e-9, `the overlap carries the upper footprint's alpha alone (${layerAlpha} vs ${upperAlone})`);
+  assert.ok(layerAlpha <= Math.max(fills[1].alpha, fills[3].alpha) + 1e-9, "and is no darker than the stronger single footprint");
 });
 
 test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
