@@ -5174,7 +5174,11 @@ body.nearby-missing-open { overflow: hidden; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-height: none; overflow: visible; padding: 2px 0 6px;
 }
 .type.town-sheet-line .town-sheet-tagline { flex: 1 0 100%; }
-.type.town-sheet-line .town-explore-btn, .type.town-sheet-line .town-away-chip { margin: 0; }
+.type.town-sheet-line .town-away-chip { margin: 0; }
+/* Explore the forest sits at the header's top right, level with the town's name (the title section is its positioning box); the
+   name leaves room for it, so it wraps rather than run under the button. The label reads "Explore" with "the forest" for assistive technology. */
+.inspector.nearby-overview .type.town-sheet-line .town-explore-btn { position: absolute; top: 8px; right: 8px; margin: 0; }
+.inspector.nearby-overview .inspector-title-section:has(.town-explore-btn) #inspectorTitle { padding-right: 96px; }
 .town-explore-btn { display: inline-flex; align-items: center; margin: 6px 8px 0 0; min-height: 44px; padding: 4px 16px; border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
 .town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }

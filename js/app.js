@@ -3977,7 +3977,7 @@ function townSheetTitleHtml(context) {
 }
 function townSheetLineHtml(context) {
   const away = hasRealLocation() ? townAwayLabel(state.userLocation, context.town, formatDistance) : "";
-  const explore = `<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a>`;
+  const explore = `<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore<span class="sr-only"> the forest</span></a>`;
   return townSheetLineMarkup(context.town, escapeHtml) + explore + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
 }
 

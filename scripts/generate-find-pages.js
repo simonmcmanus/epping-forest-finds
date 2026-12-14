@@ -1032,7 +1032,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   // The line under the name is the live town sheet's: the tagline of a sourced story, then the way out to the towns map.
-  const typeHtml = townSheetLineMarkup(town, escapeHtml) + '<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a>';
+  const typeHtml = townSheetLineMarkup(town, escapeHtml) + '<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore<span class="sr-only"> the forest</span></a>';
   html = inspectorHeadingHtml(html, rules, heading, "", heading, typeHtml);
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's

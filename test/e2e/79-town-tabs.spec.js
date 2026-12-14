@@ -128,7 +128,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/towns/loughton/nearby/");
         // The first-run location card floats over the map's top; this is the sheet once it is out of the way.
-        await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+        await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
         await page.locator("#inspectorBody .rail-ico").nth(1).click();
         await expect(page.locator("#inspectorBody .rail-peek-chips .rail-chip").first()).toBeVisible();
         await waitForUiToSettle(page);
@@ -144,7 +144,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
               const range = document.createRange(); range.selectNodeContents(el);
               const text = range.getBoundingClientRect();
               const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-              return { hitDesc: hit ? hit.className + "/" + hit.tagName : null, name: el.textContent, height: box.height, insideSheet: box.top >= sheet.top - 0.5 && box.bottom <= sheet.bottom + 0.5 && box.left >= sheet.left && box.right <= sheet.right, labelInside: text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5 && text.left >= box.left - 0.5 && text.right <= box.right + 0.5, aboveRail: box.bottom <= rail.top + 1, hit: Boolean(hit && hit.closest(".town-tab") === el) };
+              return { hitDesc: hit ? hit.className + "/" + hit.tagName + "<" + (hit.parentElement ? hit.parentElement.className : "") + ">" + hit.textContent.slice(0, 30) : null, name: el.textContent, height: box.height, insideSheet: box.top >= sheet.top - 0.5 && box.bottom <= sheet.bottom + 0.5 && box.left >= sheet.left && box.right <= sheet.right, labelInside: text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5 && text.left >= box.left - 0.5 && text.right <= box.right + 0.5, aboveRail: box.bottom <= rail.top + 1, hit: Boolean(hit && hit.closest(".town-tab") === el) };
             });
           });
           for (const tab of report) {
