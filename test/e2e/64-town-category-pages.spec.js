@@ -181,6 +181,15 @@ test.describe("town category pages", () => {
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
+  test("on a town the back button says 'Back to Epping Forest' and leaves the town for the whole forest", async ({ page }) => {
+    await openLive(page, PUBS);
+    const back = page.getByRole("button", { name: "Back to Epping Forest" });
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
+    await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
+  });
+
   test("the town's walks are a panel under its places list, never above it", async ({ page }) => {
     await setup(page);
     await gotoAndWaitForMap(page, "/towns/loughton/");

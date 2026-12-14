@@ -1274,6 +1274,10 @@ function setupInspectorHandlers() {
   // section in js/app.js). With nothing of this app's own behind the current screen -- a
   // deep link opened in a fresh tab -- it still returns to Nearby rather than leaving.
   els.inspectorBack.addEventListener("click", () => {
+    if (els.inspectorBack.dataset.leaveTown) {
+      navigateInApp(NEARBY_PATH);
+      return;
+    }
     navigateBack();
   });
 

@@ -1122,6 +1122,12 @@ function selectOverview(animate = false) {
   else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
+  // On a town the back button leaves the town for the whole forest and says so.
+  if (townSheet || townScope) {
+    els.inspectorBack.disabled = false;
+    els.inspectorBack.setAttribute("aria-label", "Back to Epping Forest");
+    els.inspectorBack.dataset.leaveTown = "true";
+  }
   syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townPending ? null : "");
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
@@ -2262,6 +2268,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
   // screen it is disabled, which also draws it invisible (see .nav-back:disabled).
   els.inspectorBack.disabled = !showBack;
+  els.inspectorBack.setAttribute("aria-label", "Back");
+  els.inspectorBack.removeAttribute("data-leave-town");
   // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
   const signOut = document.getElementById("communitySignOut");
   if (signOut) signOut.hidden = true;

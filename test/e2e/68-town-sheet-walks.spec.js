@@ -139,7 +139,7 @@ test.describe("town sheet and walks", () => {
     await dialog.locator(".town-picker-chip", { hasText: "Epping" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page).toHaveURL(/\/towns\/epping\/walks\/$/);
+    await expect(page).toHaveURL(/\/towns\/epping\/$/);
     await expect(page.locator("#inspectorBody .walk-card-title")).toContainText(["Epping pub crawl"]);
   });
 
@@ -318,7 +318,7 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await page.goForward();
-    await expect(page).toHaveURL(/\/towns\/epping\/walks\/$/);
+    await expect(page).toHaveURL(/\/towns\/epping\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
   });
 
@@ -385,13 +385,14 @@ test.describe("town sheet and walks", () => {
     await expect(dialog.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
     await dialog.locator(".town-picker-chip", { hasText: "Loughton" }).click();
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
   });
 
   test("the town address with ?show= keeps the link's own categories instead of the Walks default", async ({ page }) => {
     await open(page, "/towns/loughton/walks/?show=pubs");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
+    // The town's walks are their own panel under its places, whatever the chips say.
+    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(1);
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 
@@ -439,7 +440,7 @@ test.describe("town sheet and walks", () => {
     expect(await framed(), "Search leaves the town frame").toBe(false);
     await expect(page).not.toHaveURL(/towns\/loughton/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\//);
+    await expect(page).toHaveURL(/\/towns\/loughton\//);
     expect(await framed(), "Back onto the sheet's address restores it").toBe(true);
     const elsewhere = await page.evaluate(() => {
       const outside = state.landmarks.find((place) => { const town = townForPoint(loadedTowns(), Number(place.longitude), Number(place.latitude)); return !town || town.slug !== "loughton"; });
