@@ -5146,6 +5146,13 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon .app-icon { width: 60px; height: 60px; }
 .town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
 .town-sheet-name svg { width: 12px; height: 12px; }
+/* The town sheet's line under the name: tagline, then Explore the forest and the distance chip on one wrapping row. It must
+   never clip (the ordinary subtitle is clamped to two lines). */
+.inspector.nearby-overview .type.town-sheet-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-height: none; overflow: visible; padding: 2px 0 6px;
+}
+.type.town-sheet-line .town-sheet-tagline { flex: 1 0 100%; }
+.type.town-sheet-line .town-explore-btn, .type.town-sheet-line .town-away-chip { margin: 0; }
 .town-explore-btn { display: inline-flex; align-items: center; margin: 6px 8px 0 0; min-height: 36px; padding: 4px 16px; border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
 .town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
@@ -5337,12 +5344,13 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p:last-child { margin: 0; }
 
 /* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
-.town-tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--border-soft); }
+.town-tabs { display: flex; gap: 4px; margin: 10px 0 14px; min-height: 46px; border-bottom: 1px solid var(--border-soft); }
 .town-tab {
   flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
   font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
-.town-tab.is-on { color: var(--text, inherit); border-bottom-color: var(--nav, #24382f); }
+.town-tab.is-on { color: var(--text, inherit); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
+:root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--text, #fff); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
 .town-about h3 { margin: 4px 0 8px; }
 .town-about p { margin: 0 0 10px; line-height: 1.45; }

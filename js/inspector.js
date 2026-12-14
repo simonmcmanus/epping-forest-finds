@@ -1168,6 +1168,7 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const chooseTownHtml = nearbyChooseTownHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${nearbyMissingToggleHtml()}`;
+  els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml + chooseTownHtml);

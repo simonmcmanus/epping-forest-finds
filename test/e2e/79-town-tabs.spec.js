@@ -17,6 +17,70 @@ async function open(page, urlPath) {
   await waitForUiToSettle(page);
 }
 
+// The town sheet header: every part is fully inside the panel it sits in (nothing half hidden under the next block).
+async function expectHeaderUnclipped(page, label) {
+  const result = await page.evaluate(() => {
+    const frame = document.querySelector("#inspector").getBoundingClientRect();
+    const outside = (el, within) => {
+      const box = el.getBoundingClientRect();
+      const bound = within.getBoundingClientRect();
+      return box.width < 2 || box.height < 2 || box.left < bound.left - 0.5 || box.right > bound.right + 0.5 || box.top < bound.top - 0.5 || box.bottom > bound.bottom + 0.5;
+    };
+    const type = document.querySelector("#inspectorType");
+    const problems = [];
+    for (const el of document.querySelectorAll("#inspectorType .town-explore-btn, #inspectorType [data-town-away], .town-tab")) {
+      const holder = el.closest("#inspectorType") || el.closest(".town-tabs");
+      const clippedByHolder = el.getBoundingClientRect().bottom > holder.getBoundingClientRect().bottom + 1.5 || (holder === type && type.scrollHeight > type.clientHeight + 1);
+      if ((holder === type && outside(el, document.querySelector("#inspector"))) || clippedByHolder) problems.push(el.textContent.trim());
+    }
+    const tabBox = document.querySelector(".town-tab").getBoundingClientRect();
+    const away = document.querySelector("#inspectorType [data-town-away]");
+    const explore = document.querySelector("#inspectorType .town-explore-btn").getBoundingClientRect();
+    return { problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, explore, frameWidth: frame.width };
+  });
+  expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
+  expect(result.tabHeight, `${label}: tabs are at least 44px tall`).toBeGreaterThanOrEqual(44);
+  expect(result.tabsTop, `${label}: the tabs start below the Explore row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
+  if (result.away) {
+    const apart = result.away.left >= result.explore.right + 4 || result.away.top >= result.explore.bottom + 4;
+    expect(apart, `${label}: the distance chip does not touch Explore the forest`).toBe(true);
+  }
+}
+
+test.describe("town sheet header", () => {
+  for (const located of [true, false]) {
+    test(`the tab labels and Explore the forest are fully visible at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
+      if (located) {
+        await context.grantPermissions(["geolocation"]);
+        await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+      }
+      await open(page, "/towns/epping/nearby/");
+      for (const scheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+          await page.setViewportSize(size);
+          await waitForUiToSettle(page);
+          if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+          await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
+          await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
+          await expect(page.locator(".town-tab.is-on")).toHaveCount(1);
+        }
+      }
+    });
+  }
+
+  test("snapshot: town sheet header, dark, with the distance chip", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/epping/nearby/");
+    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-sheet-header-dark.png");
+  });
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
