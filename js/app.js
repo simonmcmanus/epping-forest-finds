@@ -771,7 +771,7 @@ function nukeIfRequested() {
   // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
   // (stripped by nuke.html) and the reader's own query parameters stay untouched.
   const params = new URLSearchParams(url.search);
-  params.set("nukeReturn", url.pathname);
+  params.set("nukeReturnPath", url.pathname);
   recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);

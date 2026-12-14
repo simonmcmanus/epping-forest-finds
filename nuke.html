@@ -103,12 +103,13 @@
       const current = new URL(window.location.href);
       // Return to the page that was opened. Only a same-site absolute path is honoured (one
       // leading "/", never "//" or "/" plus a backslash); anything else falls back to Nearby.
-      const requested = current.searchParams.get("nukeReturn") || "";
+      const requested = current.searchParams.get("nukeReturnPath") || "";
+      const resolved = new URL(requested, current.origin);
       const safe = /^\/(?![/\\])/.test(requested) && !/[\u0000-\u001f]/.test(requested)
-        && new URL(requested, current.origin).origin === current.origin;
-      current.pathname = safe ? new URL(requested, current.origin).pathname : "/nearby";
+        && resolved.origin === current.origin && !/^\/nuke\.html\/?$/.test(resolved.pathname);
+      current.pathname = safe ? resolved.pathname : "/nearby";
       current.searchParams.delete("nuke");
-      current.searchParams.delete("nukeReturn");
+      current.searchParams.delete("nukeReturnPath");
       window.location.replace(current.href);
     })();
   </script>
