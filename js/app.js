@@ -3836,11 +3836,12 @@ function townSheetIconHtml(context) {
   return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
-  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 function townSheetLineHtml(context) {
   const away = hasRealLocation() ? townAwayLabel(state.userLocation, context.town, formatDistance) : "";
-  return townSheetLineMarkup(context.town, escapeHtml) + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
+  const explore = `<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a>`;
+  return townSheetLineMarkup(context.town, escapeHtml) + explore + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
 }
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
@@ -4265,6 +4266,14 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.querySelector("[data-town-picker-close]").focus({ preventScroll: true });
 }
 
+// /towns/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.
+function onTownsPage() {
+  return window.location.pathname.replace(/\/+$/, "") === "/towns";
+}
+function openTownsPageMap() {
+  if (onTownsPage() && !townPickerState.overlay) openTownPicker(null, { restoreToken: "towns-page" });
+}
+
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
 function dismissTownPicker() {
   const { overlay, opener } = townPickerState;
@@ -4279,6 +4288,8 @@ function dismissTownPicker() {
     requestDraw();
   }
   townPickerState.overlay = null;
+  // Leaving the towns page's map without a choice is plain Nearby, at its own address.
+  if (onTownsPage()) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
   townPickerState.opener = null;
@@ -4296,6 +4307,8 @@ function closeTownPicker({ viaHistory = false } = {}) {
 document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  const explore = event.target.closest && event.target.closest("[data-explore-forest]");
+  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
 });

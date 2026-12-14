@@ -262,6 +262,7 @@ async function loadMapData() {
     // A ?town= arrival waiting for the towns takes its default view now (the Walks chip) and frames the town.
     const arriving = state.townArrivalPending && Boolean(doc);
     settleTownArrival();
+    if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
     notifyInteractiveDataChange();
     if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {
       ensureOverviewTargetsVisible({ animate: false });

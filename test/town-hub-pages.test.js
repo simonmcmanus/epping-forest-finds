@@ -75,3 +75,16 @@ test("every generated town page has exactly one h1, its panel title, and a title
     assert.ok(title.length <= 60, `${file}: title is ${title.length} characters: ${title}`);
   }
 });
+
+test("the towns page lists every town with its sign-post icon, links to its page, and is in the sitemap's town paths", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const gen = require("../scripts/generate-find-pages.js");
+  const root = path.join(__dirname, "..");
+  gen.generateTownsIndexPage(root);
+  const html = fs.readFileSync(path.join(root, "towns", "index.html"), "utf8");
+  const towns = require("../data/towns.json").towns;
+  for (const town of towns) assert.ok(html.includes(`href="/towns/${town.slug}/"`), `${town.name} is linked`);
+  assert.equal((html.match(/class="town-link-icon"/g) || []).length, towns.length, "a sign-post icon beside every town");
+  assert.ok(gen.listTownPagePaths(root).includes("/towns/"));
+});

@@ -105,6 +105,12 @@
   to = "/nearby-index.html"
   status = 200
 
+# /towns is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
+[[redirects]]
+  from = "/towns"
+  to = "/towns/index.html"
+  status = 200
+
 # A town category with no place in the town has no generated page (scripts/generate-find-pages.js writes only the
 # ones with places); the app itself answers it with its empty state. Netlify applies a non-forced rewrite only when
 # no file exists, so every generated /towns/<town>/<category>/ page is still served as the file. The category slugs

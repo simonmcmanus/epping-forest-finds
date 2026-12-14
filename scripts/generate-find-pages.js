@@ -1079,6 +1079,42 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   });
 }
 
+// --- The towns page: /towns/ ---------------------------------------------------------------------------------
+// Every town as a link (its sign-post icon beside the name). The booted app opens the towns map on it (js/app.js,
+// openTownsPageMap); without script this list is the page.
+
+/** The /towns/ page: the app page itself with the list of towns. `context` is { towns, rules }. */
+function renderTownsIndexPage(appHtml, context) {
+  const { towns, rules } = context;
+  const canonical = `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/`;
+  const titleTag = `Towns around Epping Forest | ${SITE_NAME}`;
+  const description = `${towns.length} towns around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places, history and walks.`.slice(0, 160);
+  const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
+  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h3 id="townsIndexHeading">Pick a town</h3><ul class="towns-index-list">${towns.map((town) =>
+    `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost)}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
+  html = inspectorHeadingHtml(html, rules, "Towns", `${towns.length} towns around Epping Forest`, "Towns");
+  return titleAsH1(html);
+}
+
+/** Writes towns/index.html. Returns the number of towns listed. */
+function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  fs.mkdirSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME), { recursive: true });
+  fs.writeFileSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, "index.html"), renderTownsIndexPage(appHtml, { towns, rules }), "utf8");
+  return towns.length;
+}
+
 /**
  * The public paths of every generated town page on disk: /towns/<slug>/ and /towns/<slug>/<category>/. The sitemap
  * lists exactly these, so a page is listed if and only if its file exists. A page that says noindex (a town with no
@@ -1087,8 +1123,8 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
 function listTownPagePaths(siteRoot) {
   const base = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME);
   if (!fs.existsSync(base)) return [];
+  const paths = fs.existsSync(path.join(base, "index.html")) ? [`/${TOWN_CATEGORY_DIR_NAME}/`] : [];
   const dirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  const paths = [];
   for (const town of dirs(base)) {
     if (!fs.existsSync(path.join(base, town, "index.html"))) continue;
     paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/`);
@@ -1154,6 +1190,8 @@ module.exports = {
   generateTownCategoryPages,
   generateTownWalksPages,
   generateTownHubPages,
+  generateTownsIndexPage,
+  renderTownsIndexPage,
   renderTownHubPage,
   listTownPagePaths,
   jsonLdText,
@@ -1182,4 +1220,5 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
   const hubPages = generateTownHubPages();
   console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under towns/.`);
+  console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);
 }

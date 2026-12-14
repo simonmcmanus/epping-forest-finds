@@ -698,3 +698,32 @@ test.describe("town sheet and walks", () => {
   });
 });
 
+
+test.describe("the towns page", () => {
+  test("/towns/ opens the towns map, and Cancel leaves it for Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/towns/");
+    await page.waitForFunction(() => loadedTowns());
+    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/\/nearby/);
+  });
+
+  test("the town panel's Explore the forest button opens the towns map", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/towns/loughton/");
+    await page.waitForFunction(() => loadedTowns());
+    await page.getByRole("link", { name: "Explore the forest" }).click();
+    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
+  });
+
+  test("snapshot: towns page, server list", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await page.goto("/towns/");
+    await expect(page.locator(".towns-index")).toBeVisible();
+    await expect(page).toHaveScreenshot("towns-page.png");
+  });
+});

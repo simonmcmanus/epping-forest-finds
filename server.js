@@ -291,6 +291,15 @@ function handleRequest(req, res) {
     return;
   }
 
+  // /towns is the generated towns page (netlify.toml rewrites it the same way).
+  if (url.pathname === "/towns") {
+    const townsFile = path.join(ROOT, "towns", "index.html");
+    const file = fs.existsSync(townsFile) ? townsFile : path.join(ROOT, "app.html");
+    if (!fs.existsSync(file)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, file);
+    return;
+  }
+
   // Mirrors netlify.toml's /towns/:town/<category>/ rewrites: a town category with no generated page (the town has
   // no place in it) is still the app, which shows its empty state. A page that exists is served as a file.
   if (/^\/towns\/[a-z0-9-]+\/(pubs|cafes|restaurants|shops|history|walks|nearby)\/?$/.test(url.pathname)

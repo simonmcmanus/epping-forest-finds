@@ -111,7 +111,7 @@ function collectUrls(siteRoot, now = Date.now()) {
   // exactly the pages already on disk. A town page is a hub like the category pages, so it shares their
   // priority; a town category page is the app page itself under a town URL, like /nearby/<slug>/.
   for (const loc of listTownPagePaths(siteRoot)) {
-    const isTownPage = loc.split("/").filter(Boolean).length === 2;
+    const isTownPage = loc.split("/").filter(Boolean).length <= 2;
     urls.push({ loc, lastmod: isoDate(now), changefreq: "weekly", priority: isTownPage ? "0.6" : "0.5" });
   }
 
