@@ -279,7 +279,7 @@ test.describe("walks as quests", () => {
             const c = getComputedStyle(n).backgroundColor;
             if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c;
           }
-          return "rgb(255, 255, 255)";
+          return getComputedStyle(document.documentElement).getPropertyValue("--surface").trim();
         };
         const style = getComputedStyle(el);
         return { ...Object.fromEntries(wanted.map((prop) => [prop, style[prop]])), under: opaque(el.parentElement) };

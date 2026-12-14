@@ -518,6 +518,7 @@ globalThis.__forestFindsTest = {
   filterRailHtml,
   railSelection,
   railNextFilters,
+  everythingFilterKeys,
   toggleRailSubfilter,
   nearbyRailGroup,
   applyStagedFilterSet,
@@ -4890,11 +4891,11 @@ test("the History group is drawn with the blue plaque icon, like its Plaques sub
 });
 
 test("a chip narrows from Everything, toggles within the set otherwise, and never leaves an empty set", () => {
-  const everything = app.FILTER_SUBFILTERS.map((sub) => sub.key);
+  const everything = app.FILTER_SUBFILTERS.map((sub) => sub.key).filter((key) => key !== "walks");
   assert.deepEqual(Array.from(app.railNextFilters([], ["cows"])), ["cows"], "from Everything a chip narrows to just that subcategory");
   assert.deepEqual(Array.from(app.railNextFilters(["trees", "pubs"], ["cows"])), ["trees", "pubs", "cows"], "a chip adds to the set");
   assert.deepEqual(Array.from(app.railNextFilters(["trees", "cows", "pubs"], ["cows"])), ["trees", "pubs"], "a chip removes from the set");
-  assert.equal(app.railNextFilters(["trees"], ["trees"]).length, everything.length, "switching the last category off selects Everything");
+  assert.equal(app.railNextFilters(["trees"], ["trees"]).length, everything.length, "switching the last category off selects Everything (every point category, never the Walks list)");
 });
 
 test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, and un-pressing the last category returns to Everything", () => {
@@ -4915,8 +4916,8 @@ test("a chip tap saves the narrowed set, keeps the card open on plain Nearby, an
   app.toggleRailSubfilter("cows");
   app.toggleRailSubfilter("trees");
   assert.equal(app.railSelection().length, 0, "switching the last chip off selects Everything");
-  assert.equal(app.state.overviewFilters.length, app.FILTER_SUBFILTERS.length, "never an empty set");
-  assert.equal(app.loadStoredOverviewFilters().length, app.FILTER_SUBFILTERS.length, "Everything is the saved set");
+  assert.equal(app.state.overviewFilters.length, app.everythingFilterKeys().length, "never an empty set");
+  assert.equal(app.loadStoredOverviewFilters().length, app.everythingFilterKeys().length, "Everything (every point category) is the saved set");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
   assertLacksElement(app.filterRailHtml(), ".rail-ico.is-on", "Everything reads as nothing pressed");
   app.state.overviewFilters = [];
@@ -4947,7 +4948,7 @@ test("stored filter choices without Plaques are kept, never topped up with the n
 
 test("a stored empty filter set loads as every category, so an empty saved set never exists", () => {
   const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: [] }) } });
-  assert.equal(storedApp.loadStoredOverviewFilters().length, storedApp.FILTER_SUBFILTERS.length);
+  assert.equal(storedApp.loadStoredOverviewFilters().length, storedApp.everythingFilterKeys().length);
 });
 
 test("an empty staged set, with every chip switched off in Map setup, saves every category rather than nothing", () => {
@@ -4956,7 +4957,7 @@ test("an empty staged set, with every chip switched off in Map setup, saves ever
   app.location.search = "";
   app.state.overviewFilters = ["trees"];
   app.applyStagedFilterSet([]);
-  const everything = app.FILTER_SUBFILTERS.length;
+  const everything = app.everythingFilterKeys().length;
   assert.equal(app.state.overviewFilters.length, everything, "the set on screen is every category, not an empty one");
   assert.equal(JSON.parse(app.localStorage.getItem("forest-finds-filter-state-v1")).filters.length, everything, "the stored set is every category");
   assert.equal(app.loadStoredOverviewFilters().length, everything, "a reload shows the same set as the screen did");
@@ -4986,8 +4987,8 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.state.overviewFilters = ["pubs"];
   assert.equal(app.nearbyRailGroup().key, "food");
   app.toggleRailSubfilter("pubs");
-  assert.equal(Array.from(app.state.overviewFilters).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","));
-  assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), app.FILTER_SUBFILTERS.map((sub) => sub.key).join(","), "Everything is saved");
+  assert.equal(Array.from(app.state.overviewFilters).join(","), app.everythingFilterKeys().join(","));
+  assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), app.everythingFilterKeys().join(","), "Everything is saved");
   assert.equal(app.state.nearbyRailGroupKey, "food", "the landing's card stays open after the address moves to plain Nearby");
   assert.equal(app.location.pathname, "/nearby");
   assert.equal(app.location.search, "", "Everything writes plain Nearby, not a view link");
