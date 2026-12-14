@@ -768,7 +768,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;
