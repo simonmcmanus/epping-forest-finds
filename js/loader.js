@@ -479,11 +479,12 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
-      if (resolved.key === "forest") pruneBeyondMapReach();
+      const prunedByOutline = resolved.key === "forest" && pruneBeyondMapReach();
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }
       notifyInteractiveDataChange();
+      if (prunedByOutline) refitAfterReachPrune();
       return resolved;
     }));
 

@@ -846,6 +846,8 @@ place data (a landmark regen, a weekly business-watch merge);
 stale, the same drift guard `sync-homepage-counts.js`/`home-counts.test.js`
 use for the homepage's counts.
 
+Places beyond the map's reach (5 km past the forest outline, see `spec-data-rendering.md` "Map reach") get no landing page: `loadBusinessIndex()` in `scripts/generate-business-pages.js` drops them, and the sitemap lists only built pages.
+
 - **Slugs**: the place's name, lowercased and hyphenated. A name collision
   (chain branches — Costa, Boots, Londis) is disambiguated first by the
   address's UK postcode outward code (`costa-e4`, `costa-e11`) when that's

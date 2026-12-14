@@ -2584,7 +2584,29 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true } = {
     state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry));
     if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
   }
+  if (changed) leaveSelectionBeyondMapReach();
   return changed;
+}
+
+// A selection (and its panel and route) whose place was just dropped has nothing left to show: go back to Nearby,
+// as a link to a place that is not in the data does, rather than leave a panel for something that is off the map.
+function leaveSelectionBeyondMapReach() {
+  const selected = state.selected;
+  if (!selected || !selected.item || !selected.item.point) return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow") return;
+  if (withinMapReach(selected.item.point)) return;
+  if (typeof goToInitialView === "function") goToInitialView(true);
+}
+
+// After a prune has changed what the map's fit is made of, fit again, but only while nobody has taken the camera: no
+// selection, free pan, drag, zoom or pinch (the app's own opening camera move is replaced), and no location fix (Nearby frames the walker then,
+// not the bounds). Never fights a gesture.
+function refitAfterReachPrune() {
+  if (!state.dataLoaded || !state.bounds) return;
+  if (state.selected || state.freePan || state.dragging || state.zoomChase || state.freePanPinch) return;
+  if (state.activePointers && state.activePointers.size) return;
+  if (typeof hasRealLocation === "function" && hasRealLocation()) return;
+  fitToBounds(false);
 }
 
 // How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.

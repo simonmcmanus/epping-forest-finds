@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -2818,8 +2818,12 @@ test.describe("Map reach", () => {
     geometry: { type: "Point", coordinates: [lon, lat] },
     properties: { id: `node/${name}`, osmType: "node", osmId: 1, name, category: "telephone", categoryLabel: "Telephone", amenity: "telephone", historic: "telephone" },
   });
+  const placeLink = (name) => `/nearby#place=${encodeURIComponent(`id:node/${name}`)}`;
+  const outlineLoaded = (page) => page.waitForFunction(() => state.layers.some((layer) => layer.key === "forest"));
 
-  async function openWithFarData(page) {
+  // Opens the app with a near and a far place and cow. `delayOutline` holds the forest outline back until the
+  // returned `release()` is called (the reach cannot be judged before it lands).
+  async function openWithFarData(page, { path = "/nearby", delayOutline = false } = {}) {
     await skipOnboarding(page);
     await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
     await page.route("**/api/cows**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cowPayload) }));
@@ -2829,8 +2833,19 @@ test.describe("Map reach", () => {
       data.features.push(hut("Zqtest Near Hut", 0.04, 51.66), hut("Zqtest Far Hut", 0.5, 51.66));
       await route.fulfill({ response, json: data });
     });
-    await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-    await expect.poll(() => page.evaluate(() => state.cows.length > 0)).toBe(true);
+    let release = () => {};
+    if (delayOutline) {
+      const gate = new Promise((resolve) => { release = resolve; });
+      await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
+      await denyGeolocationUnlessGranted(page);
+      await page.goto(path);
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    } else {
+      await gotoAndWaitForMap(page, path, { suppressAdventure: true });
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.cows.length > 0)).toBe(true);
+    }
+    return release;
   }
 
   test("a cow, a paddock and a place far beyond the forest are not drawn, kept or found, while the near ones are", async ({ page }) => {
@@ -2840,33 +2855,70 @@ test.describe("Map reach", () => {
       pastures: state.cowPastures.length,
       huts: state.landmarks.filter((place) => /Zqtest/.test(place.name || "")).map((place) => place.name),
       found: ["zqtest", "zqnear", "zqfar"].flatMap((q) => searchMapFeatures(q)).map((result) => result.item.serialNo || result.item.name).filter((name) => /^zq/i.test(name)),
-      farBounds: state.bounds.maxX < projectLonLat(0.3, 51.66).x,
     }));
     expect(kept.cows).toEqual(["ZQNEAR-COW"]);
     expect(kept.pastures).toBe(1);
     expect(kept.huts).toEqual(["Zqtest Near Hut"]);
     expect([...new Set(kept.found)].sort()).toEqual(["ZQNEAR-COW", "Zqtest Near Hut"]);
-    expect(kept.farBounds, "the map is not stretched out to the far place").toBe(true);
   });
 
-  test("a place beyond the reach cannot be opened from a link", async ({ page }) => {
-    await openWithFarData(page);
-    const far = await page.evaluate(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
-    expect(far).toBe(false);
-    await page.goto("/nearby#place=" + encodeURIComponent("node/Zqtest Far Hut"));
-    await page.waitForFunction(() => state.dataLoaded === true);
-    await expect(page.locator("#mapCanvas")).toBeVisible();
-    expect(await page.evaluate(() => state.selected && state.selected.type === "landmark")).toBeFalsy();
+  test("a link to a place inside the reach opens it, and one beyond it does not", async ({ page }) => {
+    await openWithFarData(page, { path: placeLink("Zqtest Near Hut") });
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Near Hut");
+
+    const far = await page.context().newPage();
+    await openWithFarData(far, { path: placeLink("Zqtest Far Hut") });
+    await expect(far.locator("#mapCanvas")).toBeVisible();
+    expect(await far.evaluate(() => state.selected && state.selected.type === "landmark")).toBeFalsy();
+    expect(await far.evaluate(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"))).toBe(false);
+  });
+
+  test("a far place opened by link before the forest outline lands is left for Nearby once the outline arrives", async ({ page }) => {
+    const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
+    expect(await page.evaluate(() => location.hash)).toContain("Zqtest");
+    release();
+    await outlineLoaded(page);
+    await expect.poll(() => page.evaluate(() => state.selected == null && !location.hash.includes("Zqtest"))).toBe(true);
+    expect(await page.evaluate(() => els.inspector.classList.contains("nearby-overview"))).toBe(true);
+    expect(await page.evaluate(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"))).toBe(false);
   });
 
   test("the real data's far folklore places do not stretch the map's fit east of the forest", async ({ page }) => {
     await openWithFarData(page);
-    const east = await page.evaluate(() => ({
-      maxLon: state.bounds.maxX,
-      ongar: state.landmarks.filter((place) => /Ongar/.test(place.name || "")).map((place) => place.name),
-    }));
-    console.log("state.bounds east edge (lon):", east.maxLon, "Ongar places:", east.ongar.join("|") || "none");
-    expect(east.maxLon, "the fit ends inside the 5 km reach, not at the far places").toBeLessThan(0.2155);
-    expect(east.ongar).toEqual([]);
+    const reach = await page.evaluate(() => ({ maxLon: state.bounds.maxX, edge: mapReachBox().maxX, ongar: state.landmarks.filter((place) => /Ongar/.test(place.name || "")).map((place) => place.name) }));
+    expect(reach.maxLon, "the fit ends inside the reach, not at the far places").toBeLessThan(reach.edge);
+    expect(reach.ongar).toEqual([]);
+  });
+});
+
+test.describe("Map reach, first fit", () => {
+  test.use({ permissions: [] });
+
+  test("a fit made before the forest outline arrives is made again for the data that stays, while nobody has touched the camera", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/data/local-landmarks-misc.geojson", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.features.push({ type: "Feature", id: "node/zq-far", geometry: { type: "Point", coordinates: [0.5, 51.66] }, properties: { id: "node/zq-far", osmType: "node", osmId: 2, name: "Zqtest Far Hut", category: "telephone", categoryLabel: "Telephone", amenity: "telephone", historic: "telephone" } });
+      await route.fulfill({ response, json: data });
+    });
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
+    await denyGeolocationUnlessGranted(page);
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+    const before = await page.evaluate(() => ({ maxLon: state.bounds.maxX }));
+    expect(before.maxLon, "the far place is in the first fit").toBeGreaterThan(0.4);
+    release();
+    await page.waitForFunction(() => state.layers.some((layer) => layer.key === "forest"));
+    await expect.poll(() => page.evaluate(() => state.landmarks.every((place) => place.name !== "Zqtest Far Hut"))).toBe(true);
+    // The map is framed on what is left: the middle of the bounds is the middle of the screen.
+    await expect.poll(() => page.evaluate(() => {
+      const middle = worldToScreen({ x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 });
+      return Math.hypot(middle.x - state.canvasLogicalWidth / 2, middle.y - state.canvasLogicalHeight / 2) / state.canvasLogicalWidth;
+    }), { timeout: 20000 }).toBeLessThan(0.05);
   });
 });

@@ -723,6 +723,7 @@ globalThis.__forestFindsTest = {
   nearestPointInBoxes,
   panBoundsBoxes,
   withinMapReach,
+  mapReachBox,
   geometryWithinMapReach,
   pruneBeyondMapReach,
   panLimitedCentre,
@@ -25784,41 +25785,81 @@ test("places, cows and paddocks more than 5 km beyond the forest outline are out
   }
 });
 
-test("on the real data, the four far grazing paddocks and three far folklore places are left off the map and nothing else is", () => {
+function realDataReach() {
   const dataDir = path.join(__dirname, "..", "data");
   const readJson = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+  app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
+  return { dataDir, readJson, box: app.mapReachBox() };
+}
+
+test("on the shipped data, every tree and mapped place lies inside the reach, and each paddock is kept exactly when it overlaps it", () => {
   const savedLayers = app.state.layers;
   try {
-    app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
-    const dropped = readJson("cow-grazing-history.json").pastures
-      .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
-      .map((pasture) => String(pasture.id)).sort();
-    assert.deepEqual(dropped, ["257523", "263085", "53372", "58147"], "four paddocks well away from the forest go, the three beside it stay");
-
-    const outside = (lon, lat) => !app.withinMapReach(app.projectLonLat(lon, lat));
-    let treesOutside = 0;
+    const { dataDir, readJson, box } = realDataReach();
+    const inBox = (point) => point.x >= box.minX && point.x <= box.maxX && point.y >= box.minY && point.y <= box.maxY;
+    let trees = 0;
     for (const file of fs.readdirSync(path.join(dataDir, "trees")).filter((name) => name.endsWith(".json"))) {
       for (const tree of readJson(path.join("trees", file)).trees || []) {
         const at = tree.location && tree.location.wgs84;
         if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) || (at.latitude === 0 && at.longitude === 0)) continue;
-        if (outside(at.longitude, at.latitude)) treesOutside += 1;
+        trees += 1;
+        assert.ok(inBox(app.projectLonLat(at.longitude, at.latitude)) && app.withinMapReach(app.projectLonLat(at.longitude, at.latitude)), `tree at ${at.latitude},${at.longitude} is beyond the reach`);
       }
     }
-    assert.equal(treesOutside, 0, "no tree is beyond the reach");
-
-    let placesOutside = 0;
+    assert.ok(trees > 1000, "the tree chunks were read");
+    let places = 0;
     for (const file of fs.readdirSync(dataDir).filter((name) => /^local-landmarks-.*\.geojson$/.test(name))) {
       for (const feature of readJson(file).features) {
-        const at = feature.geometry && feature.geometry.coordinates;
-        if (feature.geometry && feature.geometry.type === "Point" && outside(at[0], at[1])) placesOutside += 1;
+        if (!feature.geometry || feature.geometry.type !== "Point") continue;
+        places += 1;
+        const [lon, lat] = feature.geometry.coordinates;
+        assert.ok(inBox(app.projectLonLat(lon, lat)), `${file} place at ${lat},${lon} is beyond the reach`);
       }
     }
-    assert.equal(placesOutside, 0, "no mapped place is beyond the reach");
+    assert.ok(places > 1000, "the place files were read");
+    for (const pasture of readJson("cow-grazing-history.json").pastures) {
+      const points = pasture.ring.map(([lon, lat]) => app.projectLonLat(lon, lat));
+      const overlaps = Math.max(...points.map((p) => p.x)) >= box.minX && Math.min(...points.map((p) => p.x)) <= box.maxX
+        && Math.max(...points.map((p) => p.y)) >= box.minY && Math.min(...points.map((p) => p.y)) <= box.maxY;
+      assert.equal(app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }), overlaps, `paddock ${pasture.id}`);
+    }
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
 
+// Data regression guard: names today's far-off records so a change to the reach (or to the data) that brings them back
+// is noticed. Update the lists when the data legitimately changes; the invariant test above does not need to change.
+test("data regression guard: the four far grazing paddocks and the three Ongar-area folklore places are left off the map", () => {
+  const savedLayers = app.state.layers;
+  try {
+    const { readJson } = realDataReach();
+    const dropped = readJson("cow-grazing-history.json").pastures
+      .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
+      .map((pasture) => String(pasture.id)).sort();
+    assert.deepEqual(dropped, ["257523", "263085", "53372", "58147"]);
     const folklore = readJson("epping_forest_folklore_locations.json").locations
-      .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude) && outside(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude))
+      .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude)
+        && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
       .map((place) => place.name).sort();
-    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "Ongar Castle Mound and Saxon / Norman Town Layout"], "only the three Ongar-area folklore places go");
+    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "Ongar Castle Mound and Saxon / Norman Town Layout"]);
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+test("the build leaves a place beyond the map's reach without a landing page, and agrees with the app on every shipped place", () => {
+  const { loadBusinessIndex } = require("../scripts/generate-business-pages.js");
+  const all = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "business-slugs.json"), "utf8")).entries;
+  const kept = new Set(loadBusinessIndex().map((entry) => entry.slug));
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "epping-forest-land.geojson"), "utf8")) }];
+    for (const entry of all) {
+      assert.equal(kept.has(entry.slug), app.withinMapReach(app.projectLonLat(entry.lon, entry.lat)), `${entry.slug}: the page generator and the app judge the reach alike`);
+    }
+    assert.equal(kept.has("greensted-church-chipping-ongar"), false, "the Ongar-area place has no landing page");
+    assert.ok(kept.size > 1000 && kept.size === all.length - 1, "every other place keeps its page");
   } finally {
     app.state.layers = savedLayers;
   }
