@@ -2297,6 +2297,7 @@ test("the You label takes the first free side adjacent to the dot, keeps it whil
   const dpr = app.pixelRatio();
   const dot = { x: 200, y: 200 };
   const place = (rects, last) => app.placeUserLabel(dot, 4 * dpr, 24 * dpr, 11 * dpr, 3 * dpr, 4 * dpr, rects, last);
+  const placePadded = (rects, last, bounds) => app.placeUserLabel(dot, 4 * dpr, 24 * dpr, 11 * dpr, 3 * dpr, 4 * dpr, rects, last, 8 * dpr, 2 * dpr, 5 * dpr, 3 * dpr, bounds);
   const cover = (x, y, half = 14 * dpr) => ({ left: x - half, right: x + half, top: y - half, bottom: y + half });
   const rightOf = cover(200 + 20 * dpr, 200, 8 * dpr), leftOf = cover(200 - 20 * dpr, 200, 8 * dpr);
   const belowIt = cover(200, 200 + 16 * dpr), aboveIt = cover(200, 200 - 16 * dpr);
@@ -2309,6 +2310,10 @@ test("the You label takes the first free side adjacent to the dot, keeps it whil
   assert.equal(place([leftOf], "left").side, "right", "leaves it once covered");
   const label = place([rightOf], "right");
   assert.equal(label.box.left < rightOf.right && rightOf.left < label.box.right && label.box.top < rightOf.bottom && rightOf.top < label.box.bottom, false);
+  const padded = placePadded([], "right", { left: 0, right: 400, top: 0, bottom: 400 });
+  assert.equal(padded.box.left, padded.x - 5 * dpr, "pill includes horizontal padding in its box");
+  assert.equal(padded.box.right, padded.x + 24 * dpr + 5 * dpr, "pill includes both horizontal insets");
+  assert.equal(placePadded([], "right", { left: 0, right: 220 * dpr, top: 0, bottom: 400 * dpr }).side, "left", "near an edge, the pill chooses a side that stays visible");
 });
 
 test("a marker's painted rectangles leave the corners beside its pointer free, and only groups have a chip", () => {
@@ -5105,12 +5110,13 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
 test("drawUser never draws the \"You\" dot for the default location, only for a real fix", () => {
   resetData(app);
   let arcCalls = 0;
+  const fillTextCalls = [];
   const ctx = {
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
-    arc() { arcCalls += 1; }, fill() {}, stroke() {}, fillText() {},
+    arc() { arcCalls += 1; }, fill() {}, stroke() {}, fillText(text) { fillTextCalls.push(text); },
     createRadialGradient() { return { addColorStop() {} }; },
   };
-  const identityToScreen = (point) => point;
+  const identityToScreen = () => ({ x: 200, y: 200 });
 
   app.state.userLocation = makePoint(app, 51.6, 0.03);
   app.state.userLocation.isDefault = true;
@@ -5122,6 +5128,7 @@ test("drawUser never draws the \"You\" dot for the default location, only for a 
   app.state.userInMapArea = true;
   app.drawUser(ctx, identityToScreen, false);
   assert.ok(arcCalls > 0, "a real fix is drawn");
+  assert.deepEqual(fillTextCalls, ["You"], "a real fix draws the You pill label");
 });
 
 test("nearby heading-up viewport shows the whole walking-radius circle, leaving the corners outside it", () => {

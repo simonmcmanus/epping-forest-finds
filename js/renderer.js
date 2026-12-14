@@ -4243,13 +4243,14 @@ function drawUserRadarOverlayTilted(ctx) {
 }
 
 // Where the "You" label goes, adjacent to the dot only: right, else left, below, above -- the first
-// whose text box meets no marker rectangle. The side used last frame is kept while it is still
-// free, so the label does not flip while the map pans or zooms. Returns null when all four are
-// covered: the label is then not drawn and the dot alone marks the user. Otherwise
+// whose text box meets no marker rectangle and stays inside the visible canvas region. The side
+// used last frame is kept while it is still free, so the label does not flip while the map pans or
+// zooms. Returns null when all four are covered or clipped: the label is then not drawn and the
+// dot alone marks the user. Otherwise
 // { side, x, baseline, box }, x/baseline being the fillText origin.
 const USER_LABEL_SIDES = ["right", "left", "below", "above"];
 let _userLabelSide = "right";
-function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop, rects, lastSide, ascent = fontSize * 0.8, descent = fontSize * 0.2, paddingX = 0, paddingY = 0) {
+function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop, rects, lastSide, ascent = fontSize * 0.8, descent = fontSize * 0.2, paddingX = 0, paddingY = 0, bounds = null) {
   const at = (side) => {
     let x, baseline;
     if (side === "right") { x = dot.x + radius + gap + paddingX; baseline = dot.y + rightBaselineDrop; }
@@ -4263,7 +4264,9 @@ function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop
       box: { left: x - paddingX, right: x + textWidth + paddingX, top: baseline - ascent - paddingY, bottom: baseline + descent + paddingY },
     };
   };
-  const free = (c) => !rects.some(r => c.box.left < r.right && r.left < c.box.right && c.box.top < r.bottom && r.top < c.box.bottom);
+  const fitsBounds = (c) => !bounds || (c.box.left >= bounds.left && c.box.right <= bounds.right
+    && c.box.top >= bounds.top && c.box.bottom <= bounds.bottom);
+  const free = (c) => fitsBounds(c) && !rects.some(r => c.box.left < r.right && r.left < c.box.right && c.box.top < r.bottom && r.top < c.box.bottom);
   if (USER_LABEL_SIDES.includes(lastSide)) {
     const kept = at(lastSide);
     if (free(kept)) return kept;
@@ -4380,7 +4383,12 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   }
   const paddingX = 5 * dpr;
   const paddingY = 3 * dpr;
-  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY);
+  const visible = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  const labelBounds = visible && Number.isFinite(visible.x) && Number.isFinite(visible.y)
+    && Number.isFinite(visible.width) && Number.isFinite(visible.height)
+    ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height }
+    : null;
+  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
   if (label) {
     _userLabelSide = label.side;
     traceRoundedRect(ctx, label.box.left, label.box.top, label.box.right, label.box.bottom, 7 * dpr);
