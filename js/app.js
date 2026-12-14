@@ -2811,6 +2811,10 @@ function leaveSelectionBeyondMapReach() {
 // desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
 // and not behind the panel.
 function panVisibleRect() {
+  // Read from the page's layout now, not from the per-frame cache: the sheet can have been raised, lowered or
+  // minimised since the last frame (and no frame is drawn while the limit holds the map still), and a stale rect
+  // would judge the limit against the wrong part of the screen.
+  _overlapRectCache = undefined;
   return bestVisibleCanvasRect();
 }
 
@@ -2824,7 +2828,7 @@ function panLimitGeometry() {
   const topLeft = rawScreenToWorld(rect.x, rect.y);
   const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
   if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
-  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y] };
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y], rectKey: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",") };
 }
 
 // Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
@@ -2835,6 +2839,7 @@ function beginPanLimitGesture() {
     ? {
       x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX),
       y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY),
+      rectKey: g.rectKey,
     }
     : null;
 }
@@ -2870,6 +2875,9 @@ function clampViewportToPanBounds() {
   if (state.userLocation && navigationMapRotationDegrees()) return;
   const g = panLimitGeometry();
   if (!g) return;
+  // The visible map changed since the gesture began (the sheet was raised or lowered): the view is judged against
+  // the new rect, and what it is already past of that is allowed, as at the start of a gesture.
+  if (!state.panOutsideAllowance || state.panOutsideAllowance.rectKey !== g.rectKey) beginPanLimitGesture();
   const allowance = state.panOutsideAllowance || {};
   const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
   const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);

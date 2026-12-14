@@ -2924,6 +2924,119 @@ test.describe("Free pan, limits", () => {
     expect(beyond.roadsKept, "the roads near the forest are still there").toBeGreaterThan(1000);
   });
 
+  // The visible map as the page lays it out (the canvas less the sheet and its nav bar on a phone, less the panel on a
+  // desktop), read from the DOM and not from the app's own rect functions, and how far the data lies beyond each edge of
+  // it as a share of its size (positive = blank).
+  const blankAgainstLayout = (page) => page.evaluate(() => {
+    const dpr = pixelRatio();
+    const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+    const sheet = els.inspector.getBoundingClientRect();
+    const nav = els.inspectorActions.getBoundingClientRect();
+    const phone = window.innerWidth <= 760;
+    const rect = phone
+      ? { x: 0, y: 0, width: stage.width * dpr, height: (Math.min(sheet.top, nav.top) - stage.top) * dpr }
+      : { x: 0, y: 0, width: (sheet.left - stage.left) * dpr, height: stage.height * dpr };
+    const extent = state.bounds;
+    const a = rawScreenToWorld(rect.x, rect.y);
+    const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+    return {
+      left: (extent.minX - a.x) / (b.x - a.x), right: (b.x - extent.maxX) / (b.x - a.x),
+      top: (extent.minY - a.y) / (b.y - a.y), bottom: (b.y - extent.maxY) / (b.y - a.y),
+      visibleCssHeight: rect.height / dpr, tx: state.viewport.tx, ty: state.viewport.ty,
+    };
+  });
+
+  for (const how of ["height set while no frame is drawn", "dragging the sheet's handle"]) {
+    test(`with the sheet raised (${how}) the pan limit follows the visible map above it, on a phone, and the panel's edge on a desktop`, async ({ page }, info) => {
+      test.setTimeout(240000);
+      const box = await openNearby(page);
+      const phone = info.project.name === "mobile";
+      if (phone) {
+        if (how.startsWith("height")) {
+          await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "60%"); state.inspectorHeightPercent = 60; });
+        } else {
+          const handle = await page.locator("#inspectorDragHandle").boundingBox();
+          await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+          await page.mouse.down();
+          for (let i = 1; i <= 8; i += 1) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - i * 20);
+          await page.mouse.up();
+        }
+        await page.waitForTimeout(800);
+      } else if (!how.startsWith("height")) {
+        test.skip(true, "the sheet handle is a phone control");
+      }
+      const start = await blankAgainstLayout(page);
+      expect(start.visibleCssHeight, "the sheet is raised: the visible map is shorter than the screen").toBeGreaterThan(0);
+      // Where the drag grips: inside the visible map, clear of the sheet.
+      const gripY = phone ? Math.max(8, start.visibleCssHeight / 2) : box.height * 0.25;
+      const drag = async (dx, dy) => {
+        const from = { x: box.x + box.width * 0.4, y: box.y + gripY };
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        for (let i = 1; i <= 3; i += 1) await page.mouse.move(from.x + (dx * i) / 3, from.y + (dy * i) / 3);
+        await page.mouse.up();
+      };
+      for (const [side, dx, dy] of [["right", -1, 0], ["left", 1, 0], ["bottom", 0, -1], ["top", 0, 1]]) {
+        let previous = null;
+        for (let i = 0; i < 100; i += 1) {
+          await drag(dx * box.width * 0.5, dy * (phone ? Math.max(60, gripY) * 0.8 : box.height * 0.6));
+          const at = await page.evaluate(() => `${state.viewport.tx.toFixed(1)},${state.viewport.ty.toFixed(1)}`);
+          if (at === previous) break;
+          previous = at;
+        }
+        await waitForFrames(page, 3);
+        const view = await blankAgainstLayout(page);
+        expect(view[side], `${side}: the data edge comes to the margin of the visible map and no further out`).toBeLessThan(0.08 + 0.01);
+        expect(view[side], `${side}: and the map did get there (it was not held still by the wrong rect)`).toBeGreaterThan(0.08 - 0.02);
+      }
+    });
+  }
+
+  test("the limit is judged against the sheet's height as it is now, even when no frame has been drawn since it changed", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+    await openNearby(page);
+    await page.evaluate(() => {
+      // Hold every frame back, and let the app read the sheet at its old height, so what it has cached is out of date
+      // once the sheet changes: the state a sheet raised between frames leaves behind.
+      draw = () => {};
+      bestVisibleCanvasRect();
+      els.inspector.style.setProperty("--inspector-height", "60%");
+      state.inspectorHeightPercent = 60;
+    });
+    await page.waitForTimeout(800);
+    const result = await page.evaluate(() => {
+      // One synchronous step, so no frame (which would refresh the app's cached sheet rect) comes between.
+      const dpr = pixelRatio();
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const visibleHeight = (Math.min(els.inspector.getBoundingClientRect().top, els.inspectorActions.getBoundingClientRect().top) - stage.top) * dpr;
+      beginPanLimitGesture();
+      // The data's bottom edge halfway up the visible map: well past the margin on that side.
+      state.viewport.ty += visibleHeight / 2 - worldToScreen({ x: 0, y: state.bounds.maxY }).y;
+      clampViewportToPanBounds();
+      const edge = worldToScreen({ x: 0, y: state.bounds.maxY }).y;
+      return { blank: (visibleHeight - edge) / visibleHeight, visibleHeight };
+    });
+    expect(result.blank, "the bottom edge of the data is held at the margin of the visible map above the sheet").toBeGreaterThan(0.06);
+    expect(result.blank).toBeLessThan(0.1);
+  });
+
+  test("a sheet raised in the middle of a gesture leaves the view where it is: what the new sheet height puts past the limit is allowed, not snapped", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+    await openNearby(page);
+    // The data's top edge 7% of the visible height down from the top: inside the margin now, and past it once the sheet is
+    // raised, since the same distance is then a larger share of a shorter visible map.
+    const before = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      state.viewport.ty += rect.height * 0.07 - worldToScreen({ x: 0, y: state.bounds.minY }).y;
+      beginPanLimitGesture();
+      return state.viewport.ty;
+    });
+    await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "60%"); state.inspectorHeightPercent = 60; });
+    await page.waitForTimeout(800);
+    const after = await page.evaluate(() => { clampViewportToPanBounds(); return state.viewport.ty; });
+    expect(after, "the map did not jump when the visible map changed under the gesture").toBeCloseTo(before, 3);
+  });
+
   test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
     const box = await openNearby(page);
     for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);
