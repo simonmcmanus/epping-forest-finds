@@ -846,7 +846,7 @@ place data (a landmark regen, a weekly business-watch merge);
 stale, the same drift guard `sync-homepage-counts.js`/`home-counts.test.js`
 use for the homepage's counts.
 
-Places beyond the map's reach (5 km past the forest outline, see `spec-data-rendering.md` "Map reach") get no landing page: `loadBusinessIndex()` in `scripts/generate-business-pages.js` drops them, and the sitemap lists only built pages. The homepage category counts (`sync:counts` through `scripts/report/map-inventory.js` `loadPlaces`) and so the category pages leave them out too, so a number quoted is the number the map shows; `test/forest-finds.test.js` compares every category count with the app's reach-filtered count.
+Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-rendering.md` "Map reach") get no landing page: `loadBusinessIndex()` in `scripts/generate-business-pages.js` drops them, and the sitemap lists only built pages. The homepage category counts (`sync:counts` through `scripts/report/map-inventory.js` `loadPlaces`) and so the category pages leave them out too, so a number quoted is the number the map shows; `test/forest-finds.test.js` compares every category count with the app's reach-filtered count.
 
 - **Slugs**: the place's name, lowercased and hyphenated. A name collision
   (chain branches — Costa, Boots, Londis) is disambiguated first by the

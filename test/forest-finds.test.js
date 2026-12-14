@@ -721,6 +721,10 @@ globalThis.__forestFindsTest = {
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
   MAP_REACH_MARGIN_METRES,
+  MAP_REACH_CELL_METRES,
+  clipLineItemToMapReach,
+  clipLineItemsToMapReach,
+  clipFeaturesToMapReach,
   panAxisLimits,
   panAxisShift,
   panAxisAllowance,
@@ -25710,7 +25714,7 @@ test("no tree in the register gains more than 40 years from its GPS date, whatev
   assert.ok(checked > 1000);
 });
 
-test("places, cows and paddocks more than 5 km beyond the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
+test("places, cows and paddocks farther than the reach margin from the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
   const savedLayers = app.state.layers;
   const saved = { cows: app.state.cows, pastures: app.state.cowPastures, landmarks: app.state.landmarks };
   try {
@@ -25719,12 +25723,18 @@ test("places, cows and paddocks more than 5 km beyond the forest outline are out
     assert.equal(app.withinMapReach(farPoint), true, "nothing is judged before the forest outline has loaded");
     app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
     assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.65)), true, "inside the forest");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 4 / 69.3, 51.65)), true, "4 km past the edge is within reach");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 6 / 69.3, 51.65)), false, "6 km past the edge is beyond it");
-    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 6 / 111.2)), false, "and 6 km north");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 3 / 69.3, 51.65)), true, "3 km past the edge is within reach");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 4.5 / 69.3, 51.65)), false, "4.5 km past the edge is beyond it");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 4.5 / 111.2)), false, "and 4.5 km north");
+    // The reach follows the outline, not its bounding box: the corner of the box grown by the margin is far from the forest.
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 3 / 69.3, 51.7 + 3 / 111.2)), false, "3 km out on both axes at a corner (4.2 km from it) is beyond the reach, though inside the box grown by the margin");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 2 / 69.3, 51.7 + 2 / 111.2)), true, "2 km out on both axes (2.8 km from the corner) is within it");
+    const box = app.mapReachBox();
+    const corner = app.projectLonLat(0.1 + 3 / 69.3, 51.7 + 3 / 111.2);
+    assert.ok(corner.x < box.maxX && corner.y > box.minY, "that corner point lies inside the box the old reach was judged against");
     const square = (lon, lat) => ({ type: "Polygon", coordinates: [[[lon, lat], [lon + 0.01, lat], [lon + 0.01, lat + 0.01], [lon, lat + 0.01], [lon, lat]]] });
     assert.equal(app.geometryWithinMapReach(square(0.05, 51.65)), true, "a paddock inside the forest");
-    assert.equal(app.geometryWithinMapReach(square(0.1 + 4.5 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
+    assert.equal(app.geometryWithinMapReach(square(0.1 + 3 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
     assert.equal(app.geometryWithinMapReach(square(0.5, 51.65)), false, "a paddock wholly beyond it goes");
     const near = { point: app.projectLonLat(0.05, 51.65), latitude: 51.65, longitude: 0.05, serialNo: "near" };
     const far = { point: farPoint, latitude: 51.66, longitude: 1, serialNo: "far" };
@@ -25749,18 +25759,17 @@ function realDataReach() {
   return { dataDir, readJson, box: app.mapReachBox() };
 }
 
-test("on the shipped data, every tree and mapped place lies inside the reach, and each paddock is kept exactly when it overlaps it", () => {
+test("on the shipped data, every tree and mapped place lies inside the reach, and each paddock is kept exactly when some of it does", () => {
   const savedLayers = app.state.layers;
   try {
-    const { dataDir, readJson, box } = realDataReach();
-    const inBox = (point) => point.x >= box.minX && point.x <= box.maxX && point.y >= box.minY && point.y <= box.maxY;
+    const { dataDir, readJson } = realDataReach();
     let trees = 0;
     for (const file of fs.readdirSync(path.join(dataDir, "trees")).filter((name) => name.endsWith(".json"))) {
       for (const tree of readJson(path.join("trees", file)).trees || []) {
         const at = tree.location && tree.location.wgs84;
         if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) || (at.latitude === 0 && at.longitude === 0)) continue;
         trees += 1;
-        assert.ok(inBox(app.projectLonLat(at.longitude, at.latitude)) && app.withinMapReach(app.projectLonLat(at.longitude, at.latitude)), `tree at ${at.latitude},${at.longitude} is beyond the reach`);
+        assert.ok(app.withinMapReach(app.projectLonLat(at.longitude, at.latitude)), `tree at ${at.latitude},${at.longitude} is beyond the reach`);
       }
     }
     assert.ok(trees > 1000, "the tree chunks were read");
@@ -25770,16 +25779,17 @@ test("on the shipped data, every tree and mapped place lies inside the reach, an
         if (!feature.geometry || feature.geometry.type !== "Point") continue;
         places += 1;
         const [lon, lat] = feature.geometry.coordinates;
-        assert.ok(inBox(app.projectLonLat(lon, lat)), `${file} place at ${lat},${lon} is beyond the reach`);
+        assert.ok(app.withinMapReach(app.projectLonLat(lon, lat)), `${file} place at ${lat},${lon} is beyond the reach`);
       }
     }
     assert.ok(places > 1000, "the place files were read");
+    let paddocksDropped = 0;
     for (const pasture of readJson("cow-grazing-history.json").pastures) {
-      const points = pasture.ring.map(([lon, lat]) => app.projectLonLat(lon, lat));
-      const overlaps = Math.max(...points.map((p) => p.x)) >= box.minX && Math.min(...points.map((p) => p.x)) <= box.maxX
-        && Math.max(...points.map((p) => p.y)) >= box.minY && Math.min(...points.map((p) => p.y)) <= box.maxY;
-      assert.equal(app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }), overlaps, `paddock ${pasture.id}`);
+      const reaches = pasture.ring.some(([lon, lat]) => app.withinMapReach(app.projectLonLat(lon, lat)));
+      assert.equal(app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }), reaches, `paddock ${pasture.id}`);
+      if (!reaches) paddocksDropped += 1;
     }
+    assert.ok(paddocksDropped > 0, "the shipped paddocks include some beyond the reach, so the rule is exercised");
   } finally {
     app.state.layers = savedLayers;
   }
@@ -25787,7 +25797,7 @@ test("on the shipped data, every tree and mapped place lies inside the reach, an
 
 // Data regression guard: names today's far-off records so a change to the reach (or to the data) that brings them back
 // is noticed. Update the lists when the data legitimately changes; the invariant test above does not need to change.
-test("data regression guard: the four far grazing paddocks and the three Ongar-area folklore places are left off the map", () => {
+test("data regression guard: the four far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
   const savedLayers = app.state.layers;
   try {
     const { readJson } = realDataReach();
@@ -25799,9 +25809,40 @@ test("data regression guard: the four far grazing paddocks and the three Ongar-a
       .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude)
         && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
       .map((place) => place.name).sort();
-    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "Ongar Castle Mound and Saxon / Norman Town Layout"]);
+    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "High Laver and The Favourite Connection", "John Locke at High Laver", "Ongar Castle Mound and Saxon / Norman Town Layout"]);
     const slugs = new Set(require("../scripts/generate-business-pages.js").loadBusinessIndex().map((entry) => entry.slug));
     assert.equal(slugs.has("greensted-church-chipping-ongar"), false, "the Ongar-area place has no landing page");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+test("roads and paths are cut at the reach: only their runs inside it stay, and nothing beyond it is kept", () => {
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
+    const line = (...points) => points.map(([lon, lat]) => app.projectLonLat(lon, lat));
+    const item = (segments) => ({ name: "A road", segments, bbox: { minX: 0, maxX: 1, minY: 0, maxY: 1 } });
+    const inside = item([line([0.02, 51.65], [0.05, 51.65], [0.08, 51.66])]);
+    assert.equal(app.clipLineItemToMapReach(inside), inside, "a road wholly inside is the same object");
+    const running = item([line([0.05, 51.65], [0.1 + 2 / 69.3, 51.65], [0.1 + 9 / 69.3, 51.65], [0.1 + 20 / 69.3, 51.65])]);
+    const cut = app.clipLineItemToMapReach(running);
+    assert.notEqual(cut, running);
+    assert.equal(cut.segments.length, 1);
+    assert.equal(cut.segments[0].length, 2, "the points beyond the reach are gone");
+    assert.ok(cut.bbox.maxX < app.projectLonLat(0.1 + 4 / 69.3, 51.65).x, "and the road's own bounds follow");
+    const far = item([line([0.5, 51.65], [0.6, 51.65])]);
+    assert.equal(app.clipLineItemToMapReach(far), null, "a road wholly beyond it goes");
+    const list = [inside, far, running];
+    const clipped = app.clipLineItemsToMapReach(list);
+    assert.equal(clipped.length, 2);
+    assert.equal(app.clipLineItemsToMapReach([inside]).length, 1);
+    const same = [inside];
+    assert.equal(app.clipLineItemsToMapReach(same), same, "the list is kept as it was when nothing is cut");
+    const feature = (lon, lat) => ({ geometry: { type: "Point", coordinates: [lon, lat] }, properties: {} });
+    assert.equal(app.clipFeaturesToMapReach([feature(0.05, 51.65), feature(0.9, 51.65)]).length, 1);
+    app.state.layers = [];
+    assert.equal(app.clipLineItemToMapReach(far), far, "nothing is cut before the outline has loaded");
   } finally {
     app.state.layers = savedLayers;
   }
@@ -25831,6 +25872,24 @@ test("the build leaves a place beyond the map's reach without a landing page, an
 test("the page build and the app use the same map reach margin, and the build refuses to run without the forest outline", () => {
   const generator = require("../scripts/lib/map-reach.js");
   assert.equal(generator.MAP_REACH_MARGIN_METRES, app.MAP_REACH_MARGIN_METRES, "the two copies of the margin agree");
+  assert.equal(generator.MAP_REACH_CELL_METRES, app.MAP_REACH_CELL_METRES, "and of the cell size");
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "epping-forest-land.geojson"), "utf8")) }];
+    const within = generator.loadMapReach();
+    let compared = 0;
+    let differing = 0;
+    for (let lat = 51.45; lat <= 51.85; lat += 0.01) {
+      for (let lon = -0.2; lon <= 0.4; lon += 0.01) {
+        compared += 1;
+        if (within(lon, lat) !== app.withinMapReach(app.projectLonLat(lon, lat))) differing += 1;
+      }
+    }
+    assert.ok(compared > 2000);
+    assert.equal(differing, 0, "the page build and the app judge a grid of points over the whole area alike");
+  } finally {
+    app.state.layers = savedLayers;
+  }
   assert.throws(() => generator.loadMapReach(path.join(__dirname, "no-such-root")), /forest outline/);
 });
 

@@ -2823,6 +2823,57 @@ test.describe("Free pan, limits", () => {
     expect(worst, "the ground under the cursor never moves by more than a sliver of the view in one frame").toBeLessThan(0.06);
   });
 
+  test("dragging as far as it goes towards the top right never takes the map to the far church or past the forest's reach", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page, {});
+    // A far church-and-folklore place stood alone well beyond the forest's north-east edge.
+    expect(await page.evaluate(() => state.landmarks.some((place) => /High Laver/.test(place.name || ""))), "it is not on the map").toBe(false);
+    expect(await page.evaluate(() => searchMapFeatures("laver").some((result) => /High Laver/.test(result.item.name || ""))), "nor found by Search").toBe(false);
+    let previous = null;
+    for (let i = 0; i < 120; i += 1) {
+      await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+      const at = await page.evaluate(() => `${state.viewport.tx.toFixed(1)},${state.viewport.ty.toFixed(1)}`);
+      if (at === previous) break;
+      previous = at;
+    }
+    await waitForFrames(page, 3);
+    const view = await viewAgainstExtent(page);
+    expect(view.x.high, "the blank on the right is the margin and no more").toBeLessThan(view.x.allowed + 0.005);
+    expect(view.y.low, "the blank at the top is the margin and no more").toBeLessThan(view.y.allowed + 0.005);
+    // And the data it stops at is the forest's, not a stray far place: the visible top-right corner lies within the reach
+    // margin of the forest outline (plus the pan margin), a few kilometres at most.
+    const metres = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const corner = rawScreenToWorld(rect.x + rect.width, rect.y);
+      const forest = state.layers.find((layer) => layer.key === "forest").data;
+      let nearest = Infinity;
+      forEachGeojsonCoordinate(forest, ([longitude, latitude]) => {
+        const point = projectLonLat(longitude, latitude);
+        nearest = Math.min(nearest, Math.hypot(point.x - corner.x, point.y - corner.y));
+      });
+      const across = Math.hypot(rect.width, rect.height) / state.viewport.scale;
+      return { nearest: nearest * metresPerWorldUnit(51.66), view: across * metresPerWorldUnit(51.66), reach: MAP_REACH_MARGIN_METRES };
+    });
+    expect(metres.nearest, "the corner of the screen is no farther from the forest than the reach plus the margin of the view").toBeLessThan(metres.reach + 0.1 * metres.view + 400);
+  });
+
+  test("roads, paths, water and the rest of the ground stop at the reach, so nothing is drawn where the map cannot go", async ({ page }) => {
+    await openNearby(page, {});
+    await expect.poll(() => page.evaluate(() => state.roads.length > 0 && state.paths.length > 0 && state.environmentFeatures.length > 0), { timeout: 60000 }).toBe(true);
+    const beyond = await page.evaluate(() => {
+      const outside = (items) => items.filter((item) => item.segments.some((segment) => segment.some((point) => !withinMapReach(point)))).length;
+      return {
+        roads: outside(state.roads),
+        paths: outside(state.paths),
+        environment: state.environmentFeatures.filter((feature) => !geometryWithinMapReach(feature.geometry)).length,
+        water: state.waterFeatures.filter((water) => !withinMapReach(water.point)).length,
+        roadsKept: state.roads.length,
+      };
+    });
+    expect(beyond).toEqual({ roads: 0, paths: 0, environment: 0, water: 0, roadsKept: beyond.roadsKept });
+    expect(beyond.roadsKept, "the roads near the forest are still there").toBeGreaterThan(1000);
+  });
+
   test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
     const box = await openNearby(page);
     for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);
@@ -2912,7 +2963,7 @@ test.describe("Free pan, limits", () => {
 });
 
 test.describe("Map reach", () => {
-  // Cows, paddocks and places lying more than 5 km beyond the forest's edge are not part of the map.
+  // Cows, paddocks and places lying farther than 3.5 km from the forest outline are not part of the map.
   const square = (lon, lat, size = 0.004) => [[[lon, lat], [lon + size, lat], [lon + size, lat + size], [lon, lat + size], [lon, lat]]];
   const cowPayload = {
     collars: [

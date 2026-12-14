@@ -2527,67 +2527,206 @@ function growWorldBox(box, by) {
   return { minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by };
 }
 
-// Nothing farther than this beyond the forest's edge is part of the map: not drawn, not selectable, not found by
+// Nothing farther than this from the forest outline itself is part of the map: not drawn, not selectable, not found by
 // Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
-// forest, a mis-geocoded place) from stretching the map or turning up in results. Separate from the pan margin above.
-const MAP_REACH_MARGIN_METRES = 5000;
+// forest, a mis-geocoded place, a road running on for miles) from stretching the map or turning up in results.
+// Separate from the pan margin above. The shape is the outline (every vertex and edge) grown by this distance, not its
+// bounding box, so the corners of the box, far from any forest, are not on the map. 3.5 km keeps everything shipped that
+// lies near the forest (the farthest of it, a folklore site, is about 3.1 km from the outline) and drops everything
+// 5.7 km or more away.
+const MAP_REACH_MARGIN_METRES = 3500;
+// The shape is held as a grid of cells this wide (the margin is a whole number of them): a cell is in reach when it lies
+// within the margin of a cell the outline passes through, so the edge of the reach is exact to about one cell.
+const MAP_REACH_CELL_METRES = 250;
 
-// The reach box, from the forest outline layer alone (state.bounds also takes in every place, so it would always
-// contain them). null until that layer has loaded, when nothing is judged.
-let _forestBoxCache = { data: null, box: null };
-function forestOutlineBox() {
+// The reach shape, from the forest outline layer alone (state.bounds also takes in every place, so it would always
+// contain them): { box, originX, originY, cell, width, height, mask }. null until that layer has loaded, when
+// nothing is judged. Built once per outline.
+let _mapReachCache = { data: null, shape: null };
+function mapReachShape() {
   const layer = (state.layers || []).find((entry) => entry.key === "forest");
   const data = layer && layer.data;
   if (!data) return null;
-  if (_forestBoxCache.data === data) return _forestBoxCache.box;
-  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  forEachGeojsonCoordinate(data, ([longitude, latitude]) => {
-    const point = projectLonLat(longitude, latitude);
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    box.minX = Math.min(box.minX, point.x);
-    box.maxX = Math.max(box.maxX, point.x);
-    box.minY = Math.min(box.minY, point.y);
-    box.maxY = Math.max(box.maxY, point.y);
-  });
-  const result = Number.isFinite(box.minX) ? box : null;
-  _forestBoxCache = { data, box: result };
-  return result;
+  if (_mapReachCache.data === data) return _mapReachCache.shape;
+  _mapReachCache = { data, shape: buildMapReachShape(data) };
+  return _mapReachCache.shape;
 }
 
-function mapReachBox() {
-  const box = forestOutlineBox();
-  if (!box) return null;
+function buildMapReachShape(data) {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const lines = [];
+  const collect = (coordinates) => {
+    if (!Array.isArray(coordinates)) return;
+    if (typeof coordinates[0] === "number") return;
+    if (Array.isArray(coordinates[0]) && typeof coordinates[0][0] === "number") {
+      const line = [];
+      for (const [longitude, latitude] of coordinates) {
+        const point = projectLonLat(longitude, latitude);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        line.push(point);
+        box.minX = Math.min(box.minX, point.x);
+        box.maxX = Math.max(box.maxX, point.x);
+        box.minY = Math.min(box.minY, point.y);
+        box.maxY = Math.max(box.maxY, point.y);
+      }
+      lines.push(line);
+      return;
+    }
+    for (const part of coordinates) collect(part);
+  };
+  for (const feature of data.features || []) collect(feature.geometry && feature.geometry.coordinates);
+  if (!Number.isFinite(box.minX)) return null;
   const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
-  return growWorldBox(box, metresToWorldUnits(MAP_REACH_MARGIN_METRES, middle.latitude));
+  const cell = metresToWorldUnits(MAP_REACH_CELL_METRES, middle.latitude);
+  const radius = Math.round(MAP_REACH_MARGIN_METRES / MAP_REACH_CELL_METRES);
+  const originX = box.minX - (radius + 1) * cell;
+  const originY = box.minY - (radius + 1) * cell;
+  const width = Math.ceil((box.maxX - box.minX) / cell) + 2 * radius + 3;
+  const height = Math.ceil((box.maxY - box.minY) / cell) + 2 * radius + 3;
+  // The cells the outline passes through: each edge is sampled every half cell.
+  const marked = new Uint8Array(width * height);
+  const mark = (x, y) => { marked[Math.floor((y - originY) / cell) * width + Math.floor((x - originX) / cell)] = 1; };
+  for (const line of lines) {
+    if (line.length === 1) mark(line[0].x, line[0].y);
+    for (let i = 1; i < line.length; i += 1) {
+      const from = line[i - 1];
+      const to = line[i];
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / (cell / 2)));
+      for (let step = 0; step <= steps; step += 1) mark(from.x + ((to.x - from.x) * step) / steps, from.y + ((to.y - from.y) * step) / steps);
+    }
+  }
+  // Grow them by the margin: each marked cell turns on a disc of cells, kept as one run per row (a difference array).
+  const half = [];
+  for (let dy = -radius; dy <= radius; dy += 1) half.push(Math.floor(Math.sqrt(radius * radius - dy * dy)));
+  const stride = width + 1;
+  const diff = new Int32Array(stride * height);
+  for (let cy = 0; cy < height; cy += 1) {
+    for (let cx = 0; cx < width; cx += 1) {
+      if (!marked[cy * width + cx]) continue;
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        const row = cy + dy;
+        if (row < 0 || row >= height) continue;
+        diff[row * stride + Math.max(0, cx - half[dy + radius])] += 1;
+        diff[row * stride + Math.min(width, cx + half[dy + radius] + 1)] -= 1;
+      }
+    }
+  }
+  const mask = new Uint8Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    let open = 0;
+    for (let cx = 0; cx < width; cx += 1) {
+      open += diff[row * stride + cx];
+      if (open > 0) mask[row * width + cx] = 1;
+    }
+  }
+  return { box: growWorldBox(box, radius * cell), originX, originY, cell, width, height, mask };
+}
+
+// The outer bounds of the reach shape (the outline's box grown by the margin), or null before the outline has loaded.
+// Everything in reach lies inside it; the shape itself is much smaller at the corners.
+function mapReachBox() {
+  const shape = mapReachShape();
+  return shape ? shape.box : null;
 }
 
 // Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
 function withinMapReach(point) {
-  const box = mapReachBox();
-  if (!box || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
-  return point.x >= box.minX && point.x <= box.maxX && point.y >= box.minY && point.y <= box.maxY;
+  const shape = mapReachShape();
+  if (!shape || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
+  const column = Math.floor((point.x - shape.originX) / shape.cell);
+  const row = Math.floor((point.y - shape.originY) / shape.cell);
+  if (column < 0 || row < 0 || column >= shape.width || row >= shape.height) return false;
+  return shape.mask[row * shape.width + column] === 1;
 }
 
-// A GeoJSON polygon or multipolygon (a grazing paddock) is kept when any of it overlaps the reach: only one lying
+// A GeoJSON geometry (a grazing paddock, a building) is kept when any vertex of it lies within the reach: only one lying
 // wholly beyond it is dropped.
 function geometryWithinMapReach(geometry) {
-  const box = mapReachBox();
-  if (!box || !geometry || !geometry.coordinates) return true;
-  const span = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  if (!mapReachShape() || !geometry || !geometry.coordinates) return true;
+  let found = false;
+  let seen = false;
   forEachGeojsonCoordinate({ features: [{ geometry }] }, ([longitude, latitude]) => {
+    if (found) return;
     const point = projectLonLat(longitude, latitude);
-    span.minX = Math.min(span.minX, point.x);
-    span.maxX = Math.max(span.maxX, point.x);
-    span.minY = Math.min(span.minY, point.y);
-    span.maxY = Math.max(span.maxY, point.y);
+    if (!Number.isFinite(point.x)) return;
+    seen = true;
+    if (withinMapReach(point)) found = true;
   });
-  if (!Number.isFinite(span.minX)) return true;
-  return span.maxX >= box.minX && span.minX <= box.maxX && span.maxY >= box.minY && span.minY <= box.maxY;
+  return found || !seen;
+}
+
+// A road or path (js/normalize.js: .segments of projected points, .bbox, and for paths .totalLength and a label anchor)
+// cut at the reach: only the runs of its points within it stay. The item itself when none is cut, null when nothing is
+// left. Cheap enough to run on every road as it loads (one grid lookup per point).
+function clipLineItemToMapReach(item) {
+  if (!item || !Array.isArray(item.segments) || !mapReachShape()) return item;
+  const runs = [];
+  let cut = false;
+  for (const segment of item.segments) {
+    let run = [];
+    for (const point of segment) {
+      if (withinMapReach(point)) {
+        run.push(point);
+      } else {
+        cut = true;
+        if (run.length >= 2) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+    else if (run.length) cut = true;
+  }
+  if (!cut) return item;
+  if (!runs.length) return null;
+  const bbox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  let totalLength = 0;
+  for (const run of runs) {
+    for (let i = 0; i < run.length; i += 1) {
+      bbox.minX = Math.min(bbox.minX, run[i].x);
+      bbox.maxX = Math.max(bbox.maxX, run[i].x);
+      bbox.minY = Math.min(bbox.minY, run[i].y);
+      bbox.maxY = Math.max(bbox.maxY, run[i].y);
+      if (i > 0) totalLength += Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y);
+    }
+  }
+  const next = { ...item, segments: runs, bbox };
+  if ("totalLength" in item) {
+    next.totalLength = totalLength;
+    const anchor = typeof pathLabelAnchor === "function" ? pathLabelAnchor(next) : null;
+    if (anchor) {
+      const lonLat = unprojectPoint(anchor);
+      next.point = anchor;
+      next.latitude = lonLat.latitude;
+      next.longitude = lonLat.longitude;
+    }
+  }
+  return next;
+}
+
+// A list of roads or paths cut at the reach; the same array when nothing is cut.
+function clipLineItemsToMapReach(list) {
+  if (!Array.isArray(list) || !mapReachShape()) return list;
+  let changed = false;
+  const next = [];
+  for (const item of list) {
+    const clipped = clipLineItemToMapReach(item);
+    if (clipped !== item) changed = true;
+    if (clipped) next.push(clipped);
+  }
+  return changed ? next : list;
+}
+
+// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach; the same array
+// when none goes.
+function clipFeaturesToMapReach(list) {
+  if (!Array.isArray(list) || !mapReachShape()) return list;
+  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry));
+  return next.length === list.length ? list : next;
 }
 
 // Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
 // keyed on it stay valid). Run as each source lands and once the forest outline arrives.
-function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true } = {}) {
+function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
   if (!mapReachBox()) return false;
   let changed = false;
   const keep = (list, keepOne) => {
@@ -2603,6 +2742,15 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true } = {
     state.cows = keep(state.cows, (cow) => withinMapReach(cow.point));
     state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry));
     if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
+  }
+  if (lines) {
+    // Roads, paths, water and the rest of the drawn ground are cut at the reach too, so nothing is drawn beyond what
+    // the pan limit lets the view reach. Not a data change a selection can notice, so they are not counted in `changed`.
+    state.roads = clipLineItemsToMapReach(state.roads);
+    state.paths = clipLineItemsToMapReach(state.paths);
+    state.waterFeatures = keep(state.waterFeatures, (water) => withinMapReach(water.point));
+    state.environmentFeatures = clipFeaturesToMapReach(state.environmentFeatures);
+    state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
   }
   if (changed) leaveSelectionBeyondMapReach();
   return changed;

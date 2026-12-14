@@ -337,10 +337,20 @@
     Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache"
 
-# A place beyond the map's reach (5 km past the forest outline) is off the map and gets no page, so its old
+# A place beyond the map's reach (3.5 km from the forest outline) is off the map and gets no page, so its old
 # /find/<slug>/ address goes to Nearby. test/find-redirects.test.js checks every such place has one.
 [[redirects]]
   from = "/find/greensted-church-chipping-ongar/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/high-laver-and-the-favourite-connection/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/john-locke-at-high-laver/"
   to = "/nearby/"
   status = 301
 

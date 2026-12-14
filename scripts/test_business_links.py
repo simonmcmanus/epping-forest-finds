@@ -1,5 +1,7 @@
 """A report links a business to its /find/ page; a place beyond the map's reach has no page, so no link."""
 import json
+import shutil
+import subprocess
 import re
 import sys
 import tempfile
@@ -34,13 +36,20 @@ class BusinessLinksReachTest(unittest.TestCase):
             self.assertIsNone(links.url_for("Far Church"))
 
     def test_the_real_data_drops_exactly_the_places_the_build_drops(self):
-        # The JS page build (scripts/lib/map-reach.js) drops exactly one shipped slug; test/forest-finds.test.js
-        # checks that against the app. The same set must go here.
+        # The JS page build (scripts/lib/map-reach.js) is the other copy of the reach: the places it drops must be the
+        # ones dropped here, whichever they are.
+        if shutil.which("node") is None:
+            self.skipTest("node is not available")
+        root = Path(__file__).resolve().parent.parent
+        script = "const k=new Set(require('./scripts/generate-business-pages.js').loadBusinessIndex().map(e=>e.slug));" \
+                 "const all=require('./data/business-slugs.json').entries;" \
+                 "console.log(JSON.stringify(all.filter(e=>!k.has(e.slug)).map(e=>e.slug)))"
+        built = json.loads(subprocess.run(["node", "-e", script], cwd=root, check=True, capture_output=True, text=True).stdout)
         entries = json.loads(business_links.SLUGS_PATH.read_text(encoding="utf-8"))["entries"]
         within = business_links.within_reach_filter()
         dropped = {e["slug"] for e in entries if not within(e.get("lon"), e.get("lat"))}
-        self.assertEqual(dropped, {"greensted-church-chipping-ongar"})
-        self.assertIsNone(business_links.load().url_for("Greensted Church, Chipping Ongar"))
+        self.assertTrue(dropped, "the shipped data has a place beyond the reach, so the filter is exercised")
+        self.assertEqual(dropped, set(built))
 
     def test_the_margin_matches_the_page_builds(self):
         source = (Path(__file__).resolve().parent / "lib" / "map-reach.js").read_text(encoding="utf-8")
