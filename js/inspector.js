@@ -1157,7 +1157,9 @@ function selectOverview(animate = false) {
   // The arrow is live whenever the browser back button has an app screen to return to, not only
   // when a browse anchor was moved: a /nearby/<slug>/ link tapped from another landing is a
   // Nearby-to-Nearby step with no anchor of its own, and it still has to be undoable here.
-  const townSheet = townSheetContext();
+  // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
+  const forestView = Boolean(state.townChoosing);
+  const townSheet = forestView ? null : townSheetContext();
   setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("nearby", "app-icon title-icon"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
@@ -1166,12 +1168,13 @@ function selectOverview(animate = false) {
   // install prompt is hidden. Collapse that empty row so the Nearby heading starts immediately
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
-  const categoryLabel = nearbyCategoryLabel();
-  const townScope = townCategoryScope();
-  const townPending = townCategoryPending();
+  const categoryLabel = forestView ? null : nearbyCategoryLabel();
+  const townScope = forestView ? null : townCategoryScope();
+  const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
+  else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
   else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
@@ -1189,7 +1192,7 @@ function selectOverview(animate = false) {
     railPatchPending = false;
     return;
   }
-  const listHtml = overviewNearestListHtml();
+  const listHtml = forestView ? forestPanelHtml() : overviewNearestListHtml();
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
@@ -1197,7 +1200,7 @@ function selectOverview(animate = false) {
   const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
-  else els.inspectorType.textContent = overviewHeadingText();
+  else els.inspectorType.textContent = forestView ? "" : overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml + chooseTownHtml);
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);

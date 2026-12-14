@@ -311,6 +311,51 @@ test.describe("the forest-wide towns map", () => {
       expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
     });
   }
+  test("the sheet opens as the Epping Forest panel: about text, the towns with their signposts, the walks, and no places list; a tap on a town goes to it", async ({ page }) => {
+    await open(page, "/towns/");
+    await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
+    await expect(page.locator(TITLE)).toHaveText("Epping Forest");
+    const sheet = page.locator("#inspector");
+    await expect(sheet).not.toHaveClass(/minimized/);
+    await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
+    const panel = page.locator("#inspectorBody [data-forest-panel]");
+    await expect(panel).toContainText("Epping Forest");
+    const towns = require("../../data/towns.json").towns;
+    await expect(panel.locator(".forest-town")).toHaveCount(towns.length);
+    for (const town of towns) {
+      const row = panel.locator(`[data-forest-town="${town.slug}"]`);
+      await expect(row).toContainText(town.name);
+      await expect(row.locator("img").first()).toHaveAttribute("src", new RegExp(`${town.signpost}`));
+    }
+    await expect.poll(() => page.evaluate(() => {
+      const r = els.mapStage.getBoundingClientRect();
+      const sheetRect = document.querySelector("#inspector").getBoundingClientRect();
+      const sheetTop = sheetRect.width >= r.width * 0.9 ? sheetRect.top : r.height;
+      return loadedTowns().every((t) => {
+        const [w, so, e, n] = t.bounds;
+        const raw = worldToScreen(projectLonLat((w + e) / 2, (so + n) / 2));
+        const p = { x: raw.x / pixelRatio(), y: raw.y / pixelRatio() };
+        return p && p.x >= 0 && p.x <= r.width - (sheetRect.width < r.width * 0.9 ? sheetRect.width : 0) && p.y >= 0 && p.y <= Math.min(r.height, sheetTop);
+      });
+    }), "every town is on the visible map").toBe(true);
+    await expect(page.locator("#inspectorBody .nearest-item"), "no places list").toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-walks"), "the walks, with the beta on").toBeVisible();
+    await panel.locator('[data-forest-town="epping"]').click();
+    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page.locator(TITLE)).toContainText("Epping");
+  });
+
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: the Epping Forest panel on the forest-wide towns view, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/towns/");
+      await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`towns-forest-panel-${scheme}.png`);
+    });
+  }
+
   test("snapshot: the forest-wide towns map, dark, towns with their signposts", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);

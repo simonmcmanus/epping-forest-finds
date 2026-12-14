@@ -1000,6 +1000,10 @@ async function boot() {
     if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
     state.dataLoaded = true;
+    // A direct /towns/ load opened the forest-wide map before data existed; frame the towns now.
+    if (state.townChoosing) {
+      try { ensureOverviewTargetsVisible({ animate: false }); } catch { /* later top-level consts not ready */ }
+    }
     // The map must not wait for a first-run location prompt or a GPS timeout. Those are useful
     // for centring the later reveal, but the forest outline is already drawable now and should
     // be visible immediately on a cold load as well as on a refresh.
@@ -3981,6 +3985,18 @@ function openWalksPage() {
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
+// The forest-wide towns view's panel (/towns/, while state.townChoosing): about Epping Forest (the app's own description of the
+// forest, nothing more), every town with its signpost beside its name (a tap goes to that town), and, with the walks beta, the walks.
+// No place list.
+const FOREST_ABOUT_TEXT = "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle.";
+function forestPanelHtml() {
+  const towns = loadedTowns() || [];
+  const items = towns.map((town) => `<li><button class="town-link forest-town" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span>${escapeHtml(town.name)}</span></button></li>`).join("");
+  const walks = walksEnabled() ? walksSectionHtml() : "";
+  return `<section class="town-about forest-about" data-forest-panel aria-labelledby="forestAboutHeading"><h3 id="forestAboutHeading">About Epping Forest</h3><p>${escapeHtml(FOREST_ABOUT_TEXT)}</p>` +
+    `<h4 class="forest-towns-heading">Towns around the forest</h4><ul class="towns-index-list">${items}</ul></section>${walks}`;
+}
+
 // The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
 // (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
@@ -4518,7 +4534,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   document.body.classList.add("town-choosing");
   // On a phone the sheet would cover most of the towns: it steps down while the map is the thing being chosen from.
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
-  if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(true, { reframe: false });
+  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at its ordinary half height.
+  if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
   if (!restoreToken) writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
@@ -4585,6 +4602,8 @@ document.addEventListener("click", (event) => {
   const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
+  const forestTown = event.target.closest && event.target.closest("[data-forest-town]");
+  if (forestTown) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
   if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
@@ -9237,6 +9256,18 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
 
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
+  if (state.townChoosing) {
+    // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
+    fitToPoints(allTownsFitPoints(), false, {
+      focusVisibleArea: true,
+      assumeInspectorOpen: true,
+      animate: Boolean(options.animate),
+      deliberate: Boolean(options.deliberate),
+      durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
+      padding: OVERVIEW_FIT_PADDING_PX,
+    });
+    return;
+  }
   if (!state.userLocation) return;
   if (state.selected && !secondaryScreenActive()) return;
   if (state.clusterZoomed) return;
