@@ -830,6 +830,11 @@ moving the real GPS fix:
   is the ring alone and Search's camera hold is lifted for that refit, so the map zooms with the ring as on Nearby.
   Opening a screen, a GPS fix and a filter change keep the survey fit, and Nearby's exact-membership framing is
   unchanged. Covered by `10-secondary-screen-camera.spec.js`.
+- **A category survey frames every located point inside the visible map area.** On `/nearby/<slug>/` (and the Nearby All
+  pill) `ensureOverviewTargetsVisible` fits `categorySurveyFramePoints()` with `fitToPoints`' `customFocusRect`
+  (`surveyFocusRect`, `js/app.js`): `bestVisibleCanvasRect({ assumeInspectorOpen: true })` (the canvas minus the desktop
+  panel or phone sheet) less `SURVEY_PIN_HEADROOM_PX` at the top so the pin drawn above a point is not cut off. No point is
+  dropped from the fit, however far outside the forest. Covered by `76-category-landing-survey.spec.js`.
 - **Opening a ring screen from a moved camera refits.** When the screen changes under a free pan (Nearby panned or
   zoomed, or a Community zoom in the forest) to a screen that draws the ring (Settings, Filters, Search, Report),
   `reconcileFreePan` (`js/nav.js`) ends the pan with the fade (`endFreePan({ fade: true })`, so pan-reach pins and the

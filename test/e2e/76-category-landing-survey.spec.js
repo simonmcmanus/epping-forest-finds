@@ -1,7 +1,7 @@
 // @ts-check
 // A /nearby/<slug>/ category landing (a subfilter such as plaques, pubs or monuments, or a whole group)
 // opens as a survey of every place in that category round Epping Forest, with or without a real location:
-// the camera frames them tightly (never zoomed out past the forest-wide fit), there is no radius ring or radius pill,
+// the camera frames every one of them tightly (nothing clamped out), there is no radius ring or radius pill,
 // and the list is the nearest-first "all" list (from the real fix when shared, else High Beach).
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle, startCameraTrace, cameraMoves } = require("./helpers");
@@ -23,62 +23,34 @@ async function openLanding(page, path) {
   await waitForUiToSettle(page);
 }
 
-// Pins of the page's own filters outside the part of the canvas the inspector leaves free. A stray place well
-// beyond the forest (a station or shop in the suburbs) is not framed: the survey is held to the forest outline
-// plus a small margin, so only pins inside that are counted as "should be in view".
+// Located points of the page's own filters outside the part of the canvas the inspector panel (desktop) or sheet
+// (phone) leaves free, inset by a small margin so a pin is not touching the edge. EVERY located point counts:
+// nothing is dropped for being far from the forest (a shop or station beyond it is still framed).
 function pinsOutsideView(page) {
   return page.evaluate(() => {
-    const rect = visibleCanvasRect();
-    const forest = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-    for (const layer of state.layers) {
-      if (layer.key !== "forest") continue;
-      forEachGeojsonCoordinate(layer.data, ([lon, lat]) => {
-        const p = projectLonLat(lon, lat);
-        forest.minX = Math.min(forest.minX, p.x); forest.maxX = Math.max(forest.maxX, p.x);
-        forest.minY = Math.min(forest.minY, p.y); forest.maxY = Math.max(forest.maxY, p.y);
-      });
-    }
-    const marginX = (forest.maxX - forest.minX) * 0.03, marginY = (forest.maxY - forest.minY) * 0.03;
-    const inForest = (p) => !Number.isFinite(forest.minX) || (p.x >= forest.minX - marginX && p.x <= forest.maxX + marginX
-      && p.y >= forest.minY - marginY && p.y <= forest.maxY + marginY);
+    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+    const live = bestVisibleCanvasRect();
+    const inset = 16 * pixelRatio();
+    // A pin is drawn above its point, so a point needs room above it for the pin (about 60 CSS px with its count badge) not to be cut off.
+    const top = 70 * pixelRatio();
     const entries = allEntriesForActiveFilters().filter((e) => Number.isFinite(e.item.latitude) && Number.isFinite(e.item.longitude));
-    const outside = entries
-      .map((e) => projectLonLat(e.item.longitude, e.item.latitude))
-      .filter(inForest)
-      .map((p) => worldToScreen(p))
-      .filter((p) => p.x < rect.x || p.x > rect.x + rect.width || p.y < rect.y || p.y > rect.y + rect.height).length;
-    return { total: entries.length, outside };
+    const outsideOf = (r) => entries
+      .map((e) => worldToScreen(projectLonLat(e.item.longitude, e.item.latitude)))
+      .filter((p) => p.x < r.x + inset || p.x > r.x + r.width - inset || p.y < r.y + top || p.y > r.y + r.height - inset).length;
+    return { total: entries.length, outside: Math.max(outsideOf(rect), outsideOf(live)) };
   });
 }
 
-// The survey frames the category's own points tightly but never zooms out past the forest-wide fit of the data
-// that is drawn (the forest outline, with a small margin), and never out to a far-off outlying
-// place. Measured on the settled camera: the viewport scale is at least the scale that just fits that extent, and
-// the category's own bounding box takes up at least half the free canvas width or height.
+// The survey frames the category's own points as tightly as the visible map area allows: on the settled camera
+// the points' bounding box fills most of the visible width or height (the rest is the fit padding).
 async function expectFramedTightly(page) {
-  await expect.poll(() => page.evaluate(() => {
-    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-    const pad = 54 * pixelRatio();
-    const forest = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-    // The forest outline alone, as production holds the survey to (drawnForestExtent), not every layer.
-    for (const layer of state.layers) {
-      if (layer.key !== "forest") continue;
-      forEachGeojsonCoordinate(layer.data, ([lon, lat]) => {
-        const p = projectLonLat(lon, lat);
-        forest.minX = Math.min(forest.minX, p.x); forest.maxX = Math.max(forest.maxX, p.x);
-        forest.minY = Math.min(forest.minY, p.y); forest.maxY = Math.max(forest.maxY, p.y);
-      });
-    }
-    const wideScale = Math.min((rect.width - 2 * pad) / ((forest.maxX - forest.minX) * 1.06), (rect.height - 2 * pad) / ((forest.maxY - forest.minY) * 1.06));
-    return { notWiderThanForest: state.viewport.scale >= wideScale * 0.99 };
-  }), { timeout: 20000 }).toMatchObject({ notWiderThanForest: true });
   const share = await page.evaluate(() => {
     const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const pts = categorySurveyFitPoints().map((p) => worldToScreen(p));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return Math.max((Math.max(...xs) - Math.min(...xs)) / rect.width, (Math.max(...ys) - Math.min(...ys)) / rect.height);
   });
-  expect(share, "the category's points fill at least half the canvas, not a third of it").toBeGreaterThan(0.5);
+  expect(share, "the category's points fill most of the visible map area").toBeGreaterThan(0.55);
 }
 
 // A steady compass reading, as a phone held still reports it (Chrome reports 360 minus alpha: alpha 300 faces 60).
@@ -116,7 +88,7 @@ test.describe("Category landing without a real location", () => {
     });
   }
 
-  test("monuments: every pin is in view and the camera is never wider than the forest fit", async ({ page }) => {
+  test("monuments: every pin is in the visible map area and tightly framed", async ({ page }) => {
     await openLanding(page, "/nearby/monuments/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
@@ -128,6 +100,9 @@ test.describe("Category landing without a real location", () => {
     await openLanding(page, "/nearby/trees/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     expect(await page.evaluate(() => categorySurveyFitPoints().length)).toBeGreaterThan(1000);
+    await waitForUiToSettle(page);
+    expect((await pinsOutsideView(page)).outside, "every tree stays in view once settled").toBe(0);
+    await expectFramedTightly(page);
     expect(await page.locator(".nearest-list > li").count()).toBeLessThan(500);
   });
 
@@ -247,8 +222,8 @@ test.describe("Category landing without a real location", () => {
 for (const [label, options] of [["without a real location", {}], ["with a real location", { geolocation: FOREST_LOCATION, permissions: ["geolocation"] }]]) {
   test.describe(`Category landing framing ${label}`, () => {
     test.use(options);
-    for (const path of ["/nearby/food/", "/nearby/pubs/", "/nearby/trees/", "/nearby/plaques/"]) {
-      test(`${path}: all points in view, tightly framed, never wider than the forest fit`, async ({ page }) => {
+    for (const path of ["/nearby/food/", "/nearby/pubs/", "/nearby/trees/", "/nearby/plaques/", "/nearby/monuments/"]) {
+      test(`${path}: every point in the visible map area, tightly framed`, async ({ page }) => {
         await openLanding(page, path);
         if (options.geolocation) await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
         await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
@@ -304,31 +279,6 @@ test.describe("Zooming from a category survey into a place", () => {
   });
 });
 
-test.describe("Category landing while the forest outline is still loading", () => {
-  test("the survey refits inside the forest once the outline arrives", async ({ page }) => {
-    let releaseForest;
-    const forestGate = new Promise((resolve) => { releaseForest = resolve; });
-    await page.route("**/data/epping-forest-land.geojson*", async (route) => {
-      await forestGate;
-      // A small outline round High Beach, so holding the survey inside it visibly tightens the frame.
-      const ring = [[0.02, 51.65], [0.08, 51.65], [0.08, 51.69], [0.02, 51.69], [0.02, 51.65]];
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } }] }) });
-    });
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.goto("/nearby/pubs/");
-    await page.waitForFunction(() => state.landmarks.length > 0 && categorySurveyFitPoints().length > 0, null, { timeout: 30000 });
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => drawnForestExtent()), "the outline has not arrived").toBeNull();
-    const before = await page.evaluate(() => ({ ...state.viewport }));
-    releaseForest();
-    await page.waitForFunction(() => drawnForestExtent() !== null, null, { timeout: 30000 });
-    await expect.poll(() => page.evaluate(() => state.viewport.scale), { message: "the survey zooms in to the outline it is now held inside", timeout: 20000 })
-      .toBeGreaterThan(before.scale * 1.2);
-    await waitForUiToSettle(page);
-    await expectFramedTightly(page);
-  });
-});
 
 test.describe("Category landing with a real location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
@@ -355,7 +305,7 @@ test.describe("Category landing with a real location", () => {
     expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
   });
 
-  test("monuments: with a real location, every pin is in view and the camera is never wider than the forest fit", async ({ page }) => {
+  test("monuments: with a real location, every pin is in the visible map area and tightly framed", async ({ page }) => {
     await openLanding(page, "/nearby/monuments/");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);

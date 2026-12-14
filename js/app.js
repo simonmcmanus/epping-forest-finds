@@ -4004,43 +4004,21 @@ function categorySurveyFitPoints() {
   return points;
 }
 
-// The extent of the forest as it is drawn: the Epping Forest land outline (the boundary polygon; the buffer
-// land lies inside it), never state.bounds, which also holds every outlying place (stations and shops well beyond
-// the forest). Null until that outline has loaded. Cached per layer set.
-let _forestExtentCache = null;
-function drawnForestExtent() {
-  const layers = state.layers;
-  const cache = _forestExtentCache;
-  if (cache && cache.layers === layers && cache.length === layers.length) return cache.extent;
-  let extent = null;
-  for (const layer of layers) {
-    if (layer.key !== "forest") continue;
-    forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => {
-      const point = projectLonLat(longitude, latitude);
-      extent = extent
-        ? { minX: Math.min(extent.minX, point.x), maxX: Math.max(extent.maxX, point.x), minY: Math.min(extent.minY, point.y), maxY: Math.max(extent.maxY, point.y) }
-        : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
-    });
-  }
-  _forestExtentCache = { layers, length: layers.length, extent };
-  return extent;
-}
-
-// A survey never zooms out past the whole forest (its drawn extent plus this share on each side, so the
-// map round the data is still there), and never zooms in past this many metres across.
-const SURVEY_FOREST_MARGIN_SHARE = 0.03;
+// A survey frames EVERY located point of the active filters (a shop or station well beyond the forest is
+// still in view; nothing is clamped out), and never zooms in past this many metres across.
 const SURVEY_MIN_SPAN_METRES = 1500;
+// A pin is drawn above the point it marks, so a point at the fit's top edge would have its pin cut off by the
+// canvas edge. The survey fit leaves this much extra room above the points (CSS px, on top of the fit padding).
+const SURVEY_PIN_HEADROOM_PX = 44;
 
-// The box the survey camera frames: the bounding box of the category's own points, held inside the forest
-// extent (a stray outlying place cannot pull the view out to it), and never narrower than
+// The box the survey camera frames: the bounding box of every one of the category's own points, never narrower than
 // SURVEY_MIN_SPAN_METRES (a few clustered monuments still show the ground round them). Returned as its four
 // corners, cached with the points so the ~25k-point scan is not rerun on every fit request.
 let _surveyFrameCache = null;
 function categorySurveyFramePoints() {
   const points = categorySurveyFitPoints();
-  const forest = drawnForestExtent();
   const cache = _surveyFrameCache;
-  if (cache && cache.points === points && cache.forest === forest) return cache.corners;
+  if (cache && cache.points === points) return cache.corners;
   let box = null;
   for (const point of points) {
     box = box
@@ -4048,16 +4026,6 @@ function categorySurveyFramePoints() {
       : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
   }
   if (!box) return [];
-  if (forest) {
-    const marginX = (forest.maxX - forest.minX) * SURVEY_FOREST_MARGIN_SHARE;
-    const marginY = (forest.maxY - forest.minY) * SURVEY_FOREST_MARGIN_SHARE;
-    const limit = { minX: forest.minX - marginX, maxX: forest.maxX + marginX, minY: forest.minY - marginY, maxY: forest.maxY + marginY };
-    const clipped = {
-      minX: Math.max(box.minX, limit.minX), maxX: Math.min(box.maxX, limit.maxX),
-      minY: Math.max(box.minY, limit.minY), maxY: Math.min(box.maxY, limit.maxY),
-    };
-    box = clipped.minX <= clipped.maxX && clipped.minY <= clipped.maxY ? clipped : limit;
-  }
   const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
   const minSpan = metresToWorldUnits(SURVEY_MIN_SPAN_METRES, unprojectPoint(centre).latitude);
   const halfX = Math.max((box.maxX - box.minX) / 2, minSpan / 2);
@@ -4066,7 +4034,7 @@ function categorySurveyFramePoints() {
     { x: centre.x - halfX, y: centre.y - halfY }, { x: centre.x + halfX, y: centre.y - halfY },
     { x: centre.x - halfX, y: centre.y + halfY }, { x: centre.x + halfX, y: centre.y + halfY },
   ];
-  _surveyFrameCache = { points, forest, corners };
+  _surveyFrameCache = { points, corners };
   return corners;
 }
 
@@ -4085,16 +4053,12 @@ function surveyCameraMovedByReader() {
 // a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
 // whatever was there. When more points are in play than the camera last framed, refit once, unless the
 // reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
-// The forest outline arriving counts too: it is what the framing is held inside (categorySurveyFramePoints).
 let _surveyFramedCount = -1;
-let _surveyFramedForest = null;
 function refitCategorySurveyAfterData() {
-  if (!radiusOffSurvey()) { _surveyFramedCount = -1; _surveyFramedForest = null; state.surveyCameraMovedFor = null; return; }
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
   const count = categorySurveyFitPoints().length;
-  const forest = drawnForestExtent();
-  if (count === _surveyFramedCount && forest === _surveyFramedForest) return;
+  if (count === _surveyFramedCount) return;
   _surveyFramedCount = count;
-  _surveyFramedForest = forest;
   if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
   if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
     ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
@@ -4102,7 +4066,7 @@ function refitCategorySurveyAfterData() {
 }
 
 // The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
-// every point of the active filters (held to the forest, see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
 // All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
@@ -7139,8 +7103,7 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
     const surveyPoints = categorySurveyFitPoints();
     if (surveyPoints.length) {
       _surveyFramedCount = surveyPoints.length;
-      _surveyFramedForest = drawnForestExtent();
-      // The category's own box, never wider than the forest and never absurdly tight (categorySurveyFramePoints).
+      // The category's own box: every point, never absurdly tight (categorySurveyFramePoints).
       return categorySurveyFramePoints();
     }
   }
@@ -8630,6 +8593,13 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
+function surveyFocusRect() {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const head = Math.min(SURVEY_PIN_HEADROOM_PX * pixelRatio(), rect.height / 4);
+  return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
   if (!state.userLocation) return;
@@ -8671,8 +8641,9 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      // A survey frames the category's own box (never wider than the forest, see categorySurveyFramePoints)
-      // with the default breathing room and no scale floor.
+      // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
+      // breathing room, extra room above for the pins, and no scale floor.
+      customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
       minScale: radiusOffSurvey() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,

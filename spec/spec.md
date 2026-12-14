@@ -327,16 +327,18 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   is never a survey and keeps the ordinary radius view and ring.
   Then no walking radius applies (`walkingRadiusOff()`): the camera frames the bounding box of every
   located place of the active filters (`categorySurveyFramePoints`, `js/app.js`) with the default fit padding and no scale
-  floor, instead of the 30-minute ring. The box is held inside the drawn forest extent (the Epping Forest land outline,
-  `drawnForestExtent()`, plus 3% on each side, never `state.bounds`, which also holds far-off outlying places), so the view is
-  never zoomed out past the forest-wide fit and one stray place well outside the forest is not framed; and it is never
+  floor, instead of the 30-minute ring. **Every located point is framed: none is clamped out**, so a shop or station well
+  beyond the forest is still in view (there is no outlier rule; the camera is as tight as that allows). The fit targets the
+  visible map area (the canvas less the inspector panel on desktop or the bottom sheet on a phone, `bestVisibleCanvasRect`
+  with the inspector assumed open) with extra room above the points (`SURVEY_PIN_HEADROOM_PX`), because a pin is drawn above
+  its point and would otherwise be cut off at the top edge; it is never
   narrower than about 1.5 km, so a few clustered monuments still show the ground round them. A category such as food, pubs or
-  trees therefore fills the canvas with the forest, rather than a third of it. No ring is drawn, the radius pill
+  trees therefore fills the visible map area, rather than a third of it. No ring is drawn, the radius pill
   is not shown, and the Nearby list is the "All" list (nearest first from the real fix when shared, else from High Beach, with the usual list cap, so
   `/nearby/trees` with ~25k points stays cheap; the fit points are cached per filter set). Datasets that
   arrive after the first reveal (trees, water, places) refit the camera once when they add points,
   unless the reader has already panned or zoomed it (or a free pan or manual override holds it); the
-  late data never moves a camera the reader has taken. The forest outline arriving late refits too, since the framing is held inside it. With no ring to resize, a wheel or pinch on the
+  late data never moves a camera the reader has taken. With no ring to resize, a wheel or pinch on the
   survey zooms the map (it never changes the saved walking radius). That "reader has moved it" note
   belongs to one survey: it is cleared when the survey ends or another landing replaces it, so
   returning to the same landing frames afresh. A
@@ -346,7 +348,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
 - **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or the plain Nearby
   overview with the radius pill set to All (no selection, no expanded cluster, not another screen). Either way the camera
-  frames every located point of the active filters, held inside the forest extent (same cached fit box), draws no ring, and
+  frames every located point of the active filters (same cached fit box, nothing clamped out), draws no ring, and
   never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
   panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. That holds through the first reveal with a real fix and a raised phone, and after opening a place and coming Back to the survey (the pill's ring view before All may tilt). Tapping the pill back to a radius restores the ring framing with the usual animated refit. Unlike a
   landing, the All state keeps its pill so it can be toggled back.
