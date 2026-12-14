@@ -73,7 +73,9 @@ test.describe("town sheet and walks", () => {
       };
       await within(page.locator(SHEET_TITLE));
       await within(page.locator("#inspectorBody .filter-rail"));
-      await within(page.locator("#inspectorBody .walk-card").first());
+      // The header now holds the tagline, Explore the forest and the distance chip (wrapping, never clipped), so on the short phone the
+      // first card begins below the half-height sheet and is reached by scrolling; the taller phone still shows its top.
+      if (size.height >= 800) await within(page.locator("#inspectorBody .walk-card").first());
       const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
       await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
       await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter grows the sheet").toBeGreaterThan(before + 20);
@@ -124,13 +126,11 @@ test.describe("town sheet and walks", () => {
   });
   });
 
-  test("the generated /towns/loughton/walks/ page hands off to the live list: the same walks, now with progress", async ({ page }) => {
+  test("the /towns/loughton/walks/ address opens the live walks list, with progress on the walk you started", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-walk-progress-v1", JSON.stringify({ "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } })));
-    const response = await page.goto("/towns/loughton/walks/");
-    const served = await response.text();
-    expect(served).toContain("Loughton pub crawl");
+    await page.goto("/towns/loughton/walks/");
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks() && loadedTowns());
     await waitForUiToSettle(page);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
@@ -289,20 +289,10 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-sheet-loughton-walks.png");
   });
 
-  test("the walks page's server markup and the booted list agree: the same walks, in the same order, and the same title", async ({ page }) => {
-    const html = await (await page.request.get("/towns/loughton/walks/")).text();
-    const staticTitles = [...html.matchAll(/class="walk-card-title"[^>]*>([^<]+)</g)].map((match) => match[1].trim());
-    expect(staticTitles.length).toBeGreaterThan(0);
-    expect(html).toMatch(/<h1 id="inspectorTitle">Loughton<\/h1>/);
-    await open(page, "/towns/loughton/walks/");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    expect((await page.locator("#inspectorBody .walk-card-title").allTextContents()).map((text) => text.trim())).toEqual(staticTitles);
-  });
-
   test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/");
-    await expect(page.locator("[data-action='town-walks']")).toBeVisible();
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toBeEnabled();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-hub-walks-button.png");
@@ -380,7 +370,10 @@ test.describe("town sheet and walks", () => {
     if (offline) await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
     await page.clock.install();
     await page.route("**/data/walks.json", walks);
+    // The walks are fetched once the beta answer is in: the 4 s bound only starts then, so the fake clock waits for the request.
+    const requested = page.waitForRequest("**/data/walks.json");
     await page.goto("/towns/loughton/walks/");
+    await requested;
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
   }
   const hang = () => {};
@@ -462,7 +455,6 @@ test.describe("town sheet and walks", () => {
   test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
     const release = await openHeldRealTime(page, "/towns/loughton/");
     const body = page.locator("#inspectorBody");
-    await expect(body.locator(".town-hub-walks")).toBeVisible();
     await page.waitForTimeout(1000);
     await expect(body.locator('a[href="/towns/loughton/pubs/"]')).toBeVisible();
     await expect(body).not.toContainText("Finding places");
@@ -475,19 +467,7 @@ test.describe("town sheet and walks", () => {
     expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);
   });
 
-  test("delayed arrival: the walks page keeps its server cards, then the live walks list replaces them", async ({ page }) => {
-    const release = await openHeldRealTime(page, "/towns/loughton/walks/");
-    const body = page.locator("#inspectorBody");
-    await page.waitForTimeout(1000);
-    await expect(body.locator(".walk-card-title").first()).toBeVisible();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
-    release();
-    await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
-    await expect(body.locator(".nearby-walks .walk-card-title")).toContainText(["Loughton pub crawl"]);
-    await expect(body.locator(".walk-progress-none").first()).toBeVisible();
-  });
-
-  test("walks.json failing with a server error keeps the server walk cards readable, with the notice and Retry under them", async ({ page }) => {
+  test("walks.json failing with a server error says the walks could not be loaded, with Retry, which recovers the list", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.route("**/data/walks.json", (route) => route.fulfill({ status: 500, body: "boom" }));
@@ -496,7 +476,6 @@ test.describe("town sheet and walks", () => {
     const body = page.locator("#inspectorBody");
     await expect(body.locator(".nearby-walks")).toContainText("Walks couldn't be loaded.");
     await expect(body.locator(".nearby-walks").getByRole("button", { name: "Retry" })).toBeVisible();
-    await expect(body.locator(".nearby-walks .walk-card-title")).toContainText(["Loughton pub crawl"]);
     await page.unroute("**/data/walks.json");
     await body.getByRole("button", { name: "Retry" }).click();
     await expect(body.locator(".nearby-walks")).not.toContainText("couldn't be loaded");
@@ -511,17 +490,6 @@ test.describe("town sheet and walks", () => {
     await expect(body.locator('a[href="/towns/loughton/pubs/"]')).toBeVisible();
     await expect(body.locator('a[href="/towns/epping/"]')).toBeVisible();
     await expect(body).not.toContainText("Finding places");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
-    release();
-  });
-
-  test("the walks page keeps its server walk cards, and the town name as its title, while walks.json is on its way", async ({ page }) => {
-    const release = await openHeld(page, "/towns/loughton/walks/");
-    await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
-    await page.clock.runFor(1500);
-    const body = page.locator("#inspectorBody");
-    await expect(body.locator(".walk-card-title, .walk-list li").first()).toBeVisible();
-    await expect(body).toContainText("Loughton pub crawl");
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
     release();
   });
