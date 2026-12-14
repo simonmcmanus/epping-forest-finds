@@ -1130,10 +1130,11 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
-  const nearestSummary = `${listHtml}${sunsetHtml}${nearbyChooseTownHtml()}${nearbyMissingToggleHtml()}`;
+  const chooseTownHtml = nearbyChooseTownHtml();
+  const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${nearbyMissingToggleHtml()}`;
   if (townSheet && !townScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else els.inspectorType.textContent = overviewHeadingText();
-  const listKey = overviewListKeyOf(listHtml + sunsetHtml);
+  const listKey = overviewListKeyOf(listHtml + sunsetHtml + chooseTownHtml);
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.

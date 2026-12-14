@@ -3519,8 +3519,8 @@ function townSheetFrameTown(slug) {
   if (!named) return null;
   if (isOverviewScreenActive()) return named;
   const item = state.selected && state.selected.item;
-  const lon = item && Number(item.lon != null ? item.lon : item.lng);
-  const lat = item && Number(item.lat);
+  const lon = item && Number(item.longitude);
+  const lat = item && Number(item.latitude);
   return Number.isFinite(lon) && Number.isFinite(lat) && pointInTown(named, lon, lat) ? named : null;
 }
 function townCategoryContext() {
