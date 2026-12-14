@@ -1654,6 +1654,12 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
     show only inside the app: `publicWalk()` strips them from every generated page.
   - **Share** (the stop's fact, or the walk): a sheet over the app with a card (route, the fact and its tradition label, "<Town> · Epping Forest
     Finds"; no coins), Messages, WhatsApp, Copy link ("Copied") and More (only where the device has a share sheet). The link is the walk's address.
+  - **Keyboard and screen readers**: every action replaces the screen's body, so focus moves to the new screen's main action (I'm here, Next,
+    Start, Next walk), or its heading; Back from a walk focuses that walk's card. "Stop reached +10 coins" is announced through `#walkLive`
+    (`app.html`, an empty polite live region); the banner over the map is decoration. The share sheet makes the page behind inert and
+    returns focus to its opener (or the screen's main action). Dark theme retunes the primary button ink, the "Reached" text, the ring and the segments (>= 4.5:1 text, >= 3:1 marks).
+  - **Everything** (the Nearby rail) is every point category: the Walks chip is a list and never counts towards it, so a device's saved full list from
+    before Walks existed still reads as Everything (`everythingFilterKeys`, `js/filter-state.js`).
   Tests: `test/walk-quest.test.js`, `test/e2e/78-walk-quest.spec.js` (`snapshot: walk screen ...`, `at a stop`, `stop reached`, `share sheet`, `walk complete`, `walk progress view`).
 - **Town picker** (board 06). A full-screen dialog (`role="dialog"`, labelled "Choose a town") over the app: an inline-SVG area map of
   every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
