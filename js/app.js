@@ -4207,8 +4207,45 @@ function focusAfterWalk(walkId) {
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
 function frameWalk(walk, stopIndex, { animate = true } = {}) {
   if (!walk) return;
+  // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
+  const screen = walkScreen();
+  if (screen) screen.mapExplored = false;
+  syncWalkBackButton();
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+}
+
+// Whether the reader has moved the map on the open walk (dragged or zoomed it) since it was last framed on the route. While they have,
+// nothing re-frames it (a GPS fix, a resize, the sheet settling): the map stays where they put it, and "Back to the walk" is the way
+// back. A walk they are being navigated through (navTarget) is a selected place's map, whose own free pan and "Back to route" apply.
+function walkMapExplored() {
+  const screen = walkScreen();
+  return Boolean(screen && screen.mapExplored && !screen.navTarget);
+}
+
+function markWalkMapExplored() {
+  const screen = walkScreen();
+  if (!screen || screen.navTarget || screen.mapExplored) return;
+  screen.mapExplored = true;
+  syncWalkBackButton();
+}
+
+// Called as the map is explored, as the walk is framed and every frame (reconcileFreePan), so it also goes when the walk is left.
+function syncWalkBackButton() {
+  const button = els.walkBackButton;
+  if (!button) return;
+  const show = walkMapExplored();
+  if (button.hidden === !show) return;
+  const hadFocus = !show && document.activeElement === button;
+  button.hidden = !show;
+  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+}
+
+function walkBackToRoute() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
 }
 
 // Screens whose map is always flat: a walk, and the forest-wide towns map. The pitch eases to 0 there (the phone's own

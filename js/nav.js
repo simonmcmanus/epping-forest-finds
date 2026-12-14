@@ -1246,8 +1246,9 @@ function refreshStageLayout() {
   resizeCanvas();
   if (state.bounds) {
     if (walkScreen() && !(state.selected && state.selected.navTarget)) {
-      // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it outright.
-      frameWalk(loadedWalkById(state.selected.walkId), null, { animate: false });
+      // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it outright,
+      // unless the reader has moved the map: it stays where they put it.
+      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: false });
     } else if (typeof headingUpActive === "function" && headingUpActive()) {
       // A resize changes the room the fit solves against, so it refits outright: the compass
       // follow's hold band would keep the old scale, and the fit is never animated.
@@ -3502,6 +3503,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
+  syncWalkBackButton();
   if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
@@ -3572,6 +3574,10 @@ function renderRecentreMapIcon() {
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
+  if (els.walkBackButton) {
+    els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+    els.walkBackButton.addEventListener("click", walkBackToRoute);
+  }
   els.canvas.addEventListener("pointerdown", (event) => {
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
@@ -3673,6 +3679,7 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
+      markWalkMapExplored();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
@@ -3801,6 +3808,7 @@ function setupMapCanvasHandlers() {
     // a trackpad's small deltas are small steps. Clamped so a page-mode scroll cannot leap.
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
+    markWalkMapExplored();
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
     if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
@@ -3963,7 +3971,7 @@ function setupInspectorDragResize() {
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
-      if (walkScreen() && !(state.selected && state.selected.navTarget)) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
+      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
     }
   });
   function setInspectorHeight(percent) {

@@ -257,6 +257,99 @@ test.describe("a walk's camera", () => {
   });
 });
 
+test.describe("a walk's map once the reader has moved it", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  const canvasViewport = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+  async function panMap(page, dx, dy) {
+    // Press on bare map: the first point on a coarse grid that is the canvas itself, not a card, banner or the sheet.
+    const from = await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      for (const fy of [0.45, 0.35, 0.55, 0.25, 0.65]) for (const fx of [0.3, 0.5, 0.7]) {
+        const x = box.x + box.width * fx;
+        const y = box.y + box.height * fy;
+        if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
+      }
+      return null;
+    });
+    expect(from, "some bare map to drag").not.toBeNull();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+    await page.mouse.up();
+  }
+  // The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
+  async function clearPrompts(page) {
+    for (const name of ["OK", "Not now"]) {
+      const answer = page.getByRole("button", { name, exact: true });
+      if (await answer.first().isVisible()) await answer.first().click();
+    }
+  }
+  async function openWalkAndSettle(page, scheme = "light") {
+    await page.emulateMedia({ colorScheme: scheme });
+    await open(page, "/nearby", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await waitForUiToSettle(page);
+    await page.waitForTimeout(1500);
+    await clearPrompts(page);
+    await page.waitForTimeout(500);
+  }
+
+  test("there is no Back to the walk button until the map is moved, and it frames the whole route again", async ({ page }) => {
+    await openWalkAndSettle(page);
+    const back = page.getByRole("button", { name: "Back to the walk" });
+    await expect(back).toBeHidden();
+    const framed = await canvasViewport(page);
+    await panMap(page, 90, 60);
+    await expect(back).toBeVisible();
+    await clearPrompts(page);
+    const size = await back.boundingBox();
+    expect(size.height, "a touch-sized control").toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(back).toBeHidden();
+    await expect.poll(async () => {
+      const now = await canvasViewport(page);
+      return Math.abs(now.tx - framed.tx) + Math.abs(now.ty - framed.ty) + Math.abs(now.scale - framed.scale);
+    }, "the map is framed on the walk route again").toBeLessThan(2);
+  });
+
+  test("a map the reader has moved stays where they put it: a new GPS fix and a resize neither snap it to them nor to the whole route", async ({ page, context }) => {
+    await openWalkAndSettle(page);
+    await panMap(page, -120, -70);
+    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+    const placed = await canvasViewport(page);
+    await context.setGeolocation({ latitude: 51.6432, longitude: 0.0801, accuracy: 10 });
+    await page.waitForTimeout(2000);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: size.height - 60 });
+    await page.waitForTimeout(1500);
+    const after = await canvasViewport(page);
+    expect(Math.abs(after.scale / placed.scale - 1), "zoom is where it was left").toBeLessThan(0.01);
+    expect(Math.abs(after.tx - placed.tx) + Math.abs(after.ty - placed.ty) / 1000, "position is where it was left").toBeLessThan(60);
+    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+  });
+
+  test("leaving the walk takes the Back to the walk button away", async ({ page }) => {
+    await openWalkAndSettle(page);
+    await panMap(page, 80, 50);
+    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+    await page.locator("#inspectorBack").click();
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeHidden();
+  });
+
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: a walk with its map moved away shows Back to the walk, ${scheme}`, async ({ page }) => {
+      await page.clock.setFixedTime(FIXED_NOW);
+      await openWalkAndSettle(page, scheme);
+      await panMap(page, 110, 70);
+      await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`walk-back-to-the-walk-${scheme}.png`);
+    });
+  }
+});
+
 test.describe("the /walks page", () => {
   test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
