@@ -105,7 +105,9 @@ function countTrees(root) {
 
 function countWater(rules, root) {
   const environment = readJsonIfPresent(root, "data/local-environment.geojson");
-  return environment ? rules.extractWaterFeatures(environment.features || []).length : 0;
+  // A water feature beyond the map's reach is not on the map (js/loader.js drops it), so it is not counted.
+  const withinReach = reachFor(root);
+  return environment ? rules.extractWaterFeatures(environment.features || []).filter((water) => withinReach(water.longitude, water.latitude)).length : 0;
 }
 
 function buildInventory(root = APP_ROOT) {
