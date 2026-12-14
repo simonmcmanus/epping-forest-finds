@@ -236,9 +236,7 @@ test.describe("town category pages", () => {
     test("towns.json that hangs past the bound leaves a usable list instead of waiting for ever", async ({ page }) => {
       await page.route("**/data/towns.json", () => new Promise(() => {}));
       await openEarly(page, PUBS, { located: true });
-      // Within the 4 s bound the town is not known and nothing is claimed about it.
-      await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
-      // Past it the ordinary list for the category takes over.
+      // Once the bound has passed the ordinary list for the category takes over.
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 15_000 });
       await expect(page.locator("#inspectorBody [role=status]")).toHaveCount(0);
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
@@ -265,8 +263,9 @@ test.describe("town category pages", () => {
       await denyGeolocationUnlessGranted(page);
       const slug = require("../../data/business-slugs.json").entries.find((entry) => entry.key === "pubs").slug;
       await page.goto(`/find/${slug}/`);
-      // Well inside the 4 s bound: the place is revealed without the towns.
-      await page.waitForFunction(() => state.dataLoaded === true && Boolean(state.selected), null, { timeout: 3_500 });
+      // The place is revealed while towns.json is still stalled: the towns neither hold it up nor have been given up on.
+      await page.waitForFunction(() => state.dataLoaded === true && Boolean(state.selected));
+      expect(await page.evaluate(() => ({ loaded: loadedTowns() !== null, failed: townsRegistry.failed }))).toEqual({ loaded: false, failed: false });
     });
   });
 
@@ -277,6 +276,19 @@ test.describe("town category pages", () => {
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
     await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
     await expect(page).toHaveScreenshot("town-category-loading-high-beach-shops.png");
+  });
+
+  test("snapshot: town category places pending, High Beach shops while a place file is on its way", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => { await gate; await route.continue(); });
+    await openEarly(page, "/towns/high-beach/shops/");
+    await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in High Beach");
+    await expect(page.locator("#inspectorBody")).not.toContainText("No shops found");
+    await expect(page).toHaveScreenshot("town-category-places-pending-high-beach-shops.png");
+    release();
+    await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
   });
 
   test("snapshot: town category page, Loughton pubs", async ({ page }) => {

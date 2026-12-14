@@ -97,10 +97,11 @@ function townForPoint(towns, lon, lat) {
 function townPlaceIndex(places, towns, labelKeyFor, keys) {
   const byTown = new Map();
   for (const place of places) {
-    const key = labelKeyFor(place);
-    if (!key || !keys.includes(key)) continue;
+    // The cheap border test first: a place in no town is never classified (the classifier is the costly part).
     const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
     if (!town) continue;
+    const key = labelKeyFor(place);
+    if (!key || !keys.includes(key)) continue;
     if (!byTown.has(town.slug)) byTown.set(town.slug, []);
     byTown.get(town.slug).push({ place, key });
   }

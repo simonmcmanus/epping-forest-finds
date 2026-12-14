@@ -173,9 +173,10 @@ function placeIconSlug(place) {
 // filterMeta() has no label for them and a royal site would read "Place".
 // The *icon* every surface shows comes from placeIconSlug, never from this, so
 // a place draws the same pin in the list as it does on the map.
+const PLACE_PRIMARY_FILTER_ORDER = [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY];
 function placePrimaryFilterKey(place) {
   if (!place) return null;
-  return [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY]
+  return PLACE_PRIMARY_FILTER_ORDER
     .find((filterKey) => matchesPlaceFilter(place, filterKey)) || null;
 }
 
