@@ -183,7 +183,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       };
     });
     expect(contrastOver(look.text, look.fill), `selected chip text ${look.text} on fill ${look.fill}`).toBeGreaterThanOrEqual(4.5);
-    expect(contrastOver(look.fill, look.page), `selected chip fill ${look.fill} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
+    expect(contrastOver(look.edge, look.page), `selected chip outline ${look.edge} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
     expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
     expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
   });

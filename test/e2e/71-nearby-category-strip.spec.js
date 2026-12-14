@@ -2082,8 +2082,11 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await expect(icon(page, "nature")).toBeVisible();
     await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    // Unfolding opens the first group with something chosen (Nature here), so its chip row is part of the rail now.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
-    expect(await railHeight(page)).toBe(open);
+    expect(await railHeight(page), "the strip's row plus the open group's chip row").toBeGreaterThan(open);
   });
 
   test("the fold button works from the keyboard and keeps focus through both moves", async ({ page }) => {
@@ -2216,6 +2219,10 @@ test.describe("Nearby category rail fold", () => {
     expect(await skeletonHeight()).toBe(await railHeight(page));
     await fold(page).click();
     await waitForUiToSettle(page);
+    // Unfolding opens a group's chip row; the skeleton is the strip's one row, so close the row to compare.
+    await icon(page, "nature").click();
+    await expect(card(page)).toHaveCount(0);
+    await waitForUiToSettle(page);
     expect(await skeletonHeight()).toBe(await railHeight(page));
   });
 
@@ -2304,7 +2311,7 @@ test.describe("Nearby category rail fold", () => {
     await expect(icon(page, "nature")).toBeHidden();
   });
 
-  test("folding while a card is open closes the card with it, and unfolding brings the strip back with no card", async ({ page }) => {
+  test("folding while a card is open closes the card with it, and unfolding brings the strip back with a group's chip row open", async ({ page }) => {
     await setup(page, "/nearby");
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
@@ -2313,7 +2320,9 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toBeFocused();
     await fold(page).click();
     await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
-    await expect(card(page)).toHaveCount(0);
+    // Unfolding opens a group's chip row with the strip: the first group when nothing is chosen.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toBeVisible();
   });
 
   test("a filter save from Map setup and a GPS refresh keep the rail folded and the fold button focused", async ({ page, context }) => {
@@ -2488,7 +2497,7 @@ test.describe("Nearby rail selected and unselected states", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
-  test("a chip reads icon then label, with no tick circle, on and off", async ({ page }) => {
+  test("a chip reads icon, then label, then a tick circle that is hollow off and filled on, at the same width", async ({ page }) => {
     await seedFilters(page, ["trees"]);
     await setup(page, "/nearby");
     await waitForUiToSettle(page);
@@ -2498,13 +2507,19 @@ test.describe("Nearby rail selected and unselected states", () => {
       const ico = el.querySelector(".app-icon").getBoundingClientRect();
       const label = el.querySelector(":scope > span").getBoundingClientRect();
       const sign = getComputedStyle(el).direction === "rtl" ? -1 : 1;
-      return { iconBeforeLabel: sign * (label.left - ico.right) >= 0, gap: sign * (label.left - ico.right), svgs: el.querySelectorAll("svg").length };
+      return { iconBeforeLabel: sign * (label.left - ico.right) >= 0, gap: sign * (label.left - ico.right), svgs: el.querySelectorAll("svg").length, width: el.getBoundingClientRect().width };
     });
     for (const state of [await order(chip(page, "trees")), await order(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first())]) {
       expect(state.iconBeforeLabel, "the category icon sits before the label").toBe(true);
       expect(state.gap, "a gap separates icon and label").toBeGreaterThan(0);
-      expect(state.svgs, "no trailing tick circle").toBe(0);
+      expect(state.svgs, "the tick circle is always drawn, so its space is reserved").toBe(1);
     }
+    // The same chip toggled keeps its width: the circle's space is reserved when it is off.
+    const before = (await order(chip(page, "trees"))).width;
+    await chip(page, "trees").click();
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
+    await waitForUiToSettle(page);
+    expect((await order(chip(page, "trees"))).width, "a chip is as wide off as on").toBeCloseTo(before, 0);
   });
 
   for (const theme of ["light", "dark"]) {
@@ -2551,7 +2566,7 @@ test.describe("Nearby rail selected and unselected states", () => {
         expect(state.opacity).toBe("1");
       }
       expect(contrast(off.border, /, 0\)$/.test(off.bg) ? off.behind : off.bg), "the unselected outline is a 3:1 UI boundary").toBeGreaterThanOrEqual(3);
-      expect(contrast(on.bg, on.behind), "the selected fill stands out from the rail (3:1)").toBeGreaterThanOrEqual(3);
+      expect(contrast(on.border, on.behind), "the selected outline stands out from the rail (3:1)").toBeGreaterThanOrEqual(3);
       await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
     });
   }

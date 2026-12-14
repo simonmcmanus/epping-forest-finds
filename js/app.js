@@ -3687,9 +3687,9 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// A chip is a pill: icon and label. On, it is filled dark (CSS) and aria-pressed says so; the fill is the only state mark.
+// A chip is a pill: icon, label and the tick circle (RAIL_CHIP_CHECK, js/categories.js), hollow off and ticked on, so its width never changes.
 function railChipHtml(subfilter, on) {
-  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
 
 // Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips
@@ -3837,6 +3837,13 @@ function toggleRailCollapsed() {
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
+  // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
+  // chosen, else the first group.
+  else if (!nearbyRailGroup()) {
+    const chosen = new Set(railSelection());
+    const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+    if (first) state.nearbyRailGroupKey = first.key;
+  }
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();

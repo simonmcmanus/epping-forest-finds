@@ -1563,8 +1563,9 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
   }
   if (opening) {
     card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
+      // Each chip slides in from the right (the way the row scrolls) a few frames after the last, so the row unrolls.
+      anims.push(chip.animate([{ opacity: 0, transform: "translateX(18px)" }, { opacity: 1, transform: "none" }],
+        { duration: duration - 60, delay: 40 + Math.min(index, 6) * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
     });
   }
   if (switching) {

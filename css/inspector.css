@@ -1985,11 +1985,25 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .rail-peek {
+  position: relative;
   margin: 0;
   padding: 0;
   border: 0;
-  background: none;
+  /* A tinted band under the white icon strip, so the chips read as their own scrolling rail. */
+  background: var(--accent-soft);
   box-shadow: none;
+}
+
+/* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls. */
+.rail-peek::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  background: linear-gradient(to right, transparent, var(--accent-soft));
+  pointer-events: none;
 }
 
 .rail-peek[hidden] {
@@ -2029,15 +2043,13 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   display: flex;
   flex-wrap: nowrap;
   gap: 6px;
-  padding: 6px 28px 6px 16px;
+  padding: 6px 32px 6px 16px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
-  scroll-padding-inline: 16px 28px;
+  scroll-padding-inline: 16px 32px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
 
 .rail-peek-chips::-webkit-scrollbar {
@@ -2056,7 +2068,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   min-height: 36px;
   margin: 0;
   padding-block: 0;
-  padding-inline: 10px 14px;
+  padding-inline: 10px 9px;
   border: 1px solid var(--chip-outline);
   border-radius: 999px;
   background: var(--panel);
@@ -2076,18 +2088,46 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   inset: -6px 0;
 }
 
-/* Selected: filled with the ink and the panel colour for text (about 15:1 in light, and the same pair swapped in dark),
-   so it reads as chosen at a glance and its boundary is far over 3:1. The icon sits on a panel-coloured disc so its
-   colours stay readable on the fill. */
+/* Selected: a pale forest tint with a forest outline and ink text, so it reads as chosen against the white chips and the grey band
+   in both themes (a pale green on white; a deep green on the dark surface, set in the dark block below). The icon keeps its own artwork with nothing behind it. */
 .rail-chip.is-on {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--panel);
+  border-color: var(--verified-green);
+  background: #e2efe6;
+  color: var(--ink);
 }
 
-.rail-chip.is-on .app-icon {
-  border-radius: 50%;
-  background: var(--panel);
+/* The tick circle at the chip's end, always drawn so a chip is as wide off as on. Off: a hollow muted ring. On: a filled forest
+   disc with a white tick (dark ink on the lighter dark-theme disc). */
+.rail-chip-check {
+  display: block;
+  flex: none;
+  width: calc(16px * var(--icon-scale));
+  height: calc(16px * var(--icon-scale));
+  margin-inline-start: 2px;
+}
+
+.rail-chip-ring {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.rail-chip-tick {
+  visibility: hidden;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-chip.is-on .rail-chip-ring {
+  fill: var(--verified-green);
+  stroke: var(--verified-green);
+}
+
+.rail-chip.is-on .rail-chip-tick {
+  visibility: visible;
 }
 
 /* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
@@ -5034,6 +5074,8 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
+:root[data-theme="dark"] .rail-chip.is-on { background: #1f3a2b; }
+:root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; } /* white on the dark theme's light --verified-green disc is ~2.4:1 */
 /* The current Nearby link's hover keeps the dark palette (the light #245d3e is ~2:1 on the dark surface). */
 @media (hover: hover) {
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
