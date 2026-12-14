@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { expectDimmedPinHeads, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { expectDimmedPinHeads, waitForCameraStill, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -50,6 +50,10 @@ async function mockOverlay(page, { loads = true } = {}) {
 // Frame the trees near the walker so three of them stand alone as pins in the part of the map the sheet leaves
 // visible, and return those three (left to right) as { key, target }. The same data gives the same three.
 async function frameThreeLoneTrees(page) {
+  // The location watch's first fix follows the camera once, a moment after boot, and would regroup the trees just framed
+  // (a pick merging into a group, or the camera moving under a reading). Frame after it has landed and the camera rests.
+  await page.waitForFunction(() => state.lastLocationUpdateAt != null);
+  await waitForCameraStill(page);
   const picks = await page.evaluate(() => {
     setOverviewFilters(["trees"]);
     selectOverview();
