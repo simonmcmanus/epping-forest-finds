@@ -916,7 +916,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     state.townArrivalPending = false;
   }
   if (showsEverythingFromQuery(window.location.search)) {
-    setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render });
+    setOverviewFilters(everythingFilterKeys(), { persist: false, render });
     return;
   }
   const fromPath = filterKeysFromFindPath(window.location.pathname);

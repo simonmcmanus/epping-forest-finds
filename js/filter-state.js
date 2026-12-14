@@ -11,6 +11,12 @@ function sanitizeOverviewFilters(filters) {
   return Array.from(new Set((Array.isArray(filters) ? filters : []).filter((key) => ALL_OVERVIEW_FILTER_KEYS.has(key))));
 }
 
+// The keys "Everything" stands for: every point category. The Walks chip is a list, never part of Everything, so a saved
+// full list from before Walks existed still reads as Everything.
+function everythingFilterKeys() {
+  return FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !WALK_FILTER_KEYS.has(key));
+}
+
 function sanitizeExpandedGroups(groups) {
   return Array.from(new Set((Array.isArray(groups) ? groups : []).filter((key) => FILTER_GROUPS_BY_KEY.has(key))));
 }
@@ -71,7 +77,7 @@ function loadStoredOverviewFilters() {
       const filters = sanitizeOverviewFilters(d.filters);
       // An empty set is never a saved choice: un-pressing the last pill selects Everything, so an
       // empty stored set reads as every category.
-      return filters.length > 0 ? filters : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+      return filters.length > 0 ? filters : everythingFilterKeys();
     }
   } catch {}
   return DEFAULT_OVERVIEW_FILTER_KEYS.slice();

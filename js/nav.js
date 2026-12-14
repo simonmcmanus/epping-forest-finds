@@ -1942,7 +1942,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
   // with no location fix would list every place in every category, and there is no origin to sort them from,
   // so without a location it keeps the saved set instead: the Nearby list then asks for a location.
   if (state.userLocation) {
-    setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render: false });
+    setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
   } else {
     setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
     state.overviewFiltersEphemeral = false;

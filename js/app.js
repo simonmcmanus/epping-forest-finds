@@ -4297,7 +4297,10 @@ function railItems() {
 // because it lets Everything read as the one pressed control.
 function railSelection() {
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
-  return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
+  // Walks never count towards "every category": Everything is every point category, whether or not the Walks chip is also on.
+  const points = chosen.filter((key) => !WALK_FILTER_KEYS.has(key));
+  if (points.length >= everythingFilterKeys().length) return [];
+  return chosen;
 }
 
 // The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
@@ -4314,7 +4317,7 @@ function railNextFilters(chosen, keys) {
     keys.forEach((key) => (turnOff ? current.delete(key) : current.add(key)));
     next = Array.from(current);
   }
-  return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+  return next.length > 0 ? next : everythingFilterKeys();
 }
 
 // Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
@@ -4443,7 +4446,7 @@ function filterKeysEqual(first, second) {
 // Switching every chip off is not a set the reader can keep: an empty set saves every category, the same as
 // un-pressing the last rail pill.
 function applyStagedFilterSet(stagedFilters) {
-  const next = stagedFilters.length > 0 ? stagedFilters : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+  const next = stagedFilters.length > 0 ? stagedFilters : everythingFilterKeys();
   if (filterKeysEqual(next, loadStoredOverviewFilters())) return false;
   saveFilterSet(next);
   return true;
