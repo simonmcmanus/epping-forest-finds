@@ -1295,11 +1295,9 @@ function suspendScrollAnchoring(nav) {
       // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
       // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
       // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
-      // Not while the reader is scrolling (js/nav.js railReaderIsScrolling): writing the offset would cancel their drag
-      // or fling. A move that ends under a gesture can therefore still be nudged back by the card's height; that rare
-      // case is accepted over interrupting the reader. Nothing to drop on a sheet that cannot scroll.
-      const readerScrolling = typeof railReaderIsScrolling === "function" && railReaderIsScrolling();
-      if (!readerScrolling && scroller.scrollHeight > scroller.clientHeight) {
+      // The write cancels a fling that is live at this instant (the move ends 250-400ms after a tap, so that is rare;
+      // tracked in issue #1216). Nothing to drop on a sheet that cannot scroll.
+      if (scroller.scrollHeight > scroller.clientHeight) {
         const at = scroller.scrollTop;
         scroller.scrollTop = at > 0 ? at - 1 : at + 1;
         scroller.scrollTop = at;

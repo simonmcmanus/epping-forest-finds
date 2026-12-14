@@ -2006,11 +2006,15 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     const foldedBefore = await page.evaluate(() => state.railFoldedByScroll);
+    const railHeight = () => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").offsetHeight);
+    const railBefore = await railHeight();
     await act(page);
     await page.waitForFunction(() => window.__framesDone);
     const frames = await page.evaluate(() => window.__frames);
     const foldedAfter = await page.evaluate(() => state.railFoldedByScroll);
-    return { frames, scrolled, foldedBefore, foldedAfter };
+    // The layout's own answer to which way the list had to go: the rail's height before and after, whatever the frames did.
+    const layoutDelta = (await railHeight()) - railBefore;
+    return { frames, scrolled, foldedBefore, foldedAfter, layoutDelta };
   }
 
   /** No frame moves the list against the direction the move went (`direction` 1 down, -1 up), and the sheet's scroll offset is untouched. */
@@ -2048,8 +2052,11 @@ test.describe("Nearby category strip motion", () => {
       act: (p) => icon(p, "nature").click(),
     });
     await expect(card(page)).toHaveAttribute("data-rail-peek", "nature");
-    const net = run.frames[run.frames.length - 1].top - run.frames[0].top;
-    expectNoJumpBack(run, net >= 0 ? 1 : -1);
+    // Both groups' cards are the same height, so the layout says the list does not move at all: no frame goes either way.
+    expect(run.layoutDelta, "the two cards are the same height").toBe(0);
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list rests where it was").toBeCloseTo(0, 0);
+    expectNoJumpBack(run, 1);
+    expectNoJumpBack(run, -1);
   });
 
   test("folding the rail with a card open by a real click from a scrolled sheet leaves the list where the fold put it", async ({ page }) => {
@@ -2070,8 +2077,9 @@ test.describe("Nearby category strip motion", () => {
       act: (p) => fold(p).click(),
     });
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
-    const net = run.frames[run.frames.length - 1].top - run.frames[0].top;
-    expectNoJumpBack(run, net >= 0 ? 1 : -1);
+    expect(Math.abs(run.layoutDelta), "the layout changed height, so the direction is known").toBeGreaterThan(3);
+    expect(run.frames[run.frames.length - 1].top - run.frames[0].top, "the list rests where the layout put it").toBeCloseTo(run.layoutDelta, 0);
+    expectNoJumpBack(run, run.layoutDelta > 0 ? 1 : -1);
   });
 
   test("an open interrupted by a second real tap from a scrolled sheet ends where it started, with no jump", async ({ page }) => {

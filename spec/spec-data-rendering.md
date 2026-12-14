@@ -1830,9 +1830,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
     every other screen anchors as normal. Lifting the opt-out first drops the browser's stale anchor (a no-op scroll out
     and back inside one task), or the list would scroll back by the card's height a frame after a card opened from a
-    scrolled sheet. The drop is skipped while the reader is scrolling (`railReaderIsScrolling()` in js/nav.js: a finger or scrollbar press
-    is down, or a wheel, touch or key just happened and the sheet is still moving), so it never cancels a drag or fling,
-    and it is a no-op on a sheet that cannot scroll.
+    scrolled sheet. The drop is a no-op on a sheet that cannot scroll; a card move that ends exactly under a live fling can have that
+    fling cancelled by it (accepted as rare, issue #1216).
   - **Tap model and why.** Tapping a group icon opens that group's card (or switches the open card to it); tapping
     the open group's icon closes it. Chips toggle sub-categories. There is no whole-group switch: chips are the one
     way to change sub-categories from the rail. Opening a card never changes the filter set (exploring "what is inside

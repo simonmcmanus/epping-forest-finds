@@ -1434,7 +1434,7 @@ function setupRailPressGuards() {
 // a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
 // settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
 // inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0, lastScrollAt: 0 };
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
 const RAIL_PULL_WHEEL_PX = 4;
@@ -1444,17 +1444,7 @@ const RAIL_SCROLL_INTENT_MS = 600;
 // event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
 const RAIL_SCROLL_HOLD_MAX_MS = 3000;
 const RAIL_FOCUS_FREEZE_MS = 400;
-// A scroller that has not scrolled for this long is at rest, whatever the reader's last input was.
-const RAIL_SCROLL_STILL_MS = 100;
 const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
-
-// True while the reader's own scroll is in progress: a finger or scrollbar press is down, or a wheel, touch or key just
-// happened and the scroller is still moving (a fling). A tap that has ended is not scrolling. Read by js/inspector.js,
-// which must not write the scroll offset while this holds, or it would cancel the reader's gesture.
-function railReaderIsScrolling() {
-  const now = performance.now();
-  return now < railScroll.holdUntil || (now < railScroll.intentUntil && now - railScroll.lastScrollAt < RAIL_SCROLL_STILL_MS);
-}
 
 function setupRailScrollClose() {
   const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
@@ -1531,7 +1521,6 @@ function setupRailScrollClose() {
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
-    railScroll.lastScrollAt = now;
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
