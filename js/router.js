@@ -370,6 +370,17 @@ function setHashFromSelection(value, { force = false } = {}) {
   );
 }
 
+// Rewrites the address bar to the screen now showing, in place (no history entry), also while the router is still
+// booting. For a screen the app left by itself (a place that turned out to be off the map), so Back does not
+// return to it.
+function replaceUrlWithCurrentScreenRoute() {
+  const { pathname, hash } = urlPartsForRouteValue(currentScreenRoute());
+  const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (currentUrl === nextUrl) return;
+  writeHistoryEntry("replaceState", history.state, nextUrl);
+}
+
 // Called after every Nearby browse move (a cluster tap, a tap on open ground, or clearing the
 // anchor) to record it in history -- named for that purpose rather than left as a bare
 // syncHashFromSelection() call so each call site still reads as "record this anchor move".
