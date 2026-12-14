@@ -3843,6 +3843,29 @@ function renderWalkScreen() {
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
   springInspectorBack();
+  focusWalkScreen();
+}
+
+// The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
+// (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
+function focusWalkScreen() {
+  const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary")) || els.inspectorTitle;
+  if (!target) return;
+  if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+// Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
+function focusAfterWalk(walkId) {
+  const place = () => {
+    const card = els.inspectorBody && els.inspectorBody.querySelector(`.walk-card[data-walk-id="${CSS.escape(walkId)}"]`);
+    const target = card || els.inspectorTitle;
+    if (!target || (document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected)) return;
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  };
+  place();
+  requestAnimationFrame(place);
 }
 
 // The camera: the whole route above the sheet, or the stop being looked at.
@@ -3888,6 +3911,8 @@ function clearWalkBanner() {
   clearTimeout(walkBannerTimer);
   walkBannerTimer = null;
   document.querySelectorAll(".walk-banner").forEach((node) => node.remove());
+  const live = document.getElementById("walkLive");
+  if (live) live.textContent = "";
 }
 
 // "Stop reached +10 coins" over the top of the map.
@@ -3896,8 +3921,11 @@ function showWalkBanner(walk) {
   const banner = walkReachedBannerText(walk);
   const node = document.createElement("div");
   node.className = "walk-banner";
-  node.setAttribute("role", "status");
+  // The banner is the picture of it; the announcement is the page's one live region (#walkLive in app.html), set here.
+  node.setAttribute("aria-hidden", "true");
   node.innerHTML = `<span>${escapeHtml(banner.text)}</span>${banner.coins ? `<strong>${escapeHtml(banner.coins)}</strong>` : ""}`;
+  const live = document.getElementById("walkLive");
+  if (live) live.textContent = `${banner.text}${banner.coins ? ` ${banner.coins}` : ""}`;
   (els.mapStage || document.body).appendChild(node);
   walkBannerTimer = setTimeout(clearWalkBanner, 4000);
 }
@@ -3950,7 +3978,13 @@ function closeWalkShare() {
   overlay.remove();
   walkShareState.overlay = null;
   walkShareState.opener = null;
-  if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+  restorePageBehindTownPicker();
+  // The opener may have been replaced by a re-render meanwhile: fall back to the screen's main action or its heading.
+  const target = opener && opener.isConnected ? opener : (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary")) || els.inspectorTitle;
+  if (target && typeof target.focus === "function") {
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }
 }
 
 function openWalkShare(opener) {
@@ -3979,6 +4013,7 @@ function openWalkShare(opener) {
   document.body.appendChild(overlay);
   walkShareState.overlay = overlay;
   walkShareState.opener = opener || document.activeElement;
+  inertPageBehindTownPicker(overlay);
   overlay.addEventListener("click", async (event) => {
     if (event.target.closest("[data-walk-share-close]")) { closeWalkShare(); return; }
     const copy = event.target.closest("[data-walk-share-copy]");

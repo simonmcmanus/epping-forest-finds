@@ -551,7 +551,9 @@ function applyRouteToScreen(raw, announceMissing) {
     // Back, a link or Forward arriving at Nearby is the reader leaving the place. (Boot never gets
     // here: applySelectionFromHash returns early on an empty route.)
     if (!routerBooting) rememberLastPlace(null);
+    const leavingWalk = typeof walkScreen === "function" ? walkScreen() : null;
     goToInitialView(false);
+    if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
     return true;
   }
   if (value === ROUTE_FILTERS) {

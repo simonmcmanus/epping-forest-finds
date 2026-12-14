@@ -282,7 +282,7 @@ test.describe("walks as quests", () => {
           return "rgb(255, 255, 255)";
         };
         const style = getComputedStyle(el);
-        return Object.fromEntries(wanted.map((prop) => [prop, style[prop]])).constructor === Object ? { ...Object.fromEntries(wanted.map((prop) => [prop, style[prop]])), under: opaque(el.parentElement) } : null;
+        return { ...Object.fromEntries(wanted.map((prop) => [prop, style[prop]])), under: opaque(el.parentElement) };
       }, props);
       const primary = await look(".walk-btn-primary", ["color", "backgroundColor"]);
       expect(contrastOver(primary.color, primary.backgroundColor), "primary button text").toBeGreaterThanOrEqual(4.5);
