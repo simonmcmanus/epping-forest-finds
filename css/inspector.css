@@ -2005,6 +2005,12 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   width: 32px;
   background: linear-gradient(to right, transparent, var(--accent-soft));
   pointer-events: none;
+  opacity: 0; /* only while the row overflows and is not at its end (.has-more-chips, js/inspector.js) */
+  transition: opacity 120ms ease;
+}
+
+.rail-peek.has-more-chips::after {
+  opacity: 1;
 }
 
 .rail-peek[hidden] {
@@ -2301,6 +2307,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
   .rail-chip:active {
     transform: none;
+  }
+
+  .rail-peek::after {
+    transition: none;
   }
 
   .rail-ind {
@@ -5154,5 +5164,11 @@ body.nearby-missing-open { overflow: hidden; }
 
   .rail-peek::after {
     display: none;
+  }
+
+  /* The selected ring is a box-shadow, which forced colours drop: a border that does not shift layout stands in.
+     The open icon (not narrowed) keeps only its fill, which forced colours also drop, so it is left as it is. */
+  .rail-ico.is-on .rail-ico-disc {
+    border: 3px solid Highlight;
   }
 }

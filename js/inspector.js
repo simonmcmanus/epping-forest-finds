@@ -1389,10 +1389,27 @@ function railIndicatorSpot(nav) {
   };
 }
 
+// The edge fade says "the row scrolls this way": it shows only while the chip row overflows and is not at its end.
+// Reads first, one class write (no layout change); the scroll listener is bound once per rail node.
+function syncRailFade(nav) {
+  const card = nav.querySelector(".rail-peek");
+  const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+  if (!chips) return;
+  if (!nav._railFadeBound) {
+    nav._railFadeBound = true;
+    nav.addEventListener("scroll", (event) => {
+      if (event.target.classList && event.target.classList.contains("rail-peek-chips")) syncRailFade(nav);
+    }, { capture: true, passive: true });
+  }
+  const more = !card.hidden && chips.scrollWidth - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < chips.scrollWidth - 1;
+  card.classList.toggle("has-more-chips", more);
+}
+
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
 // `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
 function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  syncRailFade(nav);
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1434,6 +1451,8 @@ function railAfterInsert() {
   _railResizeObserver.disconnect();
   const strip = nav.querySelector(".rail-strip");
   if (strip) _railResizeObserver.observe(strip);
+  const chipRow = nav.querySelector(".rail-peek-chips");
+  if (chipRow) _railResizeObserver.observe(chipRow);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.
