@@ -222,7 +222,7 @@ function townTabsMarkup(town, current, escape, { walks = true } = {}) {
  * the sourced story when the town has one, the facts line and the way on to Nearby. `counts` is ["10 pubs", ...] for the
  * categories with places; `walks` the number of walks starting here (the live beta only).
  */
-function townAboutMarkup(town, counts, walks, escape, iconHtml) {
+function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const name = escape(town.name);
   const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
   const facts = counts.length
@@ -232,7 +232,24 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml) {
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
   const links = `<p class="town-about-links"><a class="town-about-link" href="${escape(townTabPathFor(town.slug, "nearby"))}" data-town-tab="nearby">See what is nearby</a></p>`;
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townFigureMarkup(town, escape, iconHtml)}${townRoyalMarkup(town, escape, iconHtml)}${links}</section>`;
+  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${story}<p class="town-about-facts">${facts}</p>${townFigureMarkup(town, escape, iconHtml)}${townRoyalMarkup(town, escape, iconHtml)}${links}${townExploreMarkup(town, explore, escape)}</section>`;
+}
+
+/**
+ * The crawl paths out of the About tab: the town's category pages (with their counts) and the other towns around the forest.
+ * `explore` is { categoryLinks: [{ label, count, href }], otherTowns: [{ slug, name }] }; the live app and the generated page build it
+ * from the same data, so the handoff changes nothing on screen.
+ */
+function townExploreMarkup(town, explore, escape) {
+  const categoryLinks = (explore && explore.categoryLinks) || [];
+  const otherTowns = (explore && explore.otherTowns) || [];
+  const categories = categoryLinks.length
+    ? `<nav class="town-hub-counts" aria-labelledby="townCountsHeading"><h4 id="townCountsHeading">Nearby in ${escape(town.name)}</h4><ul>${categoryLinks.map((link) => `<li><a href="${escape(link.href)}">${escape(link.label)}: ${link.count}</a></li>`).join("")}</ul></nav>`
+    : "";
+  const others = otherTowns.length
+    ? `<nav aria-labelledby="otherTownsHeading"><h4 id="otherTownsHeading">Other towns around the forest</h4><ul>${otherTowns.map((other) => `<li><a href="${escape(townPagePathFor(other.slug))}">Places in ${escape(other.name)}</a></li>`).join("")}</ul></nav>`
+    : "";
+  return categories + others;
 }
 
 /**
@@ -356,6 +373,7 @@ if (typeof module !== "undefined" && module.exports) {
     townTabPathFor,
     townTabsMarkup,
     townAboutMarkup,
+    townExploreMarkup,
     townRoyalMarkup,
     compassPointBetween,
     townAwayLabel,

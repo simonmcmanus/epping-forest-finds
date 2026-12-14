@@ -235,6 +235,21 @@ test.describe("a town's camera frame", () => {
   }
 });
 
+test.describe("the town About tab's crawl links", () => {
+  test("the About tab links to the town's category pages and the other towns, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
+    const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-hub-counts a, #inspectorBody .town-about nav[aria-labelledby='otherTownsHeading'] a")].map((a) => `${a.textContent.trim()} -> ${a.getAttribute("href")}`));
+    const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const staticPage = await noJs.newPage();
+    await staticPage.goto("/towns/loughton/");
+    const fromStatic = await readLinks(staticPage.locator("body"));
+    await noJs.close();
+    expect(fromStatic.some((line) => /^Pubs: \d+ -> \/towns\/loughton\/pubs\/$/.test(line)), "a category page link with its count").toBe(true);
+    expect(fromStatic.some((line) => line === "Places in Epping -> /towns/epping/"), "another town").toBe(true);
+    await open(page, "/towns/loughton/");
+    expect(await readLinks(page.locator("body"))).toEqual(fromStatic);
+  });
+});
+
 test.describe("the town's landmark picture", () => {
   test("Loughton's About tab shows its landmark picture in the body, the header shows the signpost, on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const check = async (target) => {
