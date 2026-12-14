@@ -1995,8 +1995,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   background: var(--accent-soft);
 }
 
-/* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls. */
+/* The fade at the right edge: the band's own colour over the chips, so the last chip melts into it and says the row scrolls.
+   Only while chips are hidden past that edge (js/inspector.js sets .has-more), so a row that fits has no fade over its last chip. */
 .rail-peek::after {
+  display: none;
   content: "";
   position: absolute;
   top: 0;
@@ -2005,6 +2007,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   width: 32px;
   background: linear-gradient(to right, transparent, var(--accent-soft));
   pointer-events: none;
+}
+
+.rail-peek.has-more::after {
+  display: block;
 }
 
 .rail-peek[hidden] {
@@ -5152,7 +5158,13 @@ body.nearby-missing-open { overflow: hidden; }
     stroke: Highlight;
   }
 
-  .rail-peek::after {
+  .rail-peek.has-more::after {
     display: none;
+  }
+
+  /* box-shadow is removed here, so a selected group disc draws its ring as an outline in a system colour. */
+  .rail-ico.is-on .rail-ico-disc {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

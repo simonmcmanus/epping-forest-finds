@@ -1301,6 +1301,23 @@ let railScrollFreezeUntil = 0;
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
 
+// The right-edge fade over the chip row says "more this way", so it shows only while chips are hidden past the
+// right edge (the row overflows and is not scrolled to its end). One read and one class write per frame at most,
+// and the class only changes when the answer does, so a scroll repaints nothing it need not.
+const _railFadePending = new WeakSet();
+function syncRailFade(nav) {
+  if (_railFadePending.has(nav)) return;
+  _railFadePending.add(nav);
+  requestAnimationFrame(() => {
+    _railFadePending.delete(nav);
+    const card = nav.querySelector(".rail-peek");
+    const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+    if (!chips) return;
+    const more = chips.scrollWidth - chips.clientWidth - chips.scrollLeft > 1;
+    if (card.classList.contains("has-more") !== more) card.classList.toggle("has-more", more);
+  });
+}
+
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
@@ -1422,11 +1439,18 @@ function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
   placeRailIndicator(nav);
+  syncRailFade(nav);
+  if (!nav._railFadeBound) {
+    nav._railFadeBound = true;
+    // scroll does not bubble: the capture listener hears the chip row without one listener per row.
+    nav.addEventListener("scroll", () => syncRailFade(nav), { capture: true, passive: true });
+  }
   if (typeof ResizeObserver !== "function") return;
   if (!_railResizeObserver) {
     _railResizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const owner = entry.target.closest(".filter-rail");
+        if (owner) syncRailFade(owner);
         if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
       }
     });
@@ -1434,6 +1458,8 @@ function railAfterInsert() {
   _railResizeObserver.disconnect();
   const strip = nav.querySelector(".rail-strip");
   if (strip) _railResizeObserver.observe(strip);
+  const chipRow = nav.querySelector(".rail-peek-chips");
+  if (chipRow) _railResizeObserver.observe(chipRow);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.
@@ -1694,6 +1720,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
   setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
   nav._railSignature = signature;
+  syncRailFade(nav);
 }
 
 // Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at

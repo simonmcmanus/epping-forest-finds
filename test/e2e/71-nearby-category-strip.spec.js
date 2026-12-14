@@ -1202,6 +1202,38 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
+  test("the chip row's edge fade shows only while chips are hidden past the right edge", async ({ page }) => {
+    const fade = () => page.evaluate(() => {
+      const row = document.querySelector("#inspectorBody .rail-peek-chips");
+      return {
+        hidden: Math.round(row.scrollWidth - row.clientWidth - row.scrollLeft) > 1,
+        shown: getComputedStyle(document.querySelector("#inspectorBody .rail-peek"), "::after").display !== "none",
+      };
+    });
+    // Nature's chips run past the sheet: the fade says there is more.
+    await openCardSettled(page, "nature");
+    expect(await fade(), "chips overflow, so the fade is drawn").toEqual({ hidden: true, shown: true });
+    // Scrolled to the end, nothing is hidden any more, so the last chip is clear.
+    await page.locator("#inspectorBody .rail-peek-chips").evaluate((row) => { row.scrollLeft = row.scrollWidth; });
+    await expect.poll(fade, "scrolled to the end, the fade goes").toEqual({ hidden: false, shown: false });
+    // Events has one chip, which fits: no fade over it.
+    await icon(page, "events").click();
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "events");
+    await expect.poll(fade, "a row that fits has no fade").toEqual({ hidden: false, shown: false });
+  });
+
+  test("snapshot: Nearby category strip, forced colours with Nature narrowed", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
+    // Forced colours remove the box-shadow ring, so the selected disc keeps an outline of its own.
+    await expect(icon(page, "nature").locator(".rail-ico-disc")).toHaveCSS("outline-style", "solid");
+    await expect(icon(page, "transport").locator(".rail-ico-disc")).toHaveCSS("outline-style", "none");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-forced-colours-narrowed.png");
+  });
+
   test("snapshot: Nearby category strip, rest", async ({ page }) => {
     await waitForUiToSettle(page);
     await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "false");
@@ -3159,3 +3191,52 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     }
   });
 }
+
+test.describe("Nearby category strip press and badge motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  test("a chip shrinks a little while it is pressed and returns when released", async ({ page }) => {
+    await openCardSettled(page, "nature");
+    const target = chip(page, "ponds_streams");
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(target).toHaveCSS("transform", "matrix(0.97, 0, 0, 0.97, 0, 0)");
+    // Released off the chip: it is not tapped, and it springs back.
+    await page.mouse.move(box.x + box.width / 2, box.y - 40);
+    await page.mouse.up();
+    await expect(target).toHaveCSS("transform", "none");
+    await expect(target).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("a changed count badge swaps its digit quickly: the old one leaves as the new one arrives", async ({ page }) => {
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
+    await openCardSettled(page, "nature");
+    const swap = page.evaluate(() => new Promise((resolve) => {
+      const badge = document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"] .rail-ico-n');
+      const look = () => {
+        const ghost = badge.querySelector(".is-ghost");
+        if (!ghost) return requestAnimationFrame(look);
+        const durations = badge.getAnimations({ subtree: true }).map((anim) => anim.effect.getComputedTiming().duration);
+        resolve({ ghost: ghost.textContent, now: badge.querySelector(".rail-n-val:not(.is-ghost)").textContent, durations });
+      };
+      look();
+    }));
+    await chip(page, "ponds_streams").click();
+    const seen = await swap;
+    expect(seen.ghost, "the old digit is the one leaving").toBe("2");
+    expect(seen.now, "the new digit is the one arriving").toBe("3");
+    expect(seen.durations.length, "both digits move").toBeGreaterThanOrEqual(2);
+    for (const duration of seen.durations) expect(duration, "the swap is quick").toBeLessThanOrEqual(150);
+    await expect(icon(page, "nature").locator(".rail-ico-n .is-ghost")).toHaveCount(0);
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("3");
+  });
+});
