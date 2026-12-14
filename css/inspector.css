@@ -5165,19 +5165,22 @@ body.nearby-missing-open { overflow: hidden; }
 /* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
-.town-sheet-icon .app-icon { width: 60px; height: 60px; }
+.town-sheet-icon .app-icon { width: 64px; height: 64px; }
 .town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
 .town-sheet-name svg { width: 12px; height: 12px; }
 /* The town sheet's line under the name: tagline, then Explore the forest and the distance chip on one wrapping row. It must
    never clip (the ordinary subtitle is clamped to two lines). */
 .inspector.nearby-overview .type.town-sheet-line {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-height: none; overflow: visible; padding: 2px 0 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-height: none; overflow: visible; padding: 0 0 4px;
 }
-.type.town-sheet-line .town-sheet-tagline { flex: 1 0 100%; }
+.type.town-sheet-line .town-sheet-tagline { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .type.town-sheet-line .town-away-chip { margin: 0; }
 /* Explore the forest sits at the header's top right, level with the town's name (the title section is its positioning box); the
    name leaves room for it, so it wraps rather than run under the button. The label reads "Explore" with "the forest" for assistive technology. */
-.inspector.nearby-overview .type.town-sheet-line .town-explore-btn { position: absolute; top: 8px; right: 8px; margin: 0; }
+.inspector.nearby-overview .type.town-sheet-line .town-explore-btn { position: absolute; top: 12px; right: 12px; margin: 0; min-height: 32px; padding: 0 14px; font-size: 0.85rem; }
+/* A 32px pill with a 44px tap area: the pseudo-element reaches 6px past it on every side. */
+.town-explore-btn { position: relative; }
+.town-explore-btn::after { content: ""; position: absolute; inset: -6px; }
 .inspector.nearby-overview .inspector-title-section:has(.town-explore-btn) #inspectorTitle { padding-right: 96px; }
 .town-explore-btn { display: inline-flex; align-items: center; margin: 6px 8px 0 0; min-height: 44px; padding: 4px 16px; border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
 .town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
@@ -5410,16 +5413,18 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
 /* The strip pins under the drag handle's grab area while the list scrolls (the filter rail sticks right under it) and paints
    its own background over the rail's upward shadow, so the labels are never half hidden. */
+:root { --town-tabs-h: 40px; }
 .town-tabs {
-  display: flex; gap: 4px; margin: 10px 0 0; height: 46px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: 4px; margin: 4px 0 0; height: var(--town-tabs-h); box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
 }
-.town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + 46px); }
+.town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 14px; }
 .town-tab {
-  flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
+  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 12px;
   font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
+.town-tab::after { content: ""; position: absolute; inset: -2px 0; } /* the 40px strip keeps a 44px tap area */
 .town-tab.is-on { color: var(--text, inherit); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--text, #fff); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
