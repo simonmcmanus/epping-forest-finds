@@ -3829,7 +3829,7 @@ function dismissTownPicker() {
   overlay.remove();
   townPickerState.overlay = null;
   townPickerState.token = null;
-  const target = opener && opener.isConnected ? opener : document.querySelector("[data-town-picker-open]");
+  const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
   townPickerState.opener = null;
   if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
 }
@@ -3840,6 +3840,12 @@ function closeTownPicker({ viaHistory = false } = {}) {
   if (viaHistory && history.state && history.state.townPicker === townPickerState.token) history.back();
   else dismissTownPicker();
 }
+
+// The header's icon and name sit outside the inspector body the list's click handler (js/nav.js) listens on.
+document.addEventListener("click", (event) => {
+  const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
+  if (opener) openTownPicker(opener);
+});
 
 window.addEventListener("popstate", () => {
   if (townPickerState.overlay && !(history.state && history.state.townPicker === townPickerState.token)) dismissTownPicker();

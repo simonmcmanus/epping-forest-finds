@@ -1710,8 +1710,8 @@ function setupSearchAndNavHandlers() {
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
     // anchors to the ordinary internal-link handler below, including modified clicks that should open
     // the link in a new tab.
-    const townPickerOpener = event.target.closest("[data-town-picker-open]");
-    if (townPickerOpener) { openTownPicker(townPickerOpener); return; }
+    // The town picker's openers are handled by the document listener in js/app.js (the header's sit outside this body).
+    if (event.target.closest("[data-town-picker-open]")) return;
     const walkRow = event.target.closest("[data-walk-open]");
     if (walkRow) { showWalkInList(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
