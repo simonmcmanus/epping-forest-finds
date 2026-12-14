@@ -1828,7 +1828,9 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Chip width is state-independent.** On chips keep the off weight, border width and padding (only colours change), so a chip is the same width on or off and toggling never shifts the row.
   - **Scroll anchoring.** `.inspector-scroll` opts out of scroll anchoring only while a rail move runs (`.is-rail-moving`,
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
-    every other screen anchors as normal.
+    every other screen anchors as normal. Lifting the opt-out first drops the browser's stale anchor (a no-op scroll out
+    and back inside one task), or the list would scroll back by the card's height a frame after a card opened from a
+    scrolled sheet.
   - **Tap model and why.** Tapping a group icon opens that group's card (or switches the open card to it); tapping
     the open group's icon closes it. Chips toggle sub-categories. There is no whole-group switch: chips are the one
     way to change sub-categories from the rail. Opening a card never changes the filter set (exploring "what is inside

@@ -2076,6 +2076,43 @@ test.describe("Nearby category strip motion", () => {
     });
   }
 
+  test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 229; });
+    await waitForUiToSettle(page);
+    const scrolled = await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
+    expect(scrolled, "the sheet really is scrolled").toBeGreaterThan(150);
+    await page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      const rail = () => document.querySelector("#inspectorBody .filter-rail");
+      const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      const out = [{ top: top(), scrollTop: scroller.scrollTop, running: 0 }];
+      let quiet = 0;
+      window.__frames = out;
+      window.__framesDone = false;
+      const tick = () => {
+        // Every animation counts here, the decorative chip entrances included: the list must hold until they are over too.
+        const running = rail().getAnimations({ subtree: true }).length;
+        out.push({ top: top(), scrollTop: scroller.scrollTop, running });
+        quiet = out.some((frame) => frame.running > 0) && running === 0 ? quiet + 1 : 0;
+        if (quiet >= 4 || out.length > 300) window.__framesDone = true;
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await icon(page, "food").click();
+    await page.waitForFunction(() => window.__framesDone);
+    const frames = await page.evaluate(() => window.__frames);
+    const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
+    const start = frames[0].top;
+    const rest = frames[frames.length - 1].top;
+    expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
+    expect(rest - start, "the card made room: the list rests its height lower").toBeCloseTo(cardHeight, 0);
+    let against = 0;
+    for (let i = 1; i < frames.length; i++) against = Math.max(against, frames[i - 1].top - frames[i].top);
+    expect(against, "no frame moves the list back against the open").toBeLessThan(1);
+    expect(frames[frames.length - 1].scrollTop, "the sheet's scroll offset is not nudged by the open").toBe(scrolled);
+  });
+
   // The move's last frame hands the layout back (the translate is cancelled and anchoring is re-enabled): in a
   // scrolled sheet that must not nudge the list or the scroll offset by a step.
   for (const [label, prepare, act, scrollBy] of [

@@ -1278,7 +1278,7 @@ let _railResizeObserver = null;
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
 // Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
-// may lift the opt-out.
+// may lift the opt-out (and drops the browser's stale anchor first, see below).
 const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
@@ -1291,7 +1291,15 @@ function suspendScrollAnchoring(nav) {
     released = true;
     const left = (_anchoringHolds.get(scroller) || 1) - 1;
     _anchoringHolds.set(scroller, left);
-    if (left === 0) scroller.classList.remove("is-rail-moving");
+    if (left === 0) {
+      // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
+      // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
+      // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
+      const at = scroller.scrollTop;
+      scroller.scrollTop = at > 0 ? at - 1 : at + 1;
+      scroller.scrollTop = at;
+      scroller.classList.remove("is-rail-moving");
+    }
   };
 }
 
