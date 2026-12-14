@@ -884,10 +884,11 @@ test.describe("?nuke=true URL parameter", () => {
           record(`message:${message.type}`);
           if (message.type === "SYNC_DATA") {
             setTimeout(() => serviceWorker.dispatchEvent(new MessageEvent("message", {
-              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: true, changed: 0, failed: 0 },
+              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: !window.__nukeSyncFails, changed: 0, failed: 0 },
             })), 0);
           }
         } };
+        serviceWorker.getRegistrations = async () => [{ unregister: async () => { record("unregistered"); return true; } }];
         Object.defineProperty(serviceWorker, "controller", { configurable: true, value: controller });
         Object.defineProperty(serviceWorker, "ready", {
           configurable: true,
@@ -898,7 +899,7 @@ test.describe("?nuke=true URL parameter", () => {
     });
   });
 
-  test("runs the safe update check and returns to the URL without the flag", async ({ page }) => {
+  test("refreshes the app after a complete data download and returns to the URL without the flag", async ({ page }) => {
     await page.goto("/nearby?nuke=true&show=trees");
     await page.waitForFunction(
       () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").length > 0,
@@ -908,8 +909,26 @@ test.describe("?nuke=true URL parameter", () => {
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
     expect(log).toContain("message:SYNC_DATA");
-    expect(log).not.toContain("deleted:");
-    expect(log).not.toContain("unregistered");
+    expect(log).toContain("deleted:forest-finds-app-v99");
+    expect(log).toContain("deleted:forest-finds-data-v9");
+    expect(log).toContain("unregistered");
+    expect(log).not.toContain("deleted:another-apps-cache-v1");
+    expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
+  });
+
+  test("keeps the cached app and worker when the data download fails", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    await page.goto("/nearby?nuke=true&show=trees");
+    await page.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"),
+      null,
+      { timeout: 20_000 }
+    );
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
+    expect(log.filter((entry) => entry.startsWith("deleted:") || entry === "unregistered")).toEqual([]);
+    expect(new URL(page.url()).pathname).toBe("/nearby");
     expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
   });
 
