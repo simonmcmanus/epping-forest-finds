@@ -971,6 +971,7 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     // A fix that landed before the bounds existed was judged off the map; judge it again now.
     if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
@@ -2488,29 +2489,36 @@ function panAxisLimits(view0, view1, ext0, ext1) {
   return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
 }
 
-// How far a gesture that begins already past the limit may stay past it, as a share of the view's size (so zooming
-// out, which widens the view, does not pull it back): it is never moved back, only stopped from going further out.
+// How far a gesture that begins already past the limit may stay past it: per side, how far the view's edge is beyond
+// the margin line, as a share of the view's size (so zooming out, which widens the view, does not pull it back). It is
+// never moved back, only stopped from going further out. The same two numbers are kept whether or not the extent plus
+// margin fits inside the view, so the limit stays continuous as a zoom carries the view across that threshold.
 function panAxisAllowance(view0, view1, ext0, ext1) {
   const limits = panAxisLimits(view0, view1, ext0, ext1);
   const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
-  if (limits.fits) return { lo: 0, hi: 0, centre: Math.abs(limits.offset) / size };
-  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size, centre: 0 };
+  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size };
 }
 
 // The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
+// The start of the view may lie between `limits.lo - allowance.lo` and `limits.hi - size + allowance.hi`; when the
+// extent plus margin fits in the view (no free pan) that range is empty or tiny and the view goes to its middle, which
+// is the extent centred when there is no allowance. The centre is always reachable, so a view past the limit can
+// come back to it. Every part is continuous in the view's size, so a zoom across the fit threshold moves the allowed
+// range gradually.
 function panAxisShift(view0, view1, ext0, ext1, allowance) {
-  const allow = allowance || { lo: 0, hi: 0, centre: 0 };
+  const allow = allowance || { lo: 0, hi: 0 };
   const limits = panAxisLimits(view0, view1, ext0, ext1);
   const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
-  if (limits.fits) {
-    const room = Math.max(0, Number(allow.centre) || 0) * size;
-    if (Math.abs(limits.offset) <= room) return 0;
-    return -(limits.offset - Math.sign(limits.offset) * room);
-  }
   const low = limits.lo - Math.max(0, Number(allow.lo) || 0) * size;
-  const high = limits.hi + Math.max(0, Number(allow.hi) || 0) * size;
-  if (view0 < low) return low - view0;
-  if (view1 > high) return high - view1;
+  const high = limits.hi - size + Math.max(0, Number(allow.hi) || 0) * size;
+  const centre = (limits.lo + limits.hi) / 2 - size / 2;
+  let from = low;
+  let to = high;
+  if (low > high) from = to = (low + high) / 2;
+  from = Math.min(from, centre);
+  to = Math.max(to, centre);
+  if (view0 < from) return from - view0;
+  if (view0 > to) return to - view0;
   return 0;
 }
 
@@ -2629,7 +2637,6 @@ function leaveSelectionBeyondMapReach() {
   if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
 }
 
-// How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.
 // The visible map the limit is judged on, for all four sides: the canvas less what the inspector covers (the right of a
 // desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
 // and not behind the panel.
@@ -2662,8 +2669,16 @@ function beginPanLimitGesture() {
     : null;
 }
 
-// The scale below which the drawn extent, with its margin, would no longer fill the visible map's wider side: zooming
-// out further only shows blank canvas. 0 when it cannot be judged.
+// The drawn extent (state.bounds) is recomputed as sources land; a gesture in progress judged the old one, so it judges
+// the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
+function refreshPanLimitAfterBoundsChange() {
+  if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+}
+
+// The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
+// out further only shrinks it into blank canvas on both axes. (The other axis may show blank beyond the margin by then:
+// the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
+// cannot be judged.
 function panExtentFitScale() {
   const extent = state.bounds;
   if (!extent || !Number.isFinite(extent.minX)) return 0;

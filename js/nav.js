@@ -2972,6 +2972,8 @@ function freePanZoomFocus(point) {
 function startFreePanPinch(kind, point, distance) {
   if (state.freePanPinch) {
     // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
+    // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
@@ -3597,6 +3599,8 @@ function setupMapCanvasHandlers() {
         // where the press began nor loses the distance the finger has travelled.
         stopViewportAnimation();
         state.anchoredDragHold = true;
+        // The view the refit left is where this drag begins, so the limit is judged from there.
+        beginPanLimitGesture();
         const applied = state.dragApplied || { dx: 0, dy: 0 };
         state.dragStart = {
           x: state.dragStart.x,

@@ -25800,6 +25800,8 @@ test("data regression guard: the four far grazing paddocks and the three Ongar-a
         && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
       .map((place) => place.name).sort();
     assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "Ongar Castle Mound and Saxon / Norman Town Layout"]);
+    const slugs = new Set(require("../scripts/generate-business-pages.js").loadBusinessIndex().map((entry) => entry.slug));
+    assert.equal(slugs.has("greensted-church-chipping-ongar"), false, "the Ongar-area place has no landing page");
   } finally {
     app.state.layers = savedLayers;
   }
@@ -25812,11 +25814,15 @@ test("the build leaves a place beyond the map's reach without a landing page, an
   const savedLayers = app.state.layers;
   try {
     app.state.layers = [{ key: "forest", data: JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "epping-forest-land.geojson"), "utf8")) }];
+    let beyond = 0;
     for (const entry of all) {
-      assert.equal(kept.has(entry.slug), app.withinMapReach(app.projectLonLat(entry.lon, entry.lat)), `${entry.slug}: the page generator and the app judge the reach alike`);
+      const inReach = app.withinMapReach(app.projectLonLat(entry.lon, entry.lat));
+      if (!inReach) beyond += 1;
+      assert.equal(kept.has(entry.slug), inReach, `${entry.slug}: the page generator and the app judge the reach alike`);
     }
-    assert.equal(kept.has("greensted-church-chipping-ongar"), false, "the Ongar-area place has no landing page");
-    assert.ok(kept.size > 1000 && kept.size === all.length - 1, "every other place keeps its page");
+    assert.ok(beyond > 0, "the shipped data has a place beyond the reach, so the filter is exercised");
+    assert.equal(kept.size, all.length - beyond, "every place within the reach keeps its page, and none beyond it has one");
+    assert.ok(kept.size > 1000, "the pages were read");
   } finally {
     app.state.layers = savedLayers;
   }
@@ -25855,6 +25861,29 @@ test("a zoomed-out view whose extent fits is held centred, and a gesture that be
   assert.equal(app.panAxisShift(-23.2, 16.8, 0, 100, past), 0, "not moved");
   assert.ok(app.panAxisShift(-30, 10, 0, 100, past) > 0, "stopped from going further out");
   assert.ok(app.panAxisShift(-10, 30, 0, 100, past) === 0, "free to come back");
+});
+
+test("zooming a view that began past the limit across the point where the extent starts to fit moves it gradually, in either direction", () => {
+  // extent 0..10; the extent plus its margin fits a view wider than 11.9. Begin 25% of the view off-centre on one side.
+  for (const [startSize, endSize] of [[14, 9], [9, 14]]) {
+    for (const side of [-1, 1]) {
+      const size0 = startSize;
+      let centre = 5 + side * 0.25 * size0;
+      let view0 = centre - size0 / 2;
+      const allow = app.panAxisAllowance(view0, view0 + size0, 0, 10);
+      let worst = 0;
+      const steps = 500;
+      for (let i = 1; i <= steps; i += 1) {
+        const size = startSize + ((endSize - startSize) * i) / steps;
+        // zoom about the view's centre, as a wheel on the middle of the map does
+        view0 = centre - size / 2;
+        const shift = app.panAxisShift(view0, view0 + size, 0, 10, allow);
+        worst = Math.max(worst, Math.abs(shift) / size);
+        centre += shift;
+      }
+      assert.ok(worst < 0.01, `${startSize} -> ${endSize}, begun ${side} side: no step moves the view by more than 1% of itself (worst ${worst})`);
+    }
+  }
 });
 
 test("every category count the homepage and the category pages quote is the number of places the map keeps for it", () => {

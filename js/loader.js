@@ -278,6 +278,7 @@ async function loadMapData() {
 
     if (state.dataLoaded) {
       state.bounds = calculateBounds();
+      refreshPanLimitAfterBoundsChange();
       // A /find/ landing's place is resolvable now that the data is in: select it rather than
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
@@ -298,6 +299,7 @@ async function loadMapData() {
     refreshOpenSearchResults();
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
       else selectOverview();
@@ -513,6 +515,7 @@ async function loadMapData() {
   // service-worker cache; it also meant a filtered landing page could not show its own category
   // while unrelated layers were still downloading.
   state.bounds = calculateBounds();
+  refreshPanLimitAfterBoundsChange();
   initialMapDownloads = backgroundPromise;
   return {
     treePromise: treesAppliedPromise,

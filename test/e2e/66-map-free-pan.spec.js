@@ -2765,6 +2765,64 @@ test.describe("Free pan, limits", () => {
     }
   });
 
+  test("zooming out from a view already past the limit, across the point where the data starts to fit, never jumps the map", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Just above the scale where the looser axis of the data (plus margin) starts to fit in the view, a quarter of the
+    // view off-centre on that axis: past the limit, and the wheel will carry it through the point where the limit
+    // changes shape.
+    const aim = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      // A small area of data (a sparse region), so that its fit scale lies above the pan-reach floor and the wheel can get there.
+      const whole = state.bounds;
+      const centre = { x: (whole.minX + whole.maxX) / 2, y: (whole.minY + whole.maxY) / 2 };
+      const half = { x: (whole.maxX - whole.minX) * 0.2, y: (whole.maxY - whole.minY) * 0.2 };
+      state.bounds = { minX: centre.x - half.x, maxX: centre.x + half.x, minY: centre.y - half.y, maxY: centre.y + half.y };
+      const extent = state.bounds;
+      const fitWidth = (rect.width * 0.84) / (extent.maxX - extent.minX);
+      const fitHeight = (rect.height * 0.84) / (extent.maxY - extent.minY);
+      const loose = fitWidth > fitHeight ? "x" : "y";
+      const scale = Math.max(fitWidth, fitHeight) * 1.15;
+      const middle = { x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 };
+      const offset = { x: loose === "x" ? (0.25 * rect.width) / scale : 0, y: loose === "y" ? (0.25 * rect.height) / scale : 0 };
+      state.viewport.scale = scale;
+      state.viewport.tx = rect.x + rect.width / 2 - (middle.x + offset.x) * scale;
+      state.viewport.ty = rect.y + rect.height / 2 - (middle.y + offset.y) * scale;
+      requestDraw();
+      const canvas = els.canvas.getBoundingClientRect();
+      const ratio = canvas.width / state.canvasLogicalWidth;
+      const at = { x: rect.x + rect.width * 0.5, y: rect.y + rect.height * 0.3 };
+      return { ...at, clientX: canvas.left + at.x * ratio, clientY: canvas.top + at.y * ratio, loose };
+    });
+    await waitForFrames(page, 3);
+    const first = await viewAgainstExtent(page);
+    expect(first[aim.loose].low > 0.1 || first[aim.loose].high > 0.1, "the view starts well past the limit").toBe(true);
+    await page.evaluate((cursor) => {
+      window.__steps = [];
+      const sample = () => {
+        const rect = bestVisibleCanvasRect();
+        const a = rawScreenToWorld(rect.x, rect.y);
+        const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+        const at = rawScreenToWorld(cursor.x, cursor.y);
+        window.__steps.push({ x: at.x, y: at.y, w: b.x - a.x, h: b.y - a.y, scale: state.viewport.scale });
+        window.__sampling = requestAnimationFrame(sample);
+      };
+      sample();
+    }, aim);
+    await page.mouse.move(aim.clientX, aim.clientY);
+    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const steps = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return window.__steps; });
+    expect(steps[steps.length - 1].scale, "the wheel carried the view across the threshold").toBeLessThan(steps[0].scale / 1.15);
+    let worst = 0;
+    for (let i = 1; i < steps.length; i += 1) {
+      worst = Math.max(worst, Math.abs(steps[i].x - steps[i - 1].x) / steps[i].w, Math.abs(steps[i].y - steps[i - 1].y) / steps[i].h);
+    }
+    expect(worst, "the ground under the cursor never moves by more than a sliver of the view in one frame").toBeLessThan(0.06);
+  });
+
   test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
     const box = await openNearby(page);
     for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);
@@ -2979,6 +3037,35 @@ test.describe("Map reach", () => {
       await expect.poll(() => page.evaluate(() => state.landmarks.every((place) => place.name !== "Zqtest Far Hut"))).toBe(true);
       await expect.poll(() => page.evaluate(() => state.bounds.maxX < mapReachBox().maxX)).toBe(true);
       expect(await page.evaluate(() => window.__trace.filter((entry) => entry.kind === "direct")), "no un-animated camera jump from the prune").toEqual([]);
+    });
+  });
+
+  test.describe("without a location fix, mid-gesture", () => {
+    test.use({ permissions: [] });
+    test("a drag in progress when the forest outline lands and the drawn extent shrinks does not jump the map", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await page.waitForFunction(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+      const box = await page.locator("#mapCanvas").boundingBox();
+      // Out to the far place's side of the map, where only the first (unpruned) extent allows the view to be.
+      for (let i = 0; i < 80; i += 1) {
+        if (await page.evaluate(() => rawScreenToWorld(state.canvasLogicalWidth, 0).x > state.bounds.maxX - 0.002)) break;
+        await dragMap(page, box, -box.width * 0.9, 0);
+      }
+      const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i += 1) await page.mouse.move(from.x - i * 4, from.y);
+      expect(await page.evaluate(() => state.dragging), "the drag is under way").toBe(true);
+      const before = await page.evaluate(() => state.bounds.maxX);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate((was) => state.bounds.maxX < was - 0.05, before)).toBe(true);
+      const tx = await page.evaluate(() => state.viewport.tx);
+      const dpr = await page.evaluate(() => pixelRatio());
+      await page.mouse.move(from.x - 27, from.y);
+      const after = await page.evaluate(() => state.viewport.tx);
+      await page.mouse.up();
+      expect(Math.abs(after - tx), "the next move follows the finger by a few pixels, the held limit is not re-judged from scratch").toBeLessThan(6 * dpr);
     });
   });
 
