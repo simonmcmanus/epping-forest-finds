@@ -232,3 +232,22 @@ test("a category page of an approximate-boundary town counts places 'in the area
   }
   assert.ok(approximate > 0 && exact > 0);
 });
+
+// Pins the intended access for the empty-category rewrite (netlify.toml sends /towns/:town/<category>/ to /app.html when
+// no page was generated). The alpha gate's edge function matches the requested path, before rewrites, and lists exact
+// paths: a town category path is therefore public, exactly like the generated /nearby/<slug>/ and /find/<slug>/ pages
+// (public by design, spec/spec-alpha-access.md). If the owner wants these closed, the gate's path list must change; this
+// test then fails and says so.
+test("empty town category paths are outside the alpha gate, like the generated /nearby/<slug>/ pages", async () => {
+  const { pathToFileURL } = require("node:url");
+  const { config } = await import(pathToFileURL(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js")).href);
+  const gated = (pathname) => config.path.includes(pathname);
+  for (const pathname of ["/towns/loughton/pubs/", "/towns/theydon-bois/history/", "/nearby/pubs/", "/nearby/pubs", "/find/042/"]) {
+    assert.equal(gated(pathname), false, `${pathname} is public`);
+  }
+  assert.equal(gated("/app.html"), true, "the app shell itself stays gated");
+  assert.equal(gated("/nearby"), true);
+  const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
+  const rewritten = [...toml.matchAll(/from = "(\/towns\/:town\/[a-z]+\/)"\s+to = "\/app\.html"/g)].map((m) => m[1]);
+  assert.equal(rewritten.length, 5, "one app rewrite per town category");
+});

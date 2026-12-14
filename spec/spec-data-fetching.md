@@ -85,7 +85,7 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 
 ### Walks (data)
 
-`data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages read it at build time, and the app fetches it at every boot (`WALKS_URL`, js/loader.js) into `walksRegistry` (js/walks.js `setLoadedWalks`): one bounded 4 s attempt, not part of `placesPromise`, a retry when the browser comes back `online`, and in the service worker's `DATA_SHELL`. Without it the Walks chip says walks are unavailable. A walk is also a quest in the app, so it carries its rewards. Each walk has:
+`data/walks.json` is the one editable list of walks (`{"version": 1, "walks": [...]}`); the town pages read it at build time, and the app fetches it at every boot (`WALKS_URL`, js/loader.js) into `walksRegistry` (js/walks.js `setLoadedWalks`): one bounded 4 s attempt, not part of `placesPromise`, one slower background retry (60 s bound, started as soon as the first attempt fails, like the towns) and another when the browser comes back `online`, each applied the moment the file lands, and in the service worker's `DATA_SHELL`. `setLoadedWalks` drops any malformed walk (no usable start, fewer than two well-formed stops, or a `route` that is not an array of at least two `[lon, lat]` pairs) rather than letting the list throw. Without the file the Walks chip says walks could not be loaded and offers Retry (`retryWalksNow`). A walk is also a quest in the app, so it carries its rewards. Each walk has:
 
 | Field | Meaning |
 |-------|---------|

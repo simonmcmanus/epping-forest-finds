@@ -1039,7 +1039,7 @@ reorders focusable content). Each block is left out when it has nothing to show:
    own data clipped to the town, the area outside the border dimmed, and the town's real border drawn thick. It is a
    `role="img"` whose text alternative names the town (the block has no second label, so the name is announced once)
    and mentions roads and paths only when the drawn map has them. It stays under a size budget (coarser detail is tried
-   until it fits). A pill on the map says "<Town> parish border", or "Approximate boundary" when `borderQuality` is
+   until it fits). A pill on the map says "<Town> parish border", or "Approximate boundary: counts near the edge may be off" when `borderQuality` is
    `approximate` (the shape is shown, never passed off as a surveyed border). On desktop an "Open this area in the app"
    button sits on the map. On a phone the map is shown directly under the name: only the name and the map blocks are
    reordered by CSS, and the map's link is hidden there, so no focusable content moves.
@@ -1088,7 +1088,7 @@ place of the category inside the town (`townCategoryPlaces`, js/towns.js, each p
 `placeLabelFilterKey` gives it, so History is the sum of its chips), nearest the **town centre** first, each with its
 name, its address when the data has one and its distance in the app's own format and walk time. The "‹ <Town>" breadcrumb (a plain link to `/towns/<town>/`, marked `data-full-nav` so the app follows it as a normal
 navigation) is the first element of the panel header, above the heading, as in the live app. The panel heading is
-"<Category> in <Town>" and its line "10 pubs in the parish" ("in the area" for a town that is not a parish). No
+"<Category> in <Town>" and its line "10 pubs in the parish" ("in the area" for a town that is not a parish or whose boundary is approximate). No
 coins, points or badges. `generate-sitemap.js` lists every `towns/**/index.html` found on disk (`listTownPagePaths`),
 so category pages are in the sitemap. `sw.js` treats
 `/towns/<town>/` and `/towns/<town>/<category>/` like `/nearby/<slug>/` (network first, the app shell only as the

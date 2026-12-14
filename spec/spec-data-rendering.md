@@ -1567,8 +1567,8 @@ shows exactly the category's chips (`townCategoryScope()`):
   compass heading in a town category (`headsUpSortedEntries` skips it), so the live list keeps the static list's order.
   The address is `townPlaceAddress(place, businessAddress)`, the place's own, else the business index's
   (`businessAddress`, attached by the loader beside `findSlug`), the same helper the generated page uses.
-- **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish"; the document title
-  follows. The "‹ <Town>" breadcrumb with the caption "Town page and story" links to `/towns/<town>/` and is a full
+- **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish" ("in the area" when the town's `borderQuality` is `approximate`, static page and live app alike); the document title
+  follows. The "‹ <Town>" breadcrumb with the caption "Town page" ("Town page and story" when the town has a story) links to `/towns/<town>/` and is a full
   navigation (`data-full-nav` is skipped by the inspector's in-app link handler). It is the **first element of the panel
   header, above the heading** (child of `.inspector-title-section`, the header grid gaining a row for it), drawn by
   the same builder (`townCrumbMarkup`) on the generated page and in the live render (`syncTownCrumb`, js/inspector.js,
@@ -1598,7 +1598,7 @@ empty ...` and `snapshot: town category loading ...` there and the no-JavaScript
 A **town** is the context `/nearby?town=<slug>` boots into (the contract of spec-marketing.md 6.8); a **walk** is a hand-edited route
 of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is no separate Quests feature.
 
-- **Context.** `state.townSlug` is read from `?town=` on every Nearby path (`townSlugFromSearch`, `js/towns.js`: a plain slug of at
+- **Context.** `state.townSlug` is read from `?town=` on plain Nearby and `/nearby/filter` only (`townSheetPath`); on a category landing, a place, Search or Settings it is ignored (`/nearby/pubs/?town=x` stays Pubs). The town frame is in force on Nearby and while a place inside that town is open (`townSheetFrameTown`); Search, Settings, map setup and a place elsewhere leave it, and arriving back at an address without `?town=` clears it. It is written back by `searchStringForPath` on those two paths. Category headings read "<Category>, nearest the centre first" while the town centre stands in (`townCentreStandInInForce`) and "nearest you first" with a real location; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first", "Nearest High Beach first" with no town and no location). Earlier wording: `state.townSlug` is read from `?town=` (`townSlugFromSearch`, `js/towns.js`: a plain slug of at
   most 40 characters, else none) and written back by `searchStringForPath`. `townCategoryContext()` resolves it, once `towns.json`
   has arrived, to the same `{ town, def, filterKeys }` shape a town category path gives, with `def` null; `townSheetContext()` is
   that case. An unknown slug is dropped (`settleTownArrival`) and the ordinary Nearby shows. `townFrameScope()` (a town category's
@@ -1616,7 +1616,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
   first from the Nearby origin; with no town, every walk nearest start first ("Walks, nearest first"). Origin is the reader's real
   position only while location is on, otherwise the town centre, otherwise the forest default. While `walks.json` is on its way the
-  list shows "Finding walks…"; if it cannot be read, "Walks aren't available right now. They come back when you're online."
+  list shows "Finding walks…"; if it cannot be read, "Walks couldn't be loaded." with a Retry button (online), or "Walks aren't available offline. They come back when you're online." (device offline).
   A town with no walk shows "No walks start in <Town> yet." with the town page link and a "Choose another town" button.
 - **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
   title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
@@ -1626,14 +1626,14 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; unreadable or refused storage reads as nothing reached.
 - **Place screen** (board 05): a place inside a town (`townForPoint`, first town in file order) shows a "Part of <Town>" row above the
   other rows, linking to `/towns/<slug>/` (full navigation). A place that is a stop of a walk (`walksForPlace`: within 30 m and the
-  stop's name, or the same spot) shows "On the <walk>" with "Stop N of M · X.X km · about N min" and the stop's tradition label; it
-  opens that walk's card in the Walks list. Directions stay as the Open in Maps action; the place screen has no Save button.
+  stop's name, or the same spot sharing a distinctive word of its name) shows "On the <walk>" with "Stop N of M · X.X km · about N min", the stop's tradition label and a "See this walk ›" action; it
+  opens that walk's card in the Walks list, and Back returns to the place. Directions stay as the Open in Maps action; the place screen has no Save button.
 - **Town picker** (board 06). A full-screen dialog (`role="dialog"`, labelled "Choose a town") over the app: an inline-SVG area map of
   every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
-  town over it (icon and name), "Tap a town on the map, or pick from the list." and a chip per town; the current town is marked and
+  town over it (icon and name), "Tap a town on the map, or pick from the list.", the legend "Dashed outline = approximate boundary" (when any town is approximate) and a chip per town (colours from theme tokens); the current town is marked and
   "Show the whole forest" clears it. Opened from the town sheet's icon or name, or from "Choose a town" at the foot of Nearby when no
   town is set. Choosing sets the town, the Walks chip, `?town=<slug>` (replacing the picker's own history entry) and frames the
-  town. Escape, ×, or Back closes it, Tab stays inside, and focus returns to the opener.
+  town. Escape, ×, or Back closes it, the page behind is inert while it is open, Tab stays inside, Forward onto its history entry opens it again, and focus returns to the opener. Map setup (onboarding) and the static no-JS rail leave the Walks chip out.
 
 Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin, `?town=`, Part of, sheet line, picker), `test/e2e/68-town-sheet-walks.spec.js`
 (`snapshot: app on load with a town`, `walks list with progress`, `walks list empty`, `town picker`, `place screen, part of town`, and the behaviour specs).
