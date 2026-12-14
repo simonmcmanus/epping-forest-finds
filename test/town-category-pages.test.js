@@ -282,7 +282,8 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
     assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
     assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/towns/${town.slug}/nearby/">`), "self canonical");
     assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
-    assert.match(html, /<h2 id="nearbyResultsHeading">Places, nearest the centre first<\/h2>/);
+    assert.match(html, /<section class="nearby-category-results" aria-label="Places, nearest the centre first">/);
+    assert.doesNotMatch(html, /<h2 id="nearbyResultsHeading">/, "no visible heading over the list");
     assert.match(html, /"@type":"CollectionPage"/);
     assert.ok(locs.some((loc) => loc.endsWith(`/towns/${town.slug}/nearby/`)), `${town.slug} nearby is in the sitemap`);
   }

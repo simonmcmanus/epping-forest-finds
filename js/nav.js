@@ -4352,7 +4352,8 @@ function announceNearbyResultStatus(delay = 700) {
     if (!body) return;
     const empty = body.querySelector(".nearby-category-results p.empty, :scope > p.empty");
     const heading = body.querySelector("#nearbyResultsHeading");
-    const label = heading ? heading.textContent.trim() : "Nearby";
+    const section = body.querySelector(".nearby-category-results[aria-label]");
+    const label = heading ? heading.textContent.trim() : section ? section.getAttribute("aria-label") : "Nearby";
     if (empty) { announceInspectorStatus(`${label}: ${empty.textContent.trim()}`, 0); return; }
     const count = body.querySelectorAll(".nearest-list .nearest-item").length;
     if (!count) return;

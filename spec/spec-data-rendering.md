@@ -1617,8 +1617,8 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   the town sheet and while a place inside that town is open (`townSheetFrameTown`); Search, Settings, map setup and a place elsewhere leave it.
   `townFrameScope()` drives what frames the map: distances measured from the town centre until a real location is shared (`nearbyOrigin`), the town
   border (`drawTownBorder`), the camera on the town's bounds above the sheet (the points fit, never the walking ring pinned to the bottom edge), and
-  no walking ring. Category headings read "<Category>, nearest the centre first" while the centre stands in (`townCentreStandInInForce`) and
-  "nearest you first" with a real location; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first",
+  no walking ring. The town list draws no visible heading: its section carries that text as its `aria-label` ("<Category>, nearest the centre first" while the centre stands in (`townCentreStandInInForce`) and
+  "nearest you first" with a real location), live and in the generated pages; a walk list has a caption under its heading ("Nearest the centre of <Town> first", "Nearest you first",
   "Nearest High Beach first" with no town and no location). The town stays the scope whatever the rail says: from `/towns/loughton/pubs/` the ordinary filters
   toggle pubs, cafes and the rest inside Loughton (the list is that town's places under the active place filters, nearest the centre first, no radius;
   `townCategoryScope`), and the address becomes `/towns/loughton/`. `/towns/<slug>/` opens the town's places (Everything) with the walks as their own

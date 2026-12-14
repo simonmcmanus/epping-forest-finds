@@ -199,6 +199,15 @@ test.describe("town Nearby filters from the rail", () => {
   }
 });
 
+test.describe("town Nearby list", () => {
+  test("the list has no 'Places, nearest...' heading but keeps its accessible name, live", async ({ page }) => {
+    await open(page, "/towns/loughton/nearby/");
+    await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody")).not.toContainText(/nearest (the centre|you) first/i);
+    await expect(page.locator("#inspectorBody .nearby-category-results")).toHaveAttribute("aria-label", /nearest (the centre|you) first/);
+  });
+});
+
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {

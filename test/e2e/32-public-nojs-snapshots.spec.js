@@ -38,7 +38,8 @@ for (const snapshot of SNAPSHOTS) {
         // above it, and a real first card.
         await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
         await expect(page.locator(".inspector-title-section .town-crumb")).toContainText("Loughton");
-        await expect(page.locator("#inspectorBody .nearby-category-results h2")).toHaveText("Pubs, nearest the centre first");
+        await expect(page.locator("#inspectorBody .nearby-category-results")).toHaveAttribute("aria-label", "Pubs, nearest the centre first");
+    await expect(page.locator("#inspectorBody .nearby-category-results h2")).toHaveCount(0);
         await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
       }
       await expect(page).toHaveScreenshot(`${snapshot.name}-nojs.png`, { fullPage: true });

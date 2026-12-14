@@ -5058,7 +5058,8 @@ function overviewCategoryContentHtml(content) {
   const townScope = townCategoryScope();
   if (townScope || (townRoute && townCategoryPending())) {
     const def = townScope ? townScope.def : townRoute.def;
-    return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(def, !townScope || townCentreStandInInForce()))}</h3>${content}</section>`;
+    // No visible heading (the page title already says where): the list keeps its name for assistive technology.
+    return `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(def, !townScope || townCentreStandInInForce()))}">${content}</section>`;
   }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;

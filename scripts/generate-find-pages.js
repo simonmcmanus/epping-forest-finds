@@ -847,7 +847,7 @@ function renderTownCategoryPage(appHtml, context) {
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
   const seoContent = townTabsHtml(town) + rail +
-    `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h2 id="nearbyResultsHeading">${escapeHtml(townCategoryResultsHeading(category))}</h2>${nearestListHtml(cards)}</section>`;
+    `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
