@@ -4285,16 +4285,13 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
   return byCategory.slice(0, 2).map(category => category.kinds[0]);
 }
 
-// Bumped nowhere today: icon artwork for an item does not change within a page. Kept as the one place a memo-busting
-// signal would hang if it ever does.
-function _mapIconEpoch() { return 0; }
 const _clusterKindsMemo = new WeakMap();
 function clusterKindsByCategory(marker) {
   // Pure in the members, which a build's markers (and their pan clones, which share itemsByType) never change.
   const memo = marker.itemsByType && _clusterKindsMemo.get(marker.itemsByType);
-  if (memo && memo.icons === _mapIconEpoch()) return memo.byCategory;
+  if (memo) return memo.byCategory;
   const byCategory = clusterKindsByCategoryUncached(marker);
-  if (marker.itemsByType) _clusterKindsMemo.set(marker.itemsByType, { icons: _mapIconEpoch(), byCategory });
+  if (marker.itemsByType) _clusterKindsMemo.set(marker.itemsByType, { byCategory });
   return byCategory;
 }
 
@@ -4792,17 +4789,19 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
+  if (!lookup) _selectionExitCache = null;
   if (!lookup || !selectionOutgoingRevealInProgress()) return;
-  // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused until the lookup, the
-  // tilt or where two reference points project to changes.
-  const a = toScreen({ x: 0, y: 0 }), b = toScreen({ x: 1e-3, y: 1e-3 });
-  const stamp = `${a.x.toFixed(2)},${a.y.toFixed(2)},${b.x.toFixed(2)},${b.y.toFixed(2)},${tilted}`;
+  // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
+  // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).
+  const view = state.viewport, rect = bestVisibleCanvasRect();
+  const key = [tilted, view.scale, view.tx, view.ty, pixelRatio(), mapEmojiScale(), state.canvasLogicalWidth, state.canvasLogicalHeight,
+    rect.x, rect.y, rect.width, rect.height, state.tiltBetaSmoothed, state.renderedNavigationHeading, state.compassHeading, _markerMemoryEpoch].join("|");
   let markers;
-  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.stamp === stamp) {
+  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
     markers = _selectionExitCache.markers;
   } else {
     markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
-    _selectionExitCache = { lookup, stamp, markers };
+    _selectionExitCache = { lookup, key, markers };
   }
   const now = performance.now();
   drawMapMarkers(ctx, markers, toScreen, tilted, {
@@ -5125,7 +5124,9 @@ function addNearestSelectedFilterReach(lookup) {
   // already drawn the unlimited set, so every nearest match is on the map already.
   if (state.showAllOutsideRadius) return;
   const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  for (const entry of nearestSelectedFilterEntries()) {
+  // Measured from the same origin the cached lookup is keyed on, so a glide of a few metres cannot leave it out of step.
+  const reachOrigin = typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin();
+  for (const entry of nearestSelectedFilterEntries(reachOrigin)) {
     if (!(entry.metres > radiusMetres)) continue;
     const set = lookup[entry.type];
     if (!set || set.has(entry.item)) continue;

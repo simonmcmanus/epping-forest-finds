@@ -6367,8 +6367,7 @@ function nearestFitPointForEntry(entry, originPoint) {
 // nearbyOrigin(), not the raw GPS fix: those screens draw the ring around the browse anchor and
 // scan the matches inside it from there (overviewItemsForActiveFilter), so the reach past the
 // ring has to start from the same place or it measures "nearest" from somewhere else entirely.
-function nearestSelectedFilterEntries() {
-  const origin = nearbyOrigin();
+function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
   if (!origin) return [];
   if (state.overviewFilters.length === 0) return [];
   const entries = [];

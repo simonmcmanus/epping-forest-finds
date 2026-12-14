@@ -1361,7 +1361,12 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           const xs = polygon.map(p => p.x), ys = polygon.map(p => p.y);
           const cut = drawnBoxes.some(b => b.x < Math.min(...xs) - 0.5 || b.x > Math.max(...xs) + 0.5 || b.y < Math.min(...ys) - 0.5 || b.y > Math.max(...ys) + 0.5);
           spread = Math.max(spread, Math.max(...xs) - Math.min(...xs));
-          if (cut) continue;
+          // Whole: no head runs past the piece (not cut at a seam) and the piece reaches past its heads by no more than its
+          // padding (not a strip left over from cutting around a neighbour's face).
+          const dxs = drawnBoxes.map(b => b.x), dys = drawnBoxes.map(b => b.y), slack = 12 * pixelRatio();
+          const loose = Math.min(...dxs) - Math.min(...xs) > slack || Math.max(...xs) - Math.max(...dxs) > slack
+            || Math.min(...dys) - Math.min(...ys) > slack || Math.max(...ys) - Math.max(...dys) > slack;
+          if (cut || loose) continue;
           whole++;
           const drawn = boxCentre(drawnBoxes);
           const flat = boxCentre(headBoxes(mine, worldToScreenFlat));
@@ -1371,8 +1376,26 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }
       return { tilted, count: list.length, whole, headsCovered, headsTight, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
     })()`;
+    // The default view tiles the forest edge to edge, so every footprint piece is cut at a neighbour's seam; zoom in until
+    // some stand apart, so the centring bound below has whole pieces to measure.
+    await page.evaluate(`(() => {
+      stopViewportAnimation();
+      const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      const world = screenToWorld(centre.x, centre.y);
+      state.viewport.scale *= 5;
+      for (let i = 0; i < 2; i++) {
+        const now = worldToScreen(world);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+      }
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      draw();
+    })()`);
+    await waitForUiToSettle(page);
     const flat = await page.evaluate(MEASURE);
-    expect(flat.count, 'the default view draws footprints').toBeGreaterThan(0);
+    expect(flat.count, 'the view draws footprints').toBeGreaterThan(0);
+    expect(flat.whole, 'some footprint piece is whole, so the centring bound is not vacuous').toBeGreaterThan(0);
     expect(flat.ownOffset, 'a footprint is centred on its own pins\' heads (each whole cell piece)').toBeLessThan(20 * flat.dpr);
 
     // Zoom in about the centre and settle: the footprints are rebuilt for the new view.
@@ -1394,6 +1417,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const zoomed = await page.evaluate(MEASURE);
     expect(zoomed.scale, 'the view zoomed in').toBeGreaterThan(flat.scale);
     expect(zoomed.count).toBeGreaterThan(0);
+    expect(zoomed.whole, 'some footprint piece is whole, so the centring bound is not vacuous').toBeGreaterThan(0);
     expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins\' heads').toBeLessThan(20 * zoomed.dpr);
 
     // Tilt: the footprints are ground shapes, so they move with the tilted pins and not with the flat ground.
@@ -1411,6 +1435,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
     // Tilted, upright head boxes are not added (they would stretch the footprint across the group's depth).
+    expect(tilted.whole, 'some footprint piece is whole, so the centring bound is not vacuous').toBeGreaterThan(0);
     expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted ground points').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });

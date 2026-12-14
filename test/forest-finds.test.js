@@ -877,6 +877,8 @@ globalThis.__forestFindsTest = {
   treeGuideHtml,
   treeFormLabel,
   TREE_GUIDES,
+  drawSelectionExitMarkers,
+  nearestSelectedFilterEntries,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -26615,4 +26617,76 @@ test("a GPS glide of a few metres reuses the Nearby lookup instead of rebuilding
   }
   at(60);
   assert.notEqual(glideApp.buildFullNearbyIconLookup(), first, "a real move rescans");
+});
+
+test("the selection-exit grouping is reused while the camera rests and rebuilt after a pan, a zoom or a resize", () => {
+  const items = markerScatter(40, 300, ["tree"]);
+  const lookup = markerLookup(items);
+  let builds = 0;
+  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
+  const near = app.swapGlobalFunction("isNearCanvas", () => false);
+  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => true);
+  const view = app.state.viewport;
+  const saved = { tx: view.tx, ty: view.ty, scale: view.scale, width: app.state.canvasLogicalWidth };
+  try {
+    app.state.selectionTransition.outgoingIconLookup = lookup;
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
+    frame();
+    const afterFirst = builds;
+    assert.ok(afterFirst >= 1, "the first frame groups");
+    frame(); frame();
+    assert.equal(builds, afterFirst, "frames with the camera at rest reuse the grouping");
+    view.tx += 25; frame();
+    assert.ok(builds > afterFirst, "a pan regroups");
+    const afterPan = builds;
+    view.scale *= 1.5; frame();
+    assert.ok(builds > afterPan, "a zoom regroups");
+    const afterZoom = builds;
+    app.state.canvasLogicalWidth += 40; frame();
+    assert.ok(builds > afterZoom, "a resize regroups");
+    const afterResize = builds;
+    app.state.selectionTransition.outgoingIconLookup = markerLookup(items);
+    frame();
+    assert.ok(builds > afterResize, "a different outgoing lookup regroups");
+  } finally {
+    app.swapGlobalFunction("buildMapMarkers", realBuild);
+    app.swapGlobalFunction("isNearCanvas", near);
+    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
+    Object.assign(view, { tx: saved.tx, ty: saved.ty, scale: saved.scale });
+    app.state.canvasLogicalWidth = saved.width;
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.resetMarkerGroupMemory();
+  }
+});
+
+test("a join animation still plays for a group first seen after other groups settled (the idle skip is not too eager)", () => {
+  app.settleClusterJoinAnimations();
+  const a1 = { point: { x: -10, y: 0 } }, a2 = { point: { x: 10, y: 0 } };
+  const b1 = { point: { x: 500, y: 0 } }, b2 = { point: { x: 520, y: 0 } };
+  for (const item of [a1, a2, b1, b2]) app.clusterJoinAnimationState({ items: [item], screenPt: item.point }, 0);
+  const groupA = { items: [a1, a2], screenPt: { x: 0, y: 0 } };
+  assert.ok(app.clusterJoinAnimationState(groupA, 0), "the first merge animates");
+  assert.equal(app.clusterJoinAnimationState(groupA, app.CLUSTER_JOIN_ANIMATION_MS + 1), null, "and settles");
+  assert.equal(app.clusterJoinAnimationState(groupA, app.CLUSTER_JOIN_ANIMATION_MS + 50), null, "a settled group, seen again, does nothing");
+  const groupB = { items: [b1, b2], screenPt: { x: 510, y: 0 } };
+  const joining = app.clusterJoinAnimationState(groupB, app.CLUSTER_JOIN_ANIMATION_MS + 60);
+  assert.ok(joining && joining.shrinking.length === 2, "a second group that merges later still animates while the first sits settled");
+});
+
+test("the nearest-match reach is measured from the origin it is given, so a cached lookup keyed on the stable origin stays in step", () => {
+  const reachApp = loadAppForTests();
+  loadRealScanData(reachApp);
+  reachApp.state.overviewFilters = ["trees"];
+  const make = (metresNorth) => {
+    const latitude = 51.66 + metresNorth / 111320;
+    return { latitude, longitude: 0.05, point: reachApp.projectLonLat(0.05, latitude) };
+  };
+  reachApp.state.userLocation = make(10);
+  const stable = make(0);
+  const fromStable = reachApp.nearestSelectedFilterEntries(stable);
+  const fromLive = reachApp.nearestSelectedFilterEntries();
+  assert.ok(fromStable.length > 0 && fromLive.length > 0, "fixture: a nearest tree exists");
+  const expected = reachApp.distanceMetres(stable.latitude, stable.longitude, ...(() => { const at = reachApp.unprojectPoint(fromStable[0].item.point); return [at.latitude, at.longitude]; })());
+  assert.ok(Math.abs(fromStable[0].metres - expected) < 1, "metres are from the origin passed in");
 });
