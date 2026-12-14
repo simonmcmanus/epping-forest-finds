@@ -159,7 +159,7 @@ test("renderPage's server-rendered rail ends its strip row with an inert chevron
   const placeholders = [...html.matchAll(/<span class="[^"]*\brail-ph\b[^"]*"([^>]*)>/g)];
   assert.ok(placeholders.length >= 1);
   for (const [, attrs] of placeholders) assert.match(attrs, /aria-hidden="true" inert/);
-  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><\/a>/, "a chosen chip names its state and carries no tick circle");
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[\s\S]*?<\/svg><\/a>/, "a chosen chip names its state and carries the tick circle");
 });
 
 test("renderNearbyIndexPage server-renders the top-level rail", () => {
