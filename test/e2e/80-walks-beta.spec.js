@@ -45,4 +45,55 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
   });
+  test("a beta visitor whose feature answer is still unknown keeps /towns/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await page.goto("/towns/loughton/walks/");
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
+    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+  });
+
+  test("a visitor the server answers 'not in the beta' ends on the town page", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) });
+    });
+    await page.goto("/towns/loughton/walks/");
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-card")).toHaveCount(0);
+  });
+
+});
+
+test.describe("trail walks in the app", () => {
+  test("a start-marker walk says its route is approximate, links its source and starts without a 0.0 km", async ({ page }) => {
+    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const detail = page.locator("#inspectorBody .walk-detail");
+    await expect(detail).toBeVisible();
+    await expect(detail).not.toContainText("0.0 km");
+    await expect(detail).toContainText("Route approximate / see source");
+    await expect(detail.locator("a[href^='https://www.visiteppingforest.org/']")).toBeVisible();
+    await expect(detail).toContainText("Epping Forest District Countrycare");
+    await expect(detail.getByRole("button", { name: "Start the walk" })).toBeVisible();
+  });
+
+  test("an official-route walk shows its length and time from the data", async ({ page }) => {
+    await open(page, "/nearby#walk=golden-hill-trail", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const detail = page.locator("#inspectorBody .walk-detail");
+    await expect(detail).toContainText("2.6 km");
+    await expect(detail).toContainText("about 30 minutes");
+    await expect(detail).toContainText("City of London Corporation");
+  });
 });

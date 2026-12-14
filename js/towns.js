@@ -187,7 +187,9 @@ function townWalksRoute(pathname) {
   const match = TOWN_WALKS_PATH_PATTERN.exec(String(pathname || ""));
   if (!match || match[1].length > 40) return null;
   // Without the walks beta there is no Walks tab: /towns/<town>/walks/ is the town page.
-  const walksOff = typeof walksEnabled === "function" && !walksEnabled();
+  // While the feature answer is still unknown (a first visit) the Walks tab stays: the answer decides (applyFeatureGates, js/app.js).
+  const answered = typeof communityFeaturesKnown !== "function" || communityFeaturesKnown();
+  const walksOff = answered && typeof walksEnabled === "function" && !walksEnabled();
   return { townSlug: match[1], tab: match[2] === "walks" && walksOff ? "about" : match[2] || "about" };
 }
 

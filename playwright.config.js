@@ -191,6 +191,7 @@ module.exports = defineConfig({
         "**/74-contrast-audit.spec.js",
         "**/78-walk-quest.spec.js",
         "**/79-town-tabs.spec.js",
+        "**/80-walks-beta.spec.js",
       ],
     },
   ],

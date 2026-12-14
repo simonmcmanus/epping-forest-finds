@@ -101,6 +101,7 @@ const DATA_SHELL = [
   "./data/named-trees.json",
   "./data/towns.json",
   "./data/walks.json",
+  "./data/walks-trails.json",
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",

@@ -2807,6 +2807,10 @@ function applyFeatureGates() {
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
   if (!on && walkScreen()) { state.selected = null; }
   if (walksChanged && typeof walksFeatureChanged === "function") walksFeatureChanged();
+  // A /towns/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
+  if (!on && communityFeaturesKnown() && state.townTab === "walks") applyShowFilterFromQuery();
+  // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
+  if (on && walksChanged && state.townTab === "walks" && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");
@@ -3865,8 +3869,7 @@ function placeWalkRowsHtml(place) {
   const pace = walkingDistanceToMetres(1);
   return walksForPlace(walks, place, placeTitle(place), distanceMetres)
     .map(({ walk, stopIndex }) => {
-      const km = walkLengthKm(walk, distanceMetres);
-      return walkStopRowMarkup(walk, stopIndex, `${km.toFixed(1)} km · ${walkTimeText(km, pace)}`, appIconHtml(walk.icon), escapeHtml);
+      return walkStopRowMarkup(walk, stopIndex, walkLengthTimeText(walk, distanceMetres, pace), appIconHtml(walk.icon), escapeHtml);
     }).join("");
 }
 

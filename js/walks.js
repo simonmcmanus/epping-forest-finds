@@ -103,11 +103,33 @@ function walkTimeText(km, metresPerMinute) {
   return `about ${hours} hr${rest ? ` ${rest} min` : ""}`;
 }
 
-/** "5 stops · 1.2 km · about 14 min". */
-function walkSummaryText(walk, distanceMetres, metresPerMinute) {
+/** "about 30 minutes" from a source's "Approximately 30 minutes"; "" when the data gives none. */
+function walkSourceDuration(walk) {
+  const text = walk && typeof walk.durationText === "string" ? walk.durationText.trim() : "";
+  return text ? text.replace(/^approximately\s+/i, "about ") : "";
+}
+
+/**
+ * "X.X km · about N min" for a walk's length and time, never "0.0 km": a trail walk's own figures win (its km, else the distance
+ * and duration the source states in words), a walk with neither says nothing rather than guess from one start marker.
+ */
+function walkLengthTimeText(walk, distanceMetres, metresPerMinute) {
+  if (walk.routeKind) {
+    const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : 0;
+    const length = km ? `${km.toFixed(1)} km` : (typeof walk.distanceText === "string" ? walk.distanceText.trim() : "");
+    const time = walkSourceDuration(walk) || (km ? walkTimeText(km, metresPerMinute) : "");
+    return [length, time].filter(Boolean).join(" \u00b7 ");
+  }
   const km = walkLengthKm(walk, distanceMetres);
+  return `${km.toFixed(1)} km \u00b7 ${walkTimeText(km, metresPerMinute)}`;
+}
+
+/** "5 stops · 1.2 km · about 14 min" (a trail walk, which is its start and a source's figures: "6.4 km · about 1 hr 20 min"). */
+function walkSummaryText(walk, distanceMetres, metresPerMinute) {
+  const lengthTime = walkLengthTimeText(walk, distanceMetres, metresPerMinute);
+  if (walk.routeKind) return lengthTime || "Length not stated";
   const count = walk.stops.length;
-  return [`${count} ${count === 1 ? "stop" : "stops"}`, `${km.toFixed(1)} km`, walkTimeText(km, metresPerMinute)].join(" · ");
+  return [`${count} ${count === 1 ? "stop" : "stops"}`, lengthTime].join(" \u00b7 ");
 }
 
 function normalisedStopName(text) {
@@ -217,7 +239,8 @@ function walkCoinsPhrase(n) {
 function walkCoins(walk) {
   const coins = walk && walk.coins;
   if (!coins || !Number.isFinite(coins.perStop) || !Number.isFinite(coins.completion)) return null;
-  return { perStop: coins.perStop, completion: coins.completion, total: coins.perStop * walk.stops.length + coins.completion };
+  const total = coins.perStop * walk.stops.length + coins.completion;
+  return total > 0 ? { perStop: coins.perStop, completion: coins.completion, total } : null; // a trail walk earns none: no badge
 }
 
 /** Coins earned so far: each stop reached, plus the completion bonus once the walk is complete. */
@@ -262,6 +285,27 @@ function walkCoinIconMarkup(coinIconHtml) {
 }
 
 /**
+ * What a trail walk (an official route or a start marker, data/walks-trails.json) shows in place of a numbered list of stops: where
+ * it starts, its terrain and highlights, the route's status ("Official route, simplified" or "Route approximate / see source"),
+ * and the source's attribution and links. "" for a walk with stops of its own.
+ */
+function trailWalkMarkup(walk, escape) {
+  if (!walk.routeKind) return "";
+  const stop = walk.stops[0];
+  const label = walkLabelMarkup(stop, escape);
+  const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
+  const status = walk.geometryStatus || (walk.routeKind === "start-only" ? "Route approximate / see source" : "");
+  const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
+  return `<div class="walk-trail">` +
+    `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
+    `${walk.difficulty ? `<p class="walk-trail-difficulty"><strong>Difficulty</strong> ${escape(walk.difficulty)}</p>` : ""}` +
+    `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
+    `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
+    `<div class="walk-trail-source">${walk.attribution && walk.attribution.text ? `<p>${escape(walk.attribution.text)}</p>` : ""}` +
+    `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"}</a>`).join(" \u00b7 ")}</p>` : ""}</div></div>`;
+}
+
+/**
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
@@ -284,13 +328,14 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml }, 
       `${walkLabelMarkup(stop, escape)}</span>` +
       `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</button></li>`;
   }).join("");
+  const trail = trailWalkMarkup(walk, escape);
   const primary = complete
     ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart>Start again</button>`
     : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start>${progress.count ? "Continue the walk" : "Start the walk"}</button>`;
   return `<article class="walk-detail"><p class="walk-detail-summary">${escape(summary)}</p>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${startLine ? `<div class="walk-start-line"><strong>Getting to the start</strong><span>${escape(startLine)}</span></div>` : ""}` +
-    `<ol class="walk-stops">${stops}</ol>` +
+    `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}` +
     `<div class="walk-actions">${primary}<button class="walk-btn" type="button" data-walk-share>Share</button></div></article>`;
 }
 
@@ -414,6 +459,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkLengthKm,
     walkTimeText,
     walkSummaryText,
+    walkLengthTimeText,
+    trailWalkMarkup,
     walksForPlace,
     walkThumbnailSvg,
     walkProgressMarkup,

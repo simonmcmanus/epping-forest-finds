@@ -214,3 +214,29 @@ test("how far away you are: 'N km SW of you' to a town centre, nothing when you 
   assert.equal(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon }, epping, fmt), "");
   assert.equal(townsLib.townAwayLabel(null, epping, fmt), "");
 });
+
+test("trail walks summarise from the source's own figures, never 0.0 km", () => {
+  const trails = require("../data/walks-trails.json").walks;
+  const pace = 5000 / 60;
+  for (const walk of trails) {
+    const text = walksLib.walkSummaryText(walk, distanceMetres, pace);
+    assert.doesNotMatch(text, /\b0\.0 km/, walk.id);
+    assert.doesNotMatch(text, /1 stop/, walk.id);
+    assert.ok(text.length > 3, walk.id);
+    assert.equal(walksLib.walkCoins(walk), null, "a trail walk earns no coins");
+  }
+  const stated = trails.find((walk) => walk.durationText && walk.km);
+  assert.match(walksLib.walkSummaryText(stated, distanceMetres, pace), new RegExp(`${stated.km.toFixed(1)} km`));
+  assert.match(walksLib.walkSummaryText(stated, distanceMetres, pace), /about \d+ min/i);
+  const noKm = trails.find((walk) => !walk.km && walk.distanceText);
+  if (noKm) assert.ok(walksLib.walkSummaryText(noKm, distanceMetres, pace).includes(noKm.distanceText));
+});
+
+test("a start-only trail walk labels its route approximate and links and credits its source", () => {
+  const walk = require("../data/walks-trails.json").walks.find((item) => item.routeKind === "start-only");
+  const html = walksLib.trailWalkMarkup(walk, esc);
+  assert.match(html, /Route approximate \/ see source/);
+  assert.match(html, /href="https:\/\//);
+  assert.ok(html.includes(esc(walk.attribution.text)));
+  assert.equal(walksLib.trailWalkMarkup(WALKS[0], esc), "");
+});
