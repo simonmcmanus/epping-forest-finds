@@ -3243,10 +3243,9 @@ function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
 }
 
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
-// confused with the live map regrouping (which the camera flight must not do).
-// With `countOnly` it returns just how many members each marker would hold (what clusterSplitScale and clusterTapScale read), and
-// builds neither the markers, nor their item lists, nor the memory the next build would start from.
-function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countOnly = false) {
+// confused with the live map regrouping (which the camera flight must not do). With `countsOnly` it returns just each
+// marker's member count (the same markers, in the same order) and builds neither the marker objects nor the memory.
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countsOnly = false) {
   let memory = _markerMemory.get(memoryKey);
   const memoryEntry = memory;
   const dpr = pixelRatio();
@@ -3682,7 +3681,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   for (const root of roots) {
     const members = [];
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
-    if (!countOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
+    if (!countsOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
     if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
     const width = levelOf();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3720,7 +3719,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
-  if (countOnly) {
+  if (countsOnly) {
     const sizes = [];
     for (const group of groups) if (group.members.length) sizes.push(group.members.length);
     return sizes;
@@ -3860,14 +3859,14 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
   const shareAt = (members, scale, counter) => {
     counter();
     _markerMemory.delete(key);
-    let markers;
+    let sizes;
     try {
-      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false, true);
+      sizes = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false, true);
     } finally {
       _markerMemory.delete(key);
     }
     const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
-    return markers.reduce((most, size) => Math.max(most, size), 0) / count;
+    return sizes.reduce((most, size) => Math.max(most, size), 0) / count;
   };
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
@@ -4362,7 +4361,7 @@ const CLUSTER_JOIN_COOLDOWN_MS = 400;
 // pointless to attempt anyway (nothing would be visible); this floor keeps it a real, if tiny,
 // draw for the first frame of a shrink or grow.
 const CLUSTER_JOIN_MIN_SCALE = 0.05;
-// Weakly held: it only remembers how big each place's marker was last frame, so it never keeps a place the map dropped alive.
+// Keyed by the item object, so an item that leaves the data takes its entry with it.
 let _prevClusterSizeByItem = new WeakMap();
 const _clusterJoinAnimations = new Map();
 const _clusterJoinCooldownUntil = new Map();
@@ -5314,7 +5313,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
-  // Nothing left to reveal: let go of the grouping (and the old lookup it holds) instead of keeping it until the next exit.
+  // The grouping is only kept while the exit is playing: a finished or cleared exit holds nothing.
   if (!lookup || !selectionOutgoingRevealInProgress()) { _selectionExitCache = null; return; }
   // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
   // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).

@@ -576,7 +576,11 @@ test.describe("3D tilt view", () => {
     // The gold disc used to stay a flat screen-space circle in tilt while the pins and the "You" dot
     // followed the tilt. Measured on the overlay canvas: below the pin tip (the pin body covers the
     // disc above it) how far the gold reaches down against how far it reaches sideways.
-    const measure = async () => page.evaluate(async () => {
+    // The overlay paints the highlight over a few frames on a starved runner: re-read every PAINT_POLL_MS for up to
+    // PAINT_WAIT_MS until the disc reaches the width the caller asserts (minHalf), instead of trusting one draw.
+    const PAINT_WAIT_MS = 5000;
+    const PAINT_POLL_MS = 50;
+    const measure = async (minHalf) => page.evaluate(async ({ minHalf, PAINT_WAIT_MS, PAINT_POLL_MS }) => {
       const toScreen = tiltRotateXDeg() > 0 ? worldToScreenForOverlayTilted : worldToScreen;
       const dpr = pixelRatio();
       const inView = (p) => p.x > 60 * dpr && p.x < state.canvasLogicalWidth - 60 * dpr
@@ -639,57 +643,70 @@ test.describe("3D tilt view", () => {
       draw();
       // A map the camera has just been moved on is drawn at a reduced bitmap size until it settles: read the full-size one.
       for (let wait = 0; wait < 100 && state.canvasMotion && state.canvasMotion.scale !== 1; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
-      draw();
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
-        .find((m) => m.items && m.items.includes(tree));
-      const tip = marker ? marker.screenPt : toScreen(tree.point);
-      const c = els.overlayCanvas;
-      const { width, height } = c;
-      const data = c.getContext("2d").getImageData(0, 0, width, height).data;
-      const gold = (x, y) => {
-        if (x < 0 || y < 0 || x >= width || y >= height) return false;
-        const i = (y * width + x) * 4;
-        return data[i + 3] > 200 && data[i] > data[i + 2] + 60 && data[i + 1] > data[i + 2] + 40;
+      // The highlight is painted over a few frames on a starved runner, so a single draw and read can land on an
+      // overlay that has not shown the disc yet: read again, frame by frame, until it is painted or time runs out.
+      const sample = async () => {
+        draw();
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
+          .find((m) => m.items && m.items.includes(tree));
+        const tip = marker ? marker.screenPt : toScreen(tree.point);
+        const c = els.overlayCanvas;
+        const { width, height } = c;
+        const data = c.getContext("2d").getImageData(0, 0, width, height).data;
+        const gold = (x, y) => {
+          if (x < 0 || y < 0 || x >= width || y >= height) return false;
+          const i = (y * width + x) * 4;
+          return data[i + 3] > 200 && data[i] > data[i + 2] + 60 && data[i + 1] > data[i + 2] + 40;
+        };
+        const cx = Math.round(tip.x);
+        const cy = Math.round(tip.y);
+        const reach = Math.round(40 * dpr);
+        // Contiguous run of gold from the tip outward, so neighbouring warm pixels beyond a gap cannot
+        // inflate the measurement. The pin and the disc's own rim leave hairline gaps of a pixel or
+        // two, so a gap under 2 CSS px does not end the run; a few leading pixels may be unpainted.
+        const lead = Math.round(3 * dpr);
+        const gap = Math.round(2 * dpr);
+        const run = (dx, dy, x0, y0) => {
+          let started = false;
+          let len = 0;
+          for (let k = 0; k < reach; k += 1) {
+            if (gold(x0 + dx * k, y0 + dy * k)) { started = true; len = k; }
+            else if (started ? k - len > gap : k >= lead) break;
+          }
+          return len;
+        };
+        const down = run(0, 1, cx, cy);
+        const row = cy + Math.round(2 * dpr);
+        const left = run(-1, 0, cx, row);
+        const right = run(1, 0, cx, row);
+        return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
       };
-      const cx = Math.round(tip.x);
-      const cy = Math.round(tip.y);
-      const reach = Math.round(40 * dpr);
-      // Contiguous run of gold from the tip outward, so neighbouring warm pixels beyond a gap cannot
-      // inflate the measurement. The pin and the disc's own rim leave hairline gaps of a pixel or
-      // two, so a gap under 2 CSS px does not end the run; a few leading pixels may be unpainted.
-      const lead = Math.round(3 * dpr);
-      const gap = Math.round(2 * dpr);
-      const run = (dx, dy, x0, y0) => {
-        let started = false;
-        let len = 0;
-        for (let k = 0; k < reach; k += 1) {
-          if (gold(x0 + dx * k, y0 + dy * k)) { started = true; len = k; }
-          else if (started ? k - len > gap : k >= lead) break;
-        }
-        return len;
-      };
-      const down = run(0, 1, cx, cy);
-      const row = cy + Math.round(2 * dpr);
-      const left = run(-1, 0, cx, row);
-      const right = run(1, 0, cx, row);
-      return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
-    });
+      const deadline = performance.now() + PAINT_WAIT_MS;
+      let result = await sample();
+      while (result.half <= minHalf && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, PAINT_POLL_MS));
+        result = await sample();
+      }
+      return result;
+    }, { minHalf, PAINT_WAIT_MS, PAINT_POLL_MS });
 
     await expect.poll(() => page.evaluate(() => Boolean(treeAdventureTarget())), { message: "a veteran tree to name" }).toBe(true);
     // Tilted first: that is where a tree must be well inside the view to be named, and the flat
     // measurement then names the same one.
     await tiltToSettled(page, 60);
-    const tilted = await measure();
+    const TILTED_MIN_HALF = 3;
+    const tilted = await measure(TILTED_MIN_HALF);
     expect(tilted, "a veteran tree in view at tilt to name").not.toBeNull();
     expect(tilted.tilt, "sanity: the map is tilted").toBeGreaterThan(20);
-    expect(tilted.half, "the tilted disc is painted").toBeGreaterThan(3);
+    expect(tilted.half, "the tilted disc is painted").toBeGreaterThan(TILTED_MIN_HALF);
     expect(tilted.down / tilted.half, "tilted, the disc lies on the ground, flatter than it is wide").toBeLessThan(0.75);
 
     await tiltToSettled(page, 0);
-    const flat = await measure();
+    const FLAT_MIN_HALF = 5;
+    const flat = await measure(FLAT_MIN_HALF);
     expect(flat.tilt).toBe(0);
-    expect(flat.half, "the flat disc is painted").toBeGreaterThan(5);
+    expect(flat.half, "the flat disc is painted").toBeGreaterThan(FLAT_MIN_HALF);
     expect(flat.down / flat.half, "flat, the disc is round").toBeGreaterThan(0.85);
   });
 

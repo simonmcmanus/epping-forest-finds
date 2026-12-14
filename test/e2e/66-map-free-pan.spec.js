@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -2762,3 +2762,547 @@ test.describe("Free pan, screen states", () => {
     await expect(page).toHaveScreenshot("nearby-map-panned-heading-up.png", { fullPage: false });
   });
 });
+
+test.describe("Free pan, limits", () => {
+  // How far the visible map (the canvas less what the sheet covers) runs past the drawn extent (state.bounds) on each
+  // side, as a share of its own size (positive = blank canvas), and how far off-centre it is when the extent plus
+  // margin is smaller than the view. The margin is 8% of the view, nothing more.
+  const viewAgainstExtent = (page) => page.evaluate(() => {
+    const rect = bestVisibleCanvasRect();
+    const extent = state.bounds;
+    const a = rawScreenToWorld(rect.x, rect.y);
+    const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+    const axis = (v0, v1, e0, e1) => {
+      const size = v1 - v0;
+      const margin = 0.08 * size;
+      return { low: (e0 - v0) / size, high: (v1 - e1) / size, allowed: margin / size, fits: e1 - e0 + 2 * margin <= size, centred: ((v0 + v1) / 2 - (e0 + e1) / 2) / size };
+    };
+    return { x: axis(a.x, b.x, extent.minX, extent.maxX), y: axis(a.y, b.y, extent.minY, extent.maxY), tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
+  });
+  const expectWithinMargin = (view, label) => {
+    for (const name of ["x", "y"]) {
+      const axis = view[name];
+      if (axis.fits) expect(Math.abs(axis.centred), `${label}: the extent is smaller than the view on ${name}, so it stays centred`).toBeLessThan(0.01);
+      else {
+        expect(axis.low, `${label}: no blank canvas beyond the margin at the low ${name} side`).toBeLessThan(axis.allowed + 0.005);
+        expect(axis.high, `${label}: no blank canvas beyond the margin at the high ${name} side`).toBeLessThan(axis.allowed + 0.005);
+      }
+    }
+  };
+
+  test("dragging the map a long way off in any direction stops at the edge of the data plus a small margin", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
+      for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
+      expectWithinMargin(await viewAgainstExtent(page), `dragged ${dx},${dy}`);
+    }
+  });
+
+  test("at a close, Nearby-level zoom a very long drag never takes the visible map past the data plus 8% of the view", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    const close = await viewAgainstExtent(page);
+    expect(close.x.fits || close.y.fits, "this is a close zoom, not a zoomed-out one").toBe(false);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, 1], [1, -1]]) {
+      for (let i = 0; i < 60; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.9);
+      const view = await viewAgainstExtent(page);
+      for (const name of ["x", "y"]) {
+        expect(view[name].allowed, "the margin is 8% of the view").toBeCloseTo(0.08, 6);
+        expect(view[name].low, `low ${name} side, dragged ${dx},${dy}`).toBeLessThan(0.08 + 0.005);
+        expect(view[name].high, `high ${name} side, dragged ${dx},${dy}`).toBeLessThan(0.08 + 0.005);
+      }
+    }
+  });
+
+  test("zooming out from a view already past the limit, across the point where the data starts to fit, never jumps the map", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Just above the scale where the looser axis of the data (plus margin) starts to fit in the view, a quarter of the
+    // view off-centre on that axis: past the limit, and the wheel will carry it through the point where the limit
+    // changes shape.
+    const aim = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      // A small area of data (a sparse region), so that its fit scale lies above the pan-reach floor and the wheel can get there.
+      const whole = state.bounds;
+      const centre = { x: (whole.minX + whole.maxX) / 2, y: (whole.minY + whole.maxY) / 2 };
+      const half = { x: (whole.maxX - whole.minX) * 0.2, y: (whole.maxY - whole.minY) * 0.2 };
+      state.bounds = { minX: centre.x - half.x, maxX: centre.x + half.x, minY: centre.y - half.y, maxY: centre.y + half.y };
+      const extent = state.bounds;
+      const fitWidth = (rect.width * 0.84) / (extent.maxX - extent.minX);
+      const fitHeight = (rect.height * 0.84) / (extent.maxY - extent.minY);
+      const loose = fitWidth > fitHeight ? "x" : "y";
+      const scale = Math.max(fitWidth, fitHeight) * 1.15;
+      const middle = { x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 };
+      const offset = { x: loose === "x" ? (0.25 * rect.width) / scale : 0, y: loose === "y" ? (0.25 * rect.height) / scale : 0 };
+      state.viewport.scale = scale;
+      state.viewport.tx = rect.x + rect.width / 2 - (middle.x + offset.x) * scale;
+      state.viewport.ty = rect.y + rect.height / 2 - (middle.y + offset.y) * scale;
+      requestDraw();
+      const canvas = els.canvas.getBoundingClientRect();
+      const ratio = canvas.width / state.canvasLogicalWidth;
+      const at = { x: rect.x + rect.width * 0.5, y: rect.y + rect.height * 0.3 };
+      return { ...at, clientX: canvas.left + at.x * ratio, clientY: canvas.top + at.y * ratio, loose };
+    });
+    await waitForFrames(page, 3);
+    const first = await viewAgainstExtent(page);
+    expect(first[aim.loose].low > 0.1 || first[aim.loose].high > 0.1, "the view starts well past the limit").toBe(true);
+    await page.evaluate((cursor) => {
+      window.__steps = [];
+      const sample = () => {
+        const rect = bestVisibleCanvasRect();
+        const a = rawScreenToWorld(rect.x, rect.y);
+        const b = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+        const at = rawScreenToWorld(cursor.x, cursor.y);
+        window.__steps.push({ x: at.x, y: at.y, w: b.x - a.x, h: b.y - a.y, scale: state.viewport.scale });
+        window.__sampling = requestAnimationFrame(sample);
+      };
+      sample();
+    }, aim);
+    await page.mouse.move(aim.clientX, aim.clientY);
+    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const steps = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return window.__steps; });
+    expect(steps[steps.length - 1].scale, "the wheel carried the view across the threshold").toBeLessThan(steps[0].scale / 1.15);
+    let worst = 0;
+    for (let i = 1; i < steps.length; i += 1) {
+      worst = Math.max(worst, Math.abs(steps[i].x - steps[i - 1].x) / steps[i].w, Math.abs(steps[i].y - steps[i - 1].y) / steps[i].h);
+    }
+    expect(worst, "the ground under the cursor never moves by more than a sliver of the view in one frame").toBeLessThan(0.06);
+  });
+
+  test("dragging as far as it goes towards the top right never takes the map to the far church or past the forest's reach", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page, {});
+    // A far church-and-folklore place stood alone well beyond the forest's north-east edge.
+    expect(await page.evaluate(() => state.landmarks.some((place) => /High Laver/.test(place.name || ""))), "it is not on the map").toBe(false);
+    expect(await page.evaluate(() => searchMapFeatures("laver").some((result) => /High Laver/.test(result.item.name || ""))), "nor found by Search").toBe(false);
+    let previous = null;
+    for (let i = 0; i < 120; i += 1) {
+      await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+      const at = await page.evaluate(() => `${state.viewport.tx.toFixed(1)},${state.viewport.ty.toFixed(1)}`);
+      if (at === previous) break;
+      previous = at;
+    }
+    await waitForFrames(page, 3);
+    const view = await viewAgainstExtent(page);
+    expect(view.x.high, "the blank on the right is the margin and no more").toBeLessThan(view.x.allowed + 0.005);
+    expect(view.y.low, "the blank at the top is the margin and no more").toBeLessThan(view.y.allowed + 0.005);
+    // And the data it stops at is the forest's, not a stray far place: the visible top-right corner lies within the reach
+    // margin of the forest outline (plus the pan margin), a few kilometres at most.
+    const metres = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const corner = rawScreenToWorld(rect.x + rect.width, rect.y);
+      const forest = state.layers.find((layer) => layer.key === "forest").data;
+      let nearest = Infinity;
+      forEachGeojsonCoordinate(forest, ([longitude, latitude]) => {
+        const point = projectLonLat(longitude, latitude);
+        nearest = Math.min(nearest, Math.hypot(point.x - corner.x, point.y - corner.y));
+      });
+      const across = Math.hypot(rect.width, rect.height) / state.viewport.scale;
+      return { nearest: nearest * metresPerWorldUnit(51.66), view: across * metresPerWorldUnit(51.66), reach: MAP_REACH_MARGIN_METRES };
+    });
+    expect(metres.nearest, "the corner of the screen is no farther from the forest than the reach plus the margin of the view").toBeLessThan(metres.reach + 0.1 * metres.view + 400);
+  });
+
+  test("roads and paths stop at the reach, and no environment feature, building or water lies wholly beyond it (one with a vertex inside stays whole)", async ({ page }) => {
+    await openNearby(page, {});
+    await expect.poll(() => page.evaluate(() => state.roads.length > 0 && state.paths.length > 0 && state.environmentFeatures.length > 0), { timeout: 60000 }).toBe(true);
+    const beyond = await page.evaluate(() => {
+      const outside = (items) => items.filter((item) => item.segments.some((segment) => segment.some((point) => !withinMapReach(point)))).length;
+      return {
+        roads: outside(state.roads),
+        paths: outside(state.paths),
+        environment: state.environmentFeatures.filter((feature) => !geometryWithinMapReach(feature.geometry)).length,
+        water: state.waterFeatures.filter((water) => !withinMapReach(water.point)).length,
+        roadsKept: state.roads.length,
+      };
+    });
+    expect(beyond).toEqual({ roads: 0, paths: 0, environment: 0, water: 0, roadsKept: beyond.roadsKept });
+    expect(beyond.roadsKept, "the roads near the forest are still there").toBeGreaterThan(1000);
+  });
+
+  test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
+    const box = await openNearby(page);
+    for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);
+    const stuck = await page.evaluate(() => state.viewport.tx);
+    await dragMap(page, box, box.width * 0.5, 0, { release: false });
+    expect(await page.evaluate(() => state.viewport.tx), "pushing further does not move the map").toBeCloseTo(stuck, 3);
+    await page.mouse.move(box.x + box.width * 0.5 - 40, box.y + box.height * 0.25);
+    expect(await page.evaluate(() => state.viewport.tx), "pulling back moves it at once").not.toBeCloseTo(stuck, 0);
+    await page.mouse.up();
+  });
+
+  test("zooming right out stops at the floor, and dragging there cannot take the data off the visible map", async ({ page }) => {
+    test.setTimeout(180000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Left of the sheet, which covers the right of a desktop canvas.
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
+    const start = await page.evaluate(() => state.viewport.scale);
+    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const out = await viewAgainstExtent(page);
+    expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
+    expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
+    expectWithinMargin(out, "zoomed right out");
+    for (let i = 0; i < 20; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    const after = await viewAgainstExtent(page);
+    expectWithinMargin(after, "dragged while zoomed out");
+    expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
+    await page.mouse.wheel(0, 300);
+    await waitForFrames(page, 20);
+    expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(out.scale - 1e-6);
+  });
+
+  test("when the data plus its margin is smaller than the view it stays centred and cannot be dragged off", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // A scale below what the wheel allows (a large screen, or a fit made earlier), centred on the data.
+    await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const scale = panExtentFitScale() * 0.6;
+      const middle = { x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 };
+      state.viewport.scale = scale;
+      state.viewport.tx = rect.x + rect.width / 2 - middle.x * scale;
+      state.viewport.ty = rect.y + rect.height / 2 - middle.y * scale;
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    const before = await viewAgainstExtent(page);
+    expect(before.x.fits && before.y.fits, "the data really is smaller than the view").toBe(true);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) await dragMap(page, box, dx * box.width * 0.4, dy * box.height * 0.3);
+    const after = await viewAgainstExtent(page);
+    expect(after.tx, "no drag on x moves it").toBeCloseTo(before.tx, 3);
+    expect(after.ty, "no drag on y moves it").toBeCloseTo(before.ty, 3);
+  });
+
+  test("a map already past the limit does not jump when zoomed or dragged, and cannot be taken further out", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // A view that landed far out (a fly-to on a place well away from the data).
+    await page.evaluate(() => {
+      const centre = { x: state.bounds.maxX + 15000 / metresPerWorldUnit(51.66), y: (state.bounds.minY + state.bounds.maxY) / 2 };
+      state.viewport.tx = state.canvasLogicalWidth / 2 - centre.x * state.viewport.scale;
+      state.viewport.ty = state.canvasLogicalHeight / 2 - centre.y * state.viewport.scale;
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    const centreX = () => page.evaluate(() => rawScreenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2).x);
+    const start = await centreX();
+    const metres = await page.evaluate(() => metresPerWorldUnit(51.66));
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
+    expect(Math.abs((await centreX()) - start) * metres, "the wheel did not move the centre").toBeLessThan(2);
+
+    const tx0 = await page.evaluate(() => state.viewport.tx);
+    const dpr = await page.evaluate(() => pixelRatio());
+    await dragMap(page, box, 30, 0);
+    expect(await page.evaluate(() => state.viewport.tx) - tx0, "a drag towards the data follows the finger").toBeCloseTo(30 * dpr, 0);
+    const tx1 = await page.evaluate(() => state.viewport.tx);
+    await dragMap(page, box, -60, 0);
+    expect(await page.evaluate(() => state.viewport.tx), "a drag further out stops where the map already was").toBeCloseTo(tx1, 0);
+  });
+});
+
+test.describe("Map reach", () => {
+  // Cows, paddocks and places lying farther than 3.5 km from the forest outline are not part of the map.
+  const square = (lon, lat, size = 0.004) => [[[lon, lat], [lon + size, lat], [lon + size, lat + size], [lon, lat + size], [lon, lat]]];
+  const cowPayload = {
+    collars: [
+      { serialNo: "ZQNEAR-COW", type: "cattle", position: { coordinates: [0.046, 51.666] } },
+      { serialNo: "ZQFAR-COW", type: "cattle", position: { coordinates: [0.5, 51.666] } },
+    ],
+    pastures: [
+      { geometry: { type: "Polygon", coordinates: square(0.04, 51.66) } },
+      { geometry: { type: "Polygon", coordinates: square(0.5, 51.66) } },
+    ],
+  };
+  const hut = (name, lon, lat) => ({
+    type: "Feature",
+    id: `node/${name}`,
+    geometry: { type: "Point", coordinates: [lon, lat] },
+    properties: { id: `node/${name}`, osmType: "node", osmId: 1, name, category: "telephone", categoryLabel: "Telephone", amenity: "telephone", historic: "telephone" },
+  });
+  const placeLink = (name) => `/nearby#place=${encodeURIComponent(`id:node/${name}`)}`;
+  const outlineLoaded = (page) => page.waitForFunction(() => state.layers.some((layer) => layer.key === "forest"));
+
+  // Opens the app with a near and a far place and cow. `delayOutline` holds the forest outline back until the
+  // returned `release()` is called (the reach cannot be judged before it lands).
+  async function openWithFarData(page, { path = "/nearby", delayOutline = false } = {}) {
+    await skipOnboarding(page);
+    await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+    await page.route("**/api/cows**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cowPayload) }));
+    await page.route("**/data/local-landmarks-misc.geojson", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.features.push(hut("Zqtest Near Hut", 0.04, 51.66), hut("Zqtest Far Hut", 0.5, 51.66));
+      await route.fulfill({ response, json: data });
+    });
+    let release = () => {};
+    if (delayOutline) {
+      const gate = new Promise((resolve) => { release = resolve; });
+      await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
+      await denyGeolocationUnlessGranted(page);
+      await page.goto(path);
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    } else {
+      await gotoAndWaitForMap(page, path, { suppressAdventure: true });
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.cows.length > 0)).toBe(true);
+    }
+    return release;
+  }
+
+  test("a cow, a paddock and a place far beyond the forest are not drawn, kept or found, while the near ones are", async ({ page }) => {
+    await openWithFarData(page);
+    const kept = await page.evaluate(() => ({
+      cows: state.cows.map((cow) => cow.serialNo),
+      pastures: state.cowPastures.length,
+      huts: state.landmarks.filter((place) => /Zqtest/.test(place.name || "")).map((place) => place.name),
+      found: ["zqtest", "zqnear", "zqfar"].flatMap((q) => searchMapFeatures(q)).map((result) => result.item.serialNo || result.item.name).filter((name) => /^zq/i.test(name)),
+    }));
+    expect(kept.cows).toEqual(["ZQNEAR-COW"]);
+    expect(kept.pastures).toBe(1);
+    expect(kept.huts).toEqual(["Zqtest Near Hut"]);
+    expect([...new Set(kept.found)].sort()).toEqual(["ZQNEAR-COW", "Zqtest Near Hut"]);
+  });
+
+  test("a link to a place inside the reach opens it, and one beyond it does not", async ({ page }) => {
+    await openWithFarData(page, { path: placeLink("Zqtest Near Hut") });
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Near Hut");
+
+    const far = await page.context().newPage();
+    await openWithFarData(far, { path: placeLink("Zqtest Far Hut") });
+    await expect(far.locator("#mapCanvas")).toBeVisible();
+    expect(await far.evaluate(() => state.selected && state.selected.type === "landmark")).toBeFalsy();
+    expect(await far.evaluate(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"))).toBe(false);
+  });
+
+  test("a far place opened by link before the forest outline lands is left for Nearby once the outline arrives", async ({ page }) => {
+    const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
+    expect(await page.evaluate(() => location.hash)).toContain("Zqtest");
+    release();
+    await outlineLoaded(page);
+    await expect.poll(() => page.evaluate(() => state.selected == null && !location.hash.includes("Zqtest"))).toBe(true);
+    expect(await page.evaluate(() => els.inspector.classList.contains("nearby-overview"))).toBe(true);
+    expect(await page.evaluate(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"))).toBe(false);
+  });
+
+  test("the real data's far folklore places do not stretch the map's fit east of the forest", async ({ page }) => {
+    await openWithFarData(page);
+    const reach = await page.evaluate(() => ({ maxLon: state.bounds.maxX, edge: mapReachBox().maxX, ongar: state.landmarks.filter((place) => /Ongar/.test(place.name || "")).map((place) => place.name) }));
+    expect(reach.maxLon, "the fit ends inside the reach, not at the far places").toBeLessThan(reach.edge);
+    expect(reach.ongar).toEqual([]);
+  });
+
+  // Records camera moves and direct (un-animated) viewport writes from now on, as 45-camera-trace does.
+  async function traceCamera(page) {
+    await page.evaluate(() => {
+      window.__trace = [];
+      const original = window.moveCamera;
+      window.moveCamera = function (target) {
+        window.__trace.push({ kind: "tween" });
+        return original.apply(this, arguments);
+      };
+      const viewport = state.viewport;
+      let current = viewport.scale;
+      Object.defineProperty(viewport, "scale", {
+        configurable: true,
+        get() { return current; },
+        set(next) {
+          if (next !== current && state.viewportAnimationTo == null) window.__trace.push({ kind: "direct" });
+          current = next;
+        },
+      });
+    });
+  }
+
+  test.describe("without a location fix", () => {
+    test.use({ permissions: [] });
+    test("a forest outline that lands after the roads cuts them at once, and the next painted frame has no road beyond the reach", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await expect.poll(() => page.evaluate(() => loadStepStatus.get("roads") === "done" && state.roads.length > 0), { timeout: 60000 }).toBe(true);
+      // Records what each draw is handed as the roads: whether it is the live array, and how many roads reach beyond.
+      await page.evaluate(() => {
+        window.__roadDraws = [];
+        const original = itemsOverlappingView;
+        itemsOverlappingView = (items, view) => {
+          if (items === state.roads) {
+            const shape = mapReachShape();
+            window.__roadDraws.push({ shape: Boolean(shape), beyond: shape ? items.filter((road) => road.segments.some((segment) => segment.some((point) => !withinMapReach(point)))).length : -1 });
+          }
+          return original(items, view);
+        };
+      });
+      const before = await page.evaluate(() => state.roads.length);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.roads.every((road) => road.segments.every((segment) => segment.every((point) => withinMapReach(point)))))).toBe(true);
+      expect(await page.evaluate(() => state.roads.length), "the far roads were dropped").toBeLessThan(before);
+      await expect.poll(() => page.evaluate(() => window.__roadDraws.some((draw) => draw.shape && draw.beyond === 0)), { message: "a frame was painted from the cut roads" }).toBe(true);
+    });
+
+    test("after a slow forest outline lands the far places are out of the fit, and the prune does not move the camera", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await page.waitForFunction(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+      expect(await page.evaluate(() => state.bounds.maxX), "the far place is in the first fit").toBeGreaterThan(0.4);
+      await traceCamera(page);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate(() => state.landmarks.every((place) => place.name !== "Zqtest Far Hut"))).toBe(true);
+      await expect.poll(() => page.evaluate(() => state.bounds.maxX < mapReachBox().maxX)).toBe(true);
+      expect(await page.evaluate(() => window.__trace.filter((entry) => entry.kind === "direct")), "no un-animated camera jump from the prune").toEqual([]);
+    });
+  });
+
+  test.describe("without a location fix, mid-gesture", () => {
+    test.use({ permissions: [] });
+    test("a drag in progress when the forest outline lands and the drawn extent shrinks does not jump the map", async ({ page }) => {
+      const release = await openWithFarData(page, { delayOutline: true });
+      await page.waitForFunction(() => state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+      const box = await page.locator("#mapCanvas").boundingBox();
+      // Out to the far place's side of the map, where only the first (unpruned) extent allows the view to be.
+      for (let i = 0; i < 80; i += 1) {
+        if (await page.evaluate(() => rawScreenToWorld(state.canvasLogicalWidth, 0).x > state.bounds.maxX - 0.002)) break;
+        await dragMap(page, box, -box.width * 0.9, 0);
+      }
+      const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i += 1) await page.mouse.move(from.x - i * 4, from.y);
+      expect(await page.evaluate(() => state.dragging), "the drag is under way").toBe(true);
+      const before = await page.evaluate(() => state.bounds.maxX);
+      release();
+      await outlineLoaded(page);
+      await expect.poll(() => page.evaluate((was) => state.bounds.maxX < was - 0.05, before)).toBe(true);
+      const tx = await page.evaluate(() => state.viewport.tx);
+      const dpr = await page.evaluate(() => pixelRatio());
+      await page.mouse.move(from.x - 27, from.y);
+      const after = await page.evaluate(() => state.viewport.tx);
+      await page.mouse.up();
+      expect(Math.abs(after - tx), "the next move follows the finger by a few pixels, the held limit is not re-judged from scratch").toBeLessThan(6 * dpr);
+    });
+  });
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+    for (const timing of ["after boot", "with the router boot flag set (simulated)"]) {
+      test(`a place opened by link and then dropped leaves Nearby in one animated move, with the address bar replaced (${timing})`, async ({ page }) => {
+        const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
+        await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
+        const historyLength = await page.evaluate(() => history.length);
+        if (timing !== "after boot") await page.evaluate(() => { routerBooting = true; });
+        await traceCamera(page);
+        release();
+        await outlineLoaded(page);
+        await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+        await waitForUiToSettle(page);
+        expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+        expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
+        const moves = await page.evaluate(() => window.__trace);
+        expect(moves.filter((entry) => entry.kind === "tween"), "exactly one animated camera move").toHaveLength(1);
+        expect(moves.filter((entry) => entry.kind === "direct")).toEqual([]);
+        if (timing !== "after boot") await page.evaluate(() => { routerBooting = false; });
+        await page.goBack();
+        expect(page.url(), "Back goes to the entry before the place link, not the dead place or a Nearby entry").toBe("about:blank");
+      });
+    }
+  });
+
+  test("a selected cow that a refresh moves out of reach is left for Nearby, and one still in reach stays", async ({ page }) => {
+    await openWithFarData(page);
+    const moveCow = (longitude) => page.evaluate((lon) => {
+      applyCowData([{ serialNo: "ZQNEAR-COW", type: "cattle", latitude: 51.666, longitude: lon, point: projectLonLat(lon, 51.666) }], [], Date.now(), { persist: false });
+    }, longitude);
+    await page.evaluate(() => { const cow = state.cows.find((entry) => entry.serialNo === "ZQNEAR-COW"); state.selected = { type: "cow", item: cow }; showCowDetails(cow, 0); });
+    expect(await page.evaluate(() => state.selected && state.selected.type)).toBe("cow");
+    // A cow has no route of its own (the address stays the Nearby one), so there is no dead address to start from:
+    // the leave must still add no history entry and leave the Nearby address.
+    const historyLength = await page.evaluate(() => history.length);
+    await moveCow(0.047);
+    expect(await page.evaluate(() => state.selected && state.selected.item.longitude), "still in reach: stays, with its new position").toBe(0.047);
+    await moveCow(0.5);
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
+  });
+
+  test("a selected pond or stream that is dropped is left for Nearby", async ({ page }) => {
+    await openWithFarData(page);
+    await expect.poll(() => page.evaluate(() => state.waterFeatures.length > 0), { timeout: 60000 }).toBe(true);
+    const historyLength = await page.evaluate(() => history.length);
+    await page.evaluate(() => {
+      const water = state.waterFeatures[0];
+      state.selected = { type: "water", item: water };
+      showWaterDetails(water, 0);
+      water.point = projectLonLat(0.5, 51.66);
+      pruneBeyondMapReach();
+      pruneBeyondMapReach({ lines: true });
+    });
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry").toBe(historyLength);
+  });
+
+  test("a selected tree or place that is dropped is left for Nearby", async ({ page }) => {
+    await openWithFarData(page);
+    const historyLength = await page.evaluate(() => history.length);
+    for (const kind of ["tree", "landmark"]) {
+      await page.evaluate((type) => {
+        const item = type === "tree" ? state.trees[0] : state.landmarks.find((place) => place.name === "Zqtest Near Hut");
+        state.selected = { type, item };
+        if (type === "tree") showTreeDetails(item, 0);
+        else showLandmarkDetails(item, 0);
+        item.point = projectLonLat(0.5, 51.66);
+        pruneBeyondMapReach();
+      }, kind);
+      await expect.poll(() => page.evaluate(() => state.selected == null), { message: kind }).toBe(true);
+      expect(await page.evaluate(() => `${location.pathname}${location.hash}`), kind).toBe("/nearby");
+      expect(await page.evaluate(() => history.length), `${kind}: no history entry`).toBe(historyLength);
+    }
+  });
+
+  test("the first-run setup stays open when the place behind it turns out to be off the map", async ({ page }) => {
+    await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+    await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+    await page.route("**/api/cows**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cowPayload) }));
+    await page.route("**/data/local-landmarks-misc.geojson", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.features.push(hut("Zqtest Far Hut", 0.5, 51.66));
+      await route.fulfill({ response, json: data });
+    });
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/epping-forest-land.geojson", async (route) => { await gate; await route.continue(); });
+    await denyGeolocationUnlessGranted(page);
+    await page.goto(placeLink("Zqtest Far Hut"));
+    await page.waitForFunction(() => state.dataLoaded === true && state.landmarks.some((place) => place.name === "Zqtest Far Hut"));
+    await page.evaluate(() => openFiltersScreen());
+    await expect.poll(() => page.evaluate(() => mapSetupModalActive())).toBe(true);
+    // The dialog sits over the place the link opened: select it and put its address back, as it was when the link loaded.
+    await page.evaluate((link) => {
+      state.selected = { type: "landmark", item: state.landmarks.find((place) => place.name === "Zqtest Far Hut") };
+      history.replaceState(history.state, "", link);
+    }, placeLink("Zqtest Far Hut"));
+    expect(await page.evaluate(() => location.hash)).toContain("Zqtest");
+    const historyLength = await page.evaluate(() => history.length);
+    release();
+    await outlineLoaded(page);
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => mapSetupModalActive()), "the setup dialog is still open").toBe(true);
+    expect(await page.evaluate(() => els.inspector.classList.contains("nearby-overview")), "Nearby is behind the dialog").toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`), "the dead place address is replaced").toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
+  });
+});
+
