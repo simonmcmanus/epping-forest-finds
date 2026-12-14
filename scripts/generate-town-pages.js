@@ -138,7 +138,7 @@ function storyHtml(town) {
   const sources = town.story.sources
     .map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`)
     .join(", ");
-  return `<section class="card story" aria-labelledby="storyHeading"><h2 id="storyHeading" class="card-label">The story of ${escapeHtml(town.name)}</h2>` +
+  return `<section class="card story" id="story" aria-labelledby="storyHeading"><h2 id="storyHeading" class="card-label">The story of ${escapeHtml(town.name)}</h2>` +
     `<p class="story-text">${escapeHtml(town.story.text)}</p>` +
     `<details class="story-details"><summary><span class="chev" aria-hidden="true"></span>` +
     `<span class="story-more">Read more</span><span class="story-less">Show less</span></summary>` +

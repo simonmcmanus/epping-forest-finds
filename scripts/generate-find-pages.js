@@ -603,7 +603,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(
     html,
     "</head>",
-    `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`,
+    `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`,
     "</head>"
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
@@ -660,7 +660,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Events in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
@@ -701,7 +701,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Grazing Cattle in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
@@ -758,7 +758,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, null, typeLine);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
@@ -854,7 +854,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
@@ -939,11 +939,16 @@ function renderTownWalksPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   const robots = count ? "" : `  <meta name="robots" content="noindex">\n`;
-  html = replaceOnce(html, "</head>", `${robots}  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `${robots}  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   html = customizeConsentBannerText(html, `Enable location to see how far each walk starts from you`);
   return html;
+}
+
+/** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
+function jsonLdText(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 /** Writes towns/<town>/walks/index.html for every town (an empty state for a town with no walks). */
@@ -1014,6 +1019,7 @@ module.exports = {
   generate,
   generateTownCategoryPages,
   generateTownWalksPages,
+  jsonLdText,
   renderTownWalksPage,
   renderTownCategoryPage,
   townCategoryEntries,

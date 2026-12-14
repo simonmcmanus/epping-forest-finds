@@ -378,6 +378,14 @@ test("the story block is left out while a town has no sourced story, and collaps
   assert.match(html, /line-clamp: 2/);
 });
 
+test("the town sheet's 'Read the story' link lands on a block that exists on the town page", () => {
+  const story = { text: "A sourced paragraph about the town that is long enough to need collapsing.", sources: [{ label: "A source", url: "https://example.org/source" }] };
+  const html = renderWith("loughton", (town, context) => ({ town: { ...town, story }, context }));
+  const line = require("../js/towns.js").townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: { text: "Sentence one. Two." } }, (t) => t);
+  const target = /href="[^"]*#([a-z-]+)"/.exec(line)[1];
+  assert.ok(new RegExp(`id="${target}"`).test(html), `the page has an element with id="${target}"`);
+});
+
 test("the story's text is outside the disclosure's summary, which reads Read more and hides its chevron from assistive tech", () => {
   const story = { text: "A sourced paragraph about the town that is long enough to need collapsing.", sources: [{ label: "A source", url: "https://example.org/source" }] };
   const html = renderWith("loughton", (town, context) => ({ town: { ...town, story }, context }));

@@ -274,3 +274,14 @@ test("every town has a walks page: the app page itself with its walks, or an emp
   }
   assert.ok(WALK_PAGES.some((page) => page.count === 0) && WALK_PAGES.some((page) => page.count > 0));
 });
+
+test("JSON-LD in a generated page cannot be closed early: a '<' in the data is written as \\u003c", () => {
+  const { jsonLdText } = require("../scripts/generate-find-pages.js");
+  const text = jsonLdText({ name: "</script><b>x" });
+  assert.ok(!text.includes("<"));
+  assert.deepEqual(JSON.parse(text), { name: "</script><b>x" });
+  for (const entry of WALK_PAGES) {
+    const html = fs.readFileSync(path.join(SITE, "towns", entry.town.slug, "walks", "index.html"), "utf8");
+    for (const block of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) assert.ok(!block[1].includes("<"), `${entry.town.slug} walks page`);
+  }
+});
