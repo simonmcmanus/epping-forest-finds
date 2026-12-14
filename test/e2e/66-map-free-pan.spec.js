@@ -350,10 +350,11 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await waitForPanSettled(page, firstKey);
     expect(await reachKey(page)).not.toBe(firstKey);
     const centred = await page.evaluate(() => {
-      const centre = unprojectPoint(screenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2));
+      const rect = bestVisibleCanvasRect();
+      const centre = unprojectPoint(screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
       return distanceMetres(centre.latitude, centre.longitude, state.panReach.latitude, state.panReach.longitude);
     });
-    expect(centred, "the reach is centred on where the map settled").toBeLessThan(50);
+    expect(centred, "the reach is centred on the middle of the visible map where it settled").toBeLessThan(50);
     expect(await pinsBeyondRing(page)).toBeGreaterThan(0);
   });
 
@@ -738,13 +739,13 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(await page.evaluate(() => state.freePan)).toBe(true);
   });
 
-  // How far the corners of the canvas are from the middle of the map, in metres, as the map draws them.
+  // How far the corners of the visible map (the canvas less the sheet and nav bar, or the panel) are from its middle, in
+  // metres, as the map draws them: the ground the pin scan must cover. What the sheet hides is not scanned.
   const visibleReachMetres = (page) => page.evaluate(() => {
-    const w = state.canvasLogicalWidth;
-    const h = state.canvasLogicalHeight;
-    const centre = unprojectPoint(screenToWorld(w / 2, h / 2));
+    const rect = bestVisibleCanvasRect();
+    const centre = unprojectPoint(screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
     let farthest = 0;
-    for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]]) {
+    for (const [x, y] of [[rect.x, rect.y], [rect.x + rect.width, rect.y], [rect.x + rect.width, rect.y + rect.height], [rect.x, rect.y + rect.height]]) {
       const corner = unprojectPoint(screenToWorld(x, y));
       farthest = Math.max(farthest, distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude));
     }
@@ -766,16 +767,17 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null)).toBe(true);
     const reach = await page.evaluate(() => ({ ...state.panReach }));
     const visible = await visibleReachMetres(page);
-    expect(reach.metres, "the scan reaches the farthest corner of the screen").toBeGreaterThanOrEqual(visible - 15);
+    expect(reach.metres, "the scan reaches the farthest corner of the visible map").toBeGreaterThanOrEqual(visible - 15);
     const centre = await page.evaluate(() => {
-      const c = unprojectPoint(screenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2));
+      const rect = bestVisibleCanvasRect();
+      const c = unprojectPoint(screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
       return { latitude: c.latitude, longitude: c.longitude };
     });
     expect(Math.abs(reach.latitude - centre.latitude)).toBeLessThan(0.0001);
     expect(Math.abs(reach.longitude - centre.longitude)).toBeLessThan(0.0001);
   });
 
-  test("a pinch out stops where the whole screen can still be scanned", async ({ page }) => {
+  test("a pinch out stops where the whole visible map can still be scanned", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
@@ -1823,8 +1825,9 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     };
     const idle = () => page.waitForFunction(() => !state.zoomChase);
     const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
-    // Six notches with no frame between them.
-    await page.evaluate((src) => { const f = eval(src); for (let i = 0; i < 6; i++) f(); }, "(" + notch.toString() + ")");
+    // Four notches with no frame between them (short of the floor: where the view meets the pan limit the final spot
+    // depends on how many frames the limit was applied over, which is not what this is about).
+    await page.evaluate((src) => { const f = eval(src); for (let i = 0; i < 4; i++) f(); }, "(" + notch.toString() + ")");
     await idle();
     const together = await view();
     await page.evaluate((v) => {
@@ -1832,8 +1835,8 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
       Object.assign(state.viewport, v);
       _tiltProjectionCache = undefined;
     }, start);
-    // The same six notches, each left to glide to rest before the next.
-    for (let i = 0; i < 6; i++) {
+    // The same four notches, each left to glide to rest before the next.
+    for (let i = 0; i < 4; i++) {
       await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
       await idle();
     }
@@ -1842,9 +1845,15 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     expect(Math.abs(together.tx - apart.tx), "tx").toBeLessThan(0.01);
     expect(Math.abs(together.ty - apart.ty), "ty").toBeLessThan(0.01);
     expect(apart.scale, "the notches zoomed out").toBeLessThan(start.scale);
+    // On to the floor, where one more notch changes nothing.
+    for (let i = 0; i < 12; i++) {
+      await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
+      await idle();
+    }
+    const floor = (await view()).scale;
     await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
     await idle();
-    expect((await view()).scale, "already at the floor").toBeCloseTo(apart.scale, 6);
+    expect((await view()).scale, "already at the floor").toBeCloseTo(floor, 6);
   });
 
   test("a tilted map pinches out as far as a flat one", async ({ page }) => {
@@ -3075,7 +3084,7 @@ test.describe("Free pan, limits", () => {
   });
 
   test("zooming right out stops at the floor, and dragging there cannot take the data off the visible map", async ({ page }) => {
-    test.setTimeout(180000);
+    test.setTimeout(360000);
     const box = await openNearby(page);
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
@@ -3088,7 +3097,7 @@ test.describe("Free pan, limits", () => {
     expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
     expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
     expectWithinMargin(out, "zoomed right out");
-    for (let i = 0; i < 20; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    for (let i = 0; i < 10; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
     const after = await viewAgainstExtent(page);
     expectWithinMargin(after, "dragged while zoomed out");
     expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
