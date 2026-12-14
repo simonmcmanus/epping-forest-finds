@@ -122,10 +122,10 @@ async function fetchOfficialTrails() {
   };
 }
 
-function buildManifest(official, additional, leads, osmRoutes, sourceAssets) {
+function buildManifest(official, additional, leads, osmRoutes, sourceAssets, routeData) {
   return {
     packageName: "Epping Forest walks",
-    packageVersion: "1.2.0",
+    packageVersion: "1.3.0",
     retrievedDate: RETRIEVED_DATE,
     coordinateConventions: {
       geojson: "[longitude, latitude]",
@@ -138,6 +138,7 @@ function buildManifest(official, additional, leads, osmRoutes, sourceAssets) {
       perWalkIcons: official.features.length + additional.walks.length,
       openRouteGeometryFeatures: osmRoutes.features.length,
       sourceAssetLinks: sourceAssets.assets.length,
+      routeDataRecords: routeData.length,
     },
     sources: [
       { name: "City of London COMPASS_Epping GIS", url: GIS_BASE },
@@ -149,12 +150,13 @@ function buildManifest(official, additional, leads, osmRoutes, sourceAssets) {
       "Official route lines are fetched from the public GIS service and stored as WGS84 GeoJSON.",
       "Additional records preserve source links and marker accuracy rather than inventing route geometry.",
       "Open route geometry is stored separately in osm-routes.geojson and is derived from OpenStreetMap relations under ODbL 1.0 with attribution.",
+      "route-data.json contains one object per requested walk; publisher-only records have an empty route and a permission reminder.",
       "Beech Trail is kept as a legacy/unverified record because it is present in older material but absent from the current GIS layer query.",
     ],
   };
 }
 
-function stagePackage(official, additional, leads, manifest, osmRoutes, sourceAssets) {
+function stagePackage(official, additional, leads, manifest, osmRoutes, sourceAssets, routeData) {
   const stageParent = fs.mkdtempSync(path.join(os.tmpdir(), "epping-forest-walks-"));
   const packageDir = path.join(stageParent, "epping-forest-walks");
   const iconsDir = path.join(packageDir, "icons");
@@ -165,6 +167,7 @@ function stagePackage(official, additional, leads, manifest, osmRoutes, sourceAs
   writeJson(path.join(packageDir, "discovery-leads.json"), leads);
   writeJson(path.join(packageDir, "osm-routes.geojson"), osmRoutes);
   writeJson(path.join(packageDir, "source-assets.json"), sourceAssets);
+  writeJson(path.join(packageDir, "route-data.json"), routeData);
   writeJson(path.join(packageDir, "manifest.json"), manifest);
   fs.copyFileSync(path.join(WALKS_DIR, "README.md"), path.join(packageDir, "README.md"));
 
@@ -194,11 +197,12 @@ async function main() {
   const leads = JSON.parse(fs.readFileSync(path.join(WALKS_DIR, "discovery-leads.json"), "utf8"));
   const osmRoutes = JSON.parse(fs.readFileSync(path.join(WALKS_DIR, "osm-routes.geojson"), "utf8"));
   const sourceAssets = JSON.parse(fs.readFileSync(path.join(WALKS_DIR, "source-assets.json"), "utf8"));
-  const manifest = buildManifest(official, additional, leads, osmRoutes, sourceAssets);
+  const routeData = JSON.parse(fs.readFileSync(path.join(WALKS_DIR, "route-data.json"), "utf8"));
+  const manifest = buildManifest(official, additional, leads, osmRoutes, sourceAssets, routeData);
   writeJson(path.join(WALKS_DIR, "additional-walks.json"), additional);
   writeJson(path.join(WALKS_DIR, "official-trails.geojson"), official);
   writeJson(path.join(WALKS_DIR, "manifest.json"), manifest);
-  stagePackage(official, additional, leads, manifest, osmRoutes, sourceAssets);
+  stagePackage(official, additional, leads, manifest, osmRoutes, sourceAssets, routeData);
   console.log(`Wrote ${official.features.length} official route features, ${additional.walks.length} additional walk records, ${leads.leads.length} discovery leads`);
   console.log(`Wrote ${ZIP_PATH}`);
 }
