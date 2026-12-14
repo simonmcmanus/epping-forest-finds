@@ -334,7 +334,21 @@ test.describe("Settings screen", () => {
   });
 
   test("settings screen stays open when the map canvas is tapped", async ({ page }) => {
-    await page.locator("#mapCanvas").click({ position: { x: 200, y: 200 } });
+    // Open ground: a fixed point can land on a road or pin whenever the opening fit changes, and tapping one of those
+    // opens it (and so leaves Settings) by design. Find a spot where the app's own hit test finds nothing.
+    const spot = await page.evaluate(() => {
+      const rect = document.getElementById("mapCanvas").getBoundingClientRect();
+      const dpr = pixelRatio();
+      for (let y = 150; y < rect.height - 150; y += 15) {
+        for (let x = 30; x < rect.width - 30; x += 15) {
+          const screen = { x: x * dpr, y: y * dpr };
+          if (findHit(screen, screenToWorld(screen.x, screen.y)).type === "none" && !findMapLabelHit(screen)) return { x, y };
+        }
+      }
+      return null;
+    });
+    expect(spot, "the map has some open ground to tap").not.toBeNull();
+    await page.locator("#mapCanvas").click({ position: spot });
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
