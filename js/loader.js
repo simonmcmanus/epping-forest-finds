@@ -265,6 +265,7 @@ async function loadMapData() {
     const arriving = state.townArrivalPending && Boolean(doc);
     settleTownArrival();
     if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
+    if (typeof syncTownTabsStrip === "function") syncTownTabsStrip(); // a generated town page's strip, drawn without the beta's Walks tab
     notifyInteractiveDataChange();
     if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
     if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {

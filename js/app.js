@@ -2816,6 +2816,8 @@ function applyFeatureGates() {
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
   const walkScreenClosed = !on && Boolean(walkScreen());
   if (walksChanged && typeof walksFeatureChanged === "function") walksFeatureChanged();
+  // A generated town page's list stays on screen until a real fix (its tab strip drawn for the beta being off): the Walks tab joins or leaves it in place.
+  syncTownTabsStrip();
   // The walk screen is gone with the beta: back to Nearby, with the address saying so.
   if (walkScreenClosed) {
     goToInitialView(false);
@@ -3762,6 +3764,16 @@ function townPageTab() {
 function townTabsHtml() {
   const context = townCategoryContext();
   return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() }) : "";
+}
+
+// Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
+function syncTownTabsStrip() {
+  const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
+  if (!strip) return;
+  let html = "";
+  // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
+  try { html = townTabsHtml(); } catch { return; }
+  if (html) strip.outerHTML = html;
 }
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
