@@ -182,6 +182,19 @@ test.describe("installing", () => {
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
   });
 
+  test("the beta walks files are not downloaded by install or the first data sync", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    await sw.settle();
+    const walks = sw.requested.filter((r) => /data\/walks/.test(r.url));
+    assert.deepEqual(walks, [], "a device without the beta never fetches the walks files");
+    for (const list of ["DATA_SHELL", "DATA_CACHE_OPPORTUNISTIC"]) {
+      assert.ok(!sw.constant(list).some((u) => /data\/walks/.test(u)), `${list} holds no walks file`);
+    }
+  });
+
   test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");

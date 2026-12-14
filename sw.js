@@ -100,8 +100,6 @@ const DATA_SHELL = [
   "./data/business-slugs.json",
   "./data/named-trees.json",
   "./data/towns.json",
-  "./data/walks.json",
-  "./data/walks-trails.json",
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",
@@ -132,6 +130,10 @@ const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/ash-leaf.webp",
   "./data/trees/guide/ash-fruit.webp",
 ];
+
+// Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
+// fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
+// (./data/walks.json and ./data/walks-trails.json)
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [

@@ -347,6 +347,7 @@ async function loadMapData() {
         return;
       }
       setLoadedWalks(null);
+      walksStarted = false; // a later gate reopening tries again
       notifyInteractiveDataChange();
       retryWalks(60000);
       window.addEventListener("online", () => retryWalks(60000));
