@@ -282,3 +282,10 @@ The admin dashboard (`spec-admin.md`) gains community usage: active reporters, r
 - **Sign-in failed notice.** `/api/auth/callback` sets the short-lived, non-HttpOnly cookie `ff_signin_result=failed` (`Path=/`) and redirects to the return path. On boot the app reads and clears the cookie at once (as `ff_merge_result` is on Settings) and, on any screen, shows a `role="alert"` notice at the top: "Sign-in didn’t work. Please try again." with **Try again** (a link to `/api/auth/login?return=<encodeURIComponent of the current path, query and hash>`, `/nearby` for the bare app; the server reads the decoded value) and **Dismiss** (Escape also dismisses). It shows once and is never shown in the native app, which has no sign-in.
 
 - **Edited resubmission gets a new request id.** The feedback form and the in-form reports (per-location and Nearby/Search missing) keep one request id across retries of the same content, but compare the details and photo with what that id was issued for; if either changed, the resubmission gets a fresh id (otherwise the server would answer it as a duplicate and drop the edits). An identical retry keeps its id so it still dedupes. `communityRetry` is unchanged.
+
+## Walks as quests (coins on a walk)
+
+Every walk is a quest. Its coins (`coins.perStop` for each stop reached, `coins.completion` once every stop is reached) come from `data/walks.json`
+and are shown only inside the app: the walk screen's one gold badge, "Stop reached +10 coins", the walk-complete screen and the Walk progress
+summary (spec-data-rendering.md "Walks as quests"). They are computed from the device-only progress (`ff-walk-progress-v1`) and are not sent to the
+server or added to the Community score; awarding them to the ledger is a separate step. The Community beta gate is unchanged and does not gate walks.

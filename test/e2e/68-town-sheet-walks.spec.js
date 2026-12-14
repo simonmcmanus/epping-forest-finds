@@ -421,17 +421,6 @@ test.describe("town sheet and walks", () => {
     expect(elsewhere, "a place in another town is not framed as Loughton").toBe(false);
   });
 
-  test("'See this walk' opens the walk's card and Back returns to the place", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
-    await openCarpenters(page);
-    const placeUrl = page.url();
-    await page.locator(".place-walk-row").click();
-    await expect(page.locator("#inspectorBody .walk-card.is-highlighted")).toBeVisible();
-    await page.goBack();
-    await expect(page.locator(".place-detail")).toBeVisible();
-    expect(page.url()).toBe(placeUrl);
-  });
-
   test("snapshot: place screen, part of town and on a walk", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/walks/");

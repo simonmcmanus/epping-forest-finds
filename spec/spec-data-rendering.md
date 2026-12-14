@@ -1627,14 +1627,34 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   A town with no walk shows "No walks start in <Town> yet." with the town page link and a "Choose another town" button.
 - **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
   title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
-  "Done". No coins (the walk's own screen shows those). A card tap frames the walk's route on the map; the walk's screen opens here in
-  the next stage. Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
+  "Done". No coins on the card (the walk's own screen shows them). A card tap opens the walk screen (below). Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.
 - **Progress** (`ff-walk-progress-v1` in localStorage, device only): per walk id the reached stop indexes, `startedAt`, `completedAt`.
   `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; unreadable or refused storage reads as nothing reached.
 - **Place screen** (board 05): a place inside a town (`townForPoint`, first town in file order) shows a "Part of <Town>" row above the
   other rows, linking to `/towns/<slug>/` (full navigation). A place that is a stop of a walk (`walksForPlace`: within 30 m and the
   stop's name, or the same spot sharing a distinctive word of its name) shows "On the <walk>" with "Stop N of M · X.X km · about N min", the stop's tradition label and a "See this walk ›" action; it
-  opens that walk's card in the Walks list, and Back returns to the place. Directions stay as the Open in Maps action; the place screen has no Save button.
+  opens that walk's screen, and Back returns to the place. Directions stay as the Open in Maps action; the place screen has no Save button.
+- **Walks as quests** (boards 08-12). A walk is a quest: one concept, no separate Quests feature. A walk opens as its own screen,
+  `state.selected = { type: "walk", item: null, walkId, stopIndex, complete }`, addressed `#walk=<id>` (the router's hash form, like a
+  place with no page of its own; a link that arrives before `walks.json` waits for it, an unknown id falls back to Nearby). Back returns to
+  where it was opened (list or place); moving between its views is one screen with no history entry. The route is drawn on the map (blue
+  line, numbered gold stops, a tick once reached, the open stop larger; `drawWalkRoute`, `js/renderer.js`) and framed above the sheet.
+  - **Walk screen**: icon and title, "Walk · <Tag> · <Town>", "N stops · X.X km · about N min", **one** gold badge ("80 coins to earn", "N earned so far",
+    "80 coins earned" once done; no coin pill per stop), the walk's note, "Getting to the start" (only with a real location), the stops (each a
+    button; its fact, or address, and its tradition label), and Start the walk / Continue the walk (the first stop not yet reached) or Start again, plus Share.
+  - **At a stop**: a compact panel, about 190px on a phone (`.is-walk-stop`; the title block is hidden, a normal sidebar card on desktop): stop
+    name, "Stop N of M · <walk>", End (back to the walk screen), progress segments, "Did you know" with the fact, the label, Share and **I'm here**.
+    Reaching a stop is the reader's own tap (no location needed, nothing leaves the device): it stores progress, plays the reward tick and
+    shows a banner over the map "Stop reached +10 coins"; the button becomes "Next: <stop>".
+  - **Walk complete**: when the last stop is reached, "Walk complete" with "+50 walk coins", "+30 N facts found" (or "N stops reached" when a
+    stop has no fact), the next unfinished walk (same town first) as a card with its ring, Share and Next walk (All walks when none is left).
+  - **Walk progress**: above the Walks list, once any walk is started, "Walk progress: N coins earned · X of Y walks done" ("Coins show in the app only.").
+  - **Coins** come from each walk's own `coins` in `data/walks.json` (per stop, plus a completion bonus) and are worked out from the device's
+    progress (`walkCoinsEarned`); they are a display of that progress on this device, not entries in the Community ledger or points total. They
+    show only inside the app: `publicWalk()` strips them from every generated page.
+  - **Share** (the stop's fact, or the walk): a sheet over the app with a card (route, the fact and its tradition label, "<Town> · Epping Forest
+    Finds"; no coins), Messages, WhatsApp, Copy link ("Copied") and More (only where the device has a share sheet). The link is the walk's address.
+  Tests: `test/walk-quest.test.js`, `test/e2e/78-walk-quest.spec.js` (`snapshot: walk screen ...`, `at a stop`, `stop reached`, `share sheet`, `walk complete`, `walk progress view`).
 - **Town picker** (board 06). A full-screen dialog (`role="dialog"`, labelled "Choose a town") over the app: an inline-SVG area map of
   every town's border (solid for an OpenStreetMap polygon, dashed and lighter for an approximate one; no tiles), a real button per
   town over it (icon and name), "Tap a town on the map, or pick from the list.", the legend "Dashed outline = approximate boundary" (when any town is approximate) and a chip per town (colours from theme tokens); the current town is marked and
