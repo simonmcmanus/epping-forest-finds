@@ -144,13 +144,14 @@ test.describe("town category pages", () => {
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
   });
 
-  test("the breadcrumb takes the reader to the town page itself", async ({ page }) => {
+  test("the breadcrumb goes to the town inside the app, with no 'Town page' caption", async ({ page }) => {
     await openLive(page, PUBS);
+    await expect(page.locator(CRUMB)).not.toContainText("Town page");
+    await page.evaluate(() => { window.__noReload = true; });
     await page.getByRole("link", { name: /‹ Loughton/ }).click();
     await expect(page).toHaveURL(/\/towns\/loughton\/$/);
-    // The town page is the standalone page, not the app.
-    await expect(page.getByRole("heading", { level: 1, name: "Loughton" })).toBeVisible();
-    await expect(page.locator("#mapCanvas")).toHaveCount(0);
+    await expect(page.locator("#mapCanvas")).toHaveCount(1);
+    expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
   test("a sub-filter chip moves to a sibling category of the same town without reloading the app", async ({ page }) => {

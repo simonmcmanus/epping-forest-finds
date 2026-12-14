@@ -36,7 +36,7 @@ test.describe("town sheet and walks", () => {
     expect(titles).not.toContain("Epping pub crawl");
     await expect(page.locator("#inspectorBody .walk-card-meta").first()).toHaveText(/^\d+ stops · [\d.]+ km · about (\d+ min|\d+ hr)/);
     await expect(page.locator("#inspectorBody .walk-progress-none").first()).toHaveText("Not started");
-    await expect(page.getByRole("link", { name: "Town page" })).toHaveAttribute("href", "/towns/loughton/");
+    await expect(page.getByRole("link", { name: "Town page" })).toHaveCount(0);
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
   });
 
@@ -105,10 +105,10 @@ test.describe("town sheet and walks", () => {
     await expect(card.locator(".walk-progress-ring")).toHaveAttribute("aria-label", "1 of 5 stops reached");
   });
 
-  test("a town with no walks says so and offers the town page and the picker", async ({ page }) => {
+  test("a town with no walks says so and offers the picker and links nowhere else", async ({ page }) => {
     await open(page, "/towns/theydon-bois/walks/");
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks start in Theydon Bois yet.");
-    await expect(page.getByRole("link", { name: "Theydon Bois town page" })).toHaveAttribute("href", "/towns/theydon-bois/");
+    await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
   });
 

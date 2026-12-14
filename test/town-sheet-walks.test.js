@@ -112,17 +112,16 @@ test("Part of: a point inside a town resolves to it, a point outside every town 
   assert.equal(townsLib.townForPoint(TOWNS, -3.0, 55.0), null);
   const row = townsLib.townPartOfMarkup(inside, "", esc);
   assert.match(row, /href="\/towns\/loughton\/"/);
-  assert.match(row, /data-full-nav/);
+  assert.doesNotMatch(row, /data-full-nav/, "an in-app link");
   assert.match(row, />Part of</);
 });
 
-test("the town sheet line is a plain Town page link, and a sourced story adds its tagline and Read the story", () => {
+test("the town sheet line has no link out: nothing without a story, the tagline with one", () => {
   const plain = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: null }, esc);
-  assert.match(plain, /href="\/towns\/loughton\/"[^>]*>Town page</);
-  assert.doesNotMatch(plain, /Read the story/);
+  assert.equal(plain, "");
   const storied = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: { text: "Where it was won. More follows.", sources: [{}] } }, esc);
   assert.match(storied, /Where it was won\./);
-  assert.match(storied, /Read the story/);
+  assert.doesNotMatch(storied, /Read the story|<a /);
 });
 
 test("the town picker has a named button for every town, approximate borders dashed and real ones solid", () => {
@@ -206,12 +205,15 @@ test("an approximate boundary says 'in the area', never 'in the parish', whateve
   assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
 });
 
-test("one category order everywhere, one 'Town page' caption, and the picker explains dashed outlines", () => {
+test("one category order everywhere, no 'Town page' caption, and the picker explains dashed outlines", () => {
   assert.deepEqual(townsLib.TOWN_SUBFILTER_CHIP_KEYS, ["pubs", "cafes", "restaurants", "shops"]);
   assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
   const plain = { slug: "x", name: "X" };
-  assert.match(townsLib.townCrumbMarkup(plain, "", esc), /town-crumb-note">Town page<\/span>/);
-  assert.match(townsLib.townCrumbMarkup({ ...plain, story: { text: "A story." } }, "", esc), /town-crumb-note">Town page and story<\/span>/);
+  for (const town of [plain, { ...plain, story: { text: "A story." } }]) {
+    const crumb = townsLib.townCrumbMarkup(town, "", esc);
+    assert.doesNotMatch(crumb, /Town page|town-crumb-note|data-full-nav/);
+    assert.match(crumb, /href="\/towns\/x\/"/);
+  }
   const markup = townsLib.townPickerMarkup(TOWNS, null, () => "", esc);
   assert.match(markup, /Dashed outline = approximate boundary/);
   assert.doesNotMatch(townsLib.townPickerMarkup(TOWNS.filter((t) => t.borderQuality === "osm_polygon"), null, () => "", esc), /Dashed outline/);

@@ -5128,7 +5128,6 @@ body.nearby-missing-open { overflow: hidden; }
   color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
 }
 .town-crumb-link .app-icon { width: 28px; height: 28px; }
-.town-crumb-note { color: var(--muted); font-size: 0.9rem; }
 .town-subchips { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0; padding-bottom: 2px; scrollbar-width: none; }
 .town-subchips::-webkit-scrollbar { display: none; }
 .town-subchip {
@@ -5145,7 +5144,6 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon .app-icon { width: 44px; height: 44px; }
 .town-sheet-name { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; }
 .town-sheet-name svg { width: 12px; height: 12px; }
-.town-sheet-link { color: var(--tile-name-ink); font-weight: 700; }
 .nearby-walks h3 { margin: 12px 0 8px; }
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .walk-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 12px 8px 8px; text-align: left;

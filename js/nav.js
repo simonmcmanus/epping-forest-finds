@@ -1644,6 +1644,14 @@ function setupSearchAndNavHandlers() {
     });
   }
 
+  // The town breadcrumb sits in the panel header, outside #inspectorBody: its link to the town is an in-app move too.
+  document.addEventListener("click", (event) => {
+    const crumb = event.target.closest && event.target.closest(".inspector-title-section .town-crumb-link");
+    if (!crumb || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateInApp(crumb.getAttribute("href"));
+  });
+
   els.inspectorBody.addEventListener("click", (event) => {
     const searchClear = event.target.closest("#mapSearchClear");
     if (searchClear) {

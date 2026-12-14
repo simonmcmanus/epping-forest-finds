@@ -152,7 +152,7 @@ function walksOriginCaption(town, fromCentre) {
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
 function townCrumbMarkup(town, iconHtml, escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" data-full-nav>${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a><span class="town-crumb-note">${town.story && town.story.text ? "Town page and story" : "Town page"}</span></div>`;
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}">${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a></div>`;
 }
 
 // The sub-filter chips, in the one category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and
@@ -192,7 +192,7 @@ function townWalksPathFor(townSlug) {
 
 /** "Part of <Town>": the place screen's row to the town page. A full navigation, never an in-app one. */
 function townPartOfMarkup(town, iconHtml, escape) {
-  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}" data-full-nav>${iconHtml || ""}` +
+  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml || ""}` +
     `<span class="place-part-of-text"><span class="place-part-of-label">Part of</span><span class="place-part-of-name">${escape(town.name)}</span></span>` +
     `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
 }
@@ -205,15 +205,10 @@ function townTagline(town) {
   return sentence ? sentence[0] : text;
 }
 
-/**
- * The line under the town's name in the town sheet: its tagline and a "Read the story" link when the town has a sourced
- * story, otherwise a plain "Town page" link to the same page. Both are full navigations to the town page.
- */
+/** The line under the town's name in the town sheet: the tagline of a sourced story, else nothing. It links nowhere. */
 function townSheetLineMarkup(town, escape) {
-  const href = escape(townPagePathFor(town.slug));
   const tagline = townTagline(town);
-  if (tagline) return `<span class="town-sheet-tagline">${escape(tagline)}</span> <a class="town-sheet-link" href="${href}#story" data-full-nav>Read the story</a>`;
-  return `<a class="town-sheet-link" href="${href}" data-full-nav>Town page</a>`;
+  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
 }
 
 const TOWN_PICKER_VIEW = { width: 300, height: 400 };

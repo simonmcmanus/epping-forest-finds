@@ -3745,7 +3745,7 @@ function walksSectionHtml() {
   if (!entries.length) {
     if (!sheet) return wrap(`<p class="empty">No walks to show yet.</p>`);
     const name = escapeHtml(sheet.town.name);
-    return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><a href="${escapeHtml(townPagePathFor(sheet.town.slug))}" data-full-nav>${name} town page</a> <button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
+    return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
   }
   const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);

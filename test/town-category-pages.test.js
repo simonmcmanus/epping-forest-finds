@@ -142,7 +142,7 @@ test("the page's count equals the town page's button and the heading says it", (
 test("every category page has a visible link back to its town page, and no rewards", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
-    const crumb = new RegExp(`<a class="town-crumb-link" href="/towns/${town.slug}/" data-full-nav>[\\s\\S]*?<span>‹ ${town.name}</span></a><span class="town-crumb-note">${town.story ? "Town page and story" : "Town page"}</span>`);
+    const crumb = new RegExp(`<a class="town-crumb-link" href="/towns/${town.slug}/">[\\s\\S]*?<span>‹ ${town.name}</span></a></div>`);
     assert.match(html, crumb, `${town.slug}/${category.slug}: breadcrumb to the town page`);
     // The breadcrumb comes before the filter rail and the list, at the top of the panel.
     assert.ok(html.indexOf("town-crumb") < html.indexOf('class="filter-rail'), "above the rail");
