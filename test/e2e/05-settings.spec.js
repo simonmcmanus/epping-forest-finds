@@ -1011,6 +1011,13 @@ test.describe("?nuke=true URL parameter", () => {
     ["a control character", "/a\tb"],
     ["the recovery page itself", "/nuke.html"],
     ["the recovery page with a trailing slash", "/nuke.html/"],
+    ["an unparseable host", "//["],
+    ["a bare scheme", "http://"],
+    ["an empty host with a port", "//:"],
+    ["the recovery page in capitals", "/NUKE.HTML"],
+    ["the recovery page with an encoded slash", "/nuke.html%2F"],
+    ["the recovery page with a path parameter", "/nuke.html;a"],
+    ["the recovery page with an encoded dot", "/nuke.html%2e"],
     ["no return path", null],
   ]) {
     test(`falls back to Nearby for ${label}`, async ({ page, baseURL }) => {
