@@ -222,10 +222,29 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// While a card holds the floating slot (the location and cookies ask or the 3D offer, depending on what this visitor has
+// answered) the Nearby sheet is shorter, a third of the screen (css/map-ui.css), and the rings fit to that. Answer whichever
+// card is up, as a reader does (a second may follow the first), until the slot has been empty for a few reads.
+async function answerCardsInTheSlot(page) {
+  const card = page.locator("#consentBanner");
+  let quietReads = 0;
+  await expect.poll(async () => {
+    if (await card.isVisible()) {
+      quietReads = 0;
+      await page.locator("#consentBannerDecline").click({ timeout: 2000 }).catch(() => {});
+      return false;
+    }
+    quietReads += 1;
+    return quietReads >= 5;
+  }, { message: "every card in the slot is answered" }).toBe(true);
+}
+
 // The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
 // and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
 // no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
+  // The reference is the fit with no card up, so it is the layout the sheet grows back to.
+  await answerCardsInTheSlot(page);
   await nearbyButton(page).click();
   // The location watch's first fix follows the camera once, a moment after boot: take the reference after it has landed.
   await page.waitForFunction(() => state.lastLocationUpdateAt != null);
@@ -274,18 +293,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     // offer, depending on what this visitor has already answered): while it is up the Nearby sheet is shorter (a third of the
     // screen), so a Nearby tap would fit the rings to that layout rather than the one recorded above. Answer whichever card
     // comes up, as a reader does (a second card may follow the first), and let the sheet grow back before reading the camera.
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    let quietReads = 0;
-    await expect.poll(async () => {
-      if (await card.isVisible()) {
-        quietReads = 0;
-        await page.locator("#consentBannerDecline").click({ timeout: 2000 }).catch(() => {});
-        return false;
-      }
-      quietReads += 1;
-      return quietReads >= 5;
-    }, { message: "every card in the slot is answered" }).toBe(true);
+    await answerCardsInTheSlot(page);
     await expect.poll(() => page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height)).toBe(true);
     // The rings are refitted for the grown sheet as one eased move: let it land before zooming out, or it would undo the zoom.
     await expect.poll(async () => Math.abs((await readCamera(page)).scale - ringFit.scale)).toBeLessThan(0.5);
