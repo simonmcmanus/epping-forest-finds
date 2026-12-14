@@ -5373,3 +5373,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 
 .search-town .town-link { width: 100%; padding: 4px 12px; color: inherit; text-decoration: none; }
 .search-town-label { margin-left: auto; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.nearby-walks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.nearby-walks-head h3 { margin: 0; }
+.walks-all-link { font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+.walks-town-heading { margin: 14px 0 6px; font-size: 1rem; }
+.walks-town-count { color: var(--muted); font-weight: 600; font-size: 0.85rem; }

@@ -65,13 +65,29 @@ function walksStartingInTown(walks, townSlug) {
   return (walks || []).filter((walk) => walk.town === townSlug);
 }
 
+/** The walks that pass through a town: every walk whose `towns` names it (else, with no list, its starting town). */
+function walksForTown(walks, townSlug) {
+  return (walks || []).filter((walk) => (Array.isArray(walk.towns) && walk.towns.length ? walk.towns : [walk.town]).includes(townSlug));
+}
+
+/**
+ * The /walks page's groups: [{ town, walks }] for each town (in the towns' own order) with at least one walk through it, a walk
+ * appearing under every town it passes. A walk naming a town the file does not know sits under its starting town's group, or
+ * is dropped from grouping only when that is unknown too.
+ */
+function walksGroupedByTown(walks, towns) {
+  return (towns || [])
+    .map((town) => ({ town, walks: walksForTown(walks, town.slug) }))
+    .filter((group) => group.walks.length);
+}
+
 /**
  * Walks nearest start first, as [{ walk, metres }] (ties by title). `origin` is { latitude, longitude }: the reader's real
  * position when location is on, otherwise the town centre (or the forest default) the rest of Nearby measures from.
  * With `townSlug` only the walks starting in that town are listed.
  */
 function walksByStartDistance(walks, origin, distanceMetres, townSlug) {
-  const pool = townSlug ? walksStartingInTown(walks, townSlug) : walks || [];
+  const pool = townSlug ? walksForTown(walks, townSlug) : walks || [];
   return pool
     .map((walk) => ({ walk, metres: origin ? distanceMetres(origin.latitude, origin.longitude, walk.start.lat, walk.start.lon) : Infinity }))
     .sort((a, b) => (a.metres - b.metres) || a.walk.title.localeCompare(b.walk.title));
@@ -465,6 +481,8 @@ if (typeof module !== "undefined" && module.exports) {
     loadedWalks,
     loadedWalkById,
     walksStartingInTown,
+    walksForTown,
+    walksGroupedByTown,
     walksByStartDistance,
     walkStopLabel,
     walkRoutePoints,

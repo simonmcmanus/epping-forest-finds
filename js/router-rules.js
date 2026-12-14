@@ -17,6 +17,7 @@ const ROUTE_PATHS = {
   [ROUTE_COMMUNITY]: "/community",
 };
 const NEARBY_PATH = "/nearby";
+const WALKS_PAGE_PATH = "/walks";
 const NAV_DEPTH_KEY = "forestNavDepth";
 const NEARBY_ANCHOR_KEY = "forestNearbyAnchor";
 const NEARBY_ANCHOR_PARAM = "near";

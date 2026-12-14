@@ -322,6 +322,8 @@ const state = {
   // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
   townSlug: null,
   // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks" (js/towns.js TOWN_TABS).
+  // On the /walks page: every walk, listed under each town it passes through (a beta feature, like every walks surface).
+  walksPage: false,
   townTab: "about",
   townArrivalPending: false,
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
@@ -2810,7 +2812,7 @@ function applyFeatureGates() {
   // A /towns/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
   if (!on && communityFeaturesKnown() && state.townTab === "walks") applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
-  if (on && walksChanged && state.townTab === "walks" && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
+  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");
@@ -3737,7 +3739,7 @@ function townAboutHtml() {
   if (townPlacesPending()) return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${nearbyLoadingHtml(`Finding places in ${town.name}…`)}</section>`;
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
-  const walks = loadedWalks() ? walksByStartDistance(loadedWalks(), null, distanceMetres, town.slug).length : 0;
+  const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
   const facts = parts.length
     ? `${name} sits at the edge of Epping Forest. Our map shows ${escapeHtml(parts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
@@ -3821,23 +3823,52 @@ function townNoticeHtml() {
 
 function walksSectionHtml() {
   const sheet = townCategoryContext();
-  const heading = sheet ? "Walks starting here" : "Walks, nearest first";
-  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><h3 id="nearbyWalksHeading">${heading}</h3>${inner}</section>`;
+  const heading = state.walksPage ? "All walks" : sheet ? "Walks through here" : "Walks, nearest first";
+  const allLink = state.walksPage ? "" : `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks</a>`;
+  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading">${heading}</h3>${walksReady && !/class="empty"/.test(inner) ? allLink : ""}</div>${inner}</section>`;
   const walks = loadedWalks();
+  const walksReady = Boolean(walks);
   if (!walks) {
     const status = walksRegistry.settled ? walksUnavailableHtml() : nearbyLoadingHtml("Finding walks…");
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     if (!sheet) return wrap(`<p class="empty">No walks to show yet.</p>`);
     const name = escapeHtml(sheet.town.name);
-    return wrap(`<p class="empty">No walks start in ${name} yet.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
+    return wrap(`<p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p>`);
   }
   const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`);
+}
+
+// The /walks page: every walk, under each town it passes through (so a walk through three towns is listed three times).
+function walksPageGroupsHtml(walks) {
+  const towns = loadedTowns();
+  const groups = towns ? walksGroupedByTown(walks, towns) : [];
+  if (!groups.length) return walkCardsHtml(walks.map((walk) => ({ walk })));
+  return groups.map(({ town, walks: inTown }) =>
+    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks through ${town.name}`)}">` +
+    `<h4 class="walks-town-heading">${escapeHtml(town.name)} <span class="walks-town-count">${inTown.length}</span></h4>` +
+    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
+}
+
+// The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
+function openWalksPage() {
+  if (!walksEnabled()) return;
+  state.walksPage = true;
+  state.townSlug = null;
+  state.townTab = "about";
+  state.townNotFound = false;
+  state.townArrivalPending = false;
+  setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  if (!isOverviewScreenActive()) goToInitialView();
+  selectOverview();
+  writeHistoryEntry("pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
 // The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
@@ -4316,6 +4347,8 @@ function closeTownPicker({ viaHistory = false } = {}) {
 document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
+  if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
   if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");

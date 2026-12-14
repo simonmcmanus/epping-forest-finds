@@ -1629,14 +1629,14 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   (`data-action="town-walks"`) that goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
   34% first-run card height applies only while the consent card is up), with the header, rail and first walk card in view at 390x844 and 360x640.
   Tapping a filter on the town sheet grows it to 75% (`growTownSheetForFilter`, `js/nav.js`, through the same `--inspector-height` the
-  drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail and the town's places list: **Walks starting here**, a card per walk starting in the town, as its own panel (never above the list).
+  drag handle sets; a height the reader already dragged is kept, and any screen change springs it back to the default). Under the filter rail and the town's places list: **Walks through here**, a card per walk passing through the town (its `towns` array), as its own panel (never above the list).
 - **Walks chip.** The `walks` chip of the one "Events & walks" group (key `events`, icon `walks-waymarked`; its other chip is Events) in the ordinary filter rail and Filters screen. Events and walks each held one thing, so they share one rail icon: seven groups, as before Walks existed. Map setup shows only the group's Events chip and the static no-JS rail links only Events (`/nearby/events/`). It
   is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
   first from the Nearby origin; with no town, every walk nearest start first ("Walks, nearest first"). Origin is the reader's real
   position only while location is on, otherwise the town centre, otherwise the forest default. While `walks.json` is on its way the
   list shows "Finding walks…"; if it cannot be read, "Walks couldn't be loaded." with a Retry button (online), or "Walks aren't available offline. They come back when you're online." (device offline).
-  A town with no walk shows "No walks start in <Town> yet." and a "Choose another town" button.
+  A town with no walk shows "No walks pass through <Town> yet." and a "Choose another town" button.
 - **Walk card** (`walkCardMarkup`, `js/walks.js`): a button with an inline-SVG route thumbnail (no tiles, so it works offline), the
   title, "N stops · X.X km · about N min", and the progress from `js/walk-progress.js`: "Not started", a ring "1/4", or a full ring
   "Done". No coins on the card (the walk's own screen shows them). A card tap opens the walk screen (below). Tradition and approximate labels (`walkStopLabel`) show wherever a stop's text is shown.

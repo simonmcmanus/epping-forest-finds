@@ -220,7 +220,7 @@ function urlPartsForRouteValue(value) {
 // Where the Nearby overview lives: /towns/<slug>/walks/ while a town is on the sheet (a known town, once the towns
 // have arrived or while its arrival is pending), else /nearby.
 function nearbyOverviewPath() {
-  if (!state.townSlug) return NEARBY_PATH;
+  if (!state.townSlug) return state.walksPage && railSelection().length === 1 && railSelection()[0] === WALKS_FILTER_KEY ? WALKS_PAGE_PATH : NEARBY_PATH;
   // The town page's three tabs each have their own address (About is the town's own).
   return townTabPathFor(state.townSlug, state.townTab);
 }
@@ -235,6 +235,7 @@ function nearbyOverviewPath() {
 function searchStringForPath(pathname) {
   const onTownSheet = Boolean(townWalksRoute(pathname));
   const onNearbyFamily = pathname === NEARBY_PATH
+    || pathname === WALKS_PAGE_PATH
     || onTownSheet
     || pathname === ROUTE_PATHS[ROUTE_FILTERS]
     || pathname === ROUTE_PATHS[ROUTE_SEARCH];
@@ -903,6 +904,19 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // (the frame follows the screen: townSheetFrameTown, js/app.js).
   const pathname = window.location.pathname;
   const walksRoute = townWalksRoute(pathname);
+  // /walks: every walk. Without the beta (once the feature answer is known) it is plain Nearby, and the address says so.
+  state.walksPage = pathname === WALKS_PAGE_PATH && (walksEnabled() || !communityFeaturesKnown());
+  if (pathname === WALKS_PAGE_PATH && !state.walksPage) {
+    try { window.history.replaceState(window.history.state, "", `${NEARBY_PATH}${window.location.search}${window.location.hash}`); } catch {}
+  }
+  if (state.walksPage) {
+    state.townSlug = null;
+    state.townTab = "about";
+    state.townArrivalPending = false;
+    setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+    if (render) selectOverview();
+    return;
+  }
   // Without the walks beta /towns/<town>/walks/ is the town page: the address says so too (replaced, so Back is unchanged).
   if (walksRoute && walksRoute.tab === "about" && /\/walks\/?$/.test(pathname) && typeof townPagePathFor === "function") {
     try { window.history.replaceState(window.history.state, "", `${townPagePathFor(walksRoute.townSlug)}${window.location.search}${window.location.hash}`); } catch {}

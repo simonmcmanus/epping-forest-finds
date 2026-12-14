@@ -54,7 +54,7 @@ test("walks list: nearest start first from the origin given, and only the town's
   const loughton = TOWNS.find((town) => town.slug === "loughton");
   const fromCentre = walksLib.walksByStartDistance(WALKS, { latitude: loughton.centre.lat, longitude: loughton.centre.lon }, distanceMetres, "loughton");
   assert.ok(fromCentre.length >= 2);
-  assert.ok(fromCentre.every(({ walk }) => walk.town === "loughton"));
+  assert.ok(fromCentre.every(({ walk }) => walk.towns.includes("loughton")), "every walk through the town, wherever it starts");
   const metres = fromCentre.map((entry) => entry.metres);
   assert.deepEqual(metres, [...metres].sort((a, b) => a - b));
   // With a different origin the order follows it: nearest to the first walk's own start puts that walk first.
@@ -247,4 +247,16 @@ test("walking directions go to the stop with no origin, so the maps app starts f
   assert.match(google, /destination=51\.7,0\.1&travelmode=walking$/);
   assert.doesNotMatch(google, /origin/);
   assert.equal(walksLib.walkDirectionsUrl(stop, true), "https://maps.apple.com/?daddr=51.7,0.1&dirflg=w");
+});
+
+test("a walk is listed under every town it passes through, on the /walks page and a town's Walks tab", () => {
+  const all = [...WALKS, ...require("../data/walks-trails.json").walks];
+  const groups = walksLib.walksGroupedByTown(all, TOWNS);
+  const boudica = all.find((walk) => walk.id === "boudica-and-the-hillforts");
+  assert.ok(boudica.towns.length >= 2);
+  for (const slug of boudica.towns) {
+    assert.ok(groups.find((group) => group.town.slug === slug).walks.includes(boudica), slug);
+  }
+  assert.equal(walksLib.walksForTown(all, "theydon-bois").length, all.filter((walk) => walk.towns.includes("theydon-bois")).length);
+  assert.ok(groups.every((group) => group.walks.length > 0));
 });

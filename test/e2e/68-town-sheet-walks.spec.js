@@ -10,9 +10,18 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settle
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const SHEET_TITLE = "#inspectorTitle";
 
-async function open(page, urlPath, { progress = null } = {}) {
+async function open(page, urlPath, { progress = null, onlyWalks = null } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
+  if (onlyWalks) {
+    // Every town now has a walk through it: a "no walks" town needs a smaller walks file.
+    await page.route("**/data/walks-trails.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ walks: [] }) }));
+    await page.route("**/data/walks.json", async (route) => {
+      const response = await route.fetch();
+      const doc = await response.json();
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ...doc, walks: doc.walks.filter((walk) => onlyWalks.includes(walk.id)) }) });
+    });
+  }
   if (progress) {
     await page.addInitScript((value) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)), progress);
   }
@@ -29,7 +38,7 @@ test.describe("town sheet and walks", () => {
   test("/towns/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks starting here");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks through here");
     await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
     expect(titles).toContain("Loughton pub crawl");
@@ -149,8 +158,8 @@ test.describe("town sheet and walks", () => {
   });
 
   test("a town with no walks says so and offers the picker and links nowhere else", async ({ page }) => {
-    await open(page, "/towns/theydon-bois/walks/");
-    await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks start in Theydon Bois yet.");
+    await open(page, "/towns/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
+    await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
     await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
   });

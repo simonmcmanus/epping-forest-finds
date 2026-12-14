@@ -4,7 +4,8 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function open(page, urlPath, { beta }) {
   await skipOnboarding(page);
@@ -108,5 +109,54 @@ test.describe("trail walks in the app", () => {
     expect(href).toContain("destination=51.729628,0.076907");
     expect(href).toContain("travelmode=walking");
     expect(href).not.toContain("origin=");
+  });
+});
+
+test.describe("the /walks page", () => {
+  test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await page.locator("#inspectorBody a[data-all-walks]").click();
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("All walks");
+    const groups = page.locator("#inspectorBody .walks-town-group");
+    expect(await groups.count()).toBeGreaterThanOrEqual(9);
+    // The Boudica walk passes through Loughton and Theydon Bois: it is listed under both.
+    for (const slug of ["loughton", "theydon-bois"]) {
+      await expect(page.locator(`#inspectorBody [data-walks-town="${slug}"] .walk-card[data-walk-id="boudica-and-the-hillforts"]`)).toHaveCount(1);
+    }
+    const total = await page.evaluate(() => loadedWalks().length);
+    expect(total).toBeGreaterThanOrEqual(45);
+  });
+
+  test("opens straight from the address and without the beta is Nearby", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/walks$/);
+  });
+
+  test("without the beta /walks shows Nearby, not the walks", async ({ page }) => {
+    await open(page, "/walks", { beta: false });
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group")).toHaveCount(0);
+  });
+
+  test("snapshot: walks page", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-page.png");
+  });
+
+  test("snapshot: trail walk, start marker only", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-trail-start-only.png");
   });
 });
