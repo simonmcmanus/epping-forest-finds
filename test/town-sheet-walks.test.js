@@ -97,7 +97,8 @@ test("/towns/<slug>/walks/ names the town sheet; other paths, malformed slugs an
   assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/walks/"), { townSlug: "loughton" });
   assert.deepEqual(townsLib.townWalksRoute("/towns/theydon-bois/walks"), { townSlug: "theydon-bois" });
   assert.equal(townsLib.townWalksPathFor("loughton"), "/towns/loughton/walks/");
-  for (const bad of ["/towns/loughton/", "/towns/loughton/pubs/", "/towns//walks/", "/towns/Loughton/walks/", "/towns/../walks/", "/towns/a/b/walks/", `/towns/${"a".repeat(80)}/walks/`, "/nearby?town=loughton", "/nearby", "", null, undefined]) {
+  assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/"), { townSlug: "loughton" }, "the town hub address opens the same town sheet");
+  for (const bad of ["/towns/loughton/pubs/", "/towns//walks/", "/towns/Loughton/walks/", "/towns/../walks/", "/towns/a/b/walks/", `/towns/${"a".repeat(80)}/walks/`, "/nearby?town=loughton", "/nearby", "", null, undefined]) {
     assert.equal(townsLib.townWalksRoute(bad), null, String(bad));
   }
   assert.equal(townsLib.townSlugFromSearch, undefined, "?town= is gone: the town is in the path");

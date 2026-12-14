@@ -1,7 +1,6 @@
 const path = require("path");
-const { generate: generateFindPages, generateTownCategoryPages, generateTownWalksPages } = require("../../scripts/generate-find-pages.js");
+const { generate: generateFindPages, generateTownCategoryPages, generateTownWalksPages, generateTownHubPages } = require("../../scripts/generate-find-pages.js");
 const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
-const { generate: generateTownPages } = require("../../scripts/generate-town-pages.js");
 const { generate: generateReportsIndex } = require("../../scripts/generate-reports-index.js");
 
 // /nearby/pubs/, /find/<slug>/, /towns/<slug>/, /towns/<slug>/<category>/ and /reports/ are gitignored build output (`npm run build`). This is the
@@ -12,8 +11,8 @@ module.exports = async function globalSetup() {
   const root = path.join(__dirname, "..", "..");
   generateFindPages(root);
   generateBusinessPages(root);
-  generateTownPages(root);
   generateTownCategoryPages(root);
   generateTownWalksPages(root);
+  generateTownHubPages(root);
   generateReportsIndex(path.join(root, "reports"));
 };

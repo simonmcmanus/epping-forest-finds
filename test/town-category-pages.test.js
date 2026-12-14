@@ -10,7 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const { generate: generateTownPages, listTownPagePaths } = require("../scripts/generate-town-pages.js");
+const { generateTownHubPages: generateTownPages, listTownPagePaths } = require("../scripts/generate-find-pages.js");
 const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
 const { collectUrls } = require("../scripts/generate-sitemap.js");
 const { loadTowns, townForPoint } = require("../scripts/lib/towns.js");
@@ -129,7 +129,7 @@ test("a place's address is shown when the data has one, and not made up when it 
 test("the page's count equals the town page's button and the heading says it", () => {
   for (const { town, category, count } of WRITTEN) {
     const townPage = fs.readFileSync(path.join(SITE, "towns", town.slug, "index.html"), "utf8");
-    const button = new RegExp(`<a class="count-btn" href="/towns/${town.slug}/${category.slug}/">[\\s\\S]*?<span class="count-n">(\\d+) nearby</span>`).exec(townPage);
+    const button = new RegExp(`<a href="/towns/${town.slug}/${category.slug}/">[^<]*: (\\d+)</a>`).exec(townPage);
     assert.ok(button, `${town.slug}/${category.slug}: the town page links here`);
     assert.equal(Number(button[1]), count);
     const html = readPage(town, category);

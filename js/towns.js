@@ -177,9 +177,9 @@ function townSubfilterMarkup(town, entries, currentKey, escape) {
 // --- The in-app town context (/towns/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)\/walks\/?$/;
+const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/walks)?\/?$/;
 
-/** { townSlug } for /towns/<town>/walks/ (the town sheet with the Walks chip: the app page itself), else null. */
+/** { townSlug } for /towns/<town>/ and /towns/<town>/walks/ (the town sheet with the Walks chip: the app page itself), else null. */
 function townWalksRoute(pathname) {
   const match = TOWN_WALKS_PATH_PATTERN.exec(String(pathname || ""));
   return match && match[1].length <= 40 ? { townSlug: match[1] } : null;

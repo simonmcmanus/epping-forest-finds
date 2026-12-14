@@ -450,7 +450,7 @@ function isStableAppShellPath(pathname) {
 
 // /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages), /find/<slug>/
 // (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/),
-// /towns/<town>/ (scripts/generate-town-pages.js -- a standalone page per town) and
+// /towns/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
 // /towns/<town>/<category>/ (the app page itself, pre-filtered to a town category)
 // are a different case: each one returns its OWN distinct HTML (a different <title>, JSON-LD and
 // initial inspector body), templated off app.html at build time but not identical to it or to

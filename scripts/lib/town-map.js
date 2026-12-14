@@ -1,5 +1,5 @@
 "use strict";
-// Build-time maps for the town pages (scripts/generate-town-pages.js): one small inline SVG per town, drawn
+// Build-time maps for the town pages (kept for town map views): one small inline SVG per town, drawn
 // from the repo's own data, with no tiles and no third-party request. Pure functions apart from
 // loadMapLayers(), which reads the three data files.
 //
