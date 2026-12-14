@@ -305,6 +305,9 @@ test.describe("Cleared patch", () => {
 
   test("it waits behind a badge card and shows after it", async ({ page }) => {
     await patchOf(page, { extra: 5 });
+    // The page's own first look (scheduled at boot) must be over before the record changes, or it finds "First check" and opens
+    // that card before the click instead of after it.
+    await expect.poll(() => page.evaluate(() => badgeMomentState.wired && !badgeMomentState.timer && !badgeMomentState.open)).toBe(true);
     await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ badges: ["ten-checks"], rank: 2 })), RECORD_KEY);
     await (await readyToVerify(page)).click();
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();

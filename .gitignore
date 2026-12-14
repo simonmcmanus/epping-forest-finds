@@ -60,3 +60,6 @@ _probe_*.js
 .claude/settings.local.json
 /data/manifest.json
 /netlify/functions/lib/deploy-context.json
+
+# Geocoder review list (scripts/lib/place-geo.js writeReviewList) -- never commit
+/out/
