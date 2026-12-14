@@ -255,6 +255,7 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
+    pruneBeyondMapReach({ landmarks: false, cows: false });
     state.namedTreeStoriesByName = applyNamedTreeRegistry(
       state.trees,
       namedTrees,
@@ -335,6 +336,7 @@ async function loadMapData() {
     if (!places.length) return;
     landmarkSources.push(...places);
     state.landmarks = reconcileLinkedLandmarks(landmarkSources);
+    pruneBeyondMapReach({ trees: false, cows: false });
     attachBusinessMetadata();
     const selected = state.selected;
     if (selected?.type === "landmark" && selected.item.linkedOsmId
@@ -477,6 +479,7 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
+      if (resolved.key === "forest") pruneBeyondMapReach();
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }

@@ -2494,7 +2494,7 @@ function nearestPointInBoxes(point, boxes) {
 function panBoundsBoxes() {
   if (!state.bounds || !Number.isFinite(state.bounds.minX)) return [];
   const margin = (latitude) => metresToWorldUnits(PAN_BOUNDS_MARGIN_METRES, latitude);
-  const grow = (box, by) => ({ minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by });
+  const grow = growWorldBox;
   const middle = unprojectPoint({ x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 });
   const boxes = [grow(state.bounds, margin(middle.latitude))];
   const here = state.userLocation && state.userLocation.point;
@@ -2503,6 +2503,88 @@ function panBoundsBoxes() {
     boxes.push({ minX: here.x - by, minY: here.y - by, maxX: here.x + by, maxY: here.y + by });
   }
   return boxes;
+}
+
+// A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
+function growWorldBox(box, by) {
+  return { minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by };
+}
+
+// Nothing farther than this beyond the forest's edge is part of the map: not drawn, not selectable, not found by
+// Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
+// forest, a mis-geocoded place) from stretching the map or turning up in results. Separate from the pan margin above.
+const MAP_REACH_MARGIN_METRES = 10000;
+
+// The reach box, from the forest outline layer alone (state.bounds also takes in every place, so it would always
+// contain them). null until that layer has loaded, when nothing is judged.
+let _mapReachCache = { data: null, box: null };
+function mapReachBox() {
+  const layer = (state.layers || []).find((entry) => entry.key === "forest");
+  const data = layer && layer.data;
+  if (!data) return null;
+  if (_mapReachCache.data === data) return _mapReachCache.box;
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  forEachGeojsonCoordinate(data, ([longitude, latitude]) => {
+    const point = projectLonLat(longitude, latitude);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    box.minX = Math.min(box.minX, point.x);
+    box.maxX = Math.max(box.maxX, point.x);
+    box.minY = Math.min(box.minY, point.y);
+    box.maxY = Math.max(box.maxY, point.y);
+  });
+  let grown = null;
+  if (Number.isFinite(box.minX)) {
+    const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+    grown = growWorldBox(box, metresToWorldUnits(MAP_REACH_MARGIN_METRES, middle.latitude));
+  }
+  _mapReachCache = { data, box: grown };
+  return grown;
+}
+
+// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
+function withinMapReach(point) {
+  const box = mapReachBox();
+  if (!box || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
+  return point.x >= box.minX && point.x <= box.maxX && point.y >= box.minY && point.y <= box.maxY;
+}
+
+// A GeoJSON polygon or multipolygon (a grazing paddock) is kept when any of it overlaps the reach: only one lying
+// wholly beyond it is dropped.
+function geometryWithinMapReach(geometry) {
+  const box = mapReachBox();
+  if (!box || !geometry || !geometry.coordinates) return true;
+  const span = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  forEachGeojsonCoordinate({ features: [{ geometry }] }, ([longitude, latitude]) => {
+    const point = projectLonLat(longitude, latitude);
+    span.minX = Math.min(span.minX, point.x);
+    span.maxX = Math.max(span.maxX, point.x);
+    span.minY = Math.min(span.minY, point.y);
+    span.maxY = Math.max(span.maxY, point.y);
+  });
+  if (!Number.isFinite(span.minX)) return true;
+  return span.maxX >= box.minX && span.minX <= box.maxX && span.maxY >= box.minY && span.minY <= box.maxY;
+}
+
+// Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
+// keyed on it stay valid). Run as each source lands and once the forest outline arrives.
+function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true } = {}) {
+  if (!mapReachBox()) return false;
+  let changed = false;
+  const keep = (list, keepOne) => {
+    if (!Array.isArray(list)) return list;
+    const next = list.filter(keepOne);
+    if (next.length === list.length) return list;
+    changed = true;
+    return next;
+  };
+  if (trees) state.trees = keep(state.trees, (tree) => withinMapReach(tree.point));
+  if (landmarks) state.landmarks = keep(state.landmarks, (place) => withinMapReach(place.point));
+  if (cows) {
+    state.cows = keep(state.cows, (cow) => withinMapReach(cow.point));
+    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry));
+    if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
+  }
+  return changed;
 }
 
 // How far (world units) the screen centre sits outside every pan area right now: 0 when inside one.
@@ -8458,6 +8540,9 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
+  pruneBeyondMapReach({ trees: false, landmarks: false });
+  cows = state.cows;
+  pastures = state.cowPastures;
   state.cowLastUpdatedAt = updatedAt;
 
   if (state.userLocation) {

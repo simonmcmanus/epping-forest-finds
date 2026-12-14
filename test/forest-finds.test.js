@@ -722,6 +722,9 @@ globalThis.__forestFindsTest = {
   metresPerWorldUnit,
   nearestPointInBoxes,
   panBoundsBoxes,
+  withinMapReach,
+  geometryWithinMapReach,
+  pruneBeyondMapReach,
   panLimitedCentre,
   metresToWorldUnits,
   projectCanvasPoint,
@@ -25747,6 +25750,38 @@ test("a centre already outside every pan area may stay that far out but not go f
   assert.deepEqual(further, { x: 30, y: 5 }, "further than it began: held at where it began");
   const inside = { ...app.panLimitedCentre({ x: 50, y: 5 }, boxes, 0) };
   assert.deepEqual(inside, { x: 10, y: 5 }, "began inside: the edge");
+});
+
+test("places, cows and paddocks more than 10 km beyond the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
+  const savedLayers = app.state.layers;
+  const saved = { cows: app.state.cows, pastures: app.state.cowPastures, landmarks: app.state.landmarks };
+  try {
+    app.state.layers = [];
+    const farPoint = app.projectLonLat(1, 51.66);
+    assert.equal(app.withinMapReach(farPoint), true, "nothing is judged before the forest outline has loaded");
+    app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.65)), true, "inside the forest");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 9 / 69.3, 51.65)), true, "9 km past the edge is within reach");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 11 / 69.3, 51.65)), false, "11 km past the edge is beyond it");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 11 / 111.2)), false, "and 11 km north");
+    const square = (lon, lat) => ({ type: "Polygon", coordinates: [[[lon, lat], [lon + 0.01, lat], [lon + 0.01, lat + 0.01], [lon, lat + 0.01], [lon, lat]]] });
+    assert.equal(app.geometryWithinMapReach(square(0.05, 51.65)), true, "a paddock inside the forest");
+    assert.equal(app.geometryWithinMapReach(square(0.1 + 9.5 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
+    assert.equal(app.geometryWithinMapReach(square(0.5, 51.65)), false, "a paddock wholly beyond it goes");
+    const near = { point: app.projectLonLat(0.05, 51.65), latitude: 51.65, longitude: 0.05, serialNo: "near" };
+    const far = { point: farPoint, latitude: 51.66, longitude: 1, serialNo: "far" };
+    app.state.cows = [near, far];
+    app.state.cowPastures = [{ geometry: square(0.05, 51.65) }, { geometry: square(0.5, 51.65) }];
+    app.state.landmarks = [{ id: "a", name: "A", point: near.point }, { id: "b", name: "B", point: farPoint }];
+    assert.equal(app.pruneBeyondMapReach({ trees: false }), true);
+    assert.deepEqual(app.state.cows.map((cow) => cow.serialNo), ["near"]);
+    assert.equal(app.state.cowPastures.length, 1);
+    assert.deepEqual(app.state.landmarks.map((place) => place.id), ["a"]);
+    assert.equal(app.pruneBeyondMapReach({ trees: false }), false, "nothing more to drop");
+  } finally {
+    app.state.layers = savedLayers;
+    Object.assign(app.state, { cows: saved.cows, cowPastures: saved.pastures, landmarks: saved.landmarks });
+  }
 });
 
 runRegisteredTests().catch((error) => {
