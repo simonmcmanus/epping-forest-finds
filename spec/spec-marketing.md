@@ -361,9 +361,10 @@ the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
 The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
 Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
-as the app does, but from the page's own copies, `assets/home/coins/<id>.png` (176px
-transparent PNGs resized from the app's level coin art, shown at 88px with a gold glow on a
-faint gold-tinted card; the page never loads `data/icons/`). Their names and thresholds
+as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
+transparent lossless WebP files resized from the app's level coin art, shown at 88px
+with a gold glow on a faint gold-tinted card; the page never loads `data/icons/`). Their
+names and thresholds
 must match `COMMUNITY_RANKS`. They stay `.info-card`s, so the page keeps exactly 12.
 `coins/coin-simple.png` (96px, from the app's front coin) sits as a decorative 22px icon
 before each value in the points list.
