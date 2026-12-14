@@ -2770,7 +2770,6 @@ test.describe("Free pan, limits", () => {
     const box = await openNearby(page);
     // A view that landed far out (a fly-to on a place well away from the forest and the walker).
     await page.evaluate(() => {
-      const dpr = pixelRatio();
       const centre = { x: state.bounds.maxX + 15000 / metresPerWorldUnit(51.66), y: (state.bounds.minY + state.bounds.maxY) / 2 };
       state.viewport.tx = state.canvasLogicalWidth / 2 - centre.x * state.viewport.scale;
       state.viewport.ty = state.canvasLogicalHeight / 2 - centre.y * state.viewport.scale;
