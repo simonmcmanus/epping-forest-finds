@@ -1079,6 +1079,8 @@ moving the real GPS fix:
   - `isBehindTiltHeading` and `tiltPinScale` stop culling roads/paths and collapsing pins behind
     the pivot, so the newly-framed half of the ring is not drawn as empty ground.
 
+- **Pan limit.** The map cannot be scrolled off into blank canvas. The screen centre may rest only on the forest's bounds grown by `PAN_BOUNDS_MARGIN_METRES` (5 km, so results just beyond the forest edge stay reachable), or on the same margin around the walker's own position (two separate areas, so a walker far from the forest can still pan to themselves but not across the empty ground between). `clampViewportToPanBounds()` is the one limit; a drag, a pinch (pointers and Safari gesture) and a wheel/trackpad zoom end with it (after the scale is set, since zooming moves the centre). A drag past the limit simply stops and follows the finger again on the way back (the translation is derived from the drag start each move, so nothing snaps). Camera animations (`moveCamera`, fits, recentre) never call it, so they are not fought. A heading-up (rotated) map is skipped: it is anchored to the walker. Zoom-out has one floor for every input (wheel, trackpad pinch, Safari gesture, two fingers): `freePanScaleFloor` (about 0.65x the fit, never so far that the farthest canvas corner is beyond the scan reach); there is no on-screen zoom button.
+
   **`radarRadiusForMetres(point, metres, toScreen)`** takes the projection to measure through,
   and it must be the same space the caller builds its geometry in. The tilted radar
   (`drawUserRadarOverlayTilted`) builds its arcs in flat, pre-perspective space and projects each

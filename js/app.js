@@ -2467,6 +2467,62 @@ function freePanScaleFloor(current, latitude) {
   return Math.min(Math.max(base, covered), current);
 }
 
+// How far past the forest's edge (and past the walker's own position) the screen centre can be panned, so the map
+// never scrolls off into blank canvas. Wide enough that results just beyond the forest edge, and the whole Nearby
+// reach around the walker, stay in view; the centre stops there, whatever the zoom.
+const PAN_BOUNDS_MARGIN_METRES = 5000;
+
+// The point of the nearest box (each { minX, minY, maxX, maxY }) to `point`: `point` itself when it is inside one.
+// Pure, so the shape of the limit can be checked without a map.
+function nearestPointInBoxes(point, boxes) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const box of boxes) {
+    const x = clamp(point.x, box.minX, box.maxX);
+    const y = clamp(point.y, box.minY, box.maxY);
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance < bestDistance) { best = { x, y }; bestDistance = distance; }
+  }
+  return best || { x: point.x, y: point.y };
+}
+
+// The ground the screen centre may rest on: the forest's bounds and, separately, the area around the walker's
+// position (a walker far from the forest can still pan to themselves), each grown by the margin. Two boxes, not
+// their union, so the empty ground between a far walker and the forest is not open to pan across.
+function panBoundsBoxes() {
+  if (!state.bounds || !Number.isFinite(state.bounds.minX)) return [];
+  const margin = (latitude) => metresToWorldUnits(PAN_BOUNDS_MARGIN_METRES, latitude);
+  const grow = (box, by) => ({ minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by });
+  const middle = unprojectPoint({ x: (state.bounds.minX + state.bounds.maxX) / 2, y: (state.bounds.minY + state.bounds.maxY) / 2 });
+  const boxes = [grow(state.bounds, margin(middle.latitude))];
+  const here = state.userLocation && state.userLocation.point;
+  if (here && Number.isFinite(here.x) && Number.isFinite(here.y)) {
+    const by = margin(state.userLocation.latitude);
+    boxes.push({ minX: here.x - by, minY: here.y - by, maxX: here.x + by, maxY: here.y + by });
+  }
+  return boxes;
+}
+
+// Holds the screen centre inside panBoundsBoxes(): the one limit that a drag, a pinch and a wheel zoom all end with
+// (after the scale is set, because a zoom moves the centre too). Called from the user's own gestures only, never
+// from a camera animation, so a fly-to or recentre is not fought. It moves the translation just far enough to
+// stop at the edge, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
+// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view
+// is anchored to the walker and is left to its own reach.
+function clampViewportToPanBounds() {
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!(width > 0 && height > 0) || !(state.viewport.scale > 0)) return;
+  if (state.userLocation && navigationMapRotationDegrees()) return;
+  const boxes = panBoundsBoxes();
+  if (!boxes.length) return;
+  const centre = rawScreenToWorld(width / 2, height / 2);
+  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return;
+  const inside = nearestPointInBoxes(centre, boxes);
+  state.viewport.tx += (centre.x - inside.x) * state.viewport.scale;
+  state.viewport.ty += (centre.y - inside.y) * state.viewport.scale;
+}
+
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
 // about the camera origin, which is itself moved by the pan, so that has to be solved for too.
 function viewportTranslationFor(world, drawnPoint, scale) {
@@ -2501,6 +2557,7 @@ function stepZoomChase(dtMs) {
   const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
   if (done) {
     state.zoomChase = null;

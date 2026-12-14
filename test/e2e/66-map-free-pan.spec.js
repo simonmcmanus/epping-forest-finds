@@ -2712,3 +2712,57 @@ test.describe("Free pan, screen states", () => {
     await expect(page).toHaveScreenshot("nearby-map-panned-heading-up.png", { fullPage: false });
   });
 });
+
+test.describe("Free pan, limits", () => {
+  // Where the middle of the screen sits, against the forest's bounds grown by 5km (the pan margin).
+  const centreOutsideBoundsMetres = (page) => page.evaluate(() => {
+    const centre = rawScreenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2);
+    const metres = metresPerWorldUnit(unprojectPoint(centre).latitude);
+    const over = (value, min, max) => Math.max(min - value, value - max, 0);
+    return {
+      x: over(centre.x, state.bounds.minX, state.bounds.maxX) * metres,
+      y: over(centre.y, state.bounds.minY, state.bounds.maxY) * metres,
+    };
+  });
+
+  test("dragging the map a long way off stops at the forest's surroundings instead of scrolling into blank canvas", async ({ page }) => {
+    test.setTimeout(120000);
+    const box = await openNearby(page);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
+      for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
+      const over = await centreOutsideBoundsMetres(page);
+      expect(over.x, `dragged ${dx},${dy}: the centre stays near the forest (east-west)`).toBeLessThan(5100);
+      expect(over.y, `dragged ${dx},${dy}: the centre stays near the forest (north-south)`).toBeLessThan(5100);
+    }
+  });
+
+  test("a drag past the limit stops without snapping back, and the map follows the finger again as it returns", async ({ page }) => {
+    const box = await openNearby(page);
+    for (let i = 0; i < 60; i += 1) await dragMap(page, box, box.width * 0.9, 0);
+    const stuck = await page.evaluate(() => state.viewport.tx);
+    await dragMap(page, box, box.width * 0.5, 0, { release: false });
+    expect(await page.evaluate(() => state.viewport.tx), "pushing further does not move the map").toBeCloseTo(stuck, 3);
+    await page.mouse.move(box.x + box.width * 0.5 - 40, box.y + box.height * 0.25);
+    expect(await page.evaluate(() => state.viewport.tx), "pulling back moves it at once").not.toBeCloseTo(stuck, 0);
+    await page.mouse.up();
+  });
+
+  test("zoomed right out, wheeling and dragging cannot take the centre off the forest's surroundings", async ({ page }) => {
+    test.setTimeout(120000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.1);
+    for (let i = 0; i < 25; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const floor = await page.evaluate(() => state.viewport.scale);
+    for (let i = 0; i < 40; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    const over = await centreOutsideBoundsMetres(page);
+    expect(over.x).toBeLessThan(5100);
+    expect(over.y).toBeLessThan(5100);
+    expect(await page.evaluate(() => state.viewport.scale), "dragging does not zoom").toBeCloseTo(floor, 6);
+    await page.mouse.wheel(0, 300);
+    await waitForFrames(page, 20);
+    expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(floor - 1e-6);
+  });
+});

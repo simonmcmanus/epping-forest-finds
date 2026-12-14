@@ -3010,6 +3010,7 @@ function applyFreePanPinch(ratio, point) {
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
 }
 
@@ -3629,6 +3630,7 @@ function setupMapCanvasHandlers() {
     state.viewport.tx = state.dragStart.tx + dx * ratio;
     state.viewport.ty = state.dragStart.ty + dy * ratio;
     state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
+    clampViewportToPanBounds();
     requestDraw();
   });
 

@@ -720,6 +720,7 @@ globalThis.__forestFindsTest = {
   tiltRotatedHeadingOffset,
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
+  nearestPointInBoxes,
   metresToWorldUnits,
   projectCanvasPoint,
   rawWorldToScreen,
@@ -25698,6 +25699,15 @@ test("no tree in the register gains more than 40 years from its GPS date, whatev
     }
   }
   assert.ok(checked > 1000);
+});
+
+test("a map centre past every pan area is held at the nearest edge of one, and one inside is left alone", () => {
+  const forest = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
+  const walker = { minX: 100, minY: 100, maxX: 102, maxY: 102 };
+  assert.deepEqual({ ...app.nearestPointInBoxes({ x: 4, y: 5 }, [forest]) }, { x: 4, y: 5 }, "inside: untouched");
+  assert.deepEqual({ ...app.nearestPointInBoxes({ x: 40, y: -3 }, [forest]) }, { x: 10, y: 0 }, "past a corner: the corner");
+  assert.deepEqual({ ...app.nearestPointInBoxes({ x: 99, y: 101 }, [forest, walker]) }, { x: 100, y: 101 }, "nearer the walker's area: held there, not pulled back to the forest");
+  assert.deepEqual({ ...app.nearestPointInBoxes({ x: 50, y: 50 }, [forest, walker]) }, { x: 10, y: 10 }, "between the two: the closer one");
 });
 
 runRegisteredTests().catch((error) => {
