@@ -1492,7 +1492,7 @@ test.describe("Nearby category strip motion", () => {
         return {
           at: now,
           duration: anim ? anim.effect.getTiming().duration : 0,
-          moving: nav.getAnimations({ subtree: true }).length > 0,
+          moving: nav.getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length > 0, // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           opacity: peek ? Number(getComputedStyle(peek).opacity) : null,
           lift: peek ? (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42) : null,
           top: list().getBoundingClientRect().top,
@@ -1602,7 +1602,7 @@ test.describe("Nearby category strip motion", () => {
         const hasPseudoRule = pseudo.content !== "none" && pseudo.content !== "normal";
         const rule = hasPseudoRule ? box.bottom + lift(nav, "::after") : box.bottom;
         return {
-          moving: nav.getAnimations({ subtree: true }).length > 0,
+          moving: nav.getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length > 0, // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           gap: list().getBoundingClientRect().top - rule,
           hiddenBy: rule - (box.bottom - inset),
           indicator: ind ? ind.getBoundingClientRect().top : 0,
@@ -1988,7 +1988,7 @@ test.describe("Nearby category strip motion", () => {
         const out = [];
         let after = 0;
         const tick = () => {
-          const running = rail().getAnimations({ subtree: true }).length;
+          const running = rail().getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length; // the move's own, as MOVE_ANIMATIONS_IN_PAGE
           out.push({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, scrollTop: scroller.scrollTop, running });
           if (out.length > 1 && running === 0) after += 1;
           if (after >= 3 || out.length > 200) resolve(out);
