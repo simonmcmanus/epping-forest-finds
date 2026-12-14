@@ -299,7 +299,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, iconHtml }, escape) {
   const segments = walk.stops.map((_, index) => `<span class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}"></span>`).join("");
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
-  if (!reached) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="Mark ${escape(stop.name)} as reached">I'm here</button>`;
+  if (!reached) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${escape(stop.name)} as reached">I'm here</button>`;
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   return `<article class="walk-stop-panel"><div class="walk-stop-head">${iconHtml || ""}` +
