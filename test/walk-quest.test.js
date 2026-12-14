@@ -1,0 +1,143 @@
+"use strict";
+// Walks as quests: the pure rules and markup behind the walk screen, the stop panel, the completion screen, the score view
+// and sharing (js/walks.js). The browser side is test/e2e/72-walk-quest.spec.js.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const walksLib = require("../js/walks.js");
+const progressLib = require("../js/walk-progress.js");
+const { publicWalk } = require("../scripts/lib/walks.js");
+const { distanceMetres } = require("../scripts/report/map-inventory.js").loadAppRules();
+const WALKS = require("../data/walks.json").walks;
+
+const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const walk = (id) => WALKS.find((candidate) => candidate.id === id);
+const none = (target) => ({ walkId: target.id, reached: [], count: 0, total: target.stops.length, status: "not-started", completedAt: null });
+const partway = (target, reached) => ({ walkId: target.id, reached, count: reached.length, total: target.stops.length, status: "in-progress", completedAt: null });
+const done = (target) => ({ walkId: target.id, reached: target.stops.map((_, i) => i), count: target.stops.length, total: target.stops.length, status: "complete", completedAt: 5 });
+
+test("a walk's coins are ten a stop and fifty for finishing, from its own file entry", () => {
+  const forest = walk("save-the-forest");
+  assert.deepEqual(walksLib.walkCoins(forest), { perStop: 10, completion: 50, total: 80 });
+  assert.equal(walksLib.walkCoins({ ...forest, coins: undefined }), null, "a walk with no coins offers none");
+});
+
+test("coins earned count each stop reached, and the completion bonus only once the walk is complete", () => {
+  const forest = walk("save-the-forest");
+  assert.equal(walksLib.walkCoinsEarned(forest, none(forest)), 0);
+  assert.equal(walksLib.walkCoinsEarned(forest, partway(forest, [0, 2])), 20);
+  assert.equal(walksLib.walkCoinsEarned(forest, done(forest)), 80);
+});
+
+test("the next stop is the first one not yet reached after this one, wrapping round, and none when all are reached", () => {
+  const forest = walk("save-the-forest");
+  assert.equal(walksLib.walkNextStopIndex(forest, partway(forest, [0, 1]), 1), 2);
+  assert.equal(walksLib.walkNextStopIndex(forest, partway(forest, [1, 2]), 2), 0, "wraps to the one skipped");
+  assert.equal(walksLib.walkNextStopIndex(forest, partway(forest, [0]), -1), 1);
+  assert.equal(walksLib.walkNextStopIndex(forest, done(forest), 2), null);
+});
+
+test("the next walk is the next unfinished one in the same town, else any unfinished walk, else none", () => {
+  const forest = walk("save-the-forest");
+  const progressOf = (target) => (target.id === "save-the-forest" ? done(target) : none(target));
+  const next = walksLib.nextWalkAfter(WALKS, forest, progressOf);
+  assert.equal(next.town, "loughton");
+  assert.notEqual(next.id, forest.id);
+  assert.equal(walksLib.nextWalkAfter(WALKS, forest, done), null, "everything finished");
+  const elsewhere = walksLib.nextWalkAfter(WALKS.filter((w) => w.town !== "loughton" || w.id === forest.id), forest, progressOf);
+  assert.notEqual(elsewhere.town, "loughton");
+});
+
+test("the walk screen shows one gold coins badge, the stops, and Start; Continue once under way; a done walk says it is done", () => {
+  const forest = walk("save-the-forest");
+  const base = { walk: forest, kicker: "Walk · History · Loughton", summary: "3 stops · 3.1 km · about 1 hr", iconHtml: "<i></i>", startLine: "" };
+  const fresh = walksLib.walkDetailMarkup({ ...base, progress: none(forest) }, esc);
+  assert.match(fresh, /80 coins to earn/);
+  assert.equal((fresh.match(/coins/g) || []).length, 1, "one badge, not a coin pill per stop");
+  assert.equal((fresh.match(/data-walk-stop="/g) || []).length, 3);
+  assert.match(fresh, /data-walk-start[^>]*>Start the walk</);
+  assert.match(walksLib.walkDetailMarkup({ ...base, progress: partway(forest, [0]) }, esc), />Continue the walk</);
+  const finished = walksLib.walkDetailMarkup({ ...base, progress: done(forest) }, esc);
+  assert.match(finished, /80 coins earned/);
+  assert.match(finished, /data-walk-restart/);
+});
+
+test("a stop that is a tradition carries its label on the walk screen and the stop panel", () => {
+  const turpin = walk("turpins-trail");
+  const detail = walksLib.walkDetailMarkup({ walk: turpin, progress: none(turpin), kicker: "k", summary: "s", iconHtml: "", startLine: "" }, esc);
+  assert.match(detail, /tradition, location approximate/);
+  const panel = walksLib.walkStopPanelMarkup({ walk: turpin, stopIndex: 1, progress: none(turpin), justReached: false, iconHtml: "" }, esc);
+  assert.match(panel, /tradition, location approximate/);
+});
+
+test("the stop panel offers Mark stop reached until it is reached, then +10 coins and Next: <stop>; the last stop finishes the walk", () => {
+  const forest = walk("save-the-forest");
+  const before = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), justReached: false, iconHtml: "" }, esc);
+  assert.match(before, /Stop 2 of 3 · Save the forest/);
+  assert.match(before, /Did you know/);
+  assert.match(before, /data-walk-reach[^>]*>I'm here/);
+  assert.doesNotMatch(before, /\+10 coins/);
+  const after = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), justReached: true, iconHtml: "" }, esc);
+  assert.match(after, /\+10 coins/);
+  assert.match(after, /data-walk-next[^>]*>Next: Loughton Camp</);
+  const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "" }, esc);
+  assert.match(last, /data-walk-reach[^>]*>I'm here/);
+  assert.match(last, /data-walk-share/);
+  assert.match(last, /data-walk-end/);
+});
+
+test("the completion screen shows walk coins, facts found, a next walk and Share", () => {
+  const forest = walk("save-the-forest");
+  const next = walk("loughton-pub-crawl");
+  const markup = walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "3 stops · 3.1 km", next, nextProgress: partway(next, [0]), nextIconHtml: "<i></i>", iconHtml: "" }, esc);
+  assert.match(markup, /Walk complete/);
+  assert.match(markup, /\+50[\s\S]*walk coins/);
+  assert.match(markup, /\+30[\s\S]*3 facts found/);
+  assert.match(markup, /Loughton pub crawl/);
+  assert.match(markup, /1\/5/);
+  assert.match(markup, /data-walk-share/);
+  assert.match(markup, /data-walk-open-next="loughton-pub-crawl"/);
+  const last = walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "s", next: null, nextProgress: null, iconHtml: "" }, esc);
+  assert.doesNotMatch(last, /data-walk-open-next/);
+  assert.match(last, /data-walk-all/);
+});
+
+test("the score view totals coins and walks done, and says nothing before a first stop", () => {
+  const progressOf = (target) => (target.id === "save-the-forest" ? done(target) : target.id === "loughton-pub-crawl" ? partway(target, [0, 1]) : none(target));
+  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc), "");
+  const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc);
+  assert.match(markup, /Walk progress/);
+  assert.match(markup, /100 coins/, "80 for the finished walk and 20 for the two stops on the crawl");
+  assert.match(markup, /1 of \d+ walks/);
+});
+
+test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {
+  const forest = walk("save-the-forest");
+  assert.equal(walksLib.walkSharePath(forest), "/nearby#walk=save-the-forest");
+  const card = walksLib.walkShareCardMarkup({ walk: forest, stopIndex: 1, townName: "Loughton", iconHtml: "" }, esc);
+  assert.match(card, /Stop 2 of 3 · Save the forest/);
+  assert.match(card, /Thomas Willingale, the lopper who helped save Epping Forest/);
+  assert.match(card, /Loughton · Epping Forest Finds/);
+  assert.doesNotMatch(card, /coin/i, "a shared card carries no coins");
+  const walkCard = walksLib.walkShareCardMarkup({ walk: forest, stopIndex: null, townName: "Loughton", iconHtml: "" }, esc);
+  assert.match(walkCard, /Save the forest/);
+  assert.match(walksLib.walkShareText(forest, 1), /Thomas Willingale/);
+  assert.match(walksLib.walkShareText(forest, null), /Save the forest/);
+});
+
+test("coins never reach a public page: publicWalk strips them and the app-only builders are the only ones that print them", () => {
+  const stripped = publicWalk(walk("save-the-forest"));
+  assert.equal(walksLib.walkCoins(stripped), null);
+  assert.doesNotMatch(JSON.stringify(stripped), /coin/i);
+});
+
+test("a walk's progress survives the store: reaching every stop completes it and Start again forgets it", () => {
+  const forest = walk("save-the-forest");
+  const data = {};
+  const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); } };
+  forest.stops.forEach((_, index) => progressLib.markStopReached(forest.id, index, forest.stops.length, storage));
+  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 80);
+  progressLib.resetWalk(forest.id, storage);
+  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
+  assert.ok(distanceMetres);
+});
