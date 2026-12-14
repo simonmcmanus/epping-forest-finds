@@ -19,6 +19,7 @@ const BUSINESS_SLUGS_URL = "data/business-slugs.json";
 const NAMED_TREES_URL = "data/named-trees.json";
 const TOWNS_URL = "data/towns.json";
 const WALKS_URL = "data/walks.json";
+const WALK_TRAILS_URL = "data/walks-trails.json";
 const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
@@ -2801,6 +2802,11 @@ function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
+  // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
+  const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
+  if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
+  if (!on && walkScreen()) { state.selected = null; }
+  if (walksChanged && typeof walksFeatureChanged === "function") walksFeatureChanged();
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");
@@ -3714,7 +3720,7 @@ function townPageTab() {
 // The tab strip along the top of the town page: About | Nearby | Walks, each its own address.
 function townTabsHtml() {
   const context = townCategoryContext();
-  return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml) : "";
+  return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() }) : "";
 }
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn

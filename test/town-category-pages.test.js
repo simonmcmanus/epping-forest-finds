@@ -253,26 +253,13 @@ test("empty town category paths are outside the alpha gate, like the generated /
   assert.equal(rewritten.length, 7, "one app rewrite per town category, one for the town Nearby tab and one for the town walks page");
 });
 
-test("every town has a walks page: the app page itself with its walks, or an empty state that is noindex and not in the sitemap", () => {
-  assert.equal(WALK_PAGES.length, TOWNS.length);
-  const walks = require("../data/walks.json").walks;
-  const sitemap = new Set(collectUrls(SITE).map((url) => url.loc));
-  for (const { town, count } of WALK_PAGES) {
-    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "walks", "index.html"), "utf8");
-    assert.match(html, /<script src="js\/app\.js/, `${town.slug}: it is the app page`);
-    assert.match(html, new RegExp(`<link rel="canonical" href="https://www\\.eppingforestfinds\\.uk/towns/${town.slug}/walks/">`));
-    const own = walks.filter((walk) => walk.town === town.slug);
-    assert.equal(count, own.length);
-    for (const walk of own) assert.ok(html.includes(walk.title.replace(/'/g, "&#39;")), `${town.slug}: lists ${walk.title}`);
-    for (const walk of walks.filter((candidate) => candidate.town !== town.slug)) assert.ok(!html.includes(`>${walk.title.replace(/'/g, "&#39;")}<`), `${town.slug}: not ${walk.title}`);
-    const section = html.slice(html.indexOf('<section class="nearby-walks"'), html.indexOf("</section>", html.indexOf('<section class="nearby-walks"')));
-    assert.ok(section.length > 50);
-    assert.doesNotMatch(section, /\bcoins?\b/i);
-    assert.equal(/<meta name="robots" content="noindex">/.test(html), own.length === 0);
-    assert.equal(sitemap.has(`/towns/${town.slug}/walks/`), own.length > 0, `${town.slug}: sitemap lists a walks page only when it has walks`);
-    if (!own.length) assert.match(html, new RegExp(`No walks start in ${town.name}`));
+test("walks are beta only: no town has a generated walks page, and the sitemap lists none", () => {
+  assert.deepEqual(WALK_PAGES, []);
+  const sitemap = collectUrls(SITE).map((url) => url.loc);
+  for (const town of TOWNS) {
+    assert.ok(!fs.existsSync(path.join(SITE, "towns", town.slug, "walks")), `${town.slug}: no walks page on disk`);
+    assert.ok(!sitemap.some((loc) => loc.includes(`/towns/${town.slug}/walks/`)), `${town.slug}: no walks page in the sitemap`);
   }
-  assert.ok(WALK_PAGES.some((page) => page.count === 0) && WALK_PAGES.some((page) => page.count > 0));
 });
 
 test("JSON-LD in a generated page cannot be closed early: a '<' in the data is written as \\u003c", () => {
@@ -280,8 +267,4 @@ test("JSON-LD in a generated page cannot be closed early: a '<' in the data is w
   const text = jsonLdText({ name: "</script><b>x" });
   assert.ok(!text.includes("<"));
   assert.deepEqual(JSON.parse(text), { name: "</script><b>x" });
-  for (const entry of WALK_PAGES) {
-    const html = fs.readFileSync(path.join(SITE, "towns", entry.town.slug, "walks", "index.html"), "utf8");
-    for (const block of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) assert.ok(!block[1].includes("<"), `${entry.town.slug} walks page`);
-  }
 });

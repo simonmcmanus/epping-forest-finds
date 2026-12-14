@@ -86,6 +86,30 @@ const FILTER_SUBFILTERS = FILTER_GROUPS.flatMap((group) =>
 );
 const FILTER_SUBFILTERS_BY_KEY = new Map(FILTER_SUBFILTERS.map((subfilter) => [subfilter.key, subfilter]));
 const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => subfilter.key));
+// The Walks chip is a beta feature: setWalksFilterAvailable(false) takes it (and the group's "& walks") out of every list built
+// from the groups, setWalksFilterAvailable(true) puts it back. It starts available so the file works alone (unit tests).
+const WALKS_SUBFILTER = FILTER_GROUPS.find((group) => group.key === "events").subfilters.find((subfilter) => subfilter.key === "walks");
+const EVENTS_GROUP = FILTER_GROUPS.find((group) => group.key === "events");
+function setWalksFilterAvailable(on) {
+  const has = EVENTS_GROUP.subfilters.includes(WALKS_SUBFILTER);
+  if (on === has) return false;
+  const flat = { ...WALKS_SUBFILTER, groupKey: EVENTS_GROUP.key, groupLabel: EVENTS_GROUP.label };
+  if (on) {
+    EVENTS_GROUP.subfilters.push(WALKS_SUBFILTER);
+    EVENTS_GROUP.label = "Events & walks";
+    FILTER_SUBFILTERS.push(flat);
+    FILTER_SUBFILTERS_BY_KEY.set("walks", flat);
+    ALL_OVERVIEW_FILTER_KEYS.add("walks");
+  } else {
+    EVENTS_GROUP.subfilters.splice(EVENTS_GROUP.subfilters.indexOf(WALKS_SUBFILTER), 1);
+    EVENTS_GROUP.label = "Events";
+    FILTER_SUBFILTERS.splice(FILTER_SUBFILTERS.findIndex((subfilter) => subfilter.key === "walks"), 1);
+    FILTER_SUBFILTERS_BY_KEY.delete("walks");
+    ALL_OVERVIEW_FILTER_KEYS.delete("walks");
+  }
+  return true;
+}
+
 // Base layers (paths, hydrology, nature designations, buildings) are always visible
 const LAYER_FILTER_KEYS = new Set([]);
 // The chips that list walks rather than places, trees, cows or water: never a point filter (no map pins, no nearest entry).

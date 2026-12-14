@@ -597,7 +597,7 @@ function applyRouteToScreen(raw, announceMissing) {
       openWalk(params.get("walk"));
       return true;
     }
-    if (!walksRegistry.settled) return true;
+    if (walksEnabled() && !walksRegistry.settled) return true;
   }
 
   for (const route of SELECTION_ROUTES) {
@@ -903,6 +903,10 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // (the frame follows the screen: townSheetFrameTown, js/app.js).
   const pathname = window.location.pathname;
   const walksRoute = townWalksRoute(pathname);
+  // Without the walks beta /towns/<town>/walks/ is the town page: the address says so too (replaced, so Back is unchanged).
+  if (walksRoute && walksRoute.tab === "about" && /\/walks\/?$/.test(pathname) && typeof townPagePathFor === "function") {
+    try { window.history.replaceState(window.history.state, "", `${townPagePathFor(walksRoute.townSlug)}${window.location.search}${window.location.hash}`); } catch {}
+  }
   if (walksRoute) {
     const tabChanged = walksRoute.tab !== state.townTab;
     state.townTab = walksRoute.tab;

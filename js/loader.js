@@ -72,6 +72,8 @@ const pendingDataHandOvers = new Set();
 let initialMapDownloads = Promise.resolve();
 // Set once the walks fetch exists: the Walks list's Retry button calls it (js/app.js).
 let retryWalksNow = null;
+// Set once the walks loader exists: told when the walks beta turns on or off (applyFeatureGates, js/app.js).
+let walksFeatureChanged = null;
 // Likewise for the towns: the town notice's Retry (js/app.js).
 let retryTownsNow = null;
 
@@ -300,9 +302,14 @@ async function loadMapData() {
 
   // The walks (data/walks.json) are an optional extra like the towns: one bounded attempt, never part of placesPromise, and
   // a later arrival (the browser coming back online) is applied the moment it lands. Without them the Walks chip lists nothing.
-  const fetchWalks = (timeoutMs) => fetchMapData(WALKS_URL, undefined, timeoutMs)
+  // The walks are a beta feature (walksEnabled, js/walks.js): nothing is fetched for anyone without it. The quest walks and
+  // the trail walks (official routes, start markers: data/walks-trails.json) are two files read as one list; the trails are
+  // an extra, so their absence leaves the quest walks as they were.
+  const fetchJson = (url, timeoutMs) => fetchMapData(url, undefined, timeoutMs)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
+  const fetchWalks = (timeoutMs) => Promise.all([fetchJson(WALKS_URL, timeoutMs), fetchJson(WALK_TRAILS_URL, timeoutMs)])
+    .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])] } : null));
   const applyWalks = (doc) => {
     setLoadedWalks(doc);
     notifyInteractiveDataChange();
@@ -330,16 +337,28 @@ async function loadMapData() {
       else { setLoadedWalks(null); notifyInteractiveDataChange(); }
     });
   };
-  fetchWalks(4000).then((doc) => {
-    if (doc) {
-      applyWalks(doc);
-      return;
-    }
-    setLoadedWalks(null);
+  let walksStarted = false;
+  const startWalks = () => {
+    if (walksStarted || !walksEnabled()) return;
+    walksStarted = true;
+    fetchWalks(4000).then((doc) => {
+      if (doc) {
+        applyWalks(doc);
+        return;
+      }
+      setLoadedWalks(null);
+      notifyInteractiveDataChange();
+      retryWalks(60000);
+      window.addEventListener("online", () => retryWalks(60000));
+    });
+  };
+  // The feature answer (js/community.js) can arrive after boot: it starts the walks then, and a walks list already on screen is
+  // redrawn when the gate closes or opens (applyFeatureGates, js/app.js).
+  walksFeatureChanged = () => {
+    startWalks();
     notifyInteractiveDataChange();
-    retryWalks(60000);
-    window.addEventListener("online", () => retryWalks(60000));
-  });
+  };
+  startWalks();
 
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees

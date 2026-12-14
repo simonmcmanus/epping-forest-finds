@@ -285,8 +285,9 @@ function subfilterByKey(rules, key) {
 // static no-JS rail leaves that chip out of its groups, counts and summary rather than link to a page that does not exist.
 const STATIC_RAIL_EXCLUDED_KEYS = new Set(["walks"]);
 function staticRailGroups(rules) {
+  // The Walks chip is beta-only, so the public group is plain "Events" (the booted rail without the beta reads the same).
   return rules.FILTER_GROUPS
-    .map((group) => ({ ...group, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
+    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
     .filter((group) => group.subfilters.length > 0);
 }
 
@@ -301,7 +302,7 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
   const isOpen = Boolean(open) && open.key === group.key;
   const label = escapeHtml(group.label);
   // The count names every chip the live rail offers for the group, the live-only Walks chip included, so it does not change at boot.
-  const total = (rules.FILTER_GROUPS.find((candidate) => candidate.key === group.key) || group).subfilters.length;
+  const total = group.subfilters.length;
   const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${total} categories shown`;
   const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
   return `<a class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" href="/nearby/${slugFor(group.key)}/" data-rail-key="${group.key}"${current === group.key ? ' aria-current="page"' : ""} aria-label="${name}"><span class="rail-ico-disc">${rules.appIconHtml(group.icon)}${badge}</span></a>`;
@@ -779,7 +780,7 @@ const TOWN_CATEGORY_DIR_NAME = "towns";
 
 /** The town page's tab strip on a category page: the category list is the Nearby tab with one category chosen. */
 function townTabsHtml(town) {
-  return townTabsMarkup(town, "nearby", escapeHtml);
+  return townTabsMarkup(town, "nearby", escapeHtml, { walks: false });
 }
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
@@ -954,19 +955,15 @@ function jsonLdText(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-/** Writes towns/<town>/walks/index.html for every town (an empty state for a town with no walks). */
+/**
+ * Walks are a beta feature, so no public page lists them: /towns/<town>/walks/ is answered by the app (it shows the town page
+ * without the beta). This removes any walks page an earlier build wrote and returns nothing.
+ */
 function generateTownWalksPages(siteRoot = path.join(__dirname, "..")) {
-  const rules = loadAppRules();
-  const towns = loadTowns(siteRoot);
-  const walks = loadWalks(siteRoot).map(publicWalk);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
-  return towns.map((town) => {
-    const here = walksForTown(walks, town.slug);
-    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "index.html"), renderTownWalksPage(appHtml, { town, walks: here, rules }), "utf8");
-    return { town, count: here.length };
-  });
+  for (const town of loadTowns(siteRoot)) {
+    fs.rmSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks"), { recursive: true, force: true });
+  }
+  return [];
 }
 
 // --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
@@ -1018,7 +1015,7 @@ function renderTownHubPage(appHtml, context) {
   const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
   const heading = town.name;
-  const titleTag = `${town.name}: ${walks.length ? "places and walks" : "places and getting there"} | ${SITE_NAME}`;
+  const titleTag = `${town.name}: places and transport | ${SITE_NAME}`;
   const list = counts.length ? counts.join(", ") : "the map";
   const description = `${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""} and how to get there.`.slice(0, 160);
   const jsonLd = {
@@ -1039,7 +1036,7 @@ function renderTownHubPage(appHtml, context) {
     : "";
   const others = `<nav aria-labelledby="otherTownsHeading"><h3 id="otherTownsHeading">Other towns around the forest</h3><ul>${otherTowns.map((other) =>
     `<li><a href="${escapeHtml(townPagePathFor(other.slug))}">Places in ${escapeHtml(other.name)}</a></li>`).join("")}</ul></nav>`;
-  const seoContent = townTabsMarkup(town, "about", escapeHtml) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townHubStoryHtml(town) + countLinks + walkLinks + townHubGettingThereHtml(town, transport) + others;
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1071,7 +1068,7 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
     fs.writeFileSync(path.join(dir, "index.html"), renderTownHubPage(appHtml, {
       town, rules,
       links: townCategoryLinks(town.slug, grouped[town.slug], categories),
-      walks: walksForTown(walks, town.slug),
+      walks: [], // walks are a beta feature: the public town page names none
       transport: gettingThere(town, places, rules),
       otherTowns: towns.filter((other) => other.slug !== town.slug).map(({ slug, name }) => ({ slug, name })),
     }), "utf8");

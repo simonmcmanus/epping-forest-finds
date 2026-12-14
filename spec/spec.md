@@ -625,6 +625,10 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   shares with the Nearby list.
 - **The map highlights the results, not just the list.** The top 10 matches (nearest first) are drawn with their ordinary map pins — no separate ring or highlight styling, and not dimmed or hidden by whatever category filters are active — while everything else in those categories is left off the map. Search offers no control of its own to clear those filters; the Filters icon next to the Nearby heading is one tap away instead. The camera fits itself to those matches plus the user's own position, after a short typing pause as the query changes, rather than showing the same fixed view as the Filter, Settings and Feedback screens. See "Search's camera and highlighting" in `spec/spec-data-rendering.md` for the mechanics.
 
+## Walks beta
+
+Walks are a beta feature, shown only where Community is on for the person (`walksEnabled()` in `js/walks.js`, the same feature answer as Community: `communityEnabled()`). Without it there is no Walks chip (`setWalksFilterAvailable(false)` in `js/categories.js` takes it, and the group's "& walks" label, out of every list), no walk start pins, no Walks tab on a town page, no "On the <walk>" rows and no walk screen: `loadedWalks()` is null, and `data/walks.json` and `data/walks-trails.json` are not even fetched (they load the moment the feature answer turns it on). `/towns/<town>/walks/` shows the town page (About tab) and its address is replaced with `/towns/<town>/`. No public page lists walks: the build writes no `/towns/<town>/walks/` page, the town hub page names none and its title reads "places and transport". A walk is listed under every town in its `towns` array, not only the one it starts in (`walksForTown`).
+
 ## Settings Screen
 
 - Accessible via the generated settings icon button in the inspector header.

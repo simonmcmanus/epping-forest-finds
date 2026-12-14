@@ -37,13 +37,13 @@ test("a town hub page is the real app page: app scripts, no standalone styleshee
   }
 });
 
-test("a town hub page links in-app to its category pages and walks, and to the other eight towns, and nowhere outside the site", () => {
+test("a town hub page links in-app to its category pages, and to the other eight towns, and nowhere outside the site", () => {
   const root = siteRoot();
   generateTownHubPages(root);
   const html = fs.readFileSync(path.join(root, "towns", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
   assert.match(inspector, /href="\/towns\/loughton\/pubs\/"/);
-  assert.match(inspector, /href="\/towns\/loughton\/walks\/"/);
+  assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   for (const other of TOWNS.filter((t) => t.slug !== "loughton")) assert.ok(inspector.includes(`href="/towns/${other.slug}/"`), other.slug);
   assert.doesNotMatch(inspector, /data-full-nav|Town page/);
 });
@@ -65,7 +65,7 @@ test("every generated town page has exactly one h1, its panel title, and a title
   const files = [];
   const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "index.html") files.push(full); } };
   walk(path.join(root, "towns"));
-  assert.ok(files.length >= 60, `${files.length} town pages`);
+  assert.ok(files.length >= 50, `${files.length} town pages`);
   for (const file of files) {
     const html = fs.readFileSync(file, "utf8");
     const h1s = html.match(/<h1[ >]/g) || [];

@@ -18,7 +18,7 @@ function validLonLat(lon, lat) {
 function isUsableWalk(walk) {
   if (!walk || typeof walk.id !== "string" || typeof walk.title !== "string" || typeof walk.town !== "string") return false;
   if (!walk.start || !validLonLat(walk.start.lon, walk.start.lat)) return false;
-  if (!Array.isArray(walk.stops) || walk.stops.length < 2) return false;
+  if (!Array.isArray(walk.stops) || walk.stops.length < (walk.routeKind ? 1 : 2)) return false; // a trail walk (official route or start marker) has its start as its one stop
   if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
   if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
     && walk.route.every((point) => Array.isArray(point) && validLonLat(point[0], point[1])))) return false;
@@ -31,12 +31,20 @@ function setLoadedWalks(doc) {
   walksRegistry.walks = list && list.length ? list : null;
 }
 
+// Walks are a beta feature: every walks surface (the chip, start pins, the Walks tab and page, "On these walks" rows, the walk
+// screen) reads walks through loadedWalks(), which is null for anyone without the beta (Community on). Outside the app (the
+// unit tests load this file alone) there is no gate.
+function walksEnabled() {
+  return typeof communityEnabled === "function" ? communityEnabled() : true;
+}
+
 function loadedWalks() {
-  return walksRegistry.walks;
+  return walksEnabled() ? walksRegistry.walks : null;
 }
 
 function loadedWalkById(id) {
-  return walksRegistry.walks ? walksRegistry.walks.find((walk) => walk.id === id) || null : null;
+  const walks = loadedWalks();
+  return walks ? walks.find((walk) => walk.id === id) || null : null;
 }
 
 /**
